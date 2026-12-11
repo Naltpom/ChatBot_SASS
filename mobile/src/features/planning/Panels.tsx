@@ -15,7 +15,10 @@ import {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, threadsLength, threadsText,
   type CreatorState, type FacebookOpts, type InstaOpts, type ThreadsOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts,
 } from './compose'
-import { YT_DESCRIPTION_MAX_BYTES, YT_TITLE_MAX, type YouTubeVisibility } from '../../core/youtube.ts'
+import {
+  chosenFormat, formatAsked, formatChoices, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
+  type YouTubeFormat, type YouTubeFormatChoice, type YouTubeVisibility,
+} from '../../core/youtube.ts'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { Check, Choice } from './ui'
 import { useSession } from '../../lib/session'
@@ -117,13 +120,15 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: { acco
   )
 }
 
-/** YouTube : textes, visibilité, catégorie, public, réglages de Studio ; miniature choisie pour une vidéo longue (YouTube
- *  choisit celle d'un Short). */
-export function YouTubePanel({ o, busy, set, common, config, long, cover }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void
-  common: Common; config: Config | null; long: boolean; cover: CoverPick }) {
+/** YouTube : format (Short ou vidéo, quand les deux sont possibles), textes, visibilité, catégorie, public, réglages de
+ *  Studio ; miniature choisie pour une vidéo longue (YouTube choisit celle d'un Short). */
+export function YouTubePanel({ o, busy, set, common, config, duration, cover }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void
+  common: Common; config: Config | null; duration: number | null; cover: CoverPick }) {
   const title = o.title || common.title.slice(0, YT_TITLE_MAX)
+  const choice = formatChoices(duration, config)
   return (
     <View style={{ gap: space.sm }}>
+      <YouTubeFormatField format={o.format} choice={choice} disabled={busy} onChange={format => set({ format })} />
       <Field label={t('Titre YouTube')} value={title} maxLength={YT_TITLE_MAX} editable={!busy} onChangeText={v => set({ title: v === common.title ? '' : v })}
         placeholder={t('Le titre de la vidéo')} hint={`${title.length} / ${YT_TITLE_MAX}`} />
       <Choice label={t('Visibilité')} value={o.visibility} disabled={busy} onChange={v => set({ visibility: v })}
@@ -136,8 +141,25 @@ export function YouTubePanel({ o, busy, set, common, config, long, cover }: { o:
       <Check label={t('Prévenir les abonnés')} checked={o.notify} disabled={busy} onChange={v => set({ notify: v })} />
       <YouTubeStudioFields o={o} busy={busy} set={set} playlists={!!config?.features?.youtube_playlists} />
       <Txt small bold>{t('Miniature')}</Txt>
-      {long ? <YouTubeThumb cover={cover} busy={busy} />
+      {chosenFormat(o.format, choice) === 'long' ? <YouTubeThumb cover={cover} busy={busy} />
         : <Txt size={12} muted>{t('YouTube choisit lui-même l’image des Shorts : l’API ne permet pas de la choisir.')}</Txt>}
+    </View>
+  )
+}
+
+/** Short ou vidéo, quand les deux sont possibles (ou qu'un Short trop long est à corriger) ; rien sinon. */
+export function YouTubeFormatField({ format, choice, disabled, hint, onChange }: {
+  format: YouTubeFormat; choice: YouTubeFormatChoice; disabled: boolean
+  /** Remplace la règle de YouTube (champ figé). */
+  hint?: string
+  onChange: (f: YouTubeFormat) => void
+}) {
+  if (!formatAsked(format, choice)) return null
+  return (
+    <View style={{ gap: 4 }}>
+      <Choice label={t('Format')} value={format === 'long' ? 'long' : 'short'} disabled={disabled} onChange={onChange}
+        options={YT_FORMATS.map(([f, l]) => [f, t(l)] as [YouTubeFormat, string])} />
+      <Txt size={12} muted>{t(hint ?? YT_FORMAT_HINT)}</Txt>
     </View>
   )
 }

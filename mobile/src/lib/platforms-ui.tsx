@@ -16,7 +16,7 @@ import { openLink } from '../features/planning/media'
 import { Choice } from '../features/planning/ui'
 import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
 import { EPISODE_TYPE_LABEL } from '../core/podcast.ts'
-import { isLongVideo, visibilityLabel } from '../core/youtube.ts'
+import { visibilityLabel } from '../core/youtube.ts'
 import { LINKEDIN_VISIBILITY_LABEL, youtubeFormat, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
   type PodcastOpts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts } from './platforms'
 
@@ -70,7 +70,7 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
       return `${t(visibilityLabel(y.visibility))}${y.kids === 'yes' ? ` · ${t('pour enfants')}` : ''}`
     },
     panel: p => <YouTubePanel o={p.o as YouTubeOpts} busy={p.busy} set={p.set} common={p.common} config={p.config}
-      long={isLongVideo(p.media.duration, p.config)} cover={p.cover} />,
+      duration={p.media.duration} cover={p.cover} />,
     SheetPublication: YouTubePublicDomain,
   },
   instagram: {

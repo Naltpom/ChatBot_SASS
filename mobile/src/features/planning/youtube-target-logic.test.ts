@@ -46,6 +46,13 @@ test('avant la sortie : modifier, miniature d’une vidéo longue, remplacer tan
   assert.equal(youtubeTargetView(target('SCHEDULED'), ctx({ video: false })).actions.replaceVideo, false)
 })
 
+test('miniature selon le format : vidéo choisie à 3 min ou moins, jamais pour un Short choisi', () => {
+  assert.equal(youtubeTargetView(target('SCHEDULED', { format: 'long' }), ctx({ duration: 60 })).actions.thumbnail, true)
+  assert.equal(youtubeTargetView(target('SCHEDULED', { format: 'short' }), ctx({ duration: 60 })).actions.thumbnail, false)
+  assert.equal(youtubeTargetView(target('SCHEDULED', { format: null }), ctx({ duration: 600 })).actions.thumbnail, true)
+  assert.equal(youtubeTargetView(target('SCHEDULED', { format: 'long' }), ctx({ duration: 60, video: false })).actions.thumbnail, false)
+})
+
 test('après la sortie : modifier et dépublier, miniature, plus de remplacement', () => {
   const a = youtubeTargetView(target('PUBLISHED', {}, 'xyz'), ctx({ targets: [{ status: 'PUBLISHED' }] })).actions
   assert.deepEqual(a, { edit: true, unpublish: true, thumbnail: true, replaceVideo: false, removeCaptions: true })

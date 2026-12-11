@@ -72,7 +72,7 @@ export function ComposeMediaCard({
     : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
     : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
     : isThreadsTextKind(kind) ? t('Sans image ni vidéo, Threads seulement : saisie ci-dessous.')
-    : t('MP4 ou MOV, vertical, {max} au plus', { max: maxUpload })
+    : t('MP4 ou MOV, vertical ou horizontal, {max} au plus', { max: maxUpload })
 
   return (
     <>

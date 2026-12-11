@@ -1,7 +1,7 @@
-// Cible YouTube dans la fiche de publication : avancement de l'envoi, lien vers YouTube Studio, sous-titres (listés
-// avec leur état et retirables : l'ajout d'un fichier se fait sur le site), état des playlists et du premier commentaire,
-// miniature d'une vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier » après, et saisie des textes, de la
-// visibilité et des réglages, figés selon la sortie.
+// Cible YouTube dans la fiche de publication : format (Short ou vidéo), avancement de l'envoi, lien vers YouTube Studio,
+// sous-titres (listés avec leur état et retirables : l'ajout d'un fichier se fait sur le site), état des playlists et du
+// premier commentaire, miniature d'une vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier » après, et saisie du format, des
+// textes, de la visibilité et des réglages, figés selon l'envoi et la sortie.
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { deleteCaptions, patchTarget, uploadPostVideo, type Target } from '../../lib/api'
@@ -11,14 +11,15 @@ import { useSession } from '../../lib/session'
 import { uploadCover } from '../../lib/upload'
 import { isRotationCancelled } from '../../core/storage.ts'
 import {
-  YT_CATEGORIES, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT, onlineEditable, visibilityChoices,
-  type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
+  YT_CATEGORIES, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT, chosenFormat, formatChoices, fromApi,
+  onlineEditable, visibilityChoices, type YouTubeFormatChoice, type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
 } from '../../core/youtube.ts'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { askRotation } from '../storage'
 import { pickCoverFile, pickVideoFile } from './compose-pickers'
 import { openLink } from './media'
+import { YouTubeFormatField } from './Panels'
 import { Check, Choice, DateTimeField } from './ui'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import {
@@ -36,12 +37,14 @@ export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, edi
 }) {
   const { config } = useSession()
   const view = youtubeTargetView(item, { targets, duration, config, canEdit, video })
+  const choice = formatChoices(duration, config)
   if (editing) {
-    return <EditForm item={item} view={view}
+    return <EditForm item={item} view={view} choice={choice}
       onDone={() => { onEdit(false); onChanged() }} onCancel={() => onEdit(false)} />
   }
   return (
     <View style={{ gap: space.md }}>
+      {video ? <Txt small muted>{t('Format : {format}', { format: chosenFormat(fromApi(item.options || {}).format, choice) === 'long' ? t('Vidéo') : t('Short') })}</Txt> : null}
       <UploadStep view={view} />
       {view.studio ? <StudioLink url={view.studio} /> : null}
       <Captions item={item} view={view} busy={busy} act={act} canAdd={canEdit && !!config?.features?.youtube_captions} />
@@ -171,8 +174,8 @@ function Actions({ item, view, busy, act, onEdit }: { item: Target; view: YouTub
   )
 }
 
-function EditForm({ item, view, onDone, onCancel }: {
-  item: Target; view: YouTubeTargetView; onDone: () => void; onCancel: () => void
+function EditForm({ item, view, choice, onDone, onCancel }: {
+  item: Target; view: YouTubeTargetView; choice: YouTubeFormatChoice; onDone: () => void; onCancel: () => void
 }) {
   const { config } = useSession()
   const [from] = useState(() => new Date(item.scheduled_at))
@@ -195,7 +198,7 @@ function EditForm({ item, view, onDone, onCancel }: {
   return (
     <View style={{ gap: space.md }}>
       {view.released ? null : <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} />}
-      <MainFields o={o} set={set} busy={busy} released={view.released} uploaded={view.uploaded} />
+      <MainFields o={o} set={set} busy={busy} released={view.released} uploaded={view.uploaded} choice={choice} />
       <YouTubeStudioFields o={o} busy={busy} set={set} {...studioFieldsShown(config, view.released)} />
       {problems.length ? <Msg kind="err">{problems.map(p => t(p)).join(' ')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
@@ -207,12 +210,15 @@ function EditForm({ item, view, onDone, onCancel }: {
   )
 }
 
-function MainFields({ o, set, busy, released, uploaded }: {
-  o: YouTubeOpts; set: (p: Partial<YouTubeOpts>) => void; busy: boolean; released: boolean; uploaded: boolean
+function MainFields({ o, set, busy, released, uploaded, choice }: {
+  o: YouTubeOpts; set: (p: Partial<YouTubeOpts>) => void; busy: boolean; released: boolean; uploaded: boolean; choice: YouTubeFormatChoice
 }) {
   const notifyFrozen = !onlineEditable('notify_subscribers', released, uploaded)
+  const formatFrozen = !onlineEditable('format', released, uploaded)
   return (
     <>
+      <YouTubeFormatField format={o.format} choice={choice} disabled={busy || formatFrozen} hint={formatFrozen ? YT_NOTIFY_FROZEN_HINT : undefined}
+        onChange={format => set({ format })} />
       <Field label={t('Titre YouTube')} value={o.title} maxLength={YT_TITLE_MAX} editable={!busy} onChangeText={v => set({ title: v })}
         hint={`${o.title.length} / ${YT_TITLE_MAX}`} />
       <Field label={t('Description YouTube')} value={o.description} editable={!busy} multiline onChangeText={v => set({ description: v })}

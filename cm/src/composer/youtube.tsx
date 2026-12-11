@@ -1,8 +1,12 @@
-// YouTube dans la Nouvelle publication : Short, ou vidéo longue si le serveur l'accepte (miniature choisie). Titre,
+// YouTube dans la Nouvelle publication : Short, ou vidéo longue si le serveur l'accepte (au choix jusqu'à la limite des
+// Shorts, imposée au-delà ; miniature choisie). Titre,
 // visibilité, description, mots-clés, public enfant (obligatoire), options de YouTube Studio, sous-titres envoyés une
 // fois la publication créée. Règles et conversions : youtube-options.ts et core/youtube.ts.
 import { getPost, putCaptions, type Account } from '../api'
-import { categoryLabel, licenseLabel, visibilityLabel, YT_DESCRIPTION_MAX_BYTES, YT_TITLE_MAX, YT_VISIBILITIES } from '../core/youtube.ts'
+import {
+  categoryLabel, formatAsked, formatChoices, licenseLabel, visibilityLabel, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
+  YT_VISIBILITIES, type YouTubeFormat, type YouTubeFormatChoice,
+} from '../core/youtube.ts'
 import { t } from '../i18n'
 import { OwnText, Section, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
@@ -17,9 +21,11 @@ type YouTubePanelProps = PanelBase<YouTubeOpts> & Pick<PanelExtras, 'media'> & P
 
 /** Parcours (sans `config` ni `image`) : ni miniature à choisir, ni playlists, ni sous-titres. */
 export function YouTubePanel({ account, o, busy, set, common, media, config, duration, image }: YouTubePanelProps) {
-  const long = isLongUpload({ duration: duration ?? media.duration, config })
+  const d = duration ?? media.duration
+  const long = isLongUpload({ duration: d, config, format: o.format })
   return (
     <Section title="YouTube" aside={long ? t('Vidéo sur {name}', { name: account.name }) : t('Short sur {name}', { name: account.name })}>
+      <FormatField name={`yt-format-${account.id}`} format={o.format} choice={formatChoices(d, config)} disabled={busy} onChange={format => set({ format })} />
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <label className="field grow" style={{ flex: '1 1 220px' }}>{t('Titre YouTube')}
           <input className="input" value={o.title || common.title.slice(0, YT_TITLE_MAX)} maxLength={YT_TITLE_MAX} disabled={busy} onChange={e => set({ title: e.target.value === common.title ? '' : e.target.value })} placeholder={t('Le titre de la vidéo')} />
@@ -44,6 +50,28 @@ export function YouTubePanel({ account, o, busy, set, common, media, config, dur
                  imageHint={t('JPEG ou PNG, 1280 × 720 conseillé. Même image pour toute la publication, couverture Instagram comprise.')} />
         : <Thumb busy={busy} note={long ? t('Choisie par YouTube dans la vidéo.') : t('YouTube choisit lui-même l’image des Shorts : l’API ne permet pas de la choisir.')} />}
     </Section>
+  )
+}
+
+/** Short ou vidéo, quand les deux sont possibles (ou qu'un Short trop long est à corriger) ; rien sinon. */
+export function FormatField({ name, format, choice, disabled, hint, onChange }: {
+  name: string; format: YouTubeFormat; choice: YouTubeFormatChoice; disabled: boolean
+  /** Remplace la règle de YouTube (champ figé). */
+  hint?: string
+  onChange: (f: YouTubeFormat) => void
+}) {
+  if (!formatAsked(format, choice)) return null
+  const value = format === 'long' ? 'long' : 'short'
+  return (
+    <fieldset className="col" style={{ gap: 4 }}>
+      <legend>{t('Format')}</legend>
+      <div className="row" style={{ gap: 20 }}>
+        {YT_FORMATS.map(([f, l]) => (
+          <label key={f} className="check"><input type="radio" name={name} checked={value === f} disabled={disabled} onChange={() => onChange(f)} />{t(l)}</label>
+        ))}
+      </div>
+      <span className="field-hint">{t(hint ?? YT_FORMAT_HINT)}</span>
+    </fieldset>
   )
 }
 
@@ -75,9 +103,9 @@ export const youtubeComposer: ComposerDef<YouTubeOpts> = {
   requiresKids: true,
   problems: (y, { duration, config }) => problemsOf(y, { duration, config }).map(p => t(p)),
   recap: (y, { title, caption, duration, config, hasCover }) => {
-    const long = isLongUpload({ duration, config })
+    const long = isLongUpload({ duration, config, format: y.format })
     const playlists = parsePlaylists(y.playlistText)
-    return [[t('Titre'), textOr(y.title, title)], [t('Description'), textOr(y.description, caption)],
+    return [[t('Format'), long ? t('Vidéo') : t('Short')], [t('Titre'), textOr(y.title, title)], [t('Description'), textOr(y.description, caption)],
       [t('Visibilité'), t(visibilityLabel(y.visibility))], [t('Catégorie'), t(categoryLabel(y.category))], [t('Licence'), t(licenseLabel(y.license))],
       [t('Pour les enfants'), y.kids ? yesNo(y.kids === 'yes') : t('à indiquer')], [t('Contenu IA'), yesNo(y.synthetic)],
       [t('Miniature'), long && hasCover ? t('image choisie') : t('choisie par YouTube')],

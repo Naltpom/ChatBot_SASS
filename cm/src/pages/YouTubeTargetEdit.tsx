@@ -1,18 +1,19 @@
-// Planning, carte d'une cible YouTube : avancement de l'envoi, lien de YouTube Studio, sous-titres, playlists et premier
-// commentaire avec leur état, miniature d'une vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier »
-// après ; « Modifier » ouvre textes, visibilité et options de Studio (PATCH /targets/{id}), avec les champs que YouTube
-// ne laisse plus changer figés.
+// Planning, carte d'une cible YouTube : format (Short ou vidéo), avancement de l'envoi, lien de YouTube Studio,
+// sous-titres, playlists et premier commentaire avec leur état, miniature d'une vidéo longue, remplacement de la vidéo
+// avant la sortie, « Dépublier » après ; « Modifier » ouvre format, textes, visibilité et options de Studio (PATCH /targets/{id}), avec les champs que
+// YouTube ne laisse plus changer figés.
 // Décisions : youtube-target-logic.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
 import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post } from '../api'
 import {
-  visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
+  formatChoices, fromApi, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
 } from '../core/youtube.ts'
 import { Icon, Msg } from '../components/ui'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { askRotation, depositError } from '../components/Storage'
 import { OwnText } from '../composer/parts'
+import { FormatField } from '../composer/youtube'
 import { YouTubeStudioFields } from '../composer/YouTubeStudioFields'
 import { captionsProblems, isLongUpload, type YouTubeOpts } from '../composer/youtube-options'
 import { fmtDateTime, toLocalInput } from '../format'
@@ -34,14 +35,15 @@ interface Props {
 }
 
 export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onChanged }: Props) {
-  if (editing) return <TargetForm item={item} common={common} onDone={() => { onEditing(false); onChanged() }} onCancel={() => onEditing(false)} />
+  if (editing) return <TargetForm item={item} common={common} duration={post?.duration_sec} onDone={() => { onEditing(false); onChanged() }} onCancel={() => onEditing(false)} />
   return <TargetPanel item={item} post={post} onEdit={() => onEditing(true)} onChanged={onChanged} />
 }
 
 function TargetPanel({ item, post, onEdit, onChanged }: { item: TargetItem; post: Post | null | undefined; onEdit: () => void; onChanged: () => void }) {
   const { config } = useSession()
   const s = targetState(item)
-  const can = targetActions(item, { config, postTargets: post?.targets ?? null, long: isLongUpload({ duration: post?.duration_sec, config }) })
+  const long = isLongUpload({ duration: post?.duration_sec, config, format: fromApi(item.options).format })
+  const can = targetActions(item, { config, postTargets: post?.targets ?? null, long })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
@@ -57,9 +59,10 @@ function TargetPanel({ item, post, onEdit, onChanged }: { item: TargetItem; post
   const buttons = can.editOnline || can.cover || can.replace || can.unpublish
   const pct = progress == null ? null : Math.round(progress * 100)
   const { playlists, firstComment } = s.statuses
-  if (!s.step && !s.studio && !can.captions && !buttons && !playlists.length && !firstComment) return null
+  if (!post && !s.step && !s.studio && !can.captions && !buttons && !playlists.length && !firstComment) return null
   return (
     <div className="col" style={{ gap: 8 }}>
+      {post && <p className="small muted" style={{ margin: 0 }}>{t('Format : {format}', { format: long ? t('Vidéo') : t('Short') })}</p>}
       {s.step && <p className="small strong" role="status" style={{ margin: 0 }}>{t(YT_UPLOAD_STEP_TEXT[s.step], { date: fmtDateTime(s.upload?.publish_at || item.scheduled_at) })}</p>}
       {s.upload?.age_restricted && <p className="small muted" style={{ margin: 0 }}>{t('Restriction d’âge posée dans YouTube Studio.')}</p>}
       {s.studio && <a className="linkbtn" href={s.studio} target="_blank" rel="noreferrer">{t('Ouvrir dans YouTube Studio')} <Icon name="external" size={14} /></a>}
@@ -161,7 +164,9 @@ function Captions({ targetId, captions, busy, act }: { targetId: number; caption
   )
 }
 
-function TargetForm({ item, common, onDone, onCancel }: { item: TargetItem; common: string; onDone: () => void; onCancel: () => void }) {
+function TargetForm({ item, common, duration, onDone, onCancel }: {
+  item: TargetItem; common: string; duration: number | null | undefined; onDone: () => void; onCancel: () => void
+}) {
   const { config } = useSession()
   const s = targetState(item)
   const [initial] = useState(() => ({ opts: initialOpts(item.options, s.released), when: toLocalInput(new Date(item.scheduled_at)) }))
@@ -170,6 +175,7 @@ function TargetForm({ item, common, onDone, onCancel }: { item: TargetItem; comm
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const frozen = frozenOpts(s.released, s.uploaded)
+  const formatFrozen = !onlineEditable('format', s.released, s.uploaded)
   const set = (p: Partial<YouTubeOpts>) => setO(v => ({ ...v, ...withoutFrozen(p, frozen) }))
   const problems = editProblems(o, when, config)
   const save = async () => {
@@ -181,6 +187,8 @@ function TargetForm({ item, common, onDone, onCancel }: { item: TargetItem; comm
   return (
     <div className="col" style={{ gap: 10 }}>
       {!s.released && <label className="field">{t('Date et heure')}<input className="input" type="datetime-local" value={when} disabled={busy} onChange={e => setWhen(e.target.value)} /></label>}
+      <FormatField name={`yt-format-${item.id}`} format={o.format} choice={formatChoices(duration, config)} disabled={busy || formatFrozen}
+                   hint={formatFrozen ? YT_NOTIFY_FROZEN_HINT : undefined} onChange={format => set({ format })} />
       <TextFields o={o} set={set} busy={busy} common={common} title={item.title} released={s.released} name={`yt-kids-${item.id}`} />
       <YouTubeStudioFields o={o} set={set} busy={busy} playlistsOn={config?.features?.youtube_playlists === true} captionsOn={false}
                            frozen={{ notify: frozen.includes('notify'), firstComment: frozen.includes('firstComment') }} />

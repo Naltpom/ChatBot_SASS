@@ -2,6 +2,12 @@
 // YouTube : panneau de la Nouvelle publication (composer/youtube.tsx, YouTubeStudioFields.tsx, youtube-options.ts) et
 // libellés, problèmes et étapes d'avancement de core/youtube.ts.
 const EN: Record<string, string> = {
+  'Short': 'Short',
+  'YouTube range lui-même en Short toute vidéo verticale ou carrée de 3 min au plus, même en « Vidéo ».':
+    'YouTube itself files any vertical or square video of 3 min or less as a Short, even as “Video”.',
+  'MP4 ou MOV, vertical ou horizontal, {max} au plus': 'MP4 or MOV, vertical or horizontal, {max} max',
+  'un Short dure 3 min au plus : choisissez « Vidéo ».': 'a Short is 3 min max: choose “Video”.',
+  'Format : {format}': 'Format: {format}',
   'Vidéo sur {name}': 'Video on {name}',
   'Une image en 16:9, sinon YouTube choisit une image de la vidéo.': 'A 16:9 image, otherwise YouTube picks a frame from the video.',
   'JPEG ou PNG, 1280 × 720 conseillé. Même image pour toute la publication, couverture Instagram comprise.':

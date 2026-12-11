@@ -3,6 +3,12 @@
 // (passés à t() par variable, contrôlés par lib/platforms.test.ts).
 const EN: Record<string, string> = {
   'Short': 'Short',
+  'YouTube range lui-même en Short toute vidéo verticale ou carrée de 3 min au plus, même en « Vidéo ».':
+    'YouTube itself files any vertical or square video of 3 min or less as a Short, even as “Video”.',
+  'MP4 ou MOV, vertical ou horizontal, {max} au plus': 'MP4 or MOV, vertical or horizontal, {max} max',
+  'un Short dure 3 min au plus : choisissez « Vidéo ».': 'a Short is 3 min max: choose “Video”.',
+  '{account} : un Short dure 3 min au plus : choisissez « Vidéo ».': '{account}: a Short is 3 min max: choose “Video”.',
+  'Format : {format}': 'Format: {format}',
   'Planifiée': 'Scheduled',
   'Licence YouTube standard': 'Standard YouTube License',
   'Creative Commons – Attribution': 'Creative Commons – Attribution',
