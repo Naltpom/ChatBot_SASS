@@ -3,8 +3,9 @@ rafraîchissement des jetons, nettoyage des fichiers temporaires.
 
 - `launch(post_id)` : après le clic « Publier » et la validation serveur, envoie
   la vidéo à TikTok (init Direct Post ou brouillon, puis PUT séquentiel des
-  chunks depuis le fichier temporaire), supprime le fichier (succès comme
-  échec), puis suit le statut quelques minutes.
+  chunks depuis le fichier temporaire, ou depuis la vidéo de la publication cm
+  lue sans copie), supprime le fichier temporaire (succès comme échec), puis
+  suit le statut quelques minutes.
 - `scheduler_loop()` : boucle planifiée (1 tick / min, un seul worker par tick
   via un jeton Redis à usage unique) : refresh des jetons proches de
   l'expiration (compte marqué « à reconnecter » si le refresh échoue), suivi
@@ -19,7 +20,7 @@ import os
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Callable, Optional
+from typing import BinaryIO, Callable, Optional
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,6 +103,25 @@ async def _cm_post_id(db: AsyncSession, post) -> Optional[int]:
     return (await db.execute(select(CmTarget.post_id).where(CmTarget.tiktok_post_id == post.id).limit(1))).scalar_one_or_none()
 
 
+async def _open_video(db: AsyncSession, post: TikTokPost) -> BinaryIO:
+    """Vidéo à envoyer : fichier temporaire reçu par chapote.fr, sinon vidéo de la publication cm ouverte sans copie
+    (`cm_jobs.open_media`). FileNotFoundError si elle manque."""
+    if post.tmp_path:
+        return open(post.tmp_path, "rb")
+    from src.models.cm import CmPost, CmTarget
+    from src.services import cm_jobs                # cm_jobs importe les adaptateurs, qui importent ce module
+    source = (await db.execute(select(CmPost.media_path).join(CmTarget, CmTarget.post_id == CmPost.id)
+                               .where(CmTarget.tiktok_post_id == post.id).limit(1))).scalar_one_or_none()
+    if not source:
+        raise FileNotFoundError("vidéo de la publication cm introuvable")
+    return await asyncio.to_thread(cm_jobs.open_media, source)
+
+
+def _read_at(f: BinaryIO, offset: int, size: int) -> bytes:
+    f.seek(offset)
+    return f.read(size)
+
+
 # --------------------------------------------------------------------------
 # Envoi d'une publication
 # --------------------------------------------------------------------------
@@ -124,8 +144,8 @@ def post_info(post: TikTokPost) -> dict:
 
 
 async def process_post(db: AsyncSession, post: TikTokPost) -> None:
-    """Init TikTok + envoi des chunks depuis le fichier temporaire. Le fichier
-    est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
+    """Init TikTok + envoi des chunks depuis le fichier temporaire ou la vidéo cm, un chunk à la fois en mémoire. Le
+    fichier temporaire est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
     if post.status != POST_QUEUED:
         return
     # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
@@ -163,11 +183,10 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
             return
 
         chunk_size, total = tt.chunk_plan(post.video_size)
-        with open(post.tmp_path, "rb") as f:
+        with await _open_video(db, post) as f:
             for i in range(total):
                 start, end = tt.chunk_range(i, chunk_size, total, post.video_size)
-                f.seek(start)
-                content = f.read(end - start + 1)
+                content = await asyncio.to_thread(_read_at, f, start, end - start + 1)
                 await tt.put_chunk(data["upload_url"], content, start, end,
                                    post.video_size, post.mime_type)
         post.status = POST_PROCESSING
