@@ -20,6 +20,7 @@ import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPort
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
+import { consentWindowAllowed } from './consent-logic'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
@@ -225,9 +226,6 @@ function ClipMakerRedirect() {
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
-/** Pages où le bandeau d'accord ne s'affiche jamais (conversion, retours de connexion, réglage déjà dans la page). */
-const NO_CONSENT = /^\/(connexion|inscription|register|mot-de-passe-oublie|privacy)$|\/callback$/
-
 function Shell() {
   const { me, ready, launch, launchStatus, sessionError, refresh } = useSession()
   const { pathname } = useLocation()
@@ -270,21 +268,19 @@ function Shell() {
   // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
+  const consent = consentWindowAllowed(pathname, mode === 'maintenance') && <ConsentBanner />
   // Demandes de confirmation (confirmDialog) : leur hôte est monté ici aussi.
-  if (journey && mode !== 'maintenance') return <><JourneyPage journey={journey} /><ConfirmHost /></>
-  if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost /></>
+  if (journey && mode !== 'maintenance') return <><JourneyPage journey={journey} /><ConfirmHost />{consent}</>
+  if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost />{consent}</>
   return (
     <>
       {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
       {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
       <ConfirmHost />
+      {consent}
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
           Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
-      {/* Accord pour les cookies de mesure, au bon moment (ConsentBanner) : jamais sur la connexion, l'inscription, un
-          retour de connexion ni /privacy (le même choix y est déjà, section #cookies) ; en liste d'attente, seulement
-          après le ticket (le questionnaire ne le demande pas). La mesure reste anonyme d'ici là. */}
-      {mode !== 'maintenance' && !NO_CONSENT.test(pathname) && <ConsentBanner landing={!me && pathname === '/'} />}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )

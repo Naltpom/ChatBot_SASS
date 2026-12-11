@@ -36,10 +36,11 @@ const EN: Record<string, string> = {
   'Déconnecter les autres': 'Sign out the others',
   // Bulle de l'assistant (ChapoteAssistant) : info-bulle
   'Une question ? Demandez à l’assistant': 'A question? Ask the assistant',
-  // Bandeau d'accord de la mesure d'audience (components/ConsentBanner.tsx)
+  // Fenêtre d'accord de la mesure d'audience (components/ConsentBanner.tsx)
   'Cookies de mesure': 'Analytics cookies',
   'En savoir plus': 'Learn more',
-  'Des cookies pour mesurer l’audience et améliorer Chapote CM ?': 'Cookies to measure our audience and improve Chapote CM?',
+  'Votre choix pour les cookies': 'Your choice about cookies',
+  'Des cookies de mesure (PostHog, Microsoft Clarity) nous aident à voir comment Chapote CM est utilisé, pour l’améliorer. Refuser ne vous prive de rien.': 'Analytics cookies (PostHog, Microsoft Clarity) help us see how Chapote CM is used, so we can improve it. Declining takes nothing away from you.',
   'Vous avez accepté les cookies de mesure (PostHog, Microsoft Clarity) sur cet appareil.': 'You accepted analytics cookies (PostHog, Microsoft Clarity) on this device.',
   'Vous avez refusé les cookies de mesure sur cet appareil : seule une mesure anonyme, sans cookie, reste active.': 'You declined analytics cookies on this device: only anonymous, cookie-free measurement remains active.',
   'Vous n’avez pas encore fait de choix : seule une mesure anonyme, sans cookie, est active.': 'You haven’t chosen yet: only anonymous, cookie-free measurement is active.',

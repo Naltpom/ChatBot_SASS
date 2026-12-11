@@ -1,16 +1,14 @@
-// Bandeau d'accord pour la mesure d'audience (src/analytics.ts, docs/ANALYTICS.md) : une phrase, « En savoir plus »,
-// deux boutons de même poids (Refuser / Accepter) ; un cookie tombe dans le bandeau et rebondit (rien si l'appareil
-// demande moins d'animations). Sans réponse, la mesure reste anonyme et sans cookie.
-// Au bon moment seulement (Nathan, 04/12/2026) : juste après un moment positif (askConsent, analytics.ts), ou, pour un
-// visiteur de la page d'accueil (`landing`), après 20 s. Où il n'a rien à faire (connexion, inscription, /privacy…),
-// le parent ne le monte pas.
+// Fenêtre d'accord des cookies de mesure (analytics.ts, docs/ANALYTICS.md) : feuille gardée qui ne se ferme que par
+// Refuser ou Accepter, deux boutons de même format, Refuser d'abord, focus initial sur la feuille et non sur Accepter
+// (refuser doit être aussi simple qu'accepter). Ni croix ni Échap : fermer sans choisir ne vaudrait pas accord.
+// Sans choix, la mesure reste anonyme et sans cookie. Pages où elle n'a pas sa place : consent-logic.ts.
 // `ConsentSettings` : le choix, modifiable à tout moment depuis la page Confidentialité.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { consentAsked, consentNeeded, getConsent, onConsent, onConsentAsk, setConsent, type Consent } from '../analytics'
+import { consentNeeded, getConsent, onConsent, setConsent, type Consent } from '../analytics'
+import { CONSENT_CLASS, otherModalOpen } from '../consent-logic'
 import { t } from '../i18n'
-
-const LANDING_MS = 20_000
+import { Sheet } from './ui'
 
 function useConsent(): Consent {
   const [c, setC] = useState<Consent>(getConsent)
@@ -30,39 +28,42 @@ function Cookie() {
   )
 }
 
-export default function ConsentBanner({ landing = false }: { landing?: boolean }) {
+function subscribeDialogs(onChange: () => void): () => void {
+  const mo = new MutationObserver(onChange)
+  mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'], childList: true })
+  return () => mo.disconnect()
+}
+const othersOpen = () => otherModalOpen(document.querySelectorAll('dialog[open]'))
+const waitOnServer = () => true
+// Feuille gardée : `Sheet` n'appelle pas `onClose`, seuls les deux boutons ferment.
+const stayOpen = () => undefined
+
+export default function ConsentBanner() {
   const c = useConsent()
-  const [asked, setAsked] = useState(consentAsked)
-  useEffect(() => onConsentAsk(() => setAsked(true)), [])
-  useEffect(() => {
-    if (!landing || asked) return
-    const h = window.setTimeout(() => setAsked(true), LANDING_MS)
-    return () => window.clearTimeout(h)
-  }, [landing, asked])
-  // Une fenêtre modale ouverte (ex. « Ton chrono » du ticket de la bêta) rend le reste de la page inactif : on attend
-  // qu'elle se ferme, sinon les boutons seraient visibles mais pas cliquables.
-  const [modal, setModal] = useState(false)
-  useEffect(() => {
-    if (!asked) return
-    const check = () => setModal(!!document.querySelector('dialog[open]'))
-    check()
-    const mo = new MutationObserver(check)
-    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'], childList: true })
-    return () => mo.disconnect()
-  }, [asked])
-  if (c !== null || !consentNeeded() || !asked || modal) return null
+  if (c !== null || !consentNeeded()) return null
+  return <ConsentWindow />
+}
+
+function ConsentWindow() {
+  // Une autre modale (« Ton chrono » de la liste d'attente, une confirmation) rend le reste de la page inerte : la
+  // feuille attend qu'elle se ferme, sinon elle passerait dessous ou la recouvrirait.
+  const waiting = useSyncExternalStore(subscribeDialogs, othersOpen, waitOnServer)
+  if (waiting) return null
   return (
-    <div className="consent" role="region" aria-label={t('Cookies de mesure')}>
-      <span className="consent-cookie"><Cookie /></span>
-      <p>
-        {t('Des cookies pour mesurer l’audience et améliorer Chapote CM ?')}{' '}
+    <Sheet role="alertdialog" className={CONSENT_CLASS} labelledBy="consent-title" describedBy="consent-text" locked onClose={stayOpen}>
+      <div className="consent-head">
+        <Cookie />
+        <h1 id="consent-title" className="sheet-title">{t('Votre choix pour les cookies')}</h1>
+      </div>
+      <p id="consent-text" className="consent-text">
+        {t('Des cookies de mesure (PostHog, Microsoft Clarity) nous aident à voir comment Chapote CM est utilisé, pour l’améliorer. Refuser ne vous prive de rien.')}{' '}
         <Link to="/privacy#cookies">{t('En savoir plus')}</Link>
       </p>
       <div className="consent-btns">
-        <button type="button" className="btn btn-sm" onClick={() => setConsent('non')}>{t('Refuser')}</button>
-        <button type="button" className="btn btn-sm" onClick={() => setConsent('oui')}>{t('Accepter')}</button>
+        <button type="button" className="btn" onClick={() => setConsent('non')}>{t('Refuser')}</button>
+        <button type="button" className="btn" onClick={() => setConsent('oui')}>{t('Accepter')}</button>
       </div>
-    </div>
+    </Sheet>
   )
 }
 
