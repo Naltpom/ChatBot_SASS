@@ -169,7 +169,7 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
 
 export type IconName = 'left' | 'right' | 'down' | 'up' | 'upload' | 'refresh' | 'external' | 'home' | 'calendar' | 'chart'
   | 'users' | 'plus' | 'close' | 'video' | 'eye' | 'eye-off' | 'heart' | 'comment' | 'share' | 'bookmark' | 'check'
-  | 'layers' | 'clock' | 'logout' | 'grid' | 'list' | 'trend' | 'edit' | 'trash' | 'bolt' | 'shield' | 'link' | 'menu' | 'search' | 'star' | 'settings' | 'folder' | 'info' | 'download' | 'bell'
+  | 'layers' | 'copy' | 'clock' | 'logout' | 'grid' | 'list' | 'trend' | 'edit' | 'trash' | 'bolt' | 'shield' | 'link' | 'menu' | 'search' | 'star' | 'settings' | 'folder' | 'info' | 'download' | 'bell'
   | 'image' | 'text' | 'tag' | 'mic'
   | 'play' | 'type' | 'story' | 'music' | 'pilcrow' | 'thread' | 'file'
 
@@ -202,6 +202,7 @@ const PATHS: Record<IconName, string> = {
   bookmark: 'M6 3h12v18l-6-4-6 4z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   layers: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5',
+  copy: 'M9 9h10v10H9zM5 15V5h10',
   clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   logout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',

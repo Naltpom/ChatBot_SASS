@@ -2,13 +2,15 @@
 // ne peuvent pas recevoir ce type.
 import { useId } from 'react'
 import { PLATFORM_LABEL, type Account, type PostKind } from '../api'
-import { BY_ACCOUNT } from '../core/post-kinds.ts'
+import { BY_ACCOUNT, formatRule, type RuleFormat } from '../core/post-kinds.ts'
 import { isPlatform } from '../core/platforms.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Sheet } from '../components/ui'
 import { num } from '../format'
 import { t } from '../i18n'
-import { kindAccounts, kindInfo, ruleText, type AccountOff, type KindInfo } from './kind-info-logic'
+import { kindAccounts, kindInfo, type AccountOff, type KindInfo } from './kind-info-logic'
+
+const FORMAT: RuleFormat = { t, num }
 
 function offText(off: AccountOff, kind: string, platform: string): string {
   return off === 'routine'
@@ -28,7 +30,7 @@ function Platforms({ info }: { info: KindInfo }) {
             <ul className="kind-info-rules small">
               {p.rules.map(r => (
                 <li key={`${r.key}:${r.text}`}>
-                  {ruleText(r, t, num)}{r.byAccount && <span className="muted"> · {t(BY_ACCOUNT)}</span>}
+                  {formatRule(r, FORMAT)}{r.byAccount && <span className="muted"> · {t(BY_ACCOUNT)}</span>}
                 </li>
               ))}
             </ul>
@@ -53,7 +55,7 @@ export function KindInfoSheet({ kind, postKinds, maxUploadBytes, accounts, onClo
       <section className="col" style={{ gap: 8 }} aria-labelledby={`${id}-nets`}>
         <h2 id={`${id}-nets`} className="kind-info-h">{t('Réseaux')}</h2>
         <Platforms info={info} />
-        {info.upload.map(r => <p key={r.key} className="small muted kind-info-upload">{t('Tous les réseaux : {rule}', { rule: ruleText(r, t, num) })}</p>)}
+        {info.upload.map(r => <p key={r.key} className="small muted kind-info-upload">{t('Tous les réseaux : {rule}', { rule: formatRule(r, FORMAT) })}</p>)}
       </section>
       {rows.length > 0 && (
         <section className="col" style={{ gap: 8 }} aria-labelledby={`${id}-accounts`}>

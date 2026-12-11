@@ -1,15 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Account, Config } from '../../lib/api'
-import { POST_KIND_ORDER, kindRules } from '../../core/post-kinds.ts'
+import { KIND_ICON, POST_KIND_ORDER, kindRules, type RuleFormat } from '../../core/post-kinds.ts'
 import { PATHS } from '../../ui/icons.ts'
-import { KIND_ICON, kindInfo, ruleLine, ruleSize, type InfoFormat } from './kind-info.ts'
+import { kindInfo, ruleLine } from './kind-info.ts'
 
 const fill = (fr: string, vars?: Record<string, string | number>) =>
   vars ? fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : fr
-const F: InfoFormat = { t: fill, number: String }
+const F: RuleFormat = { t: fill, num: String }
 
 const config = {
   max_upload_bytes: 500 * 1024 ** 2,
@@ -52,16 +50,11 @@ test('phrases = règles du référentiel, valeurs formatées', () => {
   assert.ok(linkedin.includes('Fichier de 75 Ko à 500 Mo'))
 })
 
-test('tailles en Ko, Mo, Go', () => {
-  assert.equal(ruleSize(76800, F), '75 Ko')
-  assert.equal(ruleSize(8 * 1024 ** 2, F), '8 Mo')
-  assert.equal(ruleSize(1024 ** 3, F), '1 Go')
-  assert.equal(ruleSize(1.5 * 1024 ** 3, F), '1.5 Go')
-})
-
-test('plafond d’envoi : celui du serveur, aucun pour un type sans fichier', () => {
-  assert.equal(kindInfo('video', config, [], F).upload?.text, 'Fichier de 500 Mo au plus')
-  assert.equal(kindInfo('video', null, [], F).upload?.text, 'Fichier de 1 Go au plus')
+test('plafond d’envoi : celui du serveur sur la seule ligne globale, aucun pour un type sans fichier', () => {
+  const info = kindInfo('video', config, [], F)
+  assert.deepEqual(info.upload, { text: 'Tous les réseaux : Fichier de 500 Mo au plus', byAccount: null })
+  assert.ok(info.platforms[0].rules.some(r => r.text === 'Fichier de 1 Go au plus'))
+  assert.equal(kindInfo('video', null, [], F).upload?.text, 'Tous les réseaux : Fichier de 1 Go au plus')
   assert.equal(kindInfo('text', config, [], F).upload, null)
 })
 
@@ -76,15 +69,6 @@ test('comptes publiables : compatibles d’abord, incompatibles avec « Pas de �
   ])
 })
 
-test('textes de taille traduits', () => {
-  const dir = new URL('../../i18n/en/', import.meta.url).pathname
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2])
-  for (const k of ['{n} Ko', '{n} Mo', '{n} Go']) assert.ok(keys.has(k), k)
-})
-
-test('chaque type a une icône du jeu de l’app, distincte des autres', () => {
+test('chaque type a une icône du jeu de l’app', () => {
   for (const k of POST_KIND_ORDER) assert.ok(KIND_ICON[k] in PATHS, k)
-  assert.equal(new Set(Object.values(KIND_ICON)).size, POST_KIND_ORDER.length)
 })

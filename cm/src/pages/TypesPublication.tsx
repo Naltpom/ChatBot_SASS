@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { BY_ACCOUNT } from '../core/post-kinds.ts'
+import { BY_ACCOUNT, type RuleFormat } from '../core/post-kinds.ts'
 import { num } from '../format'
 import { t } from '../i18n'
 import { kindSections, uploadLines, type KindSection, type RuleLine } from './types-publication-logic'
@@ -13,6 +13,8 @@ import '../landing.css'
 import '../fonctionnalites.css'
 import '../vision.css'
 import '../types-publication.css'
+
+const FORMAT: RuleFormat = { t, num }
 
 function Rules({ rules }: { rules: RuleLine[] }) {
   return (
@@ -54,7 +56,7 @@ export default function TypesPublication() {
     document.title = t('Types de publication de Chapote CM : formats, durées et tailles par réseau')
     scrollToHash()
   }, [])
-  const sections = kindSections(t, num)
+  const sections = kindSections(FORMAT)
 
   return (
     <div className="lp fx vx">
@@ -82,7 +84,7 @@ export default function TypesPublication() {
               <p className="fx-view-note">{t('Les règles valent quand le réseau est ouvert sur votre compte : ce qui est disponible aujourd’hui (validation de Meta, audit de TikTok) est sur la page Fonctionnalités.')}</p>
               <Link to="/fonctionnalites" className="vx-link">{t('Voir ce qui est disponible aujourd’hui')} →</Link>
               <span className="fx-view-note">{t('Pour tout fichier envoyé à Chapote CM')}</span>
-              <Rules rules={uploadLines(t, num)} />
+              <Rules rules={uploadLines(FORMAT)} />
             </div>
           </div>
         </section>

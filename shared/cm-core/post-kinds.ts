@@ -77,8 +77,7 @@ export const POST_KIND_RULES: readonly PostKindRuleEntry[] = [
   // POST_KIND_RULES:fin
 ]
 
-/** Unité d'une valeur, formatée par chaque projet (durée : readableDuration ; octets, nombres, listes : à sa façon).
- *  null : clé oui / non, sans valeur affichée. */
+/** Unité d'une valeur, mise en forme par `formatRule`. null : clé oui / non, sans valeur affichée. */
 export type RuleUnit = 'sec' | 'bytes' | 'count' | 'chars' | 'list'
 export const LIMIT_UNITS: Readonly<Record<LimitKey, RuleUnit | null>> = {
   formats: 'list', duration_sec: 'sec', short_max_sec: 'sec', reel_max_sec: 'sec', unverified_max_sec: 'sec',
@@ -197,15 +196,20 @@ export function kindRules(kind: string, platform: string): KindRule[] {
   return entry ? phrases(entry) : []
 }
 
-/** Phrases de la ligne globale : taille d'un fichier envoyé à cm, tous types et réseaux confondus. */
-export function uploadRules(): KindRule[] {
-  const entry = RULE_BY_PAIR.get('*|*')
-  return entry ? phrases(entry) : []
-}
-
 const globalMax = RULE_BY_PAIR.get('*|*')?.limits.max_bytes
 /** Taille d'un fichier envoyé à cm, au plus (octets). */
 export const MAX_UPLOAD_BYTES = typeof globalMax === 'number' ? globalMax : 0
+
+/** Phrases de la ligne globale : taille d'un fichier envoyé à cm, tous types et réseaux confondus. `maxBytes` : plafond
+ *  du serveur (GET /config → max_upload_bytes), qui remplace celui du référentiel ; les tailles par réseau n'en
+ *  dépendent pas. */
+export function uploadRules(maxBytes?: number | null): KindRule[] {
+  const entry = RULE_BY_PAIR.get('*|*')
+  if (!entry) return []
+  return phrases(entry).map(r => (maxBytes && r.key === 'max_bytes'
+    ? { ...r, values: { max: { value: maxBytes, unit: 'bytes' } } }
+    : r))
+}
 
 export interface KindPlatform { platform: string; label: string; rules: KindRule[] }
 
@@ -224,6 +228,9 @@ export function kindPlatforms(kind: string, postKinds?: Partial<Record<string, r
       : { platform: p, label: p, rules: [] })
 }
 
+/** Un type prend-il un fichier (au moins une plateforme du référentiel en fixe les formats) ? */
+export const kindTakesFile = (kind: string): boolean => kindPlatforms(kind).some(p => p.rules.some(r => r.key === 'formats'))
+
 export const DURATION_TEXTS = { s: '{n} s', min: '{n} min', h: '{n} h' } as const
 
 /** Durée lisible : heures ou minutes entières quand elles tombent juste, sinon secondes. */
@@ -233,6 +240,52 @@ export function readableDuration(sec: number): { text: string; n: number } {
   return { text: DURATION_TEXTS.s, n: sec }
 }
 
+export const SIZE_TEXTS = { gb: '{n} Go', mb: '{n} Mo', kb: '{n} Ko', b: '{n} o' } as const
+
+/** Taille lisible en unités binaires, comme l'API : la plus grande unité atteinte, une décimale au plus. Les limites
+ *  du référentiel tombent juste (1 Go, 300 Mo, 75 Ko) : une unité qui arrondirait (« 0,3 Go », « 0 Mo ») les fausserait. */
+export function readableSize(bytes: number): { text: string; n: number } {
+  for (const [text, unit] of [[SIZE_TEXTS.gb, 1024 ** 3], [SIZE_TEXTS.mb, 1024 ** 2], [SIZE_TEXTS.kb, 1024]] as const) {
+    if (bytes >= unit) return { text, n: Math.round((bytes / unit) * 10) / 10 }
+  }
+  return { text: SIZE_TEXTS.b, n: bytes }
+}
+
+/** Traduction et écriture des nombres du projet qui affiche : textes français = clés. */
+export interface RuleFormat {
+  t: (text: string, values?: Record<string, string | number>) => string
+  num: (n: number) => string
+}
+
+export function formatDuration(sec: number, f: RuleFormat): string {
+  const d = readableDuration(sec)
+  return f.t(d.text, { n: f.num(d.n) })
+}
+
+export function formatBytes(bytes: number, f: RuleFormat): string {
+  const s = readableSize(bytes)
+  return f.t(s.text, { n: f.num(s.n) })
+}
+
+export function formatRuleValue(v: RuleValue, f: RuleFormat): string {
+  if (v.unit === 'list') return v.value.join(', ')
+  if (v.unit === 'sec') return formatDuration(v.value, f)
+  if (v.unit === 'bytes') return formatBytes(v.value, f)
+  return f.num(v.value)
+}
+
+/** Phrase finale d'une règle, la même sur la page publique, le site et l'app. La mention `BY_ACCOUNT` reste à part :
+ *  chaque écran la met en retrait à sa façon. */
+export function formatRule(rule: KindRule, f: RuleFormat): string {
+  return f.t(rule.text, Object.fromEntries(Object.entries(rule.values).map(([k, v]) => [k, formatRuleValue(v, f)])))
+}
+
+/** Icône de chaque type, nom commun aux jeux d'icônes du site et de l'app. */
+export const KIND_ICON = {
+  video: 'play', image: 'image', text: 'type', carousel: 'copy', story: 'story', audio: 'music', poll: 'list',
+  long_text: 'pilcrow', thread: 'thread', document: 'file',
+} as const satisfies Record<PostKind, string>
+
 /** Tous les textes (clés françaises) de ce module : chaque projet vérifie qu'ils ont leur anglais. */
 export const POST_KINDS_TEXTS: readonly string[] = [...new Set([
   ...POST_KINDS.flatMap(e => [e.label, e.description]),
@@ -241,4 +294,5 @@ export const POST_KINDS_TEXTS: readonly string[] = [...new Set([
   ...RULE_COMBINED.map(c => c.text),
   BY_ACCOUNT,
   ...Object.values(DURATION_TEXTS),
+  ...Object.values(SIZE_TEXTS),
 ])]

@@ -2,10 +2,9 @@
 // la fenêtre du type sans le choisir.
 import { useId, useState } from 'react'
 import type { Account, PostKind } from '../api'
-import { kindLabel } from '../core/post-kinds.ts'
+import { KIND_ICON, kindLabel } from '../core/post-kinds.ts'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
-import { KIND_ICON } from './kind-info-logic'
 import { KindInfoSheet } from './KindInfoSheet'
 
 export function KindGrid({ kinds, value, onChange, postKinds, maxUploadBytes, accounts }: {

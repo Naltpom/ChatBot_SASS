@@ -1,27 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { kindPlatforms, kindRules, POST_KIND_ORDER } from '../core/post-kinds.ts'
-import { accountOff, KIND_ICON, kindAccounts, kindInfo, readableSize, ruleText, SIZE_TEXTS, type Tr } from './kind-info-logic.ts'
+import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../core/post-kinds.ts'
+import { accountOff, kindAccounts, kindInfo } from './kind-info-logic.ts'
 
-const tr: Tr = (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m))
-const num = (n: number) => String(n)
+const F: RuleFormat = { t: (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m)), num: String }
+const text = (rules: readonly KindRule[]) => rules.map(r => formatRule(r, F))
 const POST_KINDS = {
   video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'],
   image: ['instagram', 'threads', 'facebook'],
   carousel: ['instagram', 'threads'],
 }
 const acc = (platform: string, patch: Record<string, unknown> = {}) => ({ platform, can_publish: true, mode: 'api', ...patch })
-
-test('une icône par type, toutes différentes', () => {
-  assert.deepEqual(Object.keys(KIND_ICON).sort(), [...POST_KIND_ORDER].sort())
-  assert.equal(new Set(Object.values(KIND_ICON)).size, POST_KIND_ORDER.length)
-  assert.deepEqual(KIND_ICON, {
-    video: 'play', image: 'image', text: 'type', carousel: 'layers', story: 'story', audio: 'music', poll: 'list',
-    long_text: 'pilcrow', thread: 'thread', document: 'file',
-  })
-})
 
 test('Instagram géré par la routine : grisé pour une image, avec le motif « Reel seulement »', () => {
   const routine = acc('instagram', { mode: 'routine', id: 1 }), api = acc('instagram', { id: 2 }), threads = acc('threads', { id: 3 })
@@ -61,34 +50,26 @@ test('phrases des règles : celles de kindRules, pour chaque type et réseau', (
   }
 })
 
-test('Vidéo sur YouTube : Short jusqu’à 3 min, vidéo jusqu’à 12 h, 15 min sans chaîne vérifiée', () => {
+test('Vidéo sur YouTube : Short jusqu’à 3 min, vidéo jusqu’à 12 h, 15 min sans chaîne vérifiée, selon le compte', () => {
   const youtube = kindInfo('video', POST_KINDS).platforms.find(p => p.platform === 'youtube')
   assert.ok(youtube)
-  assert.equal(ruleText(youtube.rules[1], tr, num), 'Short jusqu’à 3 min ; au-delà, vidéo jusqu’à 12 h (15 min si la chaîne n’est pas vérifiée)')
+  assert.deepEqual(text(youtube.rules).slice(0, 3), [
+    'Formats : MP4, MOV, WebM',
+    'Short jusqu’à 3 min ; au-delà, vidéo jusqu’à 12 h (15 min si la chaîne n’est pas vérifiée)',
+    'Fichier de 1 Go au plus',
+  ])
   assert.equal(youtube.rules[1].byAccount, true)
-  assert.equal(ruleText(youtube.rules[0], tr, num), 'Formats : MP4, MOV, WebM')
-  assert.equal(ruleText(youtube.rules[2], tr, num), 'Fichier de 1 Go au plus')
 })
 
-test('tailles : Go, Mo, Ko ; plafond du serveur pour les réseaux et l’envoi à cm', () => {
-  assert.deepEqual(readableSize(1073741824), { text: '{n} Go', n: 1 })
-  assert.deepEqual(readableSize(314572800), { text: '{n} Mo', n: 300 })
-  assert.deepEqual(readableSize(76800), { text: '{n} Ko', n: 75 })
-  assert.deepEqual(readableSize(1610612736), { text: '{n} Go', n: 1.5 })
-  const linkedin = kindInfo('video', { video: ['linkedin'] }).platforms[0]
-  assert.equal(linkedin.rules.map(r => ruleText(r, tr, num)).find(s => s.startsWith('Fichier')), 'Fichier de 75 Ko à 500 Mo')
-  const small = kindInfo('video', POST_KINDS, 500 * 1024 ** 2)
-  assert.deepEqual(small.upload.map(r => ruleText(r, tr, num)), ['Fichier de 500 Mo au plus'])
-  const tiktok = small.platforms.find(p => p.platform === 'tiktok')
-  assert.equal(tiktok?.rules.map(r => ruleText(r, tr, num)).find(s => s.startsWith('Fichier')), 'Fichier de 500 Mo au plus')
-  assert.deepEqual(kindInfo('video', POST_KINDS).upload.map(r => ruleText(r, tr, num)), ['Fichier de 1 Go au plus'])
+test('plafond du serveur : seulement sur la ligne « Tous les réseaux », tailles par réseau du référentiel', () => {
+  const small = kindInfo('video', { video: [...POST_KINDS.video, 'linkedin'] }, 500 * 1024 ** 2)
+  assert.deepEqual(text(small.upload), ['Fichier de 500 Mo au plus'])
+  for (const p of small.platforms) assert.deepEqual(p.rules, kindRules('video', p.platform), p.platform)
+  const sizes = (platform: string) => text(small.platforms.find(p => p.platform === platform)?.rules ?? []).filter(s => s.startsWith('Fichier'))
+  assert.deepEqual(sizes('tiktok'), ['Fichier de 1 Go au plus'])
+  assert.deepEqual(sizes('instagram'), ['Fichier de 300 Mo au plus'])
+  assert.deepEqual(sizes('linkedin'), ['Fichier de 75 Ko à 500 Mo'])
+  assert.deepEqual(text(kindInfo('video', POST_KINDS).upload), ['Fichier de 1 Go au plus'])
+  assert.deepEqual(text(kindInfo('video', POST_KINDS, null).upload), ['Fichier de 1 Go au plus'])
   assert.deepEqual(kindInfo('text', { text: ['threads'] }, 500 * 1024 ** 2).upload, [])
-})
-
-test('textes des tailles traduits en anglais', () => {
-  const dir = new URL('../i18n/en/', import.meta.url).pathname
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2])
-  assert.deepEqual(Object.values(SIZE_TEXTS).filter(s => !keys.has(s)), [])
 })

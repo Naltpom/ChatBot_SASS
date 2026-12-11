@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_IDS, type PostKind } from './platforms.ts'
 import {
-  BY_ACCOUNT, DURATION_TEXTS, LIMIT_KEYS, LIMIT_UNITS, MAX_UPLOAD_BYTES, POST_KIND_ORDER, POST_KIND_RULES, POST_KINDS,
-  POST_KINDS_PAGE, POST_KINDS_TEXTS, RULE_COMBINED, RULE_TEXTS, kindDescription, kindLabel, kindPlatforms, kindRules,
-  limitShape, readableDuration, uploadRules, type LimitKey, type LimitValue,
+  BY_ACCOUNT, DURATION_TEXTS, KIND_ICON, LIMIT_KEYS, LIMIT_UNITS, MAX_UPLOAD_BYTES, POST_KIND_ORDER, POST_KIND_RULES,
+  POST_KINDS, POST_KINDS_PAGE, POST_KINDS_TEXTS, RULE_COMBINED, RULE_TEXTS, SIZE_TEXTS, formatBytes, formatDuration,
+  formatRule, kindDescription, kindLabel, kindPlatforms, kindRules, kindTakesFile, limitShape, readableDuration,
+  readableSize, uploadRules, type LimitKey, type LimitValue, type RuleFormat,
 } from './post-kinds.ts'
 
 const ALL_KINDS: Record<PostKind, true> = {
@@ -100,9 +101,18 @@ test('plateforme ou type inconnus, ligne globale : sans règle', () => {
   assert.equal(kindDescription('hologram'), '')
 })
 
-test('ligne globale : taille d’un fichier envoyé à cm', () => {
+test('ligne globale : taille d’un fichier envoyé à cm, plafond du serveur à la place de celui du référentiel', () => {
   assert.equal(MAX_UPLOAD_BYTES, 1024 * 1024 * 1024)
-  assert.deepEqual(uploadRules(), [{ key: 'max_bytes', text: 'Fichier de {max} au plus', values: { max: { value: MAX_UPLOAD_BYTES, unit: 'bytes' } }, byAccount: false }])
+  const rule = (value: number) => [{ key: 'max_bytes', text: 'Fichier de {max} au plus', values: { max: { value, unit: 'bytes' } }, byAccount: false }]
+  assert.deepEqual(uploadRules(), rule(MAX_UPLOAD_BYTES))
+  assert.deepEqual(uploadRules(null), rule(MAX_UPLOAD_BYTES))
+  assert.deepEqual(uploadRules(0), rule(MAX_UPLOAD_BYTES))
+  assert.deepEqual(uploadRules(500 * 1024 ** 2), rule(500 * 1024 ** 2))
+})
+
+test('types qui prennent un fichier : ceux dont une plateforme fixe les formats', () => {
+  assert.deepEqual(POST_KIND_ORDER.filter(kindTakesFile), ['video', 'image', 'carousel', 'story', 'audio', 'document'])
+  assert.equal(kindTakesFile('hologram'), false)
 })
 
 test('plateformes d’un type : référentiel sans post_kinds, sinon post_kinds, ordre du registre, inconnue à la fin', () => {
@@ -125,6 +135,52 @@ test('durée lisible : heures, minutes ou secondes entières', () => {
   assert.deepEqual(readableDuration(3), { text: '{n} s', n: 3 })
 })
 
+test('taille lisible en unités binaires : la plus grande unité atteinte, une décimale au plus', () => {
+  assert.deepEqual(
+    [readableSize(1024 ** 3), readableSize(314572800), readableSize(8388608), readableSize(76800), readableSize(25), readableSize(1.5 * 1024 ** 3)],
+    [{ text: SIZE_TEXTS.gb, n: 1 }, { text: '{n} Mo', n: 300 }, { text: '{n} Mo', n: 8 }, { text: '{n} Ko', n: 75 }, { text: '{n} o', n: 25 }, { text: '{n} Go', n: 1.5 }],
+  )
+})
+
+const fill: RuleFormat['t'] = (text, values) => (values ? text.replaceAll(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m)) : text)
+const F: RuleFormat = { t: fill, num: n => String(n).replace('.', ',') }
+const sentences = (kind: string, platform: string) => kindRules(kind, platform).map(r => formatRule(r, F))
+
+test('mise en forme : durées, tailles, nombres avec la fonction du projet', () => {
+  assert.equal(formatBytes(76800, F), '75 Ko')
+  assert.equal(formatBytes(314572800, F), '300 Mo')
+  assert.equal(formatBytes(1024 ** 3, F), '1 Go')
+  assert.equal(formatBytes(1.5 * 1024 ** 3, F), '1,5 Go')
+  assert.equal(formatDuration(43200, F), '12 h')
+  assert.equal(formatDuration(90, F), '90 s')
+  const seen: string[] = []
+  formatBytes(25, { ...F, t: (text, values) => { seen.push(text); return fill(text, values) } })
+  assert.deepEqual(seen, ['{n} o'])
+})
+
+test('phrases finales : modèle, valeurs mises en forme, listes jointes par « , »', () => {
+  assert.deepEqual(sentences('video', 'youtube'), [
+    'Formats : MP4, MOV, WebM',
+    'Short jusqu’à 3 min ; au-delà, vidéo jusqu’à 12 h (15 min si la chaîne n’est pas vérifiée)',
+    'Fichier de 1 Go au plus',
+    'Short : vidéo verticale ou carrée.',
+    'Short ou vidéo au choix dans les options ; sans choix, le format suit la durée.',
+  ])
+  assert.deepEqual(sentences('video', 'linkedin'), ['Formats : MP4', 'Durée : de 3 s à 30 min', 'Fichier de 75 Ko à 500 Mo'])
+  assert.deepEqual(sentences('video', 'instagram').slice(1, 3), ['Durée : de 3 s à 15 min', 'Fichier de 300 Mo au plus'])
+  assert.equal(sentences('video', 'podcast')[1], 'Durée : 1 s au moins')
+  assert.equal(sentences('long_text', 'threads')[0], '10000 caractères au plus')
+  assert.deepEqual(sentences('carousel', 'facebook'), ['Formats : JPEG, PNG', 'Image de 10 Mo au plus', 'De 2 à 10 éléments', 'Photos seulement, pas de vidéo'])
+  const tiktok = kindRules('video', 'tiktok')
+  assert.deepEqual(tiktok.filter(r => r.byAccount).map(r => formatRule(r, F)), ['Durée : 10 min au plus'])
+  assert.deepEqual(uploadRules(500 * 1024 ** 2).map(r => formatRule(r, F)), ['Fichier de 500 Mo au plus'])
+})
+
+test('une icône par type, toutes différentes', () => {
+  assert.deepEqual(Object.keys(KIND_ICON), [...POST_KIND_ORDER])
+  assert.equal(new Set(Object.values(KIND_ICON)).size, POST_KIND_ORDER.length)
+})
+
 test('blocs JSON : une ligne JSON valide par type et par couple, entre leurs marqueurs', () => {
   const text = readFileSync(new URL('./post-kinds.ts', import.meta.url), 'utf8')
   const block = (name: string) => {
@@ -137,11 +193,11 @@ test('blocs JSON : une ligne JSON valide par type et par couple, entre leurs mar
   assert.deepEqual(block('POST_KIND_RULES'), POST_KIND_RULES)
 })
 
-test('textes à traduire : libellés, descriptions, notes, modèles, mentions et durées', () => {
+test('textes à traduire : libellés, descriptions, notes, modèles, mentions, durées et tailles', () => {
   const want = [
     ...POST_KINDS.flatMap(e => [e.label, e.description]), ...POST_KIND_RULES.flatMap(r => r.notes ?? []),
     ...Object.values(RULE_TEXTS).flatMap(t => Object.values(t)), ...RULE_COMBINED.map(c => c.text), BY_ACCOUNT,
-    ...Object.values(DURATION_TEXTS),
+    ...Object.values(DURATION_TEXTS), ...Object.values(SIZE_TEXTS),
   ]
   assert.deepEqual(want.filter(s => !POST_KINDS_TEXTS.includes(s)), [])
   assert.equal(POST_KINDS_PAGE, '/types-de-publication')

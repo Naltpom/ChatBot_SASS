@@ -1,13 +1,14 @@
 // Fenêtre (i) d'un type de publication : description, plateformes et leurs règles, comptes de la personne.
 import { View } from 'react-native'
 import type { Account, Config, PostKind } from '../../lib/api'
+import type { RuleFormat } from '../../core/post-kinds.ts'
 import { num } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Avatar, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { kindInfo, type InfoFormat, type RuleLine } from './kind-info'
+import { kindInfo, type RuleLine } from './kind-info'
 
-const FORMAT: InfoFormat = { t, number: num }
+const FORMAT: RuleFormat = { t, num }
 
 function Rule({ rule }: { rule: RuleLine }) {
   return (
@@ -25,7 +26,6 @@ export function KindInfoSheet({ visible, kind, config, accounts, onClose }:
   return (
     <Sheet visible={visible} title={info.label} onClose={onClose}>
       <Txt>{info.description}</Txt>
-      {info.upload ? <Rule rule={info.upload} /> : null}
       <View style={{ gap: space.sm }}>
         <Txt small bold>{t('Plateformes')}</Txt>
         {info.platforms.length ? info.platforms.map(p => (
@@ -34,6 +34,7 @@ export function KindInfoSheet({ visible, kind, config, accounts, onClose }:
             {p.rules.map((r, i) => <Rule key={i} rule={r} />)}
           </View>
         )) : <Txt small muted>{t('Aucune plateforme ne propose ce type pour l’instant.')}</Txt>}
+        {info.upload ? <Txt small muted>{info.upload.text}</Txt> : null}
       </View>
       <View style={{ gap: space.sm }}>
         <Txt small bold>{t('Vos comptes')}</Txt>

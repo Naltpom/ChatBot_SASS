@@ -4,11 +4,11 @@
 import * as Haptics from 'expo-haptics'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { PostKind } from '../../lib/api'
+import { KIND_ICON } from '../../core/post-kinds.ts'
 import { t } from '../../lib/i18n'
 import { Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { KIND_LABEL } from './compose'
-import { KIND_ICON } from './kind-info'
 
 const COLUMNS = 3
 const GAP = space.sm
