@@ -14,20 +14,20 @@ Administration (Administration → Vision, /admin/vision)
 
 Accès à l'administration : la même règle que les autres routes /api/cm/admin (admin de cm, `memberships.is_admin_db`,
 second facteur en production), ou la routine Claude avec `Authorization: Bearer <CM_SERVICE_TOKEN>` quand le compte du
-jeton (CM_SERVICE_USER_EMAIL) est superadmin ou admin de cm — comme GET /api/cm/admin/analytics et les tickets
-/api/cm/routine/user-stories. Un Bearer présent est toujours lu comme le jeton de service (jamais de repli sur le cookie).
+jeton (CM_SERVICE_USER_EMAIL) est superadmin ou admin de cm — comme GET /api/cm/admin/analytics, les textes légaux
+/api/cm/admin/legal et les tickets /api/cm/routine/user-stories. Un Bearer présent est toujours lu comme le jeton de
+service (jamais de repli sur le cookie). Règle commune : `get_cm_admin_or_service` (routers/cm.py).
 """
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.core.security import get_current_user
 from src.models.user import User
 from src.routers import cm as cm_router
-from src.services import cm_vision, memberships
+from src.services import cm_vision
 from src.services.cm_vision import VisionError
 
 router = APIRouter(prefix="/api/cm", tags=["cm-vision"])
@@ -39,19 +39,9 @@ class Admin:
         self.user, self.via = user, via
 
 
-async def require_vision_admin(request: Request, db: AsyncSession = Depends(get_db)) -> Admin:
-    """Jeton de service (compte de service superadmin ou admin de cm), ou session d'un admin de cm (2FA comprise)."""
-    given = cm_router._bearer(request)
-    if given is not None:
-        user = await cm_router._service_user(db, given)
-        if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
-        return Admin(user, "service")
-    user = await get_current_user(request, db)
-    if not await memberships.is_admin_db(db, user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
-    await memberships.enforce_admin_2fa(request, db, user)
-    return Admin(user, "human")
+async def require_vision_admin(who: tuple[User, bool] = Depends(cm_router.get_cm_admin_or_service)) -> Admin:
+    user, service = who
+    return Admin(user, "service" if service else "human")
 
 
 def _error(e: VisionError) -> HTTPException:

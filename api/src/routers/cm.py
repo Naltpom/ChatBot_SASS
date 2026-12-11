@@ -263,6 +263,23 @@ async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db))
     return await _service_user(db, given)
 
 
+async def get_cm_admin_or_service(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
+    """(personne, jeton de service ?) des routes d'administration de cm ouvertes à la routine : jeton de service dont
+    le compte est superadmin ou admin de cm, sinon session d'un admin de cm (second facteur compris). Un Bearer présent
+    est toujours lu comme le jeton de service, jamais de repli sur le cookie."""
+    given = _bearer(request)
+    if given is not None:
+        user = await _service_user(db, given)
+        if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+        return user, True
+    user = await get_current_user(request, db)
+    if not await memberships.is_admin_db(db, user, "cm"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+    await memberships.enforce_admin_2fa(request, db, user)
+    return user, False
+
+
 def _same(row, tenant: Tenant) -> bool:
     if tenant.org_id:
         return row.organization_id == tenant.org_id
