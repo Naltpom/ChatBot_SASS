@@ -2,7 +2,7 @@
 // référentiel, puis mes comptes, ceux qui ne peuvent pas recevoir ce type à part avec leur motif. Les phrases sont
 // mises en forme par `formatRule` du référentiel, comme sur la page publique et dans l'app.
 import {
-  kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindRule,
+  kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindRule, type RuleFormat,
 } from '../core/post-kinds.ts'
 import { canPost, type PostRight } from '../core/networks.ts'
 import type { PostKind } from '../core/platforms.ts'
@@ -34,6 +34,13 @@ interface AccountLike extends PostRight { platform: string; mode?: string | null
 export function accountOff(postKinds: PostKinds, kind: PostKind, a: AccountLike): AccountOff | null {
   if (accountAccepts(postKinds, kind, a)) return null
   return a.platform === 'instagram' && a.mode === 'routine' && kind !== 'video' ? 'routine' : 'kind'
+}
+
+/** Motif affiché sous un compte grisé ; `kind` et `platform` : libellés déjà traduits. */
+export function offText(off: AccountOff, kind: string, platform: string, t: RuleFormat['t']): string {
+  return off === 'routine'
+    ? t('Reel seulement : compte géré par la routine')
+    : t('Pas de « {kind} » sur {platform}', { kind, platform })
 }
 
 /** Mes comptes qui publient : ceux qui reçoivent ce type d'abord, puis les autres avec leur motif, ordre gardé. */

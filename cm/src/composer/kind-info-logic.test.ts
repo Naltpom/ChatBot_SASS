@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../core/post-kinds.ts'
-import { accountOff, kindAccounts, kindInfo } from './kind-info-logic.ts'
+import { accountOff, kindAccounts, kindInfo, offText } from './kind-info-logic.ts'
 
 const F: RuleFormat = { t: (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m)), num: String }
 const text = (rules: readonly KindRule[]) => rules.map(r => formatRule(r, F))
@@ -24,6 +24,11 @@ test('TikTok grisé pour un carrousel : type absent de son réseau', () => {
   const tiktok = acc('tiktok'), threads = acc('threads')
   assert.equal(accountOff(POST_KINDS, 'carousel', tiktok), 'kind')
   assert.deepEqual(kindAccounts(POST_KINDS, 'carousel', [tiktok, threads]), [{ account: threads, off: null }, { account: tiktok, off: 'kind' }])
+})
+
+test('motif d’un compte grisé : type absent du réseau, ou Instagram géré par la routine', () => {
+  assert.equal(offText('kind', 'Carrousel', 'TikTok', F.t), 'Pas de « Carrousel » sur TikTok')
+  assert.equal(offText('routine', 'Image', 'Instagram', F.t), 'Reel seulement : compte géré par la routine')
 })
 
 test('comptes listés : seulement ceux où je peux publier', () => {
@@ -55,21 +60,21 @@ test('Vidéo sur YouTube : Short jusqu’à 3 min, vidéo jusqu’à 12 h, 15 mi
   assert.ok(youtube)
   assert.deepEqual(text(youtube.rules).slice(0, 3), [
     'Formats : MP4, MOV, WebM',
-    'Short jusqu’à 3 min ; au-delà, vidéo jusqu’à 12 h (15 min si la chaîne n’est pas vérifiée)',
-    'Fichier de 1 Go au plus',
+    'Short jusqu’à 3\u00a0min ; au-delà, vidéo jusqu’à 12\u00a0h (15\u00a0min si la chaîne n’est pas vérifiée)',
+    'Fichier de 1\u00a0Go au plus',
   ])
   assert.equal(youtube.rules[1].byAccount, true)
 })
 
 test('plafond du serveur : seulement sur la ligne « Tous les réseaux », tailles par réseau du référentiel', () => {
   const small = kindInfo('video', { video: [...POST_KINDS.video, 'linkedin'] }, 500 * 1024 ** 2)
-  assert.deepEqual(text(small.upload), ['Fichier de 500 Mo au plus'])
+  assert.deepEqual(text(small.upload), ['Fichier de 500\u00a0Mo au plus'])
   for (const p of small.platforms) assert.deepEqual(p.rules, kindRules('video', p.platform), p.platform)
   const sizes = (platform: string) => text(small.platforms.find(p => p.platform === platform)?.rules ?? []).filter(s => s.startsWith('Fichier'))
-  assert.deepEqual(sizes('tiktok'), ['Fichier de 1 Go au plus'])
-  assert.deepEqual(sizes('instagram'), ['Fichier de 300 Mo au plus'])
-  assert.deepEqual(sizes('linkedin'), ['Fichier de 75 Ko à 500 Mo'])
-  assert.deepEqual(text(kindInfo('video', POST_KINDS).upload), ['Fichier de 1 Go au plus'])
-  assert.deepEqual(text(kindInfo('video', POST_KINDS, null).upload), ['Fichier de 1 Go au plus'])
+  assert.deepEqual(sizes('tiktok'), ['Fichier de 1\u00a0Go au plus'])
+  assert.deepEqual(sizes('instagram'), ['Fichier de 300\u00a0Mo au plus'])
+  assert.deepEqual(sizes('linkedin'), ['Fichier de 75\u00a0Ko à 500\u00a0Mo'])
+  assert.deepEqual(text(kindInfo('video', POST_KINDS).upload), ['Fichier de 1\u00a0Go au plus'])
+  assert.deepEqual(text(kindInfo('video', POST_KINDS, null).upload), ['Fichier de 1\u00a0Go au plus'])
   assert.deepEqual(kindInfo('text', { text: ['threads'] }, 500 * 1024 ** 2).upload, [])
 })

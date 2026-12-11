@@ -53,7 +53,7 @@ const META = {
   },
   '/types-de-publication': {
     title: 'Types de publication de Chapote CM : formats, durées et tailles par réseau',
-    description: 'Vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts, document : les réseaux qui acceptent chaque type de publication et leurs conditions (formats, durée, taille, nombre d’éléments) sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast.',
+    description: 'Types de publication et leurs règles sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast : formats, durées, tailles, nombre d’éléments.',
   },
   '/test-accueil': {
     title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',

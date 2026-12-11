@@ -536,6 +536,8 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
   padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
   &:hover { background: var(--surface-3); color: var(--text); }
   &:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
+  /* Pastille de 32 px, zone touchable de 44 px. */
+  &::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
 }
 .kind-pick[aria-pressed="true"] + .kind-info {
   color: var(--on-primary);

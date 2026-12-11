@@ -45,7 +45,7 @@ export function kindInfo<A extends InfoAccount>(kind: PostKind, config: Pick<Con
     .map(p => ({ platform: p.platform, label: p.label, rules: p.rules.map(r => ruleLine(r, f)) }))
   const rows = accounts.filter(a => unavailable(a) === null).map(account => ({
     account,
-    reason: kindAllows(config, kind, account.platform) ? null : f.t('Pas de « {type} » sur {network}', { type: label, network: networkLabel(account.platform) }),
+    reason: kindAllows(config, kind, account.platform) ? null : f.t('Pas de « {kind} » sur {platform}', { kind: label, platform: networkLabel(account.platform) }),
   }))
   return {
     label,

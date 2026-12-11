@@ -3,6 +3,7 @@ plateformes de chaque type (`platforms.kind_platforms()`) et chaque limite chiff
 fait échouer ce test en nommant le type, la plateforme et la limite. Sans base de données."""
 import json
 import re
+import sys
 import typing
 from pathlib import Path
 
@@ -75,75 +76,58 @@ def _mimes(*sets) -> tuple[set, str]:
     return set().union(*sets), "types MIME de l'API"
 
 
-def _expected() -> dict[tuple[str, str], dict[str, tuple[object, str]]]:
-    """Limites de l'API par couple (type, plateforme) : {clé : (valeur, constante d'où elle vient)}. Lu à chaque appel,
-    pour qu'une constante modifiée (monkeypatch) se voie."""
-    ad = platforms.get
-    cmin = cm_posts.CAROUSEL_MIN
+def _carousel(name: str, image_mime: set, video_mime: set) -> dict:
+    a = platforms.get(name)
+    return {"formats": _mimes(image_mime, video_mime if a.carousel_videos else set()),
+            "items": ([cm_posts.CAROUSEL_MIN, a.carousel_max], f"cm_posts.CAROUSEL_MIN, {name} carousel_max"),
+            "items_videos": (a.carousel_videos, f"{name} carousel_videos"),
+            "image_max_bytes": (a.image_max_bytes(), f"{name} image_max_bytes()")}
 
-    def carousel(name: str, image_mime: set, video_mime: set) -> dict:
-        a = ad(name)
-        return {"formats": _mimes(image_mime, video_mime if a.carousel_videos else set()),
-                "items": ([cmin, a.carousel_max], f"cm_posts.CAROUSEL_MIN, {name} carousel_max"),
-                "items_videos": (a.carousel_videos, f"{name} carousel_videos"),
-                "image_max_bytes": (a.image_max_bytes(), f"{name} image_max_bytes()")}
 
-    def image(name: str, image_mime: set) -> dict:
-        return {"formats": _mimes(image_mime), "image_max_bytes": (ad(name).image_max_bytes(), f"{name} image_max_bytes()")}
+def _image(name: str, image_mime: set) -> dict:
+    return {"formats": _mimes(image_mime),
+            "image_max_bytes": (platforms.get(name).image_max_bytes(), f"{name} image_max_bytes()")}
 
+
+def _tiktok_limits() -> dict:
+    return {("video", "tiktok"): {"formats": _mimes(tt.ALLOWED_MIME),
+                                  "duration_sec": (tt.MAX_DURATION_SEC, "tiktok_service.MAX_DURATION_SEC"),
+                                  "max_bytes": (tt.max_upload_bytes(), "tiktok_service.max_upload_bytes()")}}
+
+
+def _youtube_limits() -> dict:
+    return {("video", "youtube"): {"formats": _mimes(yt.ALLOWED_MIME),
+                                   "short_max_sec": (yt.MAX_DURATION_SEC, "youtube_service.MAX_DURATION_SEC"),
+                                   "duration_sec": (yt.LONG_MAX_DURATION_SEC, "youtube_service.LONG_MAX_DURATION_SEC"),
+                                   "unverified_max_sec": (yt.UNVERIFIED_MAX_SEC, "youtube_service.UNVERIFIED_MAX_SEC"),
+                                   "max_bytes": (yt.max_upload_bytes(), "youtube_service.max_upload_bytes()")}}
+
+
+def _instagram_limits() -> dict:
     return {
-        GLOBAL: {"max_bytes": (cm.max_upload_bytes(), "Settings.CM_MAX_UPLOAD_MB")},
-        ("video", "tiktok"): {"formats": _mimes(tt.ALLOWED_MIME),
-                              "duration_sec": (tt.MAX_DURATION_SEC, "tiktok_service.MAX_DURATION_SEC"),
-                              "max_bytes": (tt.max_upload_bytes(), "tiktok_service.max_upload_bytes()")},
-        ("video", "youtube"): {"formats": _mimes(yt.ALLOWED_MIME),
-                               "short_max_sec": (yt.MAX_DURATION_SEC, "youtube_service.MAX_DURATION_SEC"),
-                               "duration_sec": (yt.LONG_MAX_DURATION_SEC, "youtube_service.LONG_MAX_DURATION_SEC"),
-                               "unverified_max_sec": (yt.UNVERIFIED_MAX_SEC, "youtube_service.UNVERIFIED_MAX_SEC"),
-                               "max_bytes": (yt.max_upload_bytes(), "youtube_service.max_upload_bytes()")},
         ("video", "instagram"): {"formats": _mimes(ig.ALLOWED_MIME),
                                  "duration_sec": ([ig.MIN_DURATION_SEC, ig.MAX_DURATION_SEC],
                                                   "instagram_service.MIN_DURATION_SEC, MAX_DURATION_SEC"),
                                  "max_bytes": (ig.MAX_VIDEO_SIZE, "instagram_service.MAX_VIDEO_SIZE")},
-        ("video", "threads"): {"formats": _mimes(th.ALLOWED_MIME),
-                               "duration_sec": (th.MAX_DURATION_SEC, "threads_service.MAX_DURATION_SEC"),
-                               "max_bytes": (th.MAX_VIDEO_SIZE, "threads_service.MAX_VIDEO_SIZE")},
-        ("video", "facebook"): {"formats": _mimes(fb.ALLOWED_MIME),
-                                "reel_max_sec": (fb.REEL_MAX_SEC, "facebook_service.REEL_MAX_SEC"),
-                                "duration_sec": (fb.MAX_DURATION_SEC, "facebook_service.MAX_DURATION_SEC"),
-                                "max_bytes": (fb.MAX_VIDEO_SIZE, "facebook_service.MAX_VIDEO_SIZE")},
-        ("video", "podcast"): {"formats": _mimes(set(pod_adapter.VIDEO_MIME)),
-                               "duration_sec": ([pod_adapter.MIN_DURATION_SEC, None],
-                                                "platforms/podcast.MIN_DURATION_SEC")},
-        ("video", "linkedin"): {"formats": _mimes(li.VIDEO_MIME),
-                                "duration_sec": ([li.MIN_VIDEO_SEC, li.MAX_VIDEO_SEC],
-                                                 "linkedin_service.MIN_VIDEO_SEC, MAX_VIDEO_SEC"),
-                                "max_bytes": ([li.MIN_VIDEO_SIZE, li.MAX_VIDEO_SIZE],
-                                              "linkedin_service.MIN_VIDEO_SIZE, MAX_VIDEO_SIZE")},
-        ("image", "instagram"): image("instagram", ig.IMAGE_MIME),
-        ("image", "threads"): image("threads", th.IMAGE_MIME),
-        ("image", "facebook"): image("facebook", fb.IMAGE_MIME),
-        ("image", "linkedin"): image("linkedin", li.IMAGE_MIME),
-        ("text", "threads"): {"chars": (th.TEXT_MAX, "threads_service.TEXT_MAX")},
-        ("text", "facebook"): {"chars": (fb.DESCRIPTION_MAX, "facebook_service.DESCRIPTION_MAX")},
-        ("text", "linkedin"): {"chars": (li.TEXT_MAX, "linkedin_service.TEXT_MAX")},
-        ("carousel", "instagram"): carousel("instagram", ig.IMAGE_MIME, ig.ALLOWED_MIME),
-        ("carousel", "threads"): carousel("threads", th.IMAGE_MIME, th.ALLOWED_MIME),
-        ("carousel", "facebook"): carousel("facebook", fb.IMAGE_MIME, fb.ALLOWED_MIME),
-        ("carousel", "linkedin"): carousel("linkedin", li.IMAGE_MIME, li.VIDEO_MIME),
+        ("image", "instagram"): _image("instagram", ig.IMAGE_MIME),
+        ("carousel", "instagram"): _carousel("instagram", ig.IMAGE_MIME, ig.ALLOWED_MIME),
         ("story", "instagram"): {"formats": _mimes(ig.IMAGE_MIME, ig.ALLOWED_MIME),
                                  "duration_sec": ([ig.STORY_MIN_SEC, ig.STORY_MAX_SEC],
                                                   "instagram_service.STORY_MIN_SEC, STORY_MAX_SEC"),
                                  "max_bytes": (ig.STORY_MAX_VIDEO_SIZE, "instagram_service.STORY_MAX_VIDEO_SIZE"),
-                                 "image_max_bytes": (ad("instagram").image_max_bytes(), "instagram image_max_bytes()")},
-        ("story", "facebook"): {"formats": _mimes(fb.IMAGE_MIME, fb.ALLOWED_MIME),
-                                "duration_sec": ([fb.STORY_MIN_SEC, fb.STORY_MAX_SEC],
-                                                 "facebook_service.STORY_MIN_SEC, STORY_MAX_SEC"),
-                                "max_bytes": (fb.MAX_VIDEO_SIZE, "facebook_service.MAX_VIDEO_SIZE"),
-                                "image_max_bytes": (ad("facebook").image_max_bytes(), "facebook image_max_bytes()")},
-        ("audio", "podcast"): {"formats": _mimes(set(pod.AUDIO_EXT)),
-                               "duration_sec": ([pod_adapter.MIN_DURATION_SEC, None],
-                                                "platforms/podcast.MIN_DURATION_SEC")},
+                                 "image_max_bytes": (platforms.get("instagram").image_max_bytes(),
+                                                     "instagram image_max_bytes()")},
+    }
+
+
+def _threads_limits() -> dict:
+    return {
+        ("video", "threads"): {"formats": _mimes(th.ALLOWED_MIME),
+                               "duration_sec": (th.MAX_DURATION_SEC, "threads_service.MAX_DURATION_SEC"),
+                               "max_bytes": (th.MAX_VIDEO_SIZE, "threads_service.MAX_VIDEO_SIZE")},
+        ("image", "threads"): _image("threads", th.IMAGE_MIME),
+        ("text", "threads"): {"chars": (th.TEXT_MAX, "threads_service.TEXT_MAX")},
+        ("carousel", "threads"): _carousel("threads", th.IMAGE_MIME, th.ALLOWED_MIME),
         ("poll", "threads"): {"chars": (th.TEXT_MAX, "threads_service.TEXT_MAX"),
                               "choices": ([th.POLL_CHOICES_MIN, th.POLL_CHOICES_MAX],
                                           "threads_service.POLL_CHOICES_MIN, POLL_CHOICES_MAX"),
@@ -152,10 +136,55 @@ def _expected() -> dict[tuple[str, str], dict[str, tuple[object, str]]]:
         ("thread", "threads"): {"chars": (th.TEXT_MAX, "threads_service.TEXT_MAX"),
                                 "suites": ([_thread_suites_min(), th.THREAD_MAX],
                                            "minimum de Threads._thread_refused, threads_service.THREAD_MAX")},
+    }
+
+
+def _facebook_limits() -> dict:
+    return {
+        ("video", "facebook"): {"formats": _mimes(fb.ALLOWED_MIME),
+                                "reel_max_sec": (fb.REEL_MAX_SEC, "facebook_service.REEL_MAX_SEC"),
+                                "duration_sec": (fb.MAX_DURATION_SEC, "facebook_service.MAX_DURATION_SEC"),
+                                "max_bytes": (fb.MAX_VIDEO_SIZE, "facebook_service.MAX_VIDEO_SIZE")},
+        ("image", "facebook"): _image("facebook", fb.IMAGE_MIME),
+        ("text", "facebook"): {"chars": (fb.DESCRIPTION_MAX, "facebook_service.DESCRIPTION_MAX")},
+        ("carousel", "facebook"): _carousel("facebook", fb.IMAGE_MIME, fb.ALLOWED_MIME),
+        ("story", "facebook"): {"formats": _mimes(fb.IMAGE_MIME, fb.ALLOWED_MIME),
+                                "duration_sec": ([fb.STORY_MIN_SEC, fb.STORY_MAX_SEC],
+                                                 "facebook_service.STORY_MIN_SEC, STORY_MAX_SEC"),
+                                "max_bytes": (fb.MAX_VIDEO_SIZE, "facebook_service.MAX_VIDEO_SIZE"),
+                                "image_max_bytes": (platforms.get("facebook").image_max_bytes(),
+                                                    "facebook image_max_bytes()")},
+    }
+
+
+def _podcast_limits() -> dict:
+    min_duration = ([pod_adapter.MIN_DURATION_SEC, None], "platforms/podcast.MIN_DURATION_SEC")
+    return {("video", "podcast"): {"formats": _mimes(set(pod_adapter.VIDEO_MIME)), "duration_sec": min_duration},
+            ("audio", "podcast"): {"formats": _mimes(set(pod.AUDIO_EXT)), "duration_sec": min_duration}}
+
+
+def _linkedin_limits() -> dict:
+    return {
+        ("video", "linkedin"): {"formats": _mimes(li.VIDEO_MIME),
+                                "duration_sec": ([li.MIN_VIDEO_SEC, li.MAX_VIDEO_SEC],
+                                                 "linkedin_service.MIN_VIDEO_SEC, MAX_VIDEO_SEC"),
+                                "max_bytes": ([li.MIN_VIDEO_SIZE, li.MAX_VIDEO_SIZE],
+                                              "linkedin_service.MIN_VIDEO_SIZE, MAX_VIDEO_SIZE")},
+        ("image", "linkedin"): _image("linkedin", li.IMAGE_MIME),
+        ("text", "linkedin"): {"chars": (li.TEXT_MAX, "linkedin_service.TEXT_MAX")},
+        ("carousel", "linkedin"): _carousel("linkedin", li.IMAGE_MIME, li.VIDEO_MIME),
         ("document", "linkedin"): {"formats": _mimes(li.DOCUMENT_MIME),
                                    "max_bytes": (li.MAX_DOCUMENT_SIZE, "linkedin_service.MAX_DOCUMENT_SIZE"),
                                    "pages": (li.MAX_DOCUMENT_PAGES, "linkedin_service.MAX_DOCUMENT_PAGES")},
     }
+
+
+def _expected() -> dict[tuple[str, str], dict[str, tuple[object, str]]]:
+    """Limites de l'API par couple (type, plateforme) : {clé : (valeur, constante d'où elle vient)}. Lu à chaque appel,
+    pour qu'une constante modifiée (monkeypatch) se voie."""
+    return {GLOBAL: {"max_bytes": (cm.max_upload_bytes(), "Settings.CM_MAX_UPLOAD_MB")},
+            **_tiktok_limits(), **_youtube_limits(), **_instagram_limits(), **_threads_limits(),
+            **_facebook_limits(), **_podcast_limits(), **_linkedin_limits()}
 
 
 def _kind_problems(rows: list[dict], accepted: tuple[str, ...], kind_platforms: dict) -> list[str]:
@@ -200,10 +229,13 @@ def _limit_problems(rules: list[dict], expected: dict) -> list[str]:
     for r in rules:
         pair = (r["kind"], r["platform"])
         name = "ligne globale" if pair == GLOBAL else f"{pair[0]}/{pair[1]}"
+        limits = r.get("limits") or {}
         want = expected.get(pair)
         if want is None:
+            if limits:
+                problems.append(f"{name} : couple sans correspondance dans _expected de {Path(__file__).name} ; "
+                                "ajoutez ses constantes de l'API")
             continue
-        limits = r.get("limits") or {}
         for key, value in limits.items():
             if key not in want:
                 problems.append(f"{name} : limite {key} sans correspondance dans ce test ; ajoutez sa constante de "
@@ -276,6 +308,23 @@ def test_kind_added_to_an_adapter_is_reported(monkeypatch):
     monkeypatch.setattr(tiktok, "kinds", (*tiktok.kinds, "image"))
     problems = _all_problems()
     assert any(p.startswith("image/tiktok :") and "POST_KIND_RULES" in p for p in problems), problems
+
+
+def test_pair_without_expected_limits_is_reported(monkeypatch):
+    tiktok = type(platforms.get("tiktok"))
+    monkeypatch.setattr(tiktok, "kinds", (*tiktok.kinds, "image"))
+    block = _block
+
+    def with_line(name: str, text: str | None = None) -> list[dict]:
+        rows = block(name, text)
+        if name == "POST_KIND_RULES":
+            rows.append({"kind": "image", "platform": "tiktok", "limits": {"formats": ["JPEG"]}})
+        return rows
+
+    monkeypatch.setattr(sys.modules[__name__], "_block", with_line)
+    problems = _all_problems()
+    assert not any("POST_KIND_RULES" in p for p in problems if p.startswith("image/tiktok")), problems
+    assert any(p.startswith("image/tiktok : couple sans correspondance dans _expected") for p in problems), problems
 
 
 def test_new_accepted_kind_without_line_is_reported():

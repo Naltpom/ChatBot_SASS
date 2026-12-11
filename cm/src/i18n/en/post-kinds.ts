@@ -27,7 +27,7 @@ const EN: Record<string, string> = {
   'Short ou vidéo au choix dans les options ; sans choix, le format suit la durée.': 'Short or video, chosen in the options; with no choice, the format follows the length.',
   'Publiée en Reel.': 'Published as a Reel.',
   'Reel ou vidéo classique au choix dans les options ; en automatique, le format suit la durée.': 'Reel or regular video, chosen in the options; on automatic, the format follows the length.',
-  'cm garde le son de la vidéo pour l’épisode.': 'cm keeps the video’s sound for the episode.',
+  'Chapote CM garde le son de la vidéo pour l’épisode.': 'Chapote CM keeps the video’s sound for the episode.',
   'PNG et WebP sont convertis en JPEG avant l’envoi.': 'PNG and WebP are converted to JPEG before sending.',
   'Compte connecté officiellement seulement, pas par la routine.': 'Officially connected accounts only, not through the routine.',
   'Un emoji compte pour plusieurs caractères.': 'An emoji counts as several characters.',
@@ -59,8 +59,13 @@ const EN: Record<string, string> = {
   'Short jusqu’à {short} ; au-delà, vidéo jusqu’à {long}': 'Short up to {short}; beyond that, video up to {long}',
   'Reel jusqu’à {reel} ; au-delà, vidéo classique jusqu’à {long}': 'Reel up to {reel}; beyond that, regular video up to {long}',
   'selon le compte': 'depending on the account',
-  '{n} s': '{n} s',
-  '{n} min': '{n} min',
-  '{n} h': '{n} h',
+  // Espace insécable entre le nombre et l'unité, dans la clé comme dans la traduction.
+  '{n} s': '{n} s',
+  '{n} min': '{n} min',
+  '{n} h': '{n} h',
+  '{n} Go': '{n} GB',
+  '{n} Mo': '{n} MB',
+  '{n} Ko': '{n} KB',
+  '{n} o': '{n} B',
 }
 export default EN

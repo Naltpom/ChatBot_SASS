@@ -5,8 +5,7 @@
 // limite : un chiffre n'est écrit qu'une fois. Textes français = clés i18n.
 import { PLATFORMS, isPlatform, platformDef, type Platform, type PostKind } from './platforms.ts'
 
-/** Page publique du site qui présente les types de publication (une section par type, ancre = id du type). */
-export const POST_KINDS_PAGE = '/types-de-publication'
+export { POST_KINDS_PAGE } from './post-kinds-page.ts'
 
 /** Clés de limite, dans l'ordre d'affichage des phrases. */
 export const LIMIT_KEYS = [
@@ -55,7 +54,7 @@ export const POST_KIND_RULES: readonly PostKindRuleEntry[] = [
   {"kind": "video", "platform": "instagram", "limits": {"formats": ["MP4", "MOV"], "duration_sec": [3, 900], "max_bytes": 314572800}, "notes": ["Publiée en Reel."]},
   {"kind": "video", "platform": "threads", "limits": {"formats": ["MP4", "MOV"], "duration_sec": 300, "max_bytes": 1073741824}},
   {"kind": "video", "platform": "facebook", "limits": {"formats": ["MP4", "MOV"], "reel_max_sec": 90, "duration_sec": 14400, "max_bytes": 1073741824}, "notes": ["Reel ou vidéo classique au choix dans les options ; en automatique, le format suit la durée."]},
-  {"kind": "video", "platform": "podcast", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": [1, null]}, "notes": ["cm garde le son de la vidéo pour l’épisode."]},
+  {"kind": "video", "platform": "podcast", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": [1, null]}, "notes": ["Chapote CM garde le son de la vidéo pour l’épisode."]},
   {"kind": "video", "platform": "linkedin", "limits": {"formats": ["MP4"], "duration_sec": [3, 1800], "max_bytes": [76800, 524288000]}},
   {"kind": "image", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP"], "image_max_bytes": 8388608}, "notes": ["PNG et WebP sont convertis en JPEG avant l’envoi.", "Compte connecté officiellement seulement, pas par la routine."]},
   {"kind": "image", "platform": "threads", "limits": {"formats": ["JPEG", "PNG"], "image_max_bytes": 8388608}},
@@ -197,10 +196,6 @@ export function kindRules(kind: string, platform: string): KindRule[] {
   return entry ? phrases(entry) : []
 }
 
-const globalMax = RULE_BY_PAIR.get('*|*')?.limits.max_bytes
-/** Taille d'un fichier envoyé à cm, au plus (octets). */
-export const MAX_UPLOAD_BYTES = typeof globalMax === 'number' ? globalMax : 0
-
 /** Phrases de la ligne globale : taille d'un fichier envoyé à cm, tous types et réseaux confondus. `maxBytes` : plafond
  *  du serveur (GET /config → max_upload_bytes), qui remplace celui du référentiel ; les tailles par réseau n'en
  *  dépendent pas. */
@@ -232,7 +227,8 @@ export function kindPlatforms(kind: string, postKinds?: Partial<Record<string, r
 /** Un type prend-il un fichier (au moins une plateforme du référentiel en fixe les formats) ? */
 export const kindTakesFile = (kind: string): boolean => kindPlatforms(kind).some(p => p.rules.some(r => r.key === 'formats'))
 
-export const DURATION_TEXTS = { s: '{n} s', min: '{n} min', h: '{n} h' } as const
+/** Espace insécable entre le nombre et l'unité : « 12 h » ne se coupe pas en fin de ligne. */
+export const DURATION_TEXTS = { s: '{n}\u00a0s', min: '{n}\u00a0min', h: '{n}\u00a0h' } as const
 
 /** Durée lisible : heures ou minutes entières quand elles tombent juste, sinon secondes. */
 export function readableDuration(sec: number): { text: string; n: number } {
@@ -241,7 +237,7 @@ export function readableDuration(sec: number): { text: string; n: number } {
   return { text: DURATION_TEXTS.s, n: sec }
 }
 
-export const SIZE_TEXTS = { gb: '{n} Go', mb: '{n} Mo', kb: '{n} Ko', b: '{n} o' } as const
+export const SIZE_TEXTS = { gb: '{n}\u00a0Go', mb: '{n}\u00a0Mo', kb: '{n}\u00a0Ko', b: '{n}\u00a0o' } as const
 
 /** Taille lisible en unités binaires, comme l'API : la plus grande unité atteinte, une décimale au plus. Les limites
  *  du référentiel tombent juste (1 Go, 300 Mo, 75 Ko) : une unité qui arrondirait (« 0,3 Go », « 0 Mo ») les fausserait. */

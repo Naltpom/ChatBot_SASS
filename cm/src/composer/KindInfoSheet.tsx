@@ -8,15 +8,9 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Sheet } from '../components/ui'
 import { num } from '../format'
 import { t } from '../i18n'
-import { kindAccounts, kindInfo, type AccountOff, type KindInfo } from './kind-info-logic'
+import { kindAccounts, kindInfo, offText, type KindInfo } from './kind-info-logic'
 
 const FORMAT: RuleFormat = { t, num }
-
-function offText(off: AccountOff, kind: string, platform: string): string {
-  return off === 'routine'
-    ? t('Reel seulement : compte géré par la routine')
-    : t('Pas de « {kind} » sur {platform}', { kind, platform })
-}
 
 function Platforms({ info }: { info: KindInfo }) {
   return (
@@ -66,7 +60,7 @@ export function KindInfoSheet({ kind, postKinds, maxUploadBytes, accounts, onClo
                 <Avatar src={a.avatar_url} name={a.name} platform={a.platform} size="sm" />
                 <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
                   <span className="ellipsis strong">{a.name || PLATFORM_LABEL[a.platform]}</span>
-                  <span className="tiny muted">{off ? offText(off, label, PLATFORM_LABEL[a.platform]) : PLATFORM_LABEL[a.platform]}</span>
+                  <span className="tiny muted">{off ? offText(off, label, PLATFORM_LABEL[a.platform], t) : PLATFORM_LABEL[a.platform]}</span>
                 </span>
               </li>
             ))}

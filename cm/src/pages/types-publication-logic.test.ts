@@ -31,12 +31,12 @@ test('chaque phrase est celle de formatRule sur kindRules, tailles du référent
   }
   const byPair = (kind: string, platform: string) =>
     kindSections(F).find(s => s.kind === kind)?.platforms.find(p => p.platform === platform)?.rules.map(r => r.text)
-  assert.ok(byPair('video', 'linkedin')?.includes('Fichier de 75 Ko à 500 Mo'))
-  assert.ok(byPair('video', 'instagram')?.includes('Fichier de 300 Mo au plus'))
+  assert.ok(byPair('video', 'linkedin')?.includes('Fichier de 75\u00a0Ko à 500\u00a0Mo'))
+  assert.ok(byPair('video', 'instagram')?.includes('Fichier de 300\u00a0Mo au plus'))
   const tiktok = kindSections(F).find(s => s.kind === 'video')?.platforms.find(p => p.platform === 'tiktok')
-  assert.deepEqual(tiktok?.rules.find(r => r.byAccount)?.text, 'Durée : 10 min au plus')
+  assert.deepEqual(tiktok?.rules.find(r => r.byAccount)?.text, 'Durée : 10\u00a0min au plus')
 })
 
 test('ligne globale : taille d’un fichier envoyé, celle du référentiel', () => {
-  assert.deepEqual(uploadLines(F), [{ text: 'Fichier de 1 Go au plus', byAccount: false }])
+  assert.deepEqual(uploadLines(F), [{ text: 'Fichier de 1\u00a0Go au plus', byAccount: false }])
 })
