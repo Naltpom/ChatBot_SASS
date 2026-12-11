@@ -2,18 +2,23 @@
 
 - `dispatch_target(target_id)` : une cible arrivée à son heure.
   * TikTok / YouTube : vérifie le compte (et, pour TikTok, les options du créateur
-    du moment), copie la vidéo dans le dossier temporaire du module, crée la
-    publication du module (tiktok_posts / youtube_posts) et la lance : le module
-    fait l'envoi comme depuis l'Espace client.
+    du moment), copie la vidéo dans le dossier temporaire du module (YouTube : par
+    sa tâche d'envoi), crée la publication du module (tiktok_posts / youtube_posts)
+    et la lance : le module fait l'envoi comme depuis l'Espace client.
   * Instagram (connexion officielle) : crée le conteneur du Reel (ou de la photo, de la story, des éléments du
     carrousel) avec un lien signé vers le fichier, que Meta télécharge ; le suivi publie quand il est prêt.
   * Instagram (géré par la routine) : passe en « à publier par la routine ».
   * Threads : conteneur VIDEO avec le lien signé ; le suivi publie quand il est prêt (comme Instagram).
   * Page Facebook : Reel (video_reels, Meta télécharge la vidéo par le lien signé) ou vidéo classique
     (/videos, file_url) ; le suivi attend la fin du traitement.
-  Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois.
+  Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois. Une cible que les règles de
+  départ arrêteraient (compte provisoire, droit retiré, Diffusion coupée) mais dont la plateforme a déjà la
+  publication (adaptateur `departure_too_late` : vidéo YouTube envoyée à l'avance, ou en cours d'envoi, pas retirée
+  à temps) part quand même, avec une notice, et suit sa sortie. Publication déjà chez la plateforme (adaptateur
+  `sent_ahead`) : son fichier n'est pas contrôlé, la cible suit la sortie même s'il a été retiré.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
-  cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
+  cibles arrivées à leur heure, suivi des envois, envois avant l'heure de sortie (adaptateur `upload_ahead` :
+  vidéo longue YouTube publique), jetons Instagram, relevés des
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées (tiroir sans Drive : fichiers
   du magasin des médias gardés jusqu'à leur rotation, services/cm_media_quota.py),
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
@@ -44,7 +49,6 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm import (
     POST_KIND_CAROUSEL,
-    POST_KIND_STORY,
     TEXT_POST_KINDS,
     CmComment,
     POST_CANCELLED,
@@ -81,18 +85,19 @@ from src.services import cm_legal
 from src.services import cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
-from src.services import cm_journeys
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_post_receive
 from src.services import cm_post_store
 from src.services import cm_service as cm
+from src.services import cm_target_state
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import signup_signals
 from src.services import db_backups
 from src.services import platforms
 from src.services import twitch_service
+from src.services import youtube_captions
 from src.services.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
 from src.services.platforms.tiktok import DRAFT_FALLBACK_NOTICE, DRAFT_FALLBACK_REASONS  # noqa: F401
@@ -121,6 +126,10 @@ _tick_lock = SingleUseTokens("rl:cmsched:", TICK_SECONDS - 5)
 _scheduler_task: Optional[asyncio.Task] = None
 
 
+# Fin d'une cible : MÊMES fonctions que cm_target_state (adaptateurs et tests les lisent ici).
+fail_target = cm_target_state.fail_target
+_record_published = cm_target_state.record_published
+
 # Exceptions d'envoi : MÊMES objets que celles levées par les adaptateurs (dispatch_target les attrape).
 _Fail = _platform_base.Fail
 _Retry = _platform_base.Retry
@@ -131,14 +140,6 @@ _meta_fail = _platform_base.meta_fail
 def _tenant_of_post(post: CmPost):
     from src.services.cm_tenant import Tenant
     return Tenant(post.organization_id, post.owner_user_id, None)
-
-
-def fail_target(t: CmTarget, code: str, message: str) -> None:
-    if t.status != T_FAILED:
-        cm_events.emit_target(t, "failed", fail_reason=code)
-    t.status = T_FAILED
-    t.fail_reason = code
-    t.error_message = message
 
 
 # --------------------------------------------------------------------------
@@ -168,6 +169,16 @@ async def claim(db: AsyncSession, target_id: int) -> bool:
     return res.rowcount == 1
 
 
+async def _too_late(db: AsyncSession, t: CmTarget) -> bool:
+    """Départ arrêté trop tard : la plateforme a déjà la publication et la sortira (adaptateur
+    `departure_too_late`). La cible part quand même, avec la notice de la plateforme, et suit cette sortie."""
+    a = platforms.find(t.platform)
+    notice = await a.departure_too_late(db, t) if a is not None else None
+    if notice:
+        t.notice = notice
+    return bool(notice)
+
+
 async def dispatch_target(db: AsyncSession, target_id: int) -> None:
     """Envoie une cible arrivée à son heure. Ne lève pas : l'échec est porté par la cible."""
     if not await claim(db, target_id):
@@ -180,14 +191,15 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
             raise _Fail("media_missing", "La vidéo n'est plus disponible : recréez la publication.")
         # Compte pas encore finalisé (parcours d'inscription) : rien ne part (cm_provisional.publish_refusal).
         refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
-        if refusal:
+        if refusal and not await _too_late(db, t):
             raise _Fail("signup_unfinished", refusal)
         missing = await cm_platform_access.departure_refusal(db, t, post)
-        if missing:
+        if missing and not await _too_late(db, t):
             await cm_platform_access.pause_at_departure(db, t, missing)
             return
-        if post.kind in TEXT_POST_KINDS:
-            pass                                   # rien à télécharger
+        adapter = platforms.find(t.platform)
+        if post.kind in TEXT_POST_KINDS or (adapter is not None and await adapter.sent_ahead(db, t)):
+            pass                                   # rien à télécharger, ou la plateforme a déjà la vidéo
         elif post.kind == POST_KIND_CAROUSEL:
             if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
@@ -198,10 +210,11 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
             except cm_library.MediaError as e:
                 raise _Fail(e.code, e.message)
             t = await db.get(CmTarget, target_id)
-            err = cm.check_video_for(t.platform, None, post.mime_type, post.duration_sec or 0, post.video_size)
+            err = (cm.check_video_for(t.platform, None, post.mime_type, post.duration_sec or 0, post.video_size)
+                   or (adapter.video_refused(None, t.options, post.duration_sec) if adapter else None))
             if err:
                 raise _Fail("invalid_video", err)
-        if not await cm_diffusion.is_scheduled(db, t.platform):
+        if not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t):
             # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé,
             # la personne est prévenue (cm_push, type manual_due) et publie elle-même. Média gardé (cible non finale).
             t.status = T_MANUAL
@@ -267,21 +280,6 @@ async def dispatch_due(db: AsyncSession) -> None:
 # --------------------------------------------------------------------------
 # Suivi
 # --------------------------------------------------------------------------
-
-async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost]) -> None:
-    t.status = T_PUBLISHED
-    t.published_at = t.published_at or utcnow()
-    cm_events.emit_target(t, "published", url=t.url, external_id=t.external_id)
-    if post is not None and post.user_id:      # parcours d'inscription : « première publication partie »
-        await cm_journeys.milestone(db, post.user_id, cm_journeys.FIRST_PUBLISHED, commit=False)
-    # Story (24 h, sans chiffres relevés ni commentaires) : pas de carte de vidéo, la cible publiée suffit au planning.
-    if t.external_id and not (post is not None and post.kind == POST_KIND_STORY):
-        o = t.options or {}
-        await cm.upsert_video(db, t.platform, t.account_id, t.external_id, target_id=t.id, url=t.url,
-                              title=o.get("title") or o.get("caption") or o.get("text") or o.get("description")
-                              or (post.title if post else None),
-                              published_at=t.published_at, duration_sec=post.duration_sec if post else None)
-
 
 async def follow_target(db: AsyncSession, t: CmTarget) -> None:
     post = await db.get(CmPost, t.post_id)
@@ -406,7 +404,9 @@ async def cleanup(db: AsyncSession) -> None:
     # Fichiers orphelins.
     # Vidéos ET couvertures encore rattachées à une publication : une couverture envoyée la veille au soir
     # (routines) doit survivre jusqu'à l'heure de publication, sinon Instagram prend une image de la vidéo.
+    # Sous-titres YouTube : effacés avec la vidéo du post, sauf ceux pas encore envoyés à une vidéo publiée.
     live = {p for p in (await db.execute(select(CmPost.media_path).where(CmPost.media_path.is_not(None)))).scalars()}
+    live |= await youtube_captions.live_paths(db)
     live |= {p for p in (await db.execute(select(CmPost.cover_path).where(CmPost.cover_path.is_not(None)))).scalars()}
     for items in (await db.execute(select(CmPost.items).where(CmPost.items.is_not(None)))).scalars():
         live |= {str(it["path"]) for it in (items or []) if isinstance(it, dict) and it.get("path")}
@@ -532,9 +532,21 @@ async def waitlist_reminders(db: AsyncSession) -> None:
             await db.rollback()
 
 
+async def upload_ahead(db: AsyncSession) -> None:
+    """Envois avant l'heure de sortie, plateforme par plateforme : l'échec de l'une n'arrête pas les autres."""
+    now = utcnow()
+    for a in platforms.ALL:
+        try:
+            await a.upload_ahead(db, now)
+        except Exception:
+            logger.exception("cm : envoi anticipé %s en échec", a.name)
+            await db.rollback()
+
+
 async def tick(db: AsyncSession) -> None:
-    for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup, direct_downloads,
-                 cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
+    for step in (dispatch_due, follow_pending, upload_ahead, refresh_instagram_tokens, sync_due, cleanup,
+                 direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
+                 cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
         try:

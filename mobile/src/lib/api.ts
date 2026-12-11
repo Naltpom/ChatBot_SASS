@@ -1,10 +1,13 @@
 // Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
+import { File } from 'expo-file-system'
 import { getLang } from './i18n'
 import { appClient } from './app-info'
 import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, getPublic, type Page } from './http'
 import { comptesVus, connexionDebut, connexionEchec } from './analytics'
+import { putBytes } from './upload'
+import { partPlan } from './upload-logic'
 export { ApiError, type Page }
 
 
@@ -13,8 +16,9 @@ import type { AccountStatus, GroupColor, MediaRemoved, Platform, RetentionDays, 
 import { withRotationBody, withRotationConsent, type RotationQuestion } from '../core/storage.ts'
 import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
+import type { LongUploads, YouTubeFeatures } from '../core/youtube.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
-import { profileAppsPath } from '../core/api-paths.ts'
+import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
@@ -53,6 +57,8 @@ export interface Account extends PostRight {
   status?: AccountStatus; disconnected_at?: string | null
   /** Périmètre combiné (docs §10) : espace du compte, propriétaire, mien ?, groupes, mon rôle. */
   org_id?: number | null; owner?: string | null; mine?: boolean; groups?: number[]; role?: CmRole
+  /** Chaîne YouTube : vidéos de plus de 15 min permises (relevé de la chaîne ; null : pas encore relevé). */
+  long_uploads?: LongUploads
   stats: Stats | null
 }
 export interface Video {
@@ -176,6 +182,8 @@ export interface DetailedStats {
 export interface Config {
   tiktok: boolean; youtube: boolean; instagram_api: boolean; max_upload_bytes: number; part_size: number
   tiktok_title_max: number; youtube_title_max: number; youtube_max_duration_sec: number; youtube_daily_posts: number
+  /** Durée maximale d'une vidéo YouTube longue (absente : Shorts seulement). */
+  youtube_long_max_duration_sec?: number
   instagram_caption_max: number; instagram_max_duration_sec: number; tiktok_stats: boolean
   /** Threads et Pages Facebook (absents : serveur plus ancien, connexion indisponible). */
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
@@ -192,7 +200,7 @@ export interface Config {
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne ; ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs). */
-  features?: NetworkFeatures & { flags?: boolean; ig_trials_unlimited?: boolean; references?: boolean }
+  features?: NetworkFeatures & YouTubeFeatures & { flags?: boolean; ig_trials_unlimited?: boolean; references?: boolean }
   /** Apps de cm ouvertes à la personne ; absent (API sans lanceur) : la maison seule. */
   apps?: AppsConfig
 }
@@ -352,6 +360,27 @@ export const publishedByHand = (id: number, url?: string) => send<Target>('POST'
 export const fixLink = (id: number, url: string) => send<Target>('PUT', `/api/cm/targets/${id}/link`, { url })
 /** Brouillon TikTok supprimé dans l'app : renvoyé (même vidéo, même légende). */
 export const resendDraft = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/resend-draft`)
+/** Sous-titres YouTube d'une langue retirés de la vidéo (l'app ne fait que les retirer ; l'ajout se fait sur le site). */
+export const deleteCaptions = (targetId: number, language: string) => send<Target>('DELETE', targetCaptionsPath(targetId, language))
+/** Vidéo d'une publication envoyée de nouveau : PUT /posts/{id}/video, morceaux, puis validation. `replace` : remplace une
+ *  vidéo encore présente, refusé (409 `already_released`) dès qu'une cible est partie ; sinon redépôt d'un fichier
+ *  retiré du stockage. `onProgress` : part envoyée, de 0 à 1. */
+export async function uploadPostVideo(postId: number, file: { uri: string; size: number },
+  o: { replace?: boolean; ask?: RotationAsk; onProgress?: (p: number) => void } = {}): Promise<Post> {
+  const plan = await withRotationConsent(confirm => send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`,
+    withRotationBody({ video_size: file.size, ...(o.replace ? { replace: true } : {}) }, confirm)), o.ask)
+  const handle = new File(file.uri).open()
+  try {
+    for (const p of partPlan(file.size, plan.part_size)) {
+      handle.offset = p.start
+      await putBytes(`/api/cm/posts/${postId}/video/parts/${p.index}`, await handle.readBytes(p.length))
+      o.onProgress?.((p.index + 1) / plan.part_count)
+    }
+  } finally {
+    handle.close()
+  }
+  return send<Post>('POST', `/api/cm/posts/${postId}/video/complete`)
+}
 
 // Connexion des comptes
 export const startOAuth = (platform: Platform, org: number | null) => {

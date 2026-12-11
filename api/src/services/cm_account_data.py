@@ -541,10 +541,13 @@ async def purge_expired(db: AsyncSession) -> int:
 
 async def rgpd_erase_account(db: AsyncSession, platform: str, acc, by_user_id: int) -> dict:
     """Demande RGPD : tout ce que Chapote garde sur ce compte est effacé TOUT DE SUITE (compte, publications et
-    historique, chiffres, réglages, copies masquées). Rien n'est touché hors de Chapote : ni le Drive, ni le compte
-    chez la plateforme (pas de révocation chez elle : seulement nos jetons effacés)."""
+    historique, chiffres, réglages, copies masquées). Hors de Chapote, seul ce que la plateforme a reçu de cm et pas
+    encore publié est retiré (vidéo YouTube envoyée à l'avance) ; ni le Drive ni le compte chez la plateforme ne sont
+    touchés (pas de révocation chez elle : seulement nos jetons effacés)."""
     from src.models.cm import CmErasedData
     if acc.revoked_at is None:
+        # Après l'effacement des jetons, cm ne pourrait plus retirer une vidéo envoyée à l'avance : elle sortirait.
+        await platforms.get(platform).before_disconnect(db, acc)
         _clear_tokens(platform, acc)
         acc.revoked_at = utcnow()
         acc.needs_reconnect = False

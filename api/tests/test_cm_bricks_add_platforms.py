@@ -196,17 +196,18 @@ async def test_meta_platforms_take_their_settings_only(pg_session):
 async def test_target_refused_by_the_video_is_skipped_in_dry_run_and_run(pg_session):
     db = pg_session
     u, ig, tt, yt = await _accounts(db)
+    yt.long_uploads = "eligible"
     await _post(db, u, "Ancien", {"platform": "youtube", "account_id": yt.id, "options": {"made_for_kids": False}},
                 {"platform": "tiktok", "account_id": tt.id, "options": {"privacy_level": "PUBLIC_TO_EVERYONE"}})
     post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id},
-                       mime_type="video/mp4", duration_sec=300)
+                       mime_type="video/mp4", duration_sec=700)
 
     dry, run = await _add(db, u, post, f"youtube:{yt.id}", f"tiktok:{tt.id}")
     for out in (dry, run):
         assert out.status == "ok"
-        assert [a["platform"] for a in out.output["added"]] == ["tiktok"]
-        assert out.output["skipped"] == [{"platform": "youtube", "reason": "target_refused", "message":
-                                          "YouTube : vidéo trop longue pour un Short (300 s pour 180 s maximum)."}]
+        assert [a["platform"] for a in out.output["added"]] == ["youtube"]
+        assert out.output["skipped"] == [{"platform": "tiktok", "reason": "target_refused", "message":
+                                          "TikTok : vidéo trop longue (700 s pour 600 s maximum)."}]
 
 
 @pytest.mark.real_db

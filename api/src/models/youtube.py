@@ -25,6 +25,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 
@@ -74,6 +75,8 @@ class YouTubeAccount(Base):
     needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # cm : n'accepter que des œuvres du domaine public sur cette chaîne (refus 422 rights_protected sinon).
     public_domain_only = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # status.longUploadsStatus relu à chaque relevé (allowed | eligible | disallowed) ; null : pas encore relevé.
+    long_uploads = Column(String(20), nullable=True)
     revoked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
@@ -104,6 +107,13 @@ class YouTubePost(Base):
     made_for_kids = Column(Boolean, nullable=False, default=False)
     synthetic_media = Column(Boolean, nullable=False, default=False)   # contenu modifié ou synthétique
     notify_subscribers = Column(Boolean, nullable=False, default=True)
+    # Réglages de YouTube Studio. Langue de l'audio vide : celle de la vidéo ; licence vide : « youtube ».
+    default_audio_language = Column(String, nullable=True)
+    license = Column(String(20), nullable=True)
+    embeddable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    public_stats_viewable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    recording_date = Column(String(10), nullable=True)               # AAAA-MM-JJ
+    paid_product_placement = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Vidéo (fichier temporaire, supprimé après l'envoi à YouTube)
     file_name = Column(String, nullable=True)
     mime_type = Column(String, nullable=True)
@@ -111,6 +121,9 @@ class YouTubePost(Base):
     received_bytes = Column(BigInteger, nullable=False, default=0)
     duration_sec = Column(Float, nullable=True)
     tmp_path = Column(String, nullable=True)
+    # Tâche d'envoi qui a la ligne : augmenté par youtube_jobs.resume_stale à chaque relance. Une tâche dont le numéro
+    # n'est plus celui-ci n'écrit plus rien et supprime la vidéo qu'elle a créée chez YouTube.
+    upload_run = Column(Integer, nullable=False, default=0, server_default=text("0"))
     # YouTube
     video_id = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)
@@ -118,5 +131,44 @@ class YouTubePost(Base):
     final_privacy = Column(String, nullable=True)      # privacyStatus relu chez YouTube
     fail_reason = Column(String, nullable=True)        # code YouTube ou interne
     error_message = Column(Text, nullable=True)        # message FR affiché
+    # Miniature personnalisée d'une vidéo longue cm (couverture du post) : set | refused ; posée ou refusée le.
+    thumbnail_status = Column(String(20), nullable=True)
+    thumbnail_set_at = Column(DateTime, nullable=True)
+    # Champs lus chez YouTube à la dernière relecture (services/youtube_sync.py) : un champ qui n'y a plus la même
+    # valeur a été changé dans YouTube Studio depuis.
+    remote = Column(JSON, nullable=True)
+    remote_read_at = Column(DateTime, nullable=True)
+    # Vidéo ajoutée aux playlists de la cible par cm (services/youtube_playlists.py) : {id de la playlist : id de
+    # l'élément} ; premier commentaire posté à la sortie.
+    playlist_items = Column(JSON(none_as_null=True), nullable=True)
+    first_comment_id = Column(String, nullable=True)
+    # Cible ou couverture changée dans cm après la sortie, pas encore reportée chez YouTube (services/youtube_sync.py).
+    push_due_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+CAPTION_PENDING = "pending"
+CAPTION_SENT = "sent"
+CAPTION_FAILED = "failed"
+
+
+class YouTubeCaption(Base):
+    """Fichier de sous-titres d'une cible YouTube de cm, un par langue (services/youtube_captions.py). `video_id` :
+    vidéo qui a reçu la piste `caption_id` ; une autre vidéo (remplacement, nouvel essai) la reçoit de nouveau."""
+    __tablename__ = "youtube_captions"
+    __table_args__ = (
+        UniqueConstraint("target_id", "language", name="uq_youtube_captions_target_language"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    target_id = Column(Integer, ForeignKey("cm_targets.id", ondelete="CASCADE"), nullable=False)
+    language = Column(String(20), nullable=False)
+    name = Column(String(150), nullable=True)
+    path = Column(String, nullable=True)
+    caption_id = Column(String, nullable=True)
+    video_id = Column(String, nullable=True)
+    status = Column(String(20), nullable=False, default=CAPTION_PENDING, index=True)
+    error = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

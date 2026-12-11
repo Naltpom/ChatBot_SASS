@@ -11,12 +11,13 @@ import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from './format'
 import { locale, t } from './i18n'
 import { Field, Row, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
-import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY } from '../features/planning/compose'
+import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL } from '../features/planning/compose'
 import { openLink } from '../features/planning/media'
 import { Choice } from '../features/planning/ui'
 import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
 import { EPISODE_TYPE_LABEL } from '../core/podcast.ts'
-import { LINKEDIN_VISIBILITY_LABEL, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
+import { visibilityLabel } from '../core/youtube.ts'
+import { LINKEDIN_VISIBILITY_LABEL, youtubeFormat, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
   type PodcastOpts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts } from './platforms'
 
 /** Ce que le Composer donne au panneau d'options d'un compte. */
@@ -25,9 +26,11 @@ export interface PanelProps {
   /** Options du compte lues chez la plateforme (TikTok). */
   ci: CreatorState | undefined
   media: Media; common: Common; kind: PostKind; config: Config | null
-  /** Image de couverture envoyée à part (Instagram). */
+  /** Image de couverture envoyée à part (Instagram ; miniature d'une vidéo YouTube longue). */
   cover: { uri: string | null; pick: () => void; remove: () => void; fromDrive: boolean }
 }
+/** Vidéo choisie dans le Composer (durée en secondes, null : pas encore connue). */
+export interface VideoContext { duration: number | null; config: Config | null }
 /** Ce que la fiche du compte donne à la carte « Publication ». */
 export interface SheetPublicationProps {
   a: ManagedAccount; org: number | null; manage: boolean; busy: string | null
@@ -36,7 +39,7 @@ export interface SheetPublicationProps {
 
 export interface PlatformUi {
   /** Complément du nom dans le choix des comptes (« · Short »). */
-  detail: (a: Account) => string
+  detail: (a: Account, video: VideoContext) => string
   /** Réglages choisis, en quelques mots (liste des comptes de l'étape 2). */
   summary: (o: Opts, kind: PostKind) => string
   /** Panneau d'options du compte (étape des réglages, fenêtre de validation). */
@@ -61,13 +64,13 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
     ),
   },
   youtube: {
-    detail: () => ' · Short',
+    detail: (_a, v) => ` · ${t(youtubeFormat(v.duration, v.config))}`,
     summary: o => {
       const y = o as YouTubeOpts
-      const label = YT_PRIVACY.find(([v]) => v === y.privacy)?.[1]
-      return `Short · ${(label ? t(label) : '').toLowerCase()}${y.kids === 'yes' ? ` · ${t('pour enfants')}` : ''}`
+      return `${t(visibilityLabel(y.visibility))}${y.kids === 'yes' ? ` · ${t('pour enfants')}` : ''}`
     },
-    panel: p => <YouTubePanel o={p.o as YouTubeOpts} busy={p.busy} set={p.set} common={p.common} />,
+    panel: p => <YouTubePanel o={p.o as YouTubeOpts} busy={p.busy} set={p.set} common={p.common} config={p.config}
+      duration={p.media.duration} cover={p.cover} />,
     SheetPublication: YouTubePublicDomain,
   },
   instagram: {
@@ -166,5 +169,6 @@ function YouTubePublicDomain({ a, org, manage, busy, run }: SheetPublicationProp
  *  d'Instagram, comme ses réglages (planning/compose.ts) et la dernière branche des anciens `if`. */
 export const composerUi = (p: string): PlatformUi => (PLATFORM_UI as Record<string, PlatformUi | undefined>)[p] ?? PLATFORM_UI.instagram
 
-/** Nom de la plateforme et son complément (« YouTube · Short »), pour le choix des comptes du Composer. */
-export const accountDetail = (a: Account) => `${PLATFORM_LABEL[a.platform]}${(PLATFORM_UI as Record<string, PlatformUi | undefined>)[a.platform]?.detail(a) ?? ''}`
+/** Nom de la plateforme et son complément (« YouTube · Short », « YouTube · Vidéo »), pour le choix des comptes du Composer. */
+export const accountDetail = (a: Account, video: VideoContext) =>
+  `${PLATFORM_LABEL[a.platform]}${(PLATFORM_UI as Record<string, PlatformUi | undefined>)[a.platform]?.detail(a, video) ?? ''}`

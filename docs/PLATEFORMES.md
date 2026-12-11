@@ -29,8 +29,8 @@ ne sont pas passées.
 
 | règle | Instagram | TikTok | YouTube | Threads | Facebook | Podcast | LinkedIn |
 |---|---|---|---|---|---|---|---|
-| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
-| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
+| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min (sauf option `format` « long ») ; au-delà, vidéo longue (ligne suivante) | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
+| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 vidéo longue au-delà de 3 min : 15 min, 12 h si chaîne vérifiée (`long_uploads`) ; ≤ 3 min : traitée par cm comme un Short (lien `/shorts/`, pas de miniature), ou en vidéo longue avec l'option `format` « long » | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
 | **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm | 500 Mo (75 Ko min.) |
 | **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
 | **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
@@ -42,19 +42,37 @@ ne sont pas passées.
 | **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – | – |
 | **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🔵\* |
 | **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – | – |
-| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · ⚪ aperçu d'article |
+| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | 🟢 vidéos longues (description) · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · ⚪ aperçu d'article |
 | **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 | 🟣 3 000 car.\*, caractères réservés échappés par cm |
-| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
+| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | 🟢 vidéos longues (`format` « long » compris) : couverture du post en miniature (chaîne vérifiée) · Shorts : image choisie par YouTube | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
 | **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – | ❌ |
 | **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ | – | – |
-| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 | – | ❌ lecture réservée (`r_member_social`) |
+| **Commentaires** | 🟢 | ❌ | 🟢 lecture et réponse | 🟢 | 🟢 | – | ❌ lecture réservée (`r_member_social`) |
 | **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
 | **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
-| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ | – | ❌ |
+| **Réponse auto par mot-clé** | 🟢 | ❌ | ⚪ en public | ⚪ en public | ⚪ | – | ❌ |
 | **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) | ❌ profil personnel (lecture réservée) |
 | **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – | ❌ |
 | **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) | 150 requêtes / jour par membre, 100 000 pour l'app |
 | **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé | aucun | app LinkedIn et variables à configurer |
+
+YouTube, en plus du tableau (Short comme vidéo longue ; contrat : docs/CM_ROUTINES.md §2 et §3). Tout ce qui touche
+une vidéo déjà envoyée exige `youtube.force-ssl` (ligne « Dates de revue », accordé) ; une chaîne qui ne l'a pas
+(`missing_scopes`) l'obtient en se reconnectant, et d'ici là envoie à l'heure une vidéo qui ne se modifie plus.
+- 🟢 **Short ou vidéo** : option `format` (`short`, `long`, sinon selon la durée) ; YouTube classe lui-même en Short
+  toute vidéo verticale ou carrée de 3 min au plus, `format` décide du lien, de la miniature et de l'envoi anticipé ;
+- 🟢 **envoi anticipé** d'une vidéo longue publique programmée à plus d'1 h (en privé, `publishAt`) ;
+- 🟢 **sous-titres** `.srt` ou `.vtt`, 2 Mo, un fichier par langue (ajout sur le site ; l'app les liste et les retire) ;
+- 🟢 **playlists** : 5 au plus, par id ou par titre (créée publique si absente) ;
+- 🟢 **premier commentaire** posté à la sortie · ❌ épinglage (pas d'API : à faire dans YouTube Studio) ;
+- 🟢 **modifier après la sortie** : textes, visibilité (dépublier), réglages de Studio, playlists ; date, « Prévenir
+  les abonnés » et `format` figés ; vidéo remplaçable tant qu'aucune cible du post n'est partie ;
+- 🟢 réglages de Studio à l'envoi : catégorie, langues de la vidéo et de l'audio, licence, intégration, statistiques
+  publiques, date d'enregistrement, placement de produit payant, public enfant, contenu synthétique (écrit, jamais
+  relu) ;
+- ❌ restriction d'âge (lue seulement), réglage et tri des commentaires, Première, lieu d'enregistrement : pas dans
+  l'API, à régler dans YouTube Studio ; traductions du titre et de la description (`localizations`) : pas prises par
+  cm.
 
 LinkedIn : profil personnel seulement (la page d'entreprise demande la Community Management API, validée par LinkedIn).
 Produits en libre-service, sans revue : les droits s'obtiennent en les activant sur l'app (🟣 = fait par cm, app à
@@ -106,7 +124,7 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
 | TikTok | `user.info.profile`, `user.info.stats`, `video.list` | en revue depuis le 01/12 (aucune date donnée ; estimation 7-12/12 d'après les revues précédentes) | historique de la console |
 | Google | audit de conformité YouTube API Services | **accepté le 01/12/2026** (100 envois/jour, plus de vidéos forcées en privé) | mail du 01/12 |
 | Google | `youtube.upload`, `youtube.readonly` | validés le 26/11 | console |
-| Google | `youtube.force-ssl` | en revue (relance de Google le 03/12) | mails |
+| Google | `youtube.force-ssl` | **accordé** : les chaînes connectées l'ont (relevé du 11/12/2026) | comptes connectés à cm |
 | Meta | vérification d'entreprise | refusée le 02/12 | console |
 | Meta | App Review (23 permissions) | brouillon, non soumis | console |
 | LinkedIn | « Sign In with LinkedIn using OpenID Connect », « Share on LinkedIn » | libre-service, sans revue ; app à créer | documentation Microsoft Learn |
@@ -122,7 +140,14 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
 - TikTok : [posts photo](https://developers.tiktok.com/docs/en/content-posting-api-reference-photo-post),
   [Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
   [Media Transfer Guide](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide)
-- YouTube : [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert)
+- YouTube : [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert),
+  [videos.update](https://developers.google.com/youtube/v3/docs/videos/update),
+  [thumbnails.set](https://developers.google.com/youtube/v3/docs/thumbnails/set),
+  [captions.insert](https://developers.google.com/youtube/v3/docs/captions/insert),
+  [playlistItems.insert](https://developers.google.com/youtube/v3/docs/playlistItems/insert),
+  [commentThreads.insert](https://developers.google.com/youtube/v3/docs/commentThreads/insert),
+  [channels (`status.longUploadsStatus`)](https://developers.google.com/youtube/v3/docs/channels),
+  [coût des appels](https://developers.google.com/youtube/v3/determine_quota_cost)
 - LinkedIn : [Share on LinkedIn](https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/share-on-linkedin),
   [Posts API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/posts-api),
   [Images API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/images-api),

@@ -46,6 +46,8 @@ EN = {
     "YouTube : indiquez si la vidéo est conçue pour les enfants.": "YouTube: say whether the video is made for kids.",
     "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).":
         "YouTube: invalid language (use a code like “fr”, “en” or “pt-BR”).",
+    "YouTube : licence inconnue.": "YouTube: unknown license.",
+    "YouTube : date d'enregistrement invalide (AAAA-MM-JJ).": "YouTube: invalid recording date (YYYY-MM-DD).",
     "Instagram : légende trop longue ({} caractères maximum).": "Instagram: caption too long ({} characters max).",
     "Instagram : 30 hashtags au plus.": "Instagram: 30 hashtags max.",
     "Instagram : 3 collaborateurs au plus, nom d'utilisateur Instagram sans espace.":
@@ -57,8 +59,8 @@ EN = {
     "TikTok : vidéo trop longue ({} s pour {} s maximum).": "TikTok: video too long ({} s, {} s max).",
     "TikTok : vidéo trop volumineuse.": "TikTok: video file too large.",
     "YouTube : format non pris en charge (MP4, MOV ou WebM).": "YouTube: unsupported format (MP4, MOV or WebM).",
-    "YouTube : vidéo trop longue pour un Short ({} s pour {} s maximum).":
-        "YouTube: video too long for a Short ({} s, {} s max).",
+    "YouTube : vidéo trop longue ({} s pour {} h maximum).": "YouTube: video too long ({} s, {} h max).",
+    "YouTube : chaîne non vérifiée, 15 min au plus.": "YouTube: unverified channel, 15 min max.",
     "YouTube : vidéo trop volumineuse.": "YouTube: video file too large.",
     "Instagram : format non pris en charge (MP4 ou MOV).": "Instagram: unsupported format (MP4 or MOV).",
     "Instagram : un Reel dure de {} s à {} min.": "Instagram: a Reel must be {} s to {} min long.",
@@ -98,6 +100,85 @@ EN = {
     "Publication refusée par TikTok.": "Post rejected by TikTok.",
     "Publication YouTube introuvable.": "YouTube post not found.",
     "Vidéo refusée par YouTube.": "Video rejected by YouTube.",
+    "Vidéo supprimée de YouTube : publication annulée dans cm avant sa sortie.":
+        "Video deleted from YouTube: the post was cancelled in cm before its release.",
+    "YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée.":
+        "YouTube: reconnect the channel so cm can apply your changes to the video already uploaded.",
+    "YouTube a refusé la miniature personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo garde celle "
+    "choisie par YouTube.":
+        "YouTube refused the custom thumbnail (verify the channel at youtube.com/verify): the video keeps the one "
+        "YouTube picked.",
+    "La vidéo est déjà sortie : sa date ne peut plus changer.":
+        "The video is already out: its date can no longer change.",
+    "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi.":
+        "YouTube: “Notify subscribers” can no longer change once the video is uploaded.",
+    "YouTube : format inconnu (« short » ou « long »).": "YouTube: unknown format (“short” or “long”).",
+    "YouTube : un Short dure 3 min au plus.": "YouTube: a Short lasts 3 min max.",
+    "YouTube : le format (Short ou vidéo) ne se change plus après l'envoi.":
+        "YouTube: the format (Short or video) can no longer change once the video is uploaded.",
+    "YouTube : reconnectez la chaîne pour modifier une vidéo publiée.":
+        "YouTube: reconnect the channel to edit a published video.",
+    "Vidéo supprimée dans YouTube Studio.": "Video deleted in YouTube Studio.",
+    "Vidéo remplacée dans cm avant sa sortie : la nouvelle est envoyée à sa place.":
+        "Video replaced in cm before its release: the new one is uploaded instead.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis recommencez le "
+    "remplacement.":
+        "YouTube: the video already uploaded couldn't be removed from the channel. Reconnect the channel, then "
+        "replace the video again.",
+    "YouTube : la vidéo est en cours d'envoi. Recommencez le remplacement dans quelques minutes.":
+        "YouTube: the video is being uploaded. Replace it again in a few minutes.",
+    "La vidéo est déjà sortie : elle ne peut plus être remplacée.":
+        "The video is already out: it can no longer be replaced.",
+    "Publication annulée trop tard : la vidéo est déjà sortie sur YouTube.":
+        "Cancelled too late: the video is already out on YouTube.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis relancez : un "
+    "nouvel essai maintenant la publierait deux fois.":
+        "YouTube: the video already uploaded couldn't be removed from the channel. Reconnect the channel, then try "
+        "again: retrying now would post it twice.",
+    "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois.":
+        "YouTube: the video is already out on the channel. Retrying would post it a second time.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne avant sa déconnexion. Supprimez-la dans "
+    "YouTube Studio, sinon elle sortira à son heure.":
+        "YouTube: the video already uploaded couldn't be removed from the channel before it was disconnected. "
+        "Delete it in YouTube Studio, or it will go out at its time.",
+    "YouTube : la vidéo est sortie malgré l'arrêt de la publication, faute d'avoir pu être retirée de la chaîne à "
+    "temps.":
+        "YouTube: the video went out despite the post being stopped, as it couldn't be removed from the channel in "
+        "time.",
+    "Une vidéo déjà envoyée à YouTube n'a pas pu être retirée : supprimez-la dans YouTube Studio, sinon elle sortira "
+    "à son heure.":
+        "A video already uploaded to YouTube couldn't be removed: delete it in YouTube Studio, or it will go out at "
+        "its time.",
+    # ---- youtube_captions.py : sous-titres d'une cible YouTube
+    "Sous-titres trop lourds (2 Mo au plus).": "Subtitles too large (2 MB max).",
+    "Sous-titres refusés : fichier .srt ou .vtt sans horodatage.":
+        "Subtitles rejected: .srt or .vtt file without timestamps.",
+    "Les sous-titres ne s'ajoutent qu'à une publication YouTube.": "Subtitles can only be added to a YouTube post.",
+    "Cette publication n'accepte plus de sous-titres.": "This post no longer accepts subtitles.",
+    "YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.":
+        "YouTube: reconnect the channel to add or remove subtitles.",
+    "Sous-titres introuvables.": "Subtitles not found.",
+    "Fichier de sous-titres introuvable : ajoutez-le de nouveau.": "Subtitle file not found: add it again.",
+    "Identifiant de la piste de sous-titres absent": "Missing subtitle track ID",
+    # ---- youtube_playlists.py, platforms/youtube.py : playlists et premier commentaire d'une cible YouTube
+    "YouTube : date de sortie invalide.": "YouTube: invalid release date.",
+    "YouTube : playlist invalide (son id ou son titre).": "YouTube: invalid playlist (its ID or its title).",
+    "YouTube : titre de playlist trop long (150 caractères au plus).":
+        "YouTube: playlist title too long (150 characters max).",
+    "YouTube : 5 playlists au plus.": "YouTube: 5 playlists max.",
+    "YouTube : premier commentaire trop long (10 000 caractères au plus).":
+        "YouTube: first comment too long (10,000 characters max).",
+    "YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite.":
+        "YouTube: the first comment is posted when the video is released and can't change afterwards.",
+    "YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.":
+        "YouTube: reconnect the channel to add the video to a playlist or post a comment.",
+    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler.":
+        "Pin it in YouTube Studio: the API can't pin comments.",
+    "YouTube : commentaires désactivés sur la vidéo, le premier commentaire n'a pas été posté.":
+        "YouTube: comments are turned off on the video, so the first comment wasn't posted.",
+    "Identifiant de la playlist absent": "Missing playlist ID",
+    "Identifiant de l'élément de playlist absent": "Missing playlist item ID",
+    "Identifiant du commentaire absent": "Missing comment ID",
     "L'envoi à Instagram a été interrompu. Réessayez.": "Upload to Instagram was interrupted. Try again.",
     "L'envoi a été interrompu plusieurs fois. Réessayez.": "The upload was interrupted several times. Try again.",
     "La routine n'a pas confirmé la publication.": "The routine didn't confirm the post.",

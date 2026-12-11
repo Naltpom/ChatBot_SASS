@@ -3,7 +3,7 @@
 // interactions décochées et grisées si coupées chez le créateur, divulgation commerciale.
 import type React from 'react'
 import { Pressable, View } from 'react-native'
-import type { Account } from '../../lib/api'
+import type { Account, Config } from '../../lib/api'
 import { TIKTOK_PRIVACY } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Image } from 'expo-image'
@@ -15,6 +15,11 @@ import {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY, threadsLength, threadsText,
   type CreatorState, type FacebookOpts, type InstaOpts, type ThreadsOpts, type TikTokOpts, type TrialVersion, type YouTubeOpts,
 } from './compose'
+import {
+  chosenFormat, formatAsked, formatChoices, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
+  type YouTubeFormat, type YouTubeFormatChoice, type YouTubeVisibility,
+} from '../../core/youtube.ts'
+import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { Check, Choice } from './ui'
 import { useSession } from '../../lib/session'
 import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '../../core/podcast.ts'
@@ -26,6 +31,8 @@ import { isThreadsTextKind } from './threads-kind'
 export interface Media { source: string | { uri: string; headers?: Record<string, string> } | null; duration: number | null }
 /** Ce qui a été écrit à l'étape 1, repris dans chaque réseau. */
 export interface Common { title: string; caption: string }
+/** Image de couverture envoyée à part, commune à la publication (`fromDrive` : trouvée à côté de la vidéo dans le Drive). */
+export interface CoverPick { uri: string | null; pick: () => void; remove: () => void; fromDrive?: boolean }
 
 /** Miniature propre à un réseau : une image de la vidéo (et, pour Instagram, une image envoyée à part). */
 function Thumb({ media, value, onChange, busy, note, children }: {
@@ -113,22 +120,65 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: { acco
   )
 }
 
-export function YouTubePanel({ o, busy, set, common }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void; common: Common }) {
-  const title = o.title || common.title.slice(0, 100)
+/** YouTube : format (Short ou vidéo, quand les deux sont possibles), textes, visibilité, catégorie, public, réglages de
+ *  Studio ; miniature choisie pour une vidéo longue (YouTube choisit celle d'un Short). */
+export function YouTubePanel({ o, busy, set, common, config, duration, cover }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void
+  common: Common; config: Config | null; duration: number | null; cover: CoverPick }) {
+  const title = o.title || common.title.slice(0, YT_TITLE_MAX)
+  const choice = formatChoices(duration, config)
   return (
     <View style={{ gap: space.sm }}>
-      <Field label={t('Titre YouTube')} value={title} maxLength={100} editable={!busy} onChangeText={v => set({ title: v === common.title ? '' : v })}
-        placeholder={t('Le titre de la vidéo')} hint={`${title.length} / 100`} />
-      <Choice label={t('Visibilité')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })} options={YT_PRIVACY.map(([v, l]) => [v, t(l)] as [string, string])} />
+      <YouTubeFormatField format={o.format} choice={choice} disabled={busy} onChange={format => set({ format })} />
+      <Field label={t('Titre YouTube')} value={title} maxLength={YT_TITLE_MAX} editable={!busy} onChangeText={v => set({ title: v === common.title ? '' : v })}
+        placeholder={t('Le titre de la vidéo')} hint={`${title.length} / ${YT_TITLE_MAX}`} />
+      <Choice label={t('Visibilité')} value={o.visibility} disabled={busy} onChange={v => set({ visibility: v })}
+        options={YT_PRIVACY.map(([v, l]) => [v, t(l)] as [YouTubeVisibility, string])} />
       <Choice label={t('Catégorie')} value={o.category} disabled={busy} onChange={v => set({ category: v })} options={YT_CATEGORIES.map(([v, l]) => [v, t(l)] as [string, string])} />
-      <OwnText label={t('Description YouTube')} value={o.description} common={common.caption} onChange={v => set({ description: v })} busy={busy} max={5000} />
+      <OwnText label={t('Description YouTube')} value={o.description} common={common.caption} onChange={v => set({ description: v })} busy={busy} max={YT_DESCRIPTION_MAX_BYTES} />
       <Field label={t('Mots-clés')} value={o.tags} editable={!busy} onChangeText={v => set({ tags: v })} placeholder={t('piano, debussy, partition')} hint={t('Séparés par des virgules.')} autoCapitalize="none" />
       <Choice label={t('Conçue pour les enfants ? (obligatoire)')} value={o.kids} disabled={busy} onChange={v => set({ kids: v })} options={[['yes', t('Oui')], ['no', t('Non')]]} />
       <Check label={t('Contenu modifié ou synthétique réaliste')} hint={t('Une personne, un lieu ou un événement réaliste créé ou modifié (IA comprise).')} checked={o.synthetic} disabled={busy} onChange={v => set({ synthetic: v })} />
       <Check label={t('Prévenir les abonnés')} checked={o.notify} disabled={busy} onChange={v => set({ notify: v })} />
+      <YouTubeStudioFields o={o} busy={busy} set={set} playlists={!!config?.features?.youtube_playlists} />
       <Txt small bold>{t('Miniature')}</Txt>
-      <Txt size={12} muted>{t('YouTube choisit lui-même l’image des Shorts : l’API ne permet pas de la choisir.')}</Txt>
+      {chosenFormat(o.format, choice) === 'long' ? <YouTubeThumb cover={cover} busy={busy} />
+        : <Txt size={12} muted>{t('YouTube choisit lui-même l’image des Shorts : l’API ne permet pas de la choisir.')}</Txt>}
     </View>
+  )
+}
+
+/** Short ou vidéo, quand les deux sont possibles (ou qu'un Short trop long est à corriger) ; rien sinon. */
+export function YouTubeFormatField({ format, choice, disabled, hint, onChange }: {
+  format: YouTubeFormat; choice: YouTubeFormatChoice; disabled: boolean
+  /** Remplace la règle de YouTube (champ figé). */
+  hint?: string
+  onChange: (f: YouTubeFormat) => void
+}) {
+  if (!formatAsked(format, choice)) return null
+  return (
+    <View style={{ gap: 4 }}>
+      <Choice label={t('Format')} value={format === 'long' ? 'long' : 'short'} disabled={disabled} onChange={onChange}
+        options={YT_FORMATS.map(([f, l]) => [f, t(l)] as [YouTubeFormat, string])} />
+      <Txt size={12} muted>{t(hint ?? YT_FORMAT_HINT)}</Txt>
+    </View>
+  )
+}
+
+/** Miniature d'une vidéo YouTube longue : l'image de couverture de la publication, au format 16:9. */
+function YouTubeThumb({ cover, busy }: { cover: CoverPick; busy: boolean }) {
+  const { c } = useTheme()
+  return (
+    <Row gap={space.md} style={{ alignItems: 'center' }}>
+      {cover.uri ? <Image source={{ uri: cover.uri }} style={{ width: 128, height: 72, borderRadius: 8 }} contentFit="cover" accessibilityLabel={t('Miniature choisie')} />
+        : <View style={{ width: 128, height: 72, borderRadius: 8, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><Icon name="upload" size={18} color={c.faint} /></View>}
+      <View style={{ flex: 1, gap: 6 }}>
+        <Button small title={cover.uri ? t('Changer l’image') : t('Choisir une image')} disabled={busy} onPress={cover.pick} style={{ alignSelf: 'flex-start' }} />
+        {cover.uri ? <Button small kind="ghost" title={t('Retirer')} disabled={busy} onPress={cover.remove} style={{ alignSelf: 'flex-start' }} /> : null}
+        <Txt size={12} muted>{cover.uri || !cover.fromDrive
+          ? t('Image 16:9 (1280 × 720 conseillé), JPEG ou PNG. Même image que la couverture Instagram de la publication.')
+          : t('Image trouvée à côté de la vidéo dans le Drive : utilisée si vous ne choisissez rien.')}</Txt>
+      </View>
+    </Row>
   )
 }
 
@@ -179,7 +229,7 @@ function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; 
 }
 
 export function InstaPanel({ o, busy, set, media, common, image, canTrial = true }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
-  media?: Media; common: Common; image: { uri: string | null; pick: () => void; remove: () => void; fromDrive?: boolean }; canTrial?: boolean }) {
+  media?: Media; common: Common; image: CoverPick; canTrial?: boolean }) {
   const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>

@@ -73,6 +73,7 @@ class WriteDrive:
         self.moves: list[str] = []
         self.refreshes = 0
         self.revoked: list[str] = []
+        self.replaced: list[str] = []
 
     def _id(self):
         self.n += 1
@@ -160,7 +161,16 @@ class WriteDrive:
                 self.fail_uploads -= 1
                 raise httpx.ConnectError("réseau coupé")
             job = self.pending.pop(path.rsplit("/", 1)[1])
+            if "replace" in job:
+                self.items[job["replace"]].update(content=body, name=job["meta"]["name"])
+                return httpx.Response(200, json={"id": job["replace"]})
             return self._new_file(job["token"], job["meta"], body)
+        if path.startswith("/upload/drive/v3/files/") and req.method == "PATCH" and p.get("uploadType") == "resumable":
+            fid = path.rsplit("/", 1)[1]
+            self.replaced.append(fid)
+            sid = self._id()
+            self.pending[sid] = {"meta": json.loads(body), "token": token, "replace": fid}
+            return httpx.Response(200, headers={"location": f"https://www.googleapis.com/upload/session/{sid}"})
         if path.startswith("/upload/drive/v3/files/") and req.method == "PATCH":
             self.items[path.rsplit("/", 1)[1]]["content"] = body
             return httpx.Response(200, json={"id": path.rsplit("/", 1)[1]})
@@ -797,3 +807,71 @@ async def test_adopt_due_reads_only_what_adopt_takes(pg_session, cmenv, wdrive, 
         targets = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
         assert post.archive_state is None and await adopt(pg_session, post, targets) is False, post.title
     await pg_session.rollback()
+
+
+async def _replace_video(h, pid: int, data: bytes) -> None:
+    r = await h.put(f"/api/cm/posts/{pid}/video", json={"video_size": len(data), "replace": True})
+    assert r.status_code == 200, r.text
+    for i in range(0, len(data), 1024):
+        assert (await h.put(f"/api/cm/posts/{pid}/video/parts/{i // 1024}", content=data[i:i + 1024])).status_code == 200
+    r = await h.post(f"/api/cm/posts/{pid}/video/complete")
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ours", [True, False])
+async def test_replaced_video_of_an_archived_post(pg_session, cmenv, wdrive, tiktok, ours):
+    """Vidéo remplacée après son rangement : le fichier de cm reçoit le nouveau contenu (même id, envoi « resumable »
+    PATCH) ; un fichier rangé par quelqu'un d'autre reste intact, la nouvelle vidéo est rangée à côté."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    old, new = mp4_bytes(42_000), mp4_bytes(43_000, mdat=4000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        pid = await _post(h, ig, old, "kiwi/k9", title="Phare")
+        await cm_archive.sync_due(pg_session)
+        post = await pg_session.get(CmPost, pid)
+        await pg_session.refresh(post)
+        fid = post.archive["video_id"]
+        if not ours:
+            post.archive = {**post.archive, "video_ours": False}
+            await pg_session.commit()
+        await _replace_video(h, pid, new)
+    await pg_session.refresh(post)
+    assert post.archive["video_stale"] is True and post.archive_state == "pending"
+    n = len(wdrive.items)
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(post)
+    assert "video_stale" not in post.archive and post.archive_state == "ok" and post.archive["video_ours"] is True
+    base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/kiwi/{MOIS1}/{JOUR1} — Phare"
+    if ours:
+        assert wdrive.replaced == [fid] and post.archive["video_id"] == fid and len(wdrive.items) == n
+        assert wdrive.items[fid]["content"] == new and wdrive.items[fid]["name"] == "Phare.mp4"
+    else:
+        assert wdrive.replaced == [] and wdrive.items[fid]["content"] == old
+        assert post.archive["video_id"] == wdrive.find(f"{base}/Phare{cm_archive.REPLACEMENT_SUFFIX}.mp4")
+        assert wdrive.items[post.archive["video_id"]]["content"] == new
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_replaced_video_of_a_post_not_yet_archived(pg_session, cmenv, wdrive, tiktok):
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    new = mp4_bytes(43_000, mdat=4000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        pid = await _post(h, ig, mp4_bytes(42_000), "kiwi/k10", title="Phare")
+        await _replace_video(h, pid, new)
+    post = await pg_session.get(CmPost, pid)
+    await pg_session.refresh(post)
+    assert "video_stale" not in post.archive and post.archive_state == "pending"
+    await cm_archive.sync_due(pg_session)
+    base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/kiwi/{MOIS1}/{JOUR1} — Phare"
+    assert wdrive.replaced == [] and wdrive.items[wdrive.find(f"{base}/Phare.mp4")]["content"] == new
+    assert [x for x in wdrive.tree() if x.endswith(".mp4")] == [f"{base}/Phare.mp4"]

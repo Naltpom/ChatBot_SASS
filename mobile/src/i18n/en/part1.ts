@@ -315,7 +315,6 @@ const EN: Record<string, string> = {
   'Saisie reprise là où vous l’aviez laissée.': 'Picked up where you left off.',
   'Repartir de zéro': 'Start over',
   'taille inconnue': 'unknown size',
-  'MP4 ou MOV, vertical, {max} au plus': 'MP4 or MOV, vertical, {max} max',
   '1 Go': '1 GB',
   'À quoi sert le titre': 'What the title is for',
   'Le titre est le nom de la publication dans votre planning. Il est aussi proposé aux réseaux qui acceptent un titre (modifiable pour chacun dans les réglages).': 'The title is the post’s name in your schedule. It’s also offered to networks that accept a title (editable for each one in the settings).',

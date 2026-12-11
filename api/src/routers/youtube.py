@@ -334,8 +334,9 @@ async def disconnect_account(account_id: int, db: AsyncSession = Depends(get_db)
                    "retirer l'accès sur myaccount.google.com/connections.")
     # Jetons effacés ; le compte reste dans la liste (« Déconnecté ») et dans ses groupes jusqu'à « Supprimer les
     # données » ; publications à venir annulées (reprises s'il est reconnecté) ; assistant : conversations effacées.
-    await cm_oauth.revoke_local(db, _YT, acc)
-    return {"ok": True, "warning": warning}
+    # Avertissement de la plateforme d'abord : une vidéo envoyée à l'avance qui sortira quand même.
+    local = await cm_oauth.revoke_local(db, _YT, acc)
+    return {"ok": True, "warning": " ".join(w for w in (local, warning) if w) or None}
 
 
 # --------------------------------------------------------------------------

@@ -127,7 +127,8 @@ async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind
         await _reject(db, post, f"Vidéo refusée : {e}.")
     for t in targets:
         acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-        err = cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+        err = (cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+               or platforms.get(t.platform).video_refused(acc, t.options, video.duration_sec))
         if err:
             await _reject(db, post, err)
     return video.mime_type, video.duration_sec

@@ -465,13 +465,13 @@ async def test_create_validation(pg_session, cmenv, tiktok, google, targets, fra
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_video_too_long_for_a_short_is_refused_and_deleted(pg_session, cmenv, google):
+async def test_video_over_fifteen_minutes_on_unverified_channel_is_refused_and_deleted(pg_session, cmenv, google):
     u = await _user(pg_session, "a@t.dev")
-    yacc = await _yt_account(pg_session, owner=u)
+    yacc = await _yt_account(pg_session, owner=u, long_uploads="eligible")
     await pg_session.commit()
     async with Client(pg_session) as c:
-        post_id, r = await _publish(c.as_(u), [_yt_target(yacc.id)], mp4_bytes(200_000))
-        assert r.status_code == 400 and "trop longue pour un Short" in r.json()["detail"]
+        post_id, r = await _publish(c.as_(u), [_yt_target(yacc.id)], mp4_bytes(1_000_000))
+        assert r.status_code == 400 and "chaîne non vérifiée" in r.json()["detail"]
     post = await pg_session.get(CmPost, post_id)
     await pg_session.refresh(post)
     assert post.status == "CANCELLED" and post.media_path is None

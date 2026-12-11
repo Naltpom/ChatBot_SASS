@@ -261,10 +261,11 @@ async def _check_video(db: AsyncSession, tenant: Tenant, planned: list, path: st
         video = probe(path)
     except ProbeError as e:
         raise VideoRefused(status.HTTP_400_BAD_REQUEST, f"Vidéo refusée : {e}.") from None
-    for t, _, _ in planned:
+    for t, options, _ in planned:
         with _as(TargetRefused):
             acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-        err = cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+        err = (cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+               or platforms.get(t.platform).video_refused(acc, options, video.duration_sec))
         if err:
             raise VideoRefused(status.HTTP_400_BAD_REQUEST, err)
     return video.mime_type, video.duration_sec

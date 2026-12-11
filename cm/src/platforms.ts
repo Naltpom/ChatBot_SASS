@@ -77,7 +77,7 @@ export interface CmPlatform {
   SheetPublication?: ComponentType<SheetPublicationProps>
 
   // Nouvelle publication, parcours
-  /** Après le nom de la plateforme dans le choix des comptes (« · Short »). */
+  /** Après le nom de la plateforme dans le choix des comptes (« · Reel »). */
   pickerDetail: (a: Account) => string
   /** Nom dans les limites de vidéo du parcours « discussion » (non traduit). */
   limitName: string
@@ -161,7 +161,8 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
       text: () => t('Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.'),
     },
     SheetPublication: YouTubeSheetPublication,
-    pickerDetail: () => ' · Short', limitName: 'YouTube Shorts',
+    // Short ou vidéo longue selon la durée, inconnue au choix des comptes.
+    pickerDetail: () => '', limitName: 'YouTube Shorts',
     sheet: {
       ownLabel: () => t('Description'),
       diffs: o => {

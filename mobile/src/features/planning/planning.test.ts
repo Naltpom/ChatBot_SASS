@@ -6,7 +6,7 @@ import {
 } from './calendar.ts'
 import { diffsOf, editableText, editOpen, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
-  buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
+  accountProblems, buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
 import type { Account, CalendarItem, Config, CreatorInfo, Group, Post } from '../../lib/api'
@@ -219,6 +219,14 @@ test('nouvelle publication : problèmes', () => {
   assert.ok(p.includes('tt : choisissez qui peut voir la vidéo.'))
   assert.ok(p.includes('yt : indiquez si la vidéo est conçue pour les enfants.'))
   assert.ok(p.includes('yt : vidéo trop longue pour un Short (3 min au plus).'))
+  const long = problems(state({ chosen: [yt], opts: { 'youtube:2': { ...defaults(yt), kids: 'no' } as YouTubeOpts }, duration: 200 }),
+    { ...config, youtube_long_max_duration_sec: 43200 }, now)
+  assert.deepEqual(long.filter(x => x.startsWith('yt : ')), [])
+  const longConfig = { ...config, youtube_long_max_duration_sec: 43200 }
+  const ytOpts = { 'youtube:2': { ...defaults(yt), kids: 'no' } as YouTubeOpts }
+  assert.deepEqual(accountProblems({ ...yt, long_uploads: 'eligible' }, { opts: ytOpts, creators: {}, duration: 1000 }, longConfig),
+    ['chaîne YouTube non vérifiée : 15 min au plus (vérification dans YouTube Studio).'])
+  assert.deepEqual(accountProblems({ ...yt, long_uploads: 'allowed' }, { opts: ytOpts, creators: {}, duration: 1000 }, longConfig), [])
   assert.ok(p.includes('ig : 3 collaborateurs au plus.'))
   assert.deepEqual(problems(state({ at: new Date(now - 3600e3) }), config, now).includes("L'heure choisie est déjà passée."), true)
   assert.deepEqual(problems(state({ chosen: [tt], opts: { 'tiktok:1': defaults(tt) }, creators: { 'tiktok:1': 'loading' } }), config, now),
@@ -235,8 +243,10 @@ test('nouvelle publication : corps envoyé', () => {
     allow_stitch: false, brand_organic: true, brand_content: false, title: 'à moi' })
   assert.equal(buildTarget(tt, { ...t, mode: 'draft' }, state()).options.privacy_level, null)
   const y: YouTubeOpts = { ...(defaults(yt) as YouTubeOpts), kids: 'no', tags: 'a, b,,c ' }
-  assert.deepEqual(buildTarget(yt, y, state()).options, { tags: ['a', 'b', 'c'], privacy_status: 'public', made_for_kids: false,
-    synthetic_media: false, category_id: '10', notify_subscribers: true })
+  assert.deepEqual(buildTarget(yt, y, state()).options, { title: null, description: null, tags: ['a', 'b', 'c'], category_id: '10',
+    default_language: null, default_audio_language: null, privacy_status: 'public', publish_at: null, license: 'youtube', embeddable: true,
+    public_stats_viewable: true, made_for_kids: false, synthetic_media: false, recording_date: null, paid_product_placement: false,
+    notify_subscribers: true, playlists: [], first_comment: null })
   assert.deepEqual(buildTarget(ig, { text: '', feed: false, collaborators: '@x, y' }, state()).options, { share_to_feed: false, collaborators: ['x', 'y'] })
   // Miniature : instant de la vidéo choisi par compte (TikTok direct, Instagram sauf image envoyée à part).
   assert.equal(buildTarget(tt, { ...t, coverMs: 41500.4 }, state()).options.cover_timestamp_ms, 41500)
@@ -324,6 +334,10 @@ test('récapitulatif par compte et ordre des dates selon la langue', () => {
   assert.equal(ig.Couverture, 'image envoyée à part')
   assert.equal(ig.Collaborateurs, '@a')
   assert.equal(Object.fromEntries(recapOf({ platform: 'youtube' }, defaults({ platform: 'youtube' }), common))['Pour les enfants'], 'à indiquer')
+  const ytRecap = (duration: number) => Object.fromEntries(recapOf({ platform: 'youtube' }, defaults({ platform: 'youtube' }), common,
+    { coverImage: true, duration, config: { ...config, youtube_long_max_duration_sec: 43200 } })).Miniature
+  assert.equal(ytRecap(600), 'image choisie')
+  assert.equal(ytRecap(60), 'choisie par YouTube')
   assert.deepEqual(dateOrder('fr-FR'), ['day', 'month', 'year'])
   assert.deepEqual(dateOrder('en-US'), ['month', 'day', 'year'])
   assert.equal(fromParts({ day: 31, month: 2, year: 2027, hour: 10, minute: 0 }), null)

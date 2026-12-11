@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from src.i18n import tr
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks, platforms
 from src.services import facebook_service as fb
@@ -14,6 +15,7 @@ from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_bricks_check import check
 from src.services.platforms import base
+from src.services.platforms import youtube_options as yt_options
 
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)
 POST_TITLE, POST_CAPTION = "Titre de la publication", "Légende de la publication"
@@ -29,7 +31,9 @@ BASE_OPTIONS = {
 }
 
 # Valeur d'essai valide pour les options texte dont le format est contraint.
-SAMPLES = {("youtube", "default_language"): "pt-BR", ("threads", "link"): "https://example.com/a",
+SAMPLES = {("youtube", "default_language"): "pt-BR", ("youtube", "default_audio_language"): "en",
+           ("youtube", "recording_date"): "2026-11-30", ("threads", "link"): "https://example.com/a",
+           ("youtube", "playlists"): [{"title": "Contes d'automne — contes en entier"}],
            ("facebook", "link"): "https://example.com/a", ("instagram", "collaborators"): ["compte.ami"]}
 
 TOO_LONG = {
@@ -37,6 +41,7 @@ TOO_LONG = {
     ("youtube", "title"): yt.ERROR_MESSAGES["invalidTitle"],
     ("youtube", "description"): yt.ERROR_MESSAGES["invalidDescription"],
     ("youtube", "tags"): yt.ERROR_MESSAGES["invalidTags"],
+    ("youtube", "first_comment"): "YouTube : premier commentaire trop long (10 000 caractères au plus).",
     ("instagram", "caption"): f"Instagram : légende trop longue ({ig.CAPTION_MAX} caractères maximum).",
     ("threads", "text"): f"Threads : texte trop long ({th.TEXT_MAX} caractères maximum, un emoji compte pour plusieurs).",
     ("threads", "topic_tag"): "Threads : sujet invalide (50 caractères au plus, sans point ni « & »).",
@@ -47,9 +52,11 @@ OUT_OF_ENUM = {
     ("tiktok", "mode"): "TikTok : mode de publication inconnu.",
     ("youtube", "privacy_status"): "YouTube : visibilité inconnue.",
     ("youtube", "category_id"): yt.ERROR_MESSAGES["invalidCategoryId"],
+    ("youtube", "license"): "YouTube : licence inconnue.",
     ("instagram", "trial"): "Instagram : Reel d'essai « auto » ou « manual ».",
     ("threads", "reply_control"): "Threads : choix inconnu pour « qui peut répondre ».",
     ("facebook", "format"): "Facebook : format inconnu (« reel » ou « video »).",
+    ("youtube", "format"): "YouTube : format inconnu (« short » ou « long »).",
 }
 
 # Écarts acceptés : le schéma ne sait pas exprimer la règle exacte de normalize_options ; chacun a son test plus bas.
@@ -60,6 +67,9 @@ EXCEPTIONS = {
     ("youtube", "description"): "longueur en octets UTF-8",
     ("youtube", "tags"): "longueur cumulée des mots-clés",
     ("youtube", "default_language"): "expression régulière de code de langue",
+    ("youtube", "default_audio_language"): "expression régulière de code de langue",
+    ("youtube", "recording_date"): "date AAAA-MM-JJ",
+    ("youtube", "playlists"): "5 au plus, chacune par son id ou son titre",
     ("instagram", "collaborators"): "3 au plus",
     ("threads", "text"): "longueur comptée par threads_len (un emoji compte pour plusieurs)",
     ("threads", "alt_text"): "tronqué à 1000 caractères, jamais refusé",
@@ -75,7 +85,9 @@ EXPECTED_KEYS = {
     ("tiktok", "video"): {"mode", "title", "privacy_level", "allow_comment", "allow_duet", "allow_stitch",
                           "brand_organic", "brand_content", "fallback_draft", "is_aigc", "cover_timestamp_ms"},
     ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
-                           "default_language", "synthetic_media", "notify_subscribers"},
+                           "default_language", "default_audio_language", "license", "embeddable",
+                           "public_stats_viewable", "recording_date", "paid_product_placement", "synthetic_media",
+                           "notify_subscribers", "playlists", "first_comment", "format"},
     ("instagram", "video"): {"caption", "share_to_feed", "thumb_offset_ms", "collaborators", "trial"},
     ("instagram", "image"): {"caption", "collaborators"},
     ("instagram", "carousel"): {"caption", "collaborators"},
@@ -286,8 +298,20 @@ def test_exception_youtube_tags_total_length():
 
 
 def test_exception_youtube_language_pattern():
-    assert _refused("youtube", {"made_for_kids": False, "default_language": "français"}) == \
-        "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »)."
+    for key in ("default_language", "default_audio_language"):
+        assert _refused("youtube", {"made_for_kids": False, key: "français"}) == \
+            "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »)."
+
+
+@pytest.mark.parametrize("value", ["30/11/2026", "2026-02-30", "20261130", "2026-11-30x"])
+def test_exception_youtube_recording_date_format(value):
+    assert _refused("youtube", {"made_for_kids": False, "recording_date": value}) == \
+        "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
+
+
+def test_exception_youtube_recording_date_keeps_the_day():
+    assert _normalize("youtube", {"made_for_kids": False, "recording_date": "2026-11-30T08:00:00Z"})[
+        "recording_date"] == "2026-11-30"
 
 
 def test_exception_instagram_three_collaborators():
@@ -375,6 +399,83 @@ def test_threads_reply_control_composer_order():
 def test_youtube_made_for_kids_required():
     schema = platforms.get("youtube").options_schema("video")
     assert "default" not in schema["properties"]["made_for_kids"] and "made_for_kids" in schema["required"]
+
+
+def test_youtube_schema_has_only_what_the_api_can_write():
+    props = _props("youtube", "video")
+    assert not {"age_restricted", "age_restriction", "comments", "comment_order", "premiere", "location",
+                "recording_location", "localizations"} & set(props)
+    assert props["category_id"]["enum"] == ["1", "2", "10", "15", "17", "19", "20", "22", "23", "24", "25", "26",
+                                            "27", "28", "29"]
+    assert props["license"]["enum"] == list(yt.LICENSES)
+
+
+def test_youtube_empty_fields_from_the_client_fall_back():
+    empty = {"title": None, "description": None, "default_language": None, "default_audio_language": None,
+             "license": None, "embeddable": None, "public_stats_viewable": None, "recording_date": None,
+             "paid_product_placement": None, "synthetic_media": None, "notify_subscribers": None,
+             "privacy_status": None, "category_id": None, "made_for_kids": False}
+    out = _normalize("youtube", empty)
+    assert out["title"] == POST_TITLE and out["description"] == POST_CAPTION
+    assert {k: out[k] for k in ("default_language", "default_audio_language", "license", "embeddable",
+                                "public_stats_viewable", "recording_date", "paid_product_placement",
+                                "synthetic_media", "notify_subscribers", "privacy_status", "category_id")} == {
+        "default_language": None, "default_audio_language": None, "license": "youtube", "embeddable": True,
+        "public_stats_viewable": True, "recording_date": None, "paid_product_placement": False,
+        "synthetic_media": False, "notify_subscribers": True, "privacy_status": "public",
+        "category_id": yt.DEFAULT_CATEGORY}
+    assert _refused("youtube", {**empty, "made_for_kids": None}) == \
+        "YouTube : indiquez si la vidéo est conçue pour les enfants."
+
+
+def test_exception_youtube_playlists_by_id_or_title():
+    out = _normalize("youtube", {"made_for_kids": False, "playlists": [
+        {"id": " PLabcdefghijklmnop12 "}, {"title": " Contes "}, {"title": "contes"}, {"id": "PLabcdefghijklmnop12"}]})
+    assert out["playlists"] == [{"id": "PLabcdefghijklmnop12"}, {"title": "Contes"}]
+    assert _normalize("youtube", {"made_for_kids": False, "playlists": None})["playlists"] == []
+    six = [{"title": f"Liste {i}"} for i in range(6)]
+    assert _refused("youtube", {"made_for_kids": False, "playlists": six}) == "YouTube : 5 playlists au plus."
+    for bad in (["Contes"], [{}], [{"id": "PL x"}], "Contes"):
+        assert _refused("youtube", {"made_for_kids": False, "playlists": bad}) == \
+            "YouTube : playlist invalide (son id ou son titre)."
+    assert _refused("youtube", {"made_for_kids": False, "playlists": [{"title": "a" * 151}]}) == \
+        "YouTube : titre de playlist trop long (150 caractères au plus)."
+
+
+def test_youtube_first_comment_empty_is_none():
+    assert _normalize("youtube", {"made_for_kids": False, "first_comment": "  "})["first_comment"] is None
+    assert _normalize("youtube", {"made_for_kids": False, "first_comment": " Merci ! "})["first_comment"] == "Merci !"
+
+
+@pytest.mark.parametrize("value,privacy,expected", [
+    ("2027-03-01T20:30:00.000Z", "public", "2027-03-01T20:30:00Z"),
+    ("2027-03-01T21:30:00+01:00", "public", "2027-03-01T20:30:00Z"),
+    ("2027-03-01T20:30:00Z", "unlisted", None), (None, "public", None), ("", "public", None)])
+def test_youtube_publish_at_kept_as_the_scheduled_choice(value, privacy, expected):
+    out = _normalize("youtube", {"made_for_kids": False, "privacy_status": privacy, "publish_at": value})
+    assert out.get("publish_at") == expected
+
+
+@pytest.mark.parametrize("value,expected", [(None, None), ("", None), ("short", "short"), ("long", "long")])
+def test_youtube_format_absent_means_by_duration(value, expected):
+    assert _normalize("youtube", {"made_for_kids": False, "format": value})["format"] == expected
+    assert "format" not in platforms.get("youtube").reusable_options
+
+
+@pytest.mark.parametrize("fmt,duration,refusal", [
+    ("short", 600, "YouTube : un Short dure 3 min au plus."), ("short", 180, None), (None, 600, None),
+    ("long", 120, None)])
+def test_youtube_short_over_three_minutes_refused(fmt, duration, refusal):
+    assert platforms.get("youtube").video_refused(None, {"format": fmt}, duration) == refusal
+
+
+def test_youtube_format_messages_are_translated():
+    assert tr(yt_options.SHORT_TOO_LONG, "en") == "YouTube: a Short lasts 3 min max."
+    assert tr(yt_options.BAD_FORMAT, "en") == "YouTube: unknown format (“short” or “long”)."
+
+
+def test_youtube_publish_at_invalid():
+    assert _refused("youtube", {"made_for_kids": False, "publish_at": "demain"}) == "YouTube : date de sortie invalide."
 
 
 def test_instagram_trial_and_collaborators_by_kind():

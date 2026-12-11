@@ -378,16 +378,17 @@ async def test_publish_from_library_downloads_once_then_cleans(pg_session, cmenv
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_library_video_too_long_for_a_short(pg_session, cmenv, drive, google):
+async def test_library_video_over_fifteen_minutes_refused_on_unverified_channel(pg_session, cmenv, drive, google):
     u = await _user(pg_session, "a@t.dev")
-    yacc = await _yt_account(pg_session, owner=u)
+    yacc = await _yt_account(pg_session, owner=u, long_uploads="eligible")
     await pg_session.commit()
+    drive.files["vid2"].update(content=mp4_bytes(1_000_000), durationMillis="1000000")
     async with Client(pg_session) as c:
         h = c.as_(u)
         await h.post("/api/cm/sources", json={"url": _link()})
         long = next(a for a in (await h.get("/api/cm/assets")).json() if a["name"] == "long.mov")
         r = await h.post("/api/cm/posts", json={"title": "x", "asset_id": long["id"], "targets": [_yt_target(yacc.id)]})
-        assert r.status_code == 400 and "trop longue pour un Short" in r.json()["detail"]
+        assert r.status_code == 400 and "chaîne non vérifiée" in r.json()["detail"]
 
 
 @pytest.mark.real_db

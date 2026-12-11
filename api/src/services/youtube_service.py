@@ -27,14 +27,19 @@ Contrats Google :
   déclarer : YouTube la classe en Short tout seul.
 """
 import asyncio
+import json
 import logging
+import uuid
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -95,6 +100,10 @@ CHUNK_UNIT = 256 * 1024
 CHUNK_SIZE = 32 * CHUNK_UNIT
 MAX_VIDEO_SIZE = 256 * 1024 * 1024 * 1024   # 256 Go (limite YouTube)
 MAX_DURATION_SEC = 180                      # Short : 3 min au plus
+LONG_MAX_DURATION_SEC = 12 * 3600           # vidéo longue : 12 h au plus (limite YouTube)
+UNVERIFIED_MAX_SEC = 15 * 60                # chaîne non vérifiée : 15 min au plus
+LONG_UPLOADS_STATUSES = ("allowed", "eligible", "disallowed")
+LONG_UPLOADS_LIMITED = ("eligible", "disallowed")
 ALLOWED_MIME = {"video/mp4", "video/quicktime", "video/webm"}
 TITLE_MAX = 100
 DESCRIPTION_MAX_BYTES = 5000
@@ -187,6 +196,13 @@ def is_enabled() -> bool:
 
 def max_upload_bytes() -> int:
     return min(settings.YOUTUBE_MAX_UPLOAD_MB * 1024 * 1024, MAX_VIDEO_SIZE)
+
+
+def video_url(video_id: str, long_video: bool) -> str:
+    """Lien public : page de lecture d'une vidéo longue (youtube_options.is_long), sinon lien du Short."""
+    if long_video:
+        return f"https://www.youtube.com/watch?v={video_id}"
+    return f"https://youtube.com/shorts/{video_id}"
 
 
 def _client(**kw) -> httpx.AsyncClient:
@@ -311,29 +327,84 @@ async def my_channel(access_token: str) -> dict:
             "thumbnail_url": thumb}
 
 
+UPLOAD_OPTION = "youtube_upload"            # avancement d'un envoi anticipé, dans les options d'une cible cm
+WRITABLE_SNIPPET = ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage")
+WRITABLE_STATUS = ("privacyStatus", "publishAt", "embeddable", "license", "publicStatsViewable",
+                   "selfDeclaredMadeForKids", "containsSyntheticMedia")
+WRITABLE = {"snippet": WRITABLE_SNIPPET, "status": WRITABLE_STATUS, "recordingDetails": ("recordingDate",),
+            "paidProductPlacementDetails": ("hasPaidProductPlacement",)}
+LICENSES = ("youtube", "creativeCommon")
+DEFAULT_LICENSE = "youtube"
+
+
+def rfc3339(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _flag(v: Any, default: bool) -> bool:
+    return default if v is None else bool(v)
+
+
+def upload_fields(o: dict, title: str) -> dict:
+    """Colonnes d'une publication du module YouTube tirées des options d'une cible cm et du titre du post."""
+    return {"title": o.get("title") or title, "description": o.get("description") or None,
+            "tags": o.get("tags") or None, "category_id": o.get("category_id") or DEFAULT_CATEGORY,
+            "default_language": o.get("default_language"), "privacy_status": o.get("privacy_status") or "public",
+            "made_for_kids": bool(o.get("made_for_kids")), "synthetic_media": bool(o.get("synthetic_media")),
+            "notify_subscribers": _flag(o.get("notify_subscribers"), True),
+            "default_audio_language": o.get("default_audio_language") or None,
+            "license": o.get("license") or DEFAULT_LICENSE, "embeddable": _flag(o.get("embeddable"), True),
+            "public_stats_viewable": _flag(o.get("public_stats_viewable"), True),
+            "recording_date": o.get("recording_date") or None,
+            "paid_product_placement": bool(o.get("paid_product_placement"))}
+
+
+def recording_datetime(day: Optional[str]) -> Optional[str]:
+    """Date d'enregistrement AAAA-MM-JJ de cm, sous la forme de recordingDetails.recordingDate."""
+    return f"{day}T00:00:00.000Z" if day else None
+
+
+def audio_language(post) -> Optional[str]:
+    """Langue de l'audio envoyée à YouTube : la sienne, sinon celle de la vidéo."""
+    return getattr(post, "default_audio_language", None) or post.default_language
+
+
 def video_resource(post) -> dict:
-    """Corps snippet + status de videos.insert pour une publication."""
+    """Corps de videos.insert pour une publication : snippet, status, et les parties des réglages posés (date
+    d'enregistrement, placement de produit payant). Licence et statistiques publiques ne partent que si elles
+    diffèrent du réglage par défaut de YouTube."""
     snippet = {"title": post.title, "description": post.description or "",
                "categoryId": post.category_id or DEFAULT_CATEGORY}
     if post.tags:
         snippet["tags"] = list(post.tags)
     if post.default_language:
         snippet["defaultLanguage"] = post.default_language
-        snippet["defaultAudioLanguage"] = post.default_language
+    if audio_language(post):
+        snippet["defaultAudioLanguage"] = audio_language(post)
     status = {"privacyStatus": post.privacy_status,
               "selfDeclaredMadeForKids": bool(post.made_for_kids),
               "containsSyntheticMedia": bool(post.synthetic_media),
-              "embeddable": True}
+              "embeddable": _flag(getattr(post, "embeddable", None), True)}
+    if (getattr(post, "license", None) or DEFAULT_LICENSE) != DEFAULT_LICENSE:
+        status["license"] = post.license
+    if not _flag(getattr(post, "public_stats_viewable", None), True):
+        status["publicStatsViewable"] = False
     if post.publish_at:
         status["privacyStatus"] = "private"   # exigé par YouTube pour une mise en ligne programmée
-        status["publishAt"] = post.publish_at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    return {"snippet": snippet, "status": status}
+        status["publishAt"] = rfc3339(post.publish_at)
+    out: dict[str, Any] = {"snippet": snippet, "status": status}
+    if getattr(post, "recording_date", None):
+        out["recordingDetails"] = {"recordingDate": recording_datetime(post.recording_date)}
+    if getattr(post, "paid_product_placement", None):
+        out["paidProductPlacementDetails"] = {"hasPaidProductPlacement": True}
+    return out
 
 
 async def start_upload(access_token: str, resource: dict, video_size: int, mime_type: str,
                        notify_subscribers: bool = True) -> str:
-    """Ouvre une session d'envoi « resumable » ; renvoie son URL (secrète : jamais loggée)."""
-    params = {"uploadType": "resumable", "part": "snippet,status",
+    """Ouvre une session d'envoi « resumable » ; renvoie son URL (secrète : jamais loggée). « Prévenir les
+    abonnés » n'existe qu'ici, en paramètre de videos.insert."""
+    params = {"uploadType": "resumable", "part": ",".join(resource),
               "notifySubscribers": "true" if notify_subscribers else "false"}
     async with _client() as c:
         resp = await c.post(f"{settings.YOUTUBE_API_BASE}/upload/youtube/v3/videos", params=params,
@@ -429,6 +500,186 @@ async def video_status(access_token: str, video_id: str) -> Optional[dict]:
     return items[0] if items else None
 
 
+VIDEOS_LIST_MAX = 50                        # ids par appel de videos.list (limite YouTube)
+
+
+async def videos_list(access_token: str, video_ids: list[str]) -> dict[str, dict]:
+    """snippet, status, recordingDetails, paidProductPlacementDetails et contentDetails des vidéos qui existent encore, par id ; un appel
+    (1 unité) par lot de `VIDEOS_LIST_MAX`."""
+    out: dict[str, dict] = {}
+    for i in range(0, len(video_ids), VIDEOS_LIST_MAX):
+        body = await _api("GET", "/youtube/v3/videos", access_token, params={
+            "part": "snippet,status,recordingDetails,paidProductPlacementDetails,contentDetails",
+            "id": ",".join(video_ids[i:i + VIDEOS_LIST_MAX]), "maxResults": str(VIDEOS_LIST_MAX)})
+        out.update({item["id"]: item for item in body.get("items") or [] if item.get("id")})
+    return out
+
+
+async def update_video(access_token: str, video_id: str, snippet: dict, status: dict, *, synthetic: bool,
+                       **other: dict) -> bool:
+    """videos.update des seuls champs donnés (valeur None : champ retiré) ; `other` : autres parties de `WRITABLE`
+    (recordingDetails, paidProductPlacementDetails). YouTube remplace toute partie envoyée : la ressource est relue
+    d'abord et les champs que cm ne change pas, modifiés dans YouTube Studio compris, sont renvoyés tels quels.
+    YouTube ne relit pas containsSyntheticMedia : `synthetic`, la valeur connue de cm, part avec toute partie status
+    pour qu'une déclaration de contenu synthétique ne soit jamais retirée. False si la vidéo n'existe plus."""
+    if status and synthetic:
+        status = {"containsSyntheticMedia": True, **status}
+    changed = {p: changes for p, changes in {"snippet": snippet, "status": status, **other}.items() if changes}
+    parts = ",".join(changed)
+    body = await _api("GET", "/youtube/v3/videos", access_token, params={"part": parts, "id": video_id})
+    items = body.get("items") or []
+    if not items:
+        return False
+    resource: dict[str, Any] = {"id": video_id}
+    for part, changes in changed.items():
+        current = {k: v for k, v in (items[0].get(part) or {}).items() if k in WRITABLE[part]}
+        resource[part] = {k: v for k, v in {**current, **changes}.items() if v is not None}
+    await _api("PUT", "/youtube/v3/videos", access_token, params={"part": parts}, json=resource)
+    return True
+
+
+THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
+THUMBNAIL_SIZE = (1280, 720)
+_JPEG_QUALITIES = (90, 80, 70, 60, 50, 40)
+
+
+def thumbnail_image(data: bytes) -> tuple[bytes, str]:
+    """Image de thumbnails.set : telle quelle jusqu'à 2 Mo (limite YouTube), sinon réencodée en JPEG ramené à
+    1280×720 au plus, qualité baissée jusqu'à passer."""
+    if len(data) <= THUMBNAIL_MAX_BYTES:
+        return data, "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    img = Image.open(BytesIO(data)).convert("RGB")
+    img.thumbnail(THUMBNAIL_SIZE)
+    out = b""
+    for quality in _JPEG_QUALITIES:
+        buf = BytesIO()
+        img.save(buf, "JPEG", quality=quality, optimize=True)
+        out = buf.getvalue()
+        if len(out) <= THUMBNAIL_MAX_BYTES:
+            break
+    return out, "image/jpeg"
+
+
+async def set_thumbnail(access_token: str, video_id: str, data: bytes) -> None:
+    """thumbnails.set (youtube.upload suffit). Refus d'une chaîne non vérifiée : YouTubeError HTTP 403."""
+    body, mime = await asyncio.to_thread(thumbnail_image, data)
+    async with _client(timeout=120) as c:
+        resp = await c.post(f"{settings.YOUTUBE_API_BASE}/upload/youtube/v3/thumbnails/set",
+                            params={"videoId": video_id, "uploadType": "media"}, content=body,
+                            headers={"Authorization": f"Bearer {access_token}", "Content-Type": mime})
+    if resp.status_code >= 400:
+        raise _api_error(resp)
+
+
+async def delete_video(access_token: str, video_id: str) -> bool:
+    """videos.delete ; False si la vidéo n'existe déjà plus."""
+    try:
+        await _api("DELETE", "/youtube/v3/videos", access_token, params={"id": video_id})
+    except YouTubeError as e:
+        if e.http_status == 404:
+            return False
+        raise
+    return True
+
+
+CAPTION_MAX_BYTES = 2 * 1024 * 1024
+CAPTION_NAME_MAX = 150
+
+
+async def _caption_upload(method: str, access_token: str, part: str, meta: dict, data: bytes) -> dict:
+    """Envoi « multipart » d'une piste de sous-titres : ressource caption en JSON puis le fichier."""
+    boundary = uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
+            f"--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + data + \
+        f"\r\n--{boundary}--\r\n".encode()
+    async with _client(timeout=120) as c:
+        resp = await c.request(method, f"{settings.YOUTUBE_API_BASE}/upload/youtube/v3/captions",
+                               params={"uploadType": "multipart", "part": part}, content=body,
+                               headers={"Authorization": f"Bearer {access_token}",
+                                        "Content-Type": f"multipart/related; boundary={boundary}"})
+    if resp.status_code >= 400:
+        raise _api_error(resp)
+    return _json(resp)
+
+
+async def captions_insert(access_token: str, video_id: str, language: str, name: str, data: bytes) -> str:
+    """captions.insert (youtube.force-ssl, 400 unités) ; rend l'id de la piste."""
+    meta = {"snippet": {"videoId": video_id, "language": language, "name": name, "isDraft": False}}
+    out = await _caption_upload("POST", access_token, "snippet", meta, data)
+    if not out.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant de la piste de sous-titres absent")
+    return out["id"]
+
+
+async def captions_update(access_token: str, caption_id: str, data: bytes) -> None:
+    """captions.update : le fichier de la piste remplacé (450 unités). YouTubeError HTTP 404 si elle n'existe plus."""
+    await _caption_upload("PUT", access_token, "id", {"id": caption_id}, data)
+
+
+async def captions_delete(access_token: str, caption_id: str) -> bool:
+    """captions.delete ; False si la piste n'existe déjà plus."""
+    try:
+        await _api("DELETE", "/youtube/v3/captions", access_token, params={"id": caption_id})
+    except YouTubeError as e:
+        if e.http_status == 404:
+            return False
+        raise
+    return True
+
+
+PLAYLISTS_MAX = 5
+PLAYLIST_TITLE_MAX = 150
+PLAYLISTS_READ_MAX = 1000
+FIRST_COMMENT_MAX = 10000
+
+
+async def playlists_mine(access_token: str) -> list[dict]:
+    """Playlists de la chaîne, {id, title}, toutes les pages (1 unité par page de 50)."""
+    items = await _pages("/youtube/v3/playlists", access_token,
+                         {"part": "snippet", "mine": "true", "maxResults": "50"}, PLAYLISTS_READ_MAX)
+    return [{"id": p["id"], "title": (p.get("snippet") or {}).get("title") or ""} for p in items if p.get("id")]
+
+
+async def playlist_insert(access_token: str, title: str, privacy: str = "public") -> str:
+    """playlists.insert (50 unités) ; rend l'id de la playlist créée."""
+    body = await _api("POST", "/youtube/v3/playlists", access_token, params={"part": "snippet,status"},
+                      json={"snippet": {"title": title}, "status": {"privacyStatus": privacy}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant de la playlist absent")
+    return str(body["id"])
+
+
+async def playlist_item_insert(access_token: str, playlist_id: str, video_id: str) -> str:
+    """playlistItems.insert (50 unités) : vidéo ajoutée en fin de playlist ; rend l'id de l'élément."""
+    body = await _api("POST", "/youtube/v3/playlistItems", access_token, params={"part": "snippet"},
+                      json={"snippet": {"playlistId": playlist_id,
+                                        "resourceId": {"kind": "youtube#video", "videoId": video_id}}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant de l'élément de playlist absent")
+    return str(body["id"])
+
+
+async def playlist_item_delete(access_token: str, item_id: str) -> bool:
+    """playlistItems.delete (50 unités) ; False si l'élément n'existe déjà plus."""
+    try:
+        await _api("DELETE", "/youtube/v3/playlistItems", access_token, params={"id": item_id})
+    except YouTubeError as e:
+        if e.http_status == 404:
+            return False
+        raise
+    return True
+
+
+async def comment_thread_insert(access_token: str, video_id: str, text: str) -> str:
+    """commentThreads.insert (50 unités) : commentaire de la chaîne sous sa vidéo ; rend l'id du fil. Commentaires
+    désactivés sur la vidéo : YouTubeError HTTP 403."""
+    body = await _api("POST", "/youtube/v3/commentThreads", access_token, params={"part": "snippet"},
+                      json={"snippet": {"videoId": video_id, "topLevelComment": {"snippet": {"textOriginal": text}}}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant du commentaire absent")
+    return str(body["id"])
+
+
 # --------------------------------------------------------------------------
 # Jetons stockés
 # --------------------------------------------------------------------------
@@ -458,7 +709,12 @@ async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,
                              force_refresh: bool = False,
                              margin: timedelta = REFRESH_MARGIN) -> str:
     """Access token valide, rafraîchi au besoin. Un refresh refusé
-    (invalid_grant) marque la chaîne « à reconnecter » et lève ReconnectRequired."""
+    (invalid_grant) marque la chaîne « à reconnecter » et lève ReconnectRequired.
+    Jeton déjà rafraîchi par un autre processus : relu par une autre connexion, sans
+    verrou ni commit de la session de l'appelant (verrous et écritures en cours de ses
+    tâches). Sinon la ligne de la chaîne est verrouillée : rafraîchi ici, commité ;
+    rafraîchi par un autre processus pendant l'attente du verrou, rendu tel quel (la
+    ligne reste verrouillée jusqu'au commit suivant de l'appelant)."""
     if account.revoked_at is not None:
         raise ReconnectRequired("chaîne déconnectée")
     now = utcnow()
@@ -473,8 +729,19 @@ async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,
     token = _fresh(account)
     if token:
         return token
+    if not force_refresh:
+        async with db.bind.connect() as conn:
+            row = (await conn.execute(select(YouTubeAccount.access_token_enc, YouTubeAccount.access_token_expires_at)
+                                      .where(YouTubeAccount.id == account.id))).first()
+        if row is not None:
+            set_committed_value(account, "access_token_enc", row.access_token_enc)
+            set_committed_value(account, "access_token_expires_at", row.access_token_expires_at)
+            token = _fresh(account)
+            if token:
+                return token
     locked = (await db.execute(
         select(YouTubeAccount).where(YouTubeAccount.id == account.id).with_for_update()
+        .execution_options(populate_existing=True)
     )).scalar_one_or_none() or account
     if not force_refresh:
         token = _fresh(locked)
@@ -531,10 +798,11 @@ def iso_duration(value: Optional[str]) -> Optional[float]:
 
 
 async def channel_stats(access_token: str) -> dict:
-    """{views, subscribers, videos, uploads_playlist, title, handle, thumbnail_url} de la chaîne autorisée
-    (nom et photo relus à chaque relevé : la chaîne a pu les changer)."""
+    """{views, subscribers, videos, uploads_playlist, title, handle, thumbnail_url, long_uploads} de la chaîne
+    autorisée (nom et photo relus à chaque relevé : la chaîne a pu les changer). long_uploads : allowed, eligible,
+    disallowed, ou None si YouTube ne le dit pas."""
     body = await _api("GET", "/youtube/v3/channels", access_token,
-                      params={"part": "snippet,statistics,contentDetails", "mine": "true"})
+                      params={"part": "snippet,statistics,contentDetails,status", "mine": "true"})
     items = body.get("items") or []
     if not items:
         raise YouTubeError("no_channel", "Aucune chaîne pour ce compte Google", 400)
@@ -542,6 +810,7 @@ async def channel_stats(access_token: str) -> dict:
     uploads = ((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
     sn = items[0].get("snippet") or {}
     thumbs = sn.get("thumbnails") or {}
+    long_uploads = (items[0].get("status") or {}).get("longUploadsStatus")
     return {
         "views": _int(st.get("viewCount")),
         "subscribers": None if st.get("hiddenSubscriberCount") else _int(st.get("subscriberCount")),
@@ -549,6 +818,7 @@ async def channel_stats(access_token: str) -> dict:
         "uploads_playlist": uploads,
         "title": sn.get("title"), "handle": sn.get("customUrl"),
         "thumbnail_url": (thumbs.get("default") or thumbs.get("medium") or {}).get("url"),
+        "long_uploads": long_uploads if long_uploads in LONG_UPLOADS_STATUSES else None,
     }
 
 

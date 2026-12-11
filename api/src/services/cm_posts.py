@@ -10,6 +10,9 @@ créneaux libres.
 - `media_state` / `refuse_removed_media` : fichier retiré du stockage (rotation) ; les actions qui relisent le média
   (relance, ajout de plateformes, publier maintenant, téléchargement) sont refusées en 409 `media_removed` jusqu'au
   redépôt du fichier.
+- `check_replacement` / `withdraw_sent_videos` : vidéo d'un post remplacée tant qu'aucune cible n'est partie ; ce
+  que les plateformes ont reçu avant la sortie est retiré (`adapter.withdraw_for_replace`). Cibles verrouillées : un
+  envoi anticipé ne part pas pendant le remplacement.
 - `_media_refused` (de `cm_post_files`) : fichiers déjà reçus vérifiés pour des cibles ajoutées.
 - `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
 - `free_slots` / `next_free_slot` : créneaux à une heure au moins des autres publications du compte, 15 minutes
@@ -37,8 +40,13 @@ from src.models.cm import (
     POST_KIND_VIDEO,
     POST_READY,
     T_CANCELLED,
+    T_DISPATCHING,
     T_DRAFT,
     T_FAILED,
+    T_INBOX,
+    T_PUBLISHED,
+    T_PUBLISHING,
+    T_ROUTINE_CLAIMED,
     T_SCHEDULED,
     TEXT_POST_KINDS,
     CmAsset,
@@ -56,6 +64,8 @@ from src.services import cm_quotas
 from src.services.cm_post_files import _media_refused
 from src.services import cm_service as cm
 from src.services import platforms
+from src.services.platforms.base import RELEASED
+from src.services.video_probe import VideoInfo
 
 if TYPE_CHECKING:
     from src.services.cm_tenant import Tenant
@@ -64,6 +74,8 @@ MAX_TARGETS = 12
 BLOCKED_MEDIA_REMOVED = "media_removed"
 MEDIA_REMOVED_VIDEO = "Média supprimé : redéposez la vidéo pour la réutiliser."
 MEDIA_REMOVED_OTHER = "Média supprimé : recréez la publication pour la réutiliser."
+RELEASED_ERROR = {"code": "already_released", "message": "La vidéo est déjà sortie : elle ne peut plus être remplacée."}
+DEPARTED = (T_DISPATCHING, T_PUBLISHING, T_ROUTINE_CLAIMED, T_PUBLISHED, T_INBOX)
 CAROUSEL_MIN = 2
 PARIS = ZoneInfo("Europe/Paris")
 UTC = ZoneInfo("UTC")
@@ -184,7 +196,8 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
             if limit is not None and size > limit:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, cm.check_image_for(t.platform, "image/jpeg", size))
         if kind == POST_KIND_VIDEO and duration and mime:
-            err = cm.check_video_for(t.platform, acc, mime, duration, size)
+            err = (cm.check_video_for(t.platform, acc, mime, duration, size)
+                   or adapter.video_refused(acc, options, duration))
             if err:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         planned.append((t, options, cm.check_schedule(t.scheduled_at)))
@@ -257,6 +270,40 @@ def refuse_removed_media(post: CmPost) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": BLOCKED_MEDIA_REMOVED, "message": message})
 
 
+def target_changes(t: CmTarget, options: Optional[dict], scheduled_at: Optional[datetime]) -> dict:
+    """Ce que change une modification de cible : options normalisées différentes, et `scheduled_at` s'il bouge."""
+    changes = {k: v for k, v in (options or {}).items() if (t.options or {}).get(k) != v}
+    when = cm.to_utc_naive(scheduled_at)
+    if when is not None and when != t.scheduled_at:
+        changes["scheduled_at"] = when
+    return changes
+
+
+async def check_replacement(db: AsyncSession, post: CmPost, video: Optional[VideoInfo] = None, size: int = 0) -> None:
+    """Remplacer la vidéo d'un post : refusé (409 `already_released`) dès qu'une de ses cibles est partie ; la
+    nouvelle vidéo, si elle est donnée, vérifiée pour chaque cible pas annulée."""
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    if any(t.status in DEPARTED for t in targets):
+        raise HTTPException(status.HTTP_409_CONFLICT, RELEASED_ERROR)
+    for t in targets if video is not None else ():
+        if t.status != T_CANCELLED:
+            acc = await db.get(platforms.get(t.platform).model, t.account_id)
+            err = (cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+                   or platforms.get(t.platform).video_refused(acc, t.options, video.duration_sec))
+            if err:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+
+
+async def withdraw_sent_videos(db: AsyncSession, post: CmPost) -> None:
+    """Vidéo remplacée : celles envoyées à l'avance (YouTube) et pas sorties sont retirées, sans commit. 409 si l'une
+    ne peut pas l'être, après un commit : celles déjà supprimées chez la plateforme ne sont plus suivies."""
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    refusals = [r for r in [await platforms.get(t.platform).withdraw_for_replace(db, t) for t in targets] if r]
+    if refusals:
+        await db.commit()
+        raise HTTPException(status.HTTP_409_CONFLICT, RELEASED_ERROR if RELEASED in refusals else refusals[0])
+
+
 async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, user: User,
                       skip_removed: bool, on_added: Optional[Callable[[list[CmTarget]], None]] = None
                       ) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
@@ -310,7 +357,9 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
 async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPost,
                        scheduled_at: Optional[datetime]) -> None:
     """Relance une cible en échec, ligne verrouillée par l'appelant : elle repart à `scheduled_at` (vérifiée), sans
-    l'état laissé par l'essai raté. Commit fait ; lancée tout de suite si elle est due."""
+    l'état laissé par l'essai raté. Ce que la plateforme garde du premier envoi (vidéo YouTube envoyée à l'avance) est
+    retiré d'abord, sinon il sortirait en plus du nouvel envoi (409 si c'est impossible ou s'il est déjà sorti).
+    Commit fait ; lancée tout de suite si elle est due."""
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
@@ -322,6 +371,9 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if not cm.can_publish(t.platform, acc):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
+    refusal = await platforms.get(t.platform).before_retry(db, t)
+    if refusal:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal)
     if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
         t.options = {k: v for k, v in t.options.items() if k != "children"}
     t.status = T_SCHEDULED

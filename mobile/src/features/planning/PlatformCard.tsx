@@ -2,7 +2,8 @@
 // actions (changer l'heure ou le texte, modifier un brouillon, publier maintenant, annuler, réessayer) et « publier soi-même » (textes à
 // copier + « Publié » avec le lien) : brouillon TikTok, publication ratée, ou prévue. Une émission de podcast ne se
 // publie pas à la main (cm sert lui-même son flux) : ni « publier soi-même », ni textes à copier ; une cible ratée se
-// relance. Fichier retiré du stockage : « Publier maintenant » et « Relancer » grisés, avec leur motif.
+// relance. Fichier retiré du stockage : « Publier maintenant » et « Relancer » grisés, avec leur motif. YouTube :
+// avancement de l'envoi, YouTube Studio, sous-titres et saisie complète (YouTubeTargetEdit) quand le serveur l'annonce.
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
@@ -29,6 +30,7 @@ import { DateTimeField } from './ui'
 import { useEditOpen } from './editing'
 import { isOAuth } from '../../lib/platforms'
 import { showDialog } from '../../ui/dialog'
+import { YouTubeTargetEdit } from './YouTubeTargetEdit'
 
 /** Demande une confirmation (bouton `ok` / « Non », ou `cancel` s'il est donné, déjà traduit). */
 export const confirm = (title: string, message: string, ok: string, destructive = false, cancel?: string) =>
@@ -48,7 +50,7 @@ function publishNowAsk(item: TargetItem, kind: string | null | undefined) {
   return c ? { title: c.title, message: c.message, ok: c.confirmLabel } : { title: t('Publier maintenant ?'), message: '', ok: t('Publier') }
 }
 
-export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial, kind, removed }: {
+export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial, kind, removed, duration }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; canEdit: boolean; targets?: Target[]
   /** Reel d'essai Instagram : numéro de la version parmi celles du post. */
   trial?: { n: number; total: number }
@@ -56,6 +58,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   kind?: string | null
   /** Fichier de la publication retiré du stockage (mediaRemovedState). */
   removed?: MediaRemovedState | null
+  /** Durée de la vidéo (s) : miniature choisie pour une vidéo YouTube longue. */
+  duration?: number | null
 }) {
   const { c } = useTheme()
   const { config } = useSession()
@@ -75,6 +79,9 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null
+  // Cible YouTube de la carte, ou celle d'une vidéo relevée retrouvée dans la publication.
+  const youtube = item.platform !== 'youtube' ? null : item.kind === 'target' ? item : published
+  const youtubeEdit = !!youtube && config?.features?.youtube_edit === true && (youtube.status === 'SCHEDULED' || youtube.status === 'PUBLISHED')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const act: Act = async (fn, ask) => {
@@ -154,7 +161,9 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </Row>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
-          {item.kind === 'target' && editing ? <EditInline item={item} kind={kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
+          {youtube ? <YouTubeTargetEdit item={youtube} targets={targets} duration={duration} video={!kind || kind === 'video'} canEdit={canEdit}
+            editing={editing && youtubeEdit} onEdit={setEditing} busy={busy} act={act} onChanged={onChanged} /> : null}
+          {item.kind === 'target' && editing && !youtubeEdit ? <EditInline item={item} kind={kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
           {item.kind === 'target' && !editing && handPublishable && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}

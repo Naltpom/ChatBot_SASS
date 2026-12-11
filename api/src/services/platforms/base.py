@@ -128,6 +128,10 @@ async def active_count(db, model, statuses, tenant) -> int:
 # --------------------------------------------------------------------------
 
 
+# `withdraw_for_replace` : la publication est déjà sortie, elle ne peut plus être remplacée.
+RELEASED = "released"
+
+
 class Fail(Exception):
     """Échec définitif de l'envoi d'une cible (cm_jobs.dispatch_target la passe en échec)."""
 
@@ -250,6 +254,14 @@ class PlatformAdapter(ABC):
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
     # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
     manual_switch: ClassVar[bool] = True
+    # Une publication en ligne se modifie encore chez la plateforme : PATCH /targets/{id} accepté sur une cible
+    # PUBLISHED, sauf refus de `online_edit_refused`.
+    editable_online: ClassVar[bool] = False
+    # Clés d'options tenues par cm, jamais reçues du client : retirées par `normalize_options`, reprises de la cible
+    # par PATCH /targets/{id} (YouTube : avancement de l'envoi).
+    server_options: ClassVar[tuple[str, ...]] = ()
+    # Notice d'une cible dont le départ est arrêté trop tard (`departure_too_late`).
+    released_despite_stop: ClassVar[Optional[str]] = None
 
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
@@ -348,6 +360,11 @@ class PlatformAdapter(ABC):
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         """Message d'erreur pour une vidéo refusée, sinon None (contrôles : format, durée, taille)."""
 
+    def video_refused(self, acc, options: Optional[dict], duration: Optional[float]) -> Optional[str]:
+        """Message d'erreur quand les options de la cible ne conviennent pas à la durée de la vidéo (YouTube : Short
+        de plus de 3 min), sinon None. Appelé à côté de chaque `check_video` et au PATCH d'une cible. Défaut : None."""
+        return None
+
     def check_image(self, mime: Optional[str], size: int) -> Optional[str]:
         """Message d'erreur pour une image refusée, sinon None. Défaut : images non prises en charge."""
         return f"{self.label} : publication d'images non prise en charge (vidéo seulement)."
@@ -383,6 +400,12 @@ class PlatformAdapter(ABC):
         Défaut : jamais. Le message 422 est dans services/cm_posts._rights_refused."""
         return False
 
+    def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
+        """Message du refus (409) d'une modification de la cible `t` (PATCH /targets/{id}), sinon None ; lève
+        HTTPException 400 pour un réglage que la plateforme ne laisse plus changer. `changes` : options normalisées
+        qui changent, et `scheduled_at` s'il bouge. Défaut : rien de plus que les statuts modifiables."""
+        return None
+
     @abstractmethod
     async def dispatch(self, db, t, post) -> None:
         """Envoi d'une cible arrivée à son heure (ancien cm_jobs._dispatch_<p>). Lève `Fail`, `Retry` ou `Later`
@@ -392,6 +415,40 @@ class PlatformAdapter(ABC):
     async def follow(self, db, t, post, now: datetime) -> None:
         """Suivi d'une cible en cours de publication. Peut commiter quand un effet chez la plateforme doit être gardé
         avant l'appel suivant ; follow_target commite après."""
+
+    async def upload_ahead(self, db, now: datetime) -> None:
+        """Envois faits avant l'heure de sortie, à chaque passage du planificateur (cm_jobs.upload_ahead). La cible
+        reste programmée ; `dispatch` la reprend à son heure. Commite lui-même. Défaut : rien."""
+        return None
+
+    async def before_retry(self, db, t) -> Optional[str]:
+        """Avant le nouvel essai d'une cible en échec (POST /targets/{id}/retry) : ce que la plateforme garde du premier
+        envoi et qui sortirait en plus est retiré, sans commit. Rend le message du refus (409), sinon None. Défaut :
+        rien à retirer."""
+        return None
+
+    async def withdraw_for_replace(self, db, t) -> Optional[str]:
+        """Vidéo du post remplacée (PUT /posts/{id}/video avec `replace`) : ce qui a été envoyé pour la cible `t`
+        avant sa sortie est retiré, sans commit. Rend None (rien à retirer, ou retiré), `RELEASED` (déjà sortie) ou
+        le message du refus. Défaut : rien à retirer."""
+        return None
+
+    async def sent_ahead(self, db, t) -> bool:
+        """La plateforme a reçu la publication de la cible avant son heure, ou la reçoit encore, et la sortira
+        elle-même : à l'heure, rien n'est renvoyé et le fichier du post n'est plus nécessaire. Défaut : False."""
+        return False
+
+    async def departure_too_late(self, db, t) -> Optional[str]:
+        """Cible arrivée à son heure que les règles de départ arrêteraient (Diffusion coupée, droit retiré, compte
+        provisoire), alors que la plateforme a déjà la publication (`sent_ahead`) et la sortira quand même : rend la
+        notice de la cible (`released_despite_stop`), qui part et suit cette sortie au lieu d'être arrêtée, sinon
+        None."""
+        return self.released_despite_stop if await self.sent_ahead(db, t) else None
+
+    async def target_changed(self, db, t) -> None:
+        """Cible publiée modifiée dans cm (PATCH /targets/{id}, couverture du post) : la plateforme qui reporte ces
+        changements après la sortie le note, sans commit. Défaut : rien."""
+        return None
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     @abstractmethod
@@ -424,6 +481,12 @@ class PlatformAdapter(ABC):
         été tentée. Laisse passer les erreurs du client : l'appelant les traite (avertissement ou silence).
         Défaut : rien (Meta : l'accès se retire dans l'app)."""
         return False
+
+    async def before_disconnect(self, db, acc) -> Optional[str]:
+        """Déconnexion, avant que les jetons soient effacés (cm_oauth.revoke_local) : ce que la plateforme doit encore
+        faire avec eux, sans commit. Rend un avertissement pour la réponse de la déconnexion, sinon None. Défaut :
+        rien."""
+        return None
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     @abstractmethod

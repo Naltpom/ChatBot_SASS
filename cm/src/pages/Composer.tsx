@@ -5,7 +5,7 @@
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
 // Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
 // TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
-// Rien n'est envoyé à une plateforme avant l'heure choisie.
+// Rien n'est publié avant l'heure choisie (une vidéo YouTube longue peut partir à l'avance, privée jusque-là).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
@@ -43,6 +43,7 @@ import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platf
 import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
 import { Check, Section, type Common, type CommonChoices, type CreatorState, type Media } from '../composer/parts'
 import type { InstaOpts } from '../composer/instagram'
+import { sendCaptions, type YouTubeOpts } from '../composer/youtube'
 import { track } from '../analytics'
 
 // Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
@@ -396,10 +397,13 @@ export default function Composer() {
     if (timeProblems(confirmedAt, { when, at, sameTime, times, chosen }, t).length) { setReview(false); setClickedAt(confirmedAt); return }
     setReview(false); setErr(''); setProgress(0)
     const rightsBody = { ...(rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}), ...(draft ? { draft: true } : {}) }
-    const done = (flash: string) => {
+    // `captionsLeft` : sous-titres YouTube refusés après l'enregistrement de la publication (le dire plutôt que la phrase habituelle).
+    const done = (flash: string, captionsLeft: string | null = null) => {
       track(draft ? 'brouillon_cree' : 'video_programmee', { type: kind, nb: chosen.length, plateformes: [...new Set(chosen.map(a => a.platform))], maintenant: when === 'now' })
-      nav(draft ? '/brouillons' : '/planning', { state: { flash: draft ? t('Brouillon enregistré : rien ne part.') : flash } })
+      nav(draft ? '/brouillons' : '/planning', { state: { flash: captionsLeft ?? (draft ? t('Brouillon enregistré : rien ne part.') : flash) } })
     }
+    // Sous-titres : la cible YouTube doit exister, ils partent donc une fois la publication créée.
+    const captions = (postId: number) => sendCaptions(postId, chosen.flatMap(a => (a.platform === 'youtube' ? [{ accountId: a.id, captions: (opts[key(a)] as YouTubeOpts).captions }] : [])))
     // Publication qui porte la référence du clip, tant qu'elle n'est pas validée : annulée si l'envoi échoue,
     // sinon elle garderait la référence pendant toute sa réception et bloquerait un nouvel envoi du clip.
     let unsubmittedRef: number | null = null
@@ -431,8 +435,9 @@ export default function Composer() {
       if (asset) {
         const made = await createPost({ org_id: org, title: title.trim(), caption, asset_id: asset.id, ...rightsBody, targets: chosen.map(buildTarget) })
         if (cover) await putCover(made.post_id, cover)
+        const captionsLeft = await captions(made.post_id)
         if (!draft) await sendVersions(made.post_id, rightsBody)
-        done(when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'))
+        done(when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'), captionsLeft)
         return
       }
       if (!file) return
@@ -449,8 +454,9 @@ export default function Composer() {
       if (cover && kind === 'video') await putCover(plan.post_id, cover)
       await submitPost(plan.post_id)
       unsubmittedRef = null
+      const captionsLeft = await captions(plan.post_id)
       if (!draft) await sendVersions(plan.post_id, rightsBody)
-      done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
+      done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'), captionsLeft)
     } catch (e) {
       if (unsubmittedRef !== null) await deletePost(unsubmittedRef).catch(() => undefined)
       const off = platformOffMessage(e)
@@ -616,7 +622,7 @@ export default function Composer() {
                        onChange={e => onFile(e.target.files?.[0] || null)} />
               </label>
             </div>
-            {!hasVideo && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('MP4 ou MOV, vertical, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })}</span>}
+            {!hasVideo && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('MP4 ou MOV, vertical ou horizontal, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })}</span>}
             </>}
           </section>
 

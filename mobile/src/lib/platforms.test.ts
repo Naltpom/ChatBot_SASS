@@ -3,7 +3,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, linkedinFileProblems, platformColors, publishedLinkOf, upgradeOf, type LinkedInOpts, type PodcastOpts } from './platforms.ts'
+import {
+  APP_PLATFORMS, PLATFORM_IDS, YT_PRIVACY, appCallbackPlatforms, appPlatform, can, draftsLabel, linkedinFileProblems, platformColors, publishedLinkOf, upgradeOf,
+  youtubeFormat, type LinkedInOpts, type PodcastOpts, type ProblemContext, type YouTubeOpts,
+} from './platforms.ts'
+import {
+  YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
+} from '../core/youtube.ts'
+import type { Config } from './api'
 import { kindAllows } from '../features/planning/compose.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
 
@@ -164,4 +171,66 @@ test('LinkedIn : WebP, vidéo dans un carrousel et vidéo non MP4 signalés (typ
   // Sans description des fichiers (vidéo de la bibliothèque, appel sans fichiers) : rien à contrôler.
   assert.deepEqual(c.problems(base, { ...ctx, kind: 'video' }), [])
   assert.deepEqual(linkedinFileProblems('text', [{ name: 'x.webp' }]), [])
+})
+
+const youtubeConfig = { youtube_max_duration_sec: 180, youtube_long_max_duration_sec: 43200, features: { youtube_long: true } } as Config
+const youtubeCtx = (duration: number, config: Config | null, longUploads?: ProblemContext['longUploads']): ProblemContext =>
+  ({ kind: 'video', caption: '', title: 'T', size: null, duration, creator: undefined, config, fmtDuration: String, fmtSize: String, longUploads })
+
+test('YouTube : vidéo de 10 min acceptée et présentée comme une vidéo, pas comme un Short', () => {
+  const c = APP_PLATFORMS.youtube.composer
+  const y: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), kids: 'no' }
+  assert.deepEqual(c.problems(y, youtubeCtx(600, youtubeConfig)), [])
+  assert.deepEqual(c.problems(y, youtubeCtx(600, youtubeConfig, 'allowed')), [])
+  assert.equal(youtubeFormat(600, youtubeConfig), 'Vidéo')
+  assert.equal(youtubeFormat(60, youtubeConfig), 'Short')
+  assert.deepEqual(c.problems(y, youtubeCtx(600, { ...youtubeConfig, youtube_long_max_duration_sec: undefined, features: {} })),
+    ['vidéo trop longue pour un Short (3 min au plus).'])
+  const recap = (coverImage: boolean, duration: number) =>
+    Object.fromEntries(c.recap(y, { title: 'T', caption: '' }, { kind: 'video', coverImage, duration, config: youtubeConfig })).Miniature
+  assert.equal(recap(true, 600), 'image choisie')
+  assert.equal(recap(true, 60), 'choisie par YouTube')
+  assert.ok(!YT_PRIVACY.some(([v]) => v === 'scheduled'))
+})
+
+test('YouTube : format choisi, repris dans le récapitulatif et la miniature', () => {
+  const c = APP_PLATFORMS.youtube.composer
+  const y: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), kids: 'no' }
+  const recap = (o: YouTubeOpts, duration: number) =>
+    Object.fromEntries(c.recap(o, { title: 'T', caption: '' }, { kind: 'video', coverImage: true, duration, config: youtubeConfig }))
+  assert.equal(recap(y, 60).Format, 'Short')
+  assert.equal(recap(y, 600).Format, 'Vidéo')
+  assert.equal(recap({ ...y, format: 'long' }, 60).Format, 'Vidéo')
+  assert.equal(recap({ ...y, format: 'long' }, 60).Miniature, 'image choisie')
+  assert.equal(youtubeFormat(60, youtubeConfig, 'long'), 'Vidéo')
+  assert.deepEqual(c.problems({ ...y, format: 'short' }, youtubeCtx(600, youtubeConfig)), ['un Short dure 3 min au plus : choisissez « Vidéo ».'])
+  assert.deepEqual(c.problems({ ...y, format: 'long' }, youtubeCtx(60, youtubeConfig)), [])
+  assert.equal(c.toApi({ ...y, format: 'long' }, { kind: 'video' }).format, 'long')
+})
+
+test('YouTube : plus de 15 min refusées sur une chaîne non vérifiée, acceptées sur une chaîne pas encore relevée', () => {
+  const c = APP_PLATFORMS.youtube.composer
+  const y: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), kids: 'no' }
+  const unverified = 'chaîne YouTube non vérifiée : 15 min au plus (vérification dans YouTube Studio).'
+  assert.deepEqual(c.problems(y, youtubeCtx(1000, youtubeConfig, 'eligible')), [unverified])
+  assert.deepEqual(c.problems(y, youtubeCtx(1000, youtubeConfig, 'disallowed')), [unverified])
+  assert.deepEqual(c.problems(y, youtubeCtx(1000, youtubeConfig, null)), [])
+  assert.deepEqual(c.problems(y, youtubeCtx(1000, youtubeConfig, 'allowed')), [])
+})
+
+test('YouTube : libellés et messages du code commun traduits en anglais', () => {
+  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  for (const f of readdirSync(dir)) {
+    const src = readFileSync(new URL(f, dir), 'utf8')
+    for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  }
+  const c = APP_PLATFORMS.youtube.composer
+  const bad: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), title: '<'.repeat(101), description: 'é'.repeat(2501), tags: 'x'.repeat(501),
+    language: 'français', visibility: 'scheduled', playlists: Array.from({ length: 6 }, (_, i) => ({ title: String(i) })) }
+  const config: YouTubeConfig = youtubeConfig
+  const problems = [...youtubeProblems(bad, { duration: 50000, config }), durationProblem(1000, config, 'eligible'), durationProblem(200, {}, null),
+    durationProblem(200, config, null, 'short')]
+  const labels = [...[...YT_PRIVACY, ...YT_LICENSES, ...YT_CATEGORIES, ...YT_FORMATS].map(([, l]) => l), ...YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, YT_FORMAT_HINT,
+    youtubeFormat(600, youtubeConfig), youtubeFormat(60, youtubeConfig)]
+  for (const k of [...labels, ...problems.flatMap(p => (p ? [p, `{account} : ${p}`] : []))]) assert.ok(keys.has(k), k)
 })

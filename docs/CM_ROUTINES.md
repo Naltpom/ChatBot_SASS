@@ -61,8 +61,14 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
      `tiktok.py` : si TikTok refuse la visibilité (application pas encore auditée), la vidéo repart en brouillon
      dans l'app TikTok (`notice` de la cible l'indique) au lieu d'échouer. `cover_timestamp_ms?` : miniature = l'image de
      la vidéo à cet instant (ms ; publication directe seulement, TikTok n'accepte pas d'image à part).
-   - options YouTube : `{title?, description?, tags: [], privacy_status: "public"|"unlisted"|"private",
-     made_for_kids: false, synthetic_media: false, category_id: "10", notify_subscribers: true, default_language?: "fr"}`
+   - options YouTube : `{title?, description?, tags: [], category_id: "10", default_language?: "fr",
+     default_audio_language?: "fr", privacy_status: "public"|"unlisted"|"private", made_for_kids: false,
+     synthetic_media: false, notify_subscribers: true, license?: "youtube"|"creativeCommon", embeddable?: true,
+     public_stats_viewable?: true, recording_date?: "AAAA-MM-JJ", paid_product_placement?: false,
+     playlists?: [{id} | {title}], first_comment?: "…", publish_at?, format?: "short"|"long"}` — mêmes options
+     pour un Short et pour une vidéo longue (« Vidéo YouTube : Short ou vidéo longue » ci-dessous). Une clé absente
+     ou `null` prend la valeur de la colonne « Si absent » du tableau, sauf `made_for_kids` (obligatoire).
+     `youtube_upload` (avancement, section 3) est écrit par cm : ne pas l'envoyer.
    - options Instagram : `{caption?, hashtags?: [], collaborators?: ["pseudo"], share_to_feed: true, thumb_offset_ms?}` —
      `thumb_offset_ms` : couverture = l'image de la vidéo à cet instant, si aucune image n'est envoyée par `PUT /cover`
    - options Podcast : `{title?, description?, episode_number?, season_number?, episode_type?: "full"|"trailer"|"bonus",
@@ -77,10 +83,21 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
      | YouTube | `title` | 100 caractères, sans `<` `>` | `title` du post |
      | YouTube | `description` | 5 000 octets, sans `<` `>` | `caption` commune |
      | YouTube | `tags` | 500 caractères au total, sans `,` | aucun |
-     | YouTube | `category_id` | nombre (`"10"` = Musique) | `"22"` |
+     | YouTube | `category_id` | nombre de 1 à 3 chiffres (`"10"` = Musique) ; le site et l'app de cm proposent les 15 catégories que YouTube laisse choisir : 1, 2, 10, 15, 17, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29 | `"22"` |
      | YouTube | `default_language` | code langue (`fr`, `en`, `pt-BR`) | non précisée |
+     | YouTube | `default_audio_language` | code langue | celle de `default_language` |
+     | YouTube | `privacy_status` | `public`, `unlisted` ou `private` | `public` |
      | YouTube | `made_for_kids` | obligatoire (règle YouTube) | — refusé (400) |
-     | YouTube | `synthetic_media`, `notify_subscribers` | booléens | `false`, `true` |
+     | YouTube | `synthetic_media` | booléen (contenu modifié ou synthétique réaliste) ; écrit chez YouTube, jamais relu (YouTube ne le renvoie pas) | `false` |
+     | YouTube | `notify_subscribers` | booléen ; part avec l'envoi de la vidéo, ne se change plus ensuite (400) | `true` |
+     | YouTube | `license` | `youtube` ou `creativeCommon` | `youtube` |
+     | YouTube | `embeddable`, `public_stats_viewable` | booléens (intégration, statistiques publiques) | `true`, `true` |
+     | YouTube | `recording_date` | `AAAA-MM-JJ` (une date et heure ISO est ramenée à son jour) | aucune |
+     | YouTube | `paid_product_placement` | booléen (placement de produit payant) | `false` |
+     | YouTube | `playlists` | 5 au plus, `{id}` (2 à 64 lettres, chiffres, `_` ou `-`) ou `{title}` (150 caractères), doublons retirés | aucune |
+     | YouTube | `first_comment` | 10 000 caractères ; posté à la sortie | aucun |
+     | YouTube | `format` | `short` (180 s au plus, sinon 400) ou `long` (« Vidéo YouTube : Short ou vidéo longue ») ; ne se change plus une fois la vidéo envoyée à YouTube (400) ; jamais repris d'une cible à la suivante | selon la durée |
+     | YouTube | `publish_at` | date ISO, gardée en UTC si la vidéo est publique, retirée sinon ; choix « Planifiée » du composeur, jamais lu pour la sortie : la vidéo sort à `scheduled_at` de la cible | aucune |
      | Instagram | `caption` | 2 200 caractères, 30 hashtags au plus | `caption` commune |
      | Instagram | `hashtags` | ajoutés à la fin s'ils manquent (compte dans les 30) | aucun |
      | Instagram | `collaborators` | 3 pseudos au plus (invitation de collaboration) | aucun |
@@ -91,8 +108,161 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
      | Podcast | `episode_type` | `full`, `trailer` ou `bonus` | `full` |
      | Podcast | `explicit` | `true`, `false` ou `null` | `null` = réglage de l'émission |
 2. `PUT /posts/{id}/parts/{n}` (octets bruts, morceaux de `part_size`, dans l'ordre ; renvoyer un morceau déjà reçu est sans effet)
-3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
+3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) et miniature d'une
+   vidéo YouTube longue (« Vidéo YouTube : miniature, playlists, premier commentaire » ci-dessous) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` →
+   `has_cover`), renvoyable tant que la cible Instagram n'est pas partie. Une seule couverture par publication : la
+   même image sert aux deux.
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
+
+### Vidéo YouTube : Short ou vidéo longue
+Sans option `format` (ou à `null`), cm décide d'après la durée : jusqu'à `GET /config` → `youtube_max_duration_sec`
+(180 s) la vidéo est un **Short**, au-delà une **vidéo longue**. `format: "long"` traite en vidéo longue une vidéo de
+180 s ou moins (lien `watch?v=`, miniature, envoi anticipé, comme au-delà de 180 s) ; `format: "short"` garde le
+traitement d'un Short. YouTube classe lui-même en Short toute vidéo verticale ou carrée de 3 min au plus, quel que
+soit ce choix : `format` dit seulement comment cm la traite (lien, miniature, envoi anticipé). Une fois la vidéo
+envoyée à YouTube (envoi anticipé compris), `format` ne se change plus : `PATCH /targets/{id}` → 400 « YouTube : le
+format (Short ou vidéo) ne se change plus après l'envoi. » ; valeur inconnue → 400 « YouTube : format inconnu
+(« short » ou « long »). » ; `format: "short"` pour une vidéo de plus de 180 s → 400 « YouTube : un Short dure 3 min
+au plus. » au `submit`, à l'ajout d'une cible, au remplacement de la vidéo, au `PATCH /targets/{id}` et à l'envoi
+d'une vidéo de la bibliothèque (cible `FAILED`, `invalid_video`). Clés de `GET /config` :
+- `youtube_max_duration_sec` : 180, durée maximale d'un Short ;
+- `youtube_long_max_duration_sec` : 43200 (12 h, limite de YouTube), durée maximale d'une vidéo longue ;
+- `features.youtube_long` : vidéo longue acceptée ; `features.youtube_edit` : cible publiée modifiable, couverture
+  reposée en miniature, remplacement de la vidéo (`replace`), relecture de YouTube Studio ; `features.youtube_captions` :
+  sous-titres ; `features.youtube_playlists` : options `playlists` et `first_comment` ; `features.youtube_format` :
+  option `format`. Absentes : cm ne le fait pas.
+
+Le parcours d'inscription « discussion » garde la limite des Shorts (180 s) dans les limites qu'il affiche : sa
+publication de test part 3 min plus tard, trop tôt pour l'envoi anticipé d'une vidéo longue.
+
+Une chaîne non vérifiée par YouTube n'envoie pas plus de 15 min. `GET /accounts` → chaque compte YouTube porte
+`long_uploads`, relu au relevé des statistiques de la chaîne (`status.longUploadsStatus` de YouTube) : `allowed`
+(vérifiée), `eligible` (peut se faire vérifier sur youtube.com/verify), `disallowed`, ou `null` (pas encore relevé).
+Au `submit` (et à l'ajout d'une cible ou au remplacement de la vidéo), une vidéo de plus de 15 min est refusée pour une
+chaîne `eligible` ou `disallowed` ; `null` : acceptée, YouTube tranche à l'envoi (refus → cible `FAILED`, « Vidéo
+refusée par YouTube : trop longue. »).
+
+Lien de la cible publiée (`url`) : `https://youtube.com/shorts/<id>` pour un Short, `https://www.youtube.com/watch?v=<id>`
+pour une vidéo longue. Une vidéo longue suit le planning comme un Short (`scheduled_at`, `PATCH`, annulation, `retry`) ;
+seuls l'envoi anticipé et la miniature lui sont propres.
+
+### Vidéo YouTube : prérequis `youtube.force-ssl`
+Tout ce qui touche une vidéo déjà chez YouTube passe par des appels qui exigent la permission Google
+`youtube.force-ssl` (`youtube.upload` ne suffit pas) : envoi anticipé, modifications après l'envoi, sous-titres,
+playlists, premier commentaire. `GET /accounts` → `missing_scopes` liste les permissions que cm demande et que la
+chaîne n'a pas encore données : reconnecter la chaîne les accorde. Sans `youtube.force-ssl` :
+- une vidéo longue part **à l'heure** (pas d'envoi anticipé) ;
+- `PATCH /targets/{id}` d'une cible publiée → 409 « YouTube : reconnectez la chaîne pour modifier une vidéo publiée. » ;
+  `playlists` ou `first_comment` donnés par `PATCH` → 409 « YouTube : reconnectez la chaîne pour ajouter la vidéo à une
+  playlist ou poster un commentaire. » (donnés à la création : gardés, état `pending` avec ce message dans
+  `options.youtube_upload`, envoyés après la reconnexion) ;
+- sous-titres → 409 « YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres. ».
+La miniature (`thumbnails.set`) ne demande que `youtube.upload`.
+
+### Vidéo YouTube longue : envoi anticipé
+YouTube met de quelques minutes à plus d'une heure à traiter une vidéo longue : envoyée à l'heure, elle sortirait en
+retard. Une cible YouTube est donc envoyée **dès sa programmation** (au passage suivant du planificateur, chaque minute)
+quand : vidéo longue (plus de 180 s, ou `format` `long`), `privacy_status` `public` (ou absent), sortie à plus
+d'1 h, chaîne avec `youtube.force-ssl`, publication programmée de YouTube active (Administration → Diffusion,
+section 3 « À publier à la main »). La vidéo part en privé avec `status.publishAt` = `scheduled_at` : YouTube la
+rend publique à l'heure. Une cible
+que la publication refuserait (compte provisoire, réseau fermé, limite d'envois) n'est pas envoyée à l'avance : elle
+part à son heure, avec ses règles. Sinon (vidéo non publique, sortie à moins d'1 h) : envoi à l'heure, comme un Short.
+Deux envois anticipés au plus par passage, et deux en cours au plus pour tout cm : les suivants partent aux passages
+suivants (une vidéo longue pèse parfois plusieurs Go ; sa copie se fait dans la tâche d'envoi).
+- La cible reste `SCHEDULED` jusqu'à son heure ; l'avancement est dans `options.youtube_upload` (section 3).
+- Refus de YouTube pendant l'envoi ou le traitement → cible `FAILED` **avant l'heure** (`fail_reason`,
+  `error_message`) ; `POST /targets/{id}/retry` renvoie toute la vidéo.
+- À l'heure : cible `PUBLISHED` dès que YouTube l'a rendue publique, `published_at` = heure prévue, un seul envoi en
+  tout ; la vidéo déjà chez YouTube (ou en cours d'envoi) n'a plus besoin du fichier du post. Envoi interrompu par
+  un redémarrage de cm, ou sans nouvelles de sa tâche depuis 10 min (base injoignable) : relancé depuis la copie de la
+  vidéo s'il a commencé depuis moins de 3 h, sinon cible `FAILED` (« Envoi de la vidéo vers YouTube interrompu.
+  Relancez la publication. ») ; une tâche encore vivante qui finit son envoi après la relance supprime la vidéo
+  qu'elle vient de créer, une seule reste chez YouTube. Encore privée 30 min après l'heure (projet Google pas audité) : `PUBLISHED` quand même, `notice` « YouTube a
+  gardé la vidéo privée : … Passez-la en public depuis YouTube Studio. ».
+- Avant la sortie, ce qui change dans cm est reporté sur la vidéo au passage suivant :
+  - cible annulée, en pause, à publier à la main, en échec, ou post annulé → vidéo supprimée de YouTube ; de même pour
+    une cible encore programmée que la publication arrêterait à son heure : publication programmée de YouTube coupée
+    (Administration → Diffusion), droit retiré au propriétaire du compte, compte provisoire (elle n'est plus envoyée à
+    l'avance, et à son heure suit les règles de la publication : « à publier à la main », pause…) ; une vidéo déjà
+    sortie, ou à moins de 2 min de sa sortie, ne l'est jamais : cible notée publiée, ou `notice` « Publication annulée
+    trop tard : la vidéo est déjà sortie sur YouTube. » si elle a été annulée. Changement survenu pendant l'envoi :
+    la vidéo est supprimée dès que YouTube l'a reçue (il la traite encore, elle n'est pas sortie), même après son
+    heure ; pour une cible encore programmée que seule la publication arrêterait, seulement si sa sortie n'est pas
+    passée de plus de 10 s. Une cible encore programmée dont la vidéo n'a pas pu être retirée à temps, ou dont l'envoi n'est pas fini
+    à son heure, n'est pas arrêtée à son heure (ni « à publier à la main », ni en pause) : elle suit l'envoi puis la
+    sortie de YouTube jusqu'à `PUBLISHED`, `notice` « YouTube : la vidéo est sortie malgré l'arrêt de la
+    publication, faute d'avoir pu être retirée de la chaîne à temps. » ;
+  - nouvelle heure (à plus de 2 min) → `publishAt` déplacé ; plus proche, cm la rend publique lui-même à l'heure ;
+  - `privacy_status` `unlisted` ou `private` → `publishAt` retiré, même à moins de 2 min de l'heure, la vidéo reste
+    privée et prend sa visibilité à l'heure ;
+  - « Publier maintenant » → publique tout de suite, `published_at` = maintenant ;
+  - textes et réglages → seuls les champs changés dans cm, après lecture de la vidéo (un champ modifié dans YouTube
+    Studio et pas dans cm est gardé).
+- Une erreur de YouTube sur ces reports (quota…) est retentée 30 min plus tard, avec sa `notice` ; une chaîne qui a
+  perdu `youtube.force-ssl` : `notice` « YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la
+  vidéo déjà envoyée. », retenté au passage suivant.
+- `POST /targets/{id}/retry` d'une cible dont la vidéo est encore programmée chez YouTube, même notée en échec par cm
+  (traitement trop long, vidéo introuvable à une lecture) : la vidéo est supprimée d'abord (déjà absente : rien à
+  faire) ; déjà sortie → 409 « YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une
+  deuxième fois. » ; suppression impossible → 409 « YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la
+  chaîne. Reconnectez la chaîne puis relancez : un nouvel essai maintenant la publierait deux fois. ».
+- Déconnexion de la chaîne (ou effacement RGPD du compte) : ses vidéos envoyées à l'avance et pas sorties sont
+  supprimées de YouTube avant que cm efface ses jetons (les cibles, annulées par la déconnexion, sont renvoyées si la
+  chaîne est reconnectée à temps). Suppression impossible → `notice` sur la cible « YouTube : la vidéo déjà envoyée n'a
+  pas pu être retirée de la chaîne avant sa déconnexion. Supprimez-la dans YouTube Studio, sinon elle sortira à son
+  heure. », et `warning` de la réponse de la déconnexion « Une vidéo déjà envoyée à YouTube n'a pas pu être retirée :
+  supprimez-la dans YouTube Studio, sinon elle sortira à son heure. ».
+
+### Vidéo YouTube : miniature, playlists, premier commentaire
+- **Miniature** (vidéo longue, `format` `long` compris ; un Short garde l'image choisie par YouTube) : la couverture de
+  `PUT /posts/{id}/cover` est posée par `thumbnails.set` dès que YouTube a l'id de la vidéo (envoi anticipé ou à
+  l'heure). Image envoyée telle quelle jusqu'à 2 Mo, sinon réencodée en JPEG de 1280×720 au plus sous 2 Mo ; 16:9
+  conseillé (1280×720). Une nouvelle couverture est reposée, avant comme après la sortie. Refus de YouTube (chaîne non
+  vérifiée) → la vidéo part quand même avec la miniature de YouTube, `notice` « YouTube a refusé la miniature
+  personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo garde celle choisie par YouTube. », sauf si la
+  cible a déjà une autre `notice` ; erreur passagère : retentée 30 min plus tard.
+- **Playlists** (`playlists`, 5 au plus) : `{id}` d'une playlist de la chaîne, ou `{title}` : cherchée parmi les
+  playlists de la chaîne (titre sans tenir compte des majuscules), sinon **créée publique**, une seule fois (deux
+  vidéos qui demandent la même playlist absente n'en créent qu'une). La vidéo y est ajoutée dès que YouTube a son id
+  (envoi anticipé compris) et retirée de celles qui sortent de la liste, avant comme après la sortie. cm ne relit pas
+  l'appartenance chez YouTube. Refus de YouTube : état `failed` et son message, pas retenté tant que la playlist reste
+  dans la liste ; erreur passagère : retentée 30 min plus tard.
+- **Premier commentaire** (`first_comment`) : posté par la chaîne sous sa vidéo à la sortie (cible `PUBLISHED`), une
+  seule fois. L'API ne permet pas de l'épingler : `notice` « Épinglez-le dans YouTube Studio : l'API ne permet pas
+  d'épingler. ». Commentaires désactivés sur la vidéo → `notice` « YouTube : commentaires désactivés sur la vidéo, le
+  premier commentaire n'a pas été posté. », la cible reste publiée. Il ne se change plus après la sortie (409).
+- **Sous-titres** : section 3, « Sous-titres d'une cible YouTube ».
+
+### Vidéo YouTube : réglages que l'API n'expose pas
+À régler dans YouTube Studio (lien `options.youtube_upload.studio_url`), cm ne peut pas les écrire : restriction
+d'âge (lue seulement : `options.youtube_upload.age_restricted`), réglage et tri des commentaires, Première, lieu
+d'enregistrement, épinglage d'un commentaire. « Prévenir les abonnés » (`notify_subscribers`) n'existe qu'à l'envoi
+de la vidéo. Les traductions du titre et de la description (`localizations`) ne sont pas prises par cm.
+
+### Vidéo YouTube : quotas
+- Envois (`videos.insert`) : 100 par jour pour tout le projet Google, hors des 10 000 unités quotidiennes ; cm en
+  garde `GET /config` → `youtube_daily_posts` par 24 h et par espace (section 8, fin). Un envoi anticipé
+  compte comme un envoi ; un remplacement ou un nouvel essai en refait un.
+- Unités (10 000 par jour pour le projet) : `videos.list` 1 (lots de 50 vidéos), `playlists.list` 1 par page de 50,
+  `videos.update`, `videos.delete`, `thumbnails.set`, `playlists.insert`, `playlistItems.insert`,
+  `playlistItems.delete`, `commentThreads.insert`, `captions.delete` 50, `captions.insert` 400, `captions.update` 450.
+- Quota épuisé : erreur passagère, retentée 30 min plus tard ; « Le quota quotidien de l'API YouTube est épuisé.
+  Réessayez demain, après 9 h (minuit, heure du Pacifique). » à l'envoi.
+
+### Vidéo YouTube : erreurs
+
+| quand | réponse |
+|---|---|
+| `submit`, ajout d'une cible ou remplacement de la vidéo | 400 « YouTube : format non pris en charge (MP4, MOV ou WebM). » ; « YouTube : vidéo trop longue ({n} s pour 12 h maximum). » ; « YouTube : chaîne non vérifiée, 15 min au plus. » ; « YouTube : vidéo trop volumineuse. » |
+| `POST /posts`, `POST /posts/{id}/targets` ou `PATCH /targets/{id}`, options | 400 « YouTube : indiquez si la vidéo est conçue pour les enfants. » ; « YouTube : visibilité inconnue. » ; « YouTube : licence inconnue. » ; « YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »). » ; « Catégorie YouTube invalide. » ; « YouTube : date d'enregistrement invalide (AAAA-MM-JJ). » ; « YouTube : date de sortie invalide. » ; « YouTube : playlist invalide (son id ou son titre). » ; « YouTube : titre de playlist trop long (150 caractères au plus). » ; « YouTube : 5 playlists au plus. » ; « YouTube : premier commentaire trop long (10 000 caractères au plus). » ; « Titre refusé par YouTube (100 caractères au plus, sans < ni >). » ; « Description refusée par YouTube (5 000 octets au plus, sans < ni >). » ; « Mots-clés refusés par YouTube (500 caractères au plus en tout). » |
+| `PATCH /targets/{id}` après l'envoi de la vidéo (anticipé ou publiée) | 400 « YouTube : “Prévenir les abonnés” ne se change plus après l'envoi. » |
+| `PATCH /targets/{id}`, cible YouTube publiée | 409 « La vidéo est déjà sortie : sa date ne peut plus changer. » (`scheduled_at` ou `publish_at` différents) ; « YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite. » ; « Cette publication est déjà partie : elle ne peut plus être modifiée. » (publiée à la main, sans envoi par cm) ; « YouTube : reconnectez la chaîne pour modifier une vidéo publiée. » |
+| `PATCH /targets/{id}`, `playlists` ou `first_comment` sans `youtube.force-ssl` | 409 « YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire. » |
+| `POST /targets/{id}/retry`, vidéo envoyée à l'avance | 409 « YouTube : la vidéo est déjà sortie sur la chaîne. … » ; « YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. … » |
+| `PUT /posts/{id}/video` avec `replace` | 409 `already_released` ; « YouTube : la vidéo est en cours d'envoi. Recommencez le remplacement dans quelques minutes. » ; « YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis recommencez le remplacement. » (section 3, « Renvoyer la vidéo d'un post ») |
+| sous-titres | section 3, « Sous-titres d'une cible YouTube » |
+| vidéo supprimée dans YouTube Studio | avant la sortie : cible `FAILED`, « Vidéo supprimée dans YouTube Studio. » (relecture), ou « La vidéo a été supprimée de YouTube. » (vue en reportant un changement ou à l'heure) ; après : la cible reste `PUBLISHED`, `notice` « Vidéo supprimée dans YouTube Studio. », plus suivie |
 
 ## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads), document et profil LinkedIn (`kind`)
 `POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"`,
@@ -402,6 +572,26 @@ Annuler : `POST /targets/{id}/cancel` (cible pas encore partie, en échec `FAILE
 la cible passe `CANCELLED`, sort du planning, et la même plateforme peut être rajoutée par `POST /posts/{id}/targets`) ; relancer un échec : `POST /targets/{id}/retry` (la vidéo est relue depuis
 l'archive Drive si elle n'est plus sur le serveur).
 
+### Vidéo YouTube : `options.youtube_upload`
+Avancement tenu par cm dans les options d'une cible YouTube (section 2, parties « Vidéo YouTube »), absent tant qu'il n'y a
+rien à dire ; clés présentes seulement quand elles servent :
+- vidéo longue envoyée à l'avance : `state` (`uploading` : envoi en cours ; `sent` : reçue, en traitement chez
+  YouTube ; `processed` : prête, attend sa sortie), `video_id`, `publish_at` (heure de sortie posée chez YouTube, ISO
+  UTC), `studio_url` (`https://studio.youtube.com/video/<id>/edit`) ; retiré si l'envoi échoue ou si la vidéo est
+  retirée de YouTube ;
+- relecture de YouTube Studio : `checked_at` (dernière relecture), `age_restricted` (restriction d'âge posée dans
+  Studio) ;
+- report en attente : `notice` (le même texte que la `notice` de la cible), `retry_at` (pas de nouvel essai avant),
+  `thumbnail_retry_at` (miniature) ;
+- `captions` : `[{language, name, state: pending|sent|failed, error?}]` (section 3, « Sous-titres d'une cible
+  YouTube ») ;
+- `playlists` : `[{id?, title?, state: pending|added|failed, error?}]` (id retenu pour un titre une fois la playlist
+  trouvée ou créée), `playlists_retry_at` ;
+- `first_comment` : `{state: pending|posted|refused, notice?, error?, retry_at?}`, `first_comment_id` (id du fil chez
+  YouTube).
+Une cible encore `SCHEDULED` avec `state` = `processed` est prête chez YouTube : elle passe `PUBLISHED` à son heure,
+sans nouvel envoi.
+
 ### Brouillon TikTok (`INBOX`)
 Tant que l'application TikTok n'est pas validée, une vidéo peut arriver en **brouillon** dans l'app TikTok (`mode: "draft"`,
 ou repli `fallback_draft`) : la cible passe `INBOX` et **y reste**, TikTok ne signale pas la publication faite depuis l'app.
@@ -501,6 +691,24 @@ que la création :
    (moins d'une minute), et gardée sur le serveur 7 jours au plus en attendant. Ensuite `POST /targets/{id}/resend-draft`
    ou `/retry` peuvent s'en servir.
 
+**Remplacer la vidéo** d'un post programmé : `PUT /posts/{id}/video {video_size, replace: true}`, puis les morceaux et
+`complete` comme ci-dessus (la vidéo encore sur le serveur n'est pas un refus).
+- Accepté tant qu'aucune cible du post n'est partie (`DISPATCHING`, `PUBLISHING`, `ROUTINE_CLAIMED`, `PUBLISHED`,
+  `INBOX`), toutes plateformes ; sinon 409
+  `{"detail": {"code": "already_released", "message": "La vidéo est déjà sortie : elle ne peut plus être remplacée."}, "code": "conflict", …}`
+  (au premier appel comme au `complete`).
+- Au `complete`, la nouvelle vidéo est vérifiée pour chaque cible pas annulée (400 avec le message de la plateforme,
+  par ex. « YouTube : chaîne non vérifiée, 15 min au plus. »), puis remplace l'ancienne, effacée du serveur.
+- Vidéo YouTube envoyée à l'avance : supprimée de YouTube au `complete`, puis la nouvelle est envoyée avec la même
+  date, les mêmes textes et réglages, la miniature, les sous-titres et les playlists (envoi anticipé si la sortie est
+  encore à plus d'1 h, sinon à l'heure). Envoi anticipé encore en cours → 409 « YouTube : la vidéo est en cours
+  d'envoi. Recommencez le remplacement dans quelques minutes. » ; déjà sortie → 409 `already_released` ; suppression
+  refusée → 409 « YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis
+  recommencez le remplacement. ».
+- Archive Drive (section 8) : vidéo déjà rangée → `archive.video_stale: true`, renvoyée au passage suivant ; le fichier
+  rangé par cm reçoit le nouveau contenu (même fichier, même id), un fichier déposé par quelqu'un d'autre reste tel
+  quel et la nouvelle vidéo est rangée à côté sous « Titre — nouvelle version.<ext> ».
+
 ### Fichiers d'un post
 `GET /posts/{id}/video` et `GET /posts/{id}/cover` : la vidéo et la couverture envoyées. Elles restent sur le serveur
 **au moins jusqu'à ce que toutes les cibles soient terminées** (et, en cas d'échec, 48 h de plus) et tant que la vidéo
@@ -535,9 +743,10 @@ POST /api/cm/posts/412/targets
 - Post encore en envoi (avant `submit`) : les cibles ajoutées attendent le `submit` (`DRAFT`), comme les autres.
 - Post annulé, ou vidéo plus disponible : 409, recréer la publication.
 
-### Modifier une cible pas encore partie : `PATCH /targets/{id}`
-`{scheduled_at?, options?}` sur une cible `DRAFT` ou `SCHEDULED` (sinon 409 : déjà partie, ou prise par la routine).
-L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
+### Modifier une cible : `PATCH /targets/{id}`
+`{scheduled_at?, options?}` sur une cible `DRAFT`, `SCHEDULED` ou `PAUSED` (elle reste en pause), ou sur une cible
+YouTube `PUBLISHED` (ci-dessous) ; sinon 409 « Cette publication est déjà partie : elle ne peut plus être modifiée. »
+(déjà partie, ou prise par la routine). L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
 - `scheduled_at` : nouvelle heure.
 - `options` : **partielles**, fusionnées avec celles de la cible, puis revérifiées (mêmes limites que la section 2) ;
   une clé à `null` revient au texte commun du post ; les `hashtags` ne sont ajoutés que s'ils manquent (renvoyer la
@@ -547,7 +756,7 @@ L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
   |---|---|---|
   | Instagram | `caption`, `hashtags`, `collaborators` | `share_to_feed` |
   | TikTok | `title` (ou `caption`), `hashtags` | `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`… |
-  | YouTube | `title`, `description`, `tags` | `category_id`, `privacy_status`, `made_for_kids`… |
+  | YouTube | `title`, `description`, `tags`, `first_comment` | `category_id`, `privacy_status`, `made_for_kids`, `playlists`, réglages de Studio (section 2)… |
   | Threads | `text`, `hashtags` | `reply_control`, `topic_tag` ; sondage : `poll_choices` ; texte long : `long_text` ; fil : `thread` |
   | LinkedIn | `text`, `hashtags` | `visibility` (`PUBLIC`, `CONNECTIONS`), `alt_text` (image) |
 
@@ -555,6 +764,59 @@ L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
 - Les options fusionnées sont contrôlées comme à `POST /posts`, nature comprise : un sondage, un texte long ou un fil
   dont les options deviennent invalides (un seul choix, texte long vide, onze suites, lien joint…) → 400 avec le même
   message (tableau « Erreurs » de la section 2 bis), et la cible garde ses options.
+
+**Cible YouTube publiée** (`GET /config` → `features.youtube_edit`) : la vidéo envoyée par cm reste modifiable après
+sa sortie, par le même `PATCH`. Les changements partent chez YouTube au passage suivant du planificateur (moins d'une
+minute) : seuls les champs changés dans cm, après lecture de la vidéo (un réglage modifié dans YouTube Studio et pas
+dans cm est gardé). Une vidéo sortie depuis plus de 30 jours est d'abord relue (voir « Relecture de YouTube Studio »).
+`options.youtube_upload` est tenu par cm : envoyé dans un `PATCH`, il est ignoré.
+- Textes, `category_id`, langues, `made_for_kids`, `synthetic_media`, réglages de Studio (`license`, `embeddable`,
+  `public_stats_viewable`, `recording_date`, `paid_product_placement`), `playlists` (ajout et retrait) : reportés.
+- `privacy_status` : appliqué tel quel ; `private` = dépublier, `public` = republier (`publishAt` n'est plus posé).
+- Couverture remplacée par `PUT /posts/{id}/cover` : reposée en miniature (vidéo longue).
+- Figés : `scheduled_at` ou `publish_at` différents → 409 « La vidéo est déjà sortie : sa date ne peut plus
+  changer. » ; `first_comment` → 409 « YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change
+  plus ensuite. » ; `notify_subscribers` changé dès que la vidéo est chez YouTube (envoi anticipé compris) → 400
+  « YouTube : “Prévenir les abonnés” ne se change plus après l'envoi. ».
+- Cible publiée sans envoi par cm (lien saisi à la main) → 409 « Cette publication est déjà partie : elle ne peut plus
+  être modifiée. » ; chaîne sans `youtube.force-ssl` → 409 « YouTube : reconnectez la chaîne pour modifier une vidéo
+  publiée. ». Les autres plateformes refusent toujours une cible publiée (409).
+- `synthetic_media` : YouTube ne le renvoie jamais ; quand il est vrai, cm le réenvoie avec chaque écriture du statut
+  de la vidéo pour qu'il ne soit pas effacé.
+- Une erreur de YouTube (quota…) laisse la `notice` de la cible et retente 30 min plus tard. Vidéo introuvable chez
+  YouTube : la cible reste `PUBLISHED`, `notice` « Vidéo supprimée dans YouTube Studio. », plus suivie.
+
+**Relecture de YouTube Studio** : toutes les 30 min, par lots de 50 (`videos.list`), cm relit les vidéos qu'il a
+envoyées (à l'avance ou à l'heure, Shorts compris), pas encore sorties ou sorties depuis moins de 30 jours ; une vidéo
+plus ancienne est relue juste avant que cm y reporte un changement (`PATCH`, nouvelle couverture). Un champ changé dans
+Studio depuis la relecture précédente est repris dans `options` de la cible (titre, description, tags, catégorie,
+langues, `made_for_kids`, réglages de Studio ; la visibilité seulement après la sortie, YouTube la gardant privée
+jusque-là) ; changé des deux côtés, cm l'emporte et renvoie sa valeur. Ni la miniature, ni les playlists, ni
+`synthetic_media` ne sont relus. Vidéo supprimée dans Studio (absente de la liste, puis confirmée par une seconde
+lecture) : avant la sortie, cible `FAILED` « Vidéo supprimée dans YouTube Studio. » (`POST /targets/{id}/retry` la
+renvoie) ; après, `notice`. Une chaîne sans `youtube.force-ssl` est relue, mais rien ne lui est écrit (409 au `PATCH`).
+
+### Sous-titres d'une cible YouTube : `PUT /targets/{id}/captions`
+Sonde : `GET /config` → `features.youtube_captions`. Un fichier par langue, Short comme vidéo longue ; exige
+`youtube.force-ssl`.
+- `PUT /targets/{id}/captions?language=<code>&name=<nom>` : corps = le fichier brut `.srt` ou `.vtt` (2 Mo au plus,
+  au moins une ligne d'horodatage `00:00:01,000 -->`), `language` obligatoire (`fr`, `en`, `pt-BR`), `name` facultatif
+  (nom de la piste chez YouTube, 150 caractères ; défaut : la langue). Un nouveau fichier pour la même langue remplace
+  l'ancien. → la cible (`options.youtube_upload.captions`). Cible `DRAFT`, `SCHEDULED`, `PAUSED`, `DISPATCHING`,
+  `PUBLISHING`, `FAILED` ou `PUBLISHED` par cm.
+- `DELETE /targets/{id}/captions/{langue}` : piste supprimée chez YouTube si elle y est, puis le fichier. → la cible.
+- Envoi par cm au passage du planificateur, dès que YouTube a l'id de la vidéo (envoi anticipé compris) :
+  `captions.insert`, puis `captions.update` pour un nouveau fichier de la même langue ; une autre vidéo pour la cible
+  (remplacement, nouvel essai) les reçoit toutes de nouveau. État par langue : `pending` (à envoyer ; `error` dit
+  pourquoi il attend), `sent`, `failed` (refus de YouTube, `error` ; renvoyé au prochain fichier). Erreur passagère ou
+  chaîne à reconnecter : retentée 30 min plus tard.
+- Site : ajout et retrait ; app mobile : liste et retrait (pas de choix de fichier).
+
+| quand | réponse |
+|---|---|
+| `PUT …/captions` | 400 « Sous-titres trop lourds (2 Mo au plus). » ; « Sous-titres refusés : fichier .srt ou .vtt sans horodatage. » ; « YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »). » ; « Les sous-titres ne s'ajoutent qu'à une publication YouTube. » ; 409 « Cette publication n'accepte plus de sous-titres. » (cible annulée, à publier à la main, ou publiée sans envoi par cm) ; 409 « YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres. » |
+| `DELETE …/captions/{langue}` | 404 « Sous-titres introuvables. » ; 409 « YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres. » ; 502 avec le message de YouTube (piste gardée) |
+| à l'envoi | état `failed`, « Fichier de sous-titres introuvable : ajoutez-le de nouveau. » (fichier effacé du serveur) |
 
 ## 4. Instagram sans connexion officielle (mode « routine »)
 Tant que le compte Instagram n'est pas connecté officiellement dans cm, sa cible passe en `AWAITING_ROUTINE` à
@@ -1092,7 +1354,10 @@ contes/<KHM-NNN — Titre>/                        Titre — partie N.mp4 (et .t
 fichier : `mp4`, `mov`, `jpg`, `png`, `webp`, `mp3`, `m4a`.) Tous les fichiers d'une publication sont rangés :
 vidéo, image, story, son, chaque diapo d'un carrousel. Une publication texte, sondage, texte long ou fil n'a que sa
 légende et `infos.json`. Côté cm, `archive.video_id` reste l'identifiant du fichier principal quelle que soit sa
-nature, et `archive.items` liste les diapos dans l'ordre (`[{id, ours, bytes}]`).
+nature, et `archive.items` liste les diapos dans l'ordre (`[{id, ours, bytes}]`). Vidéo remplacée après son
+rangement (`PUT /posts/{id}/video` avec `replace`, section 3) : `archive.video_stale: true` et `archive.state`
+`pending` jusqu'au renvoi, au passage suivant ; le fichier rangé par cm garde son id et reçoit le nouveau contenu,
+sinon la nouvelle vidéo est rangée sous « Titre — nouvelle version.<ext> ».
 
 `infos.json` (réécrit à chaque changement de statut d'une cible, liens compris, en moins d'une minute) :
 ```json
@@ -1137,7 +1402,8 @@ son, diapos, couverture) sont d'abord dans le stockage de chapote (docs/STOCKAGE
   réessayer plus tard (les publications déjà programmées partent).
 
 Limites : `CM_MAX_UPLOAD_MB` par vidéo, nombre de publications par jour et par espace (`post_limiter`), quota
-YouTube : `YOUTUBE_DAILY_POSTS` envois par 24 h et par espace (50 par défaut), et 100 envois par jour pour tout le projet Google.
+YouTube : `YOUTUBE_DAILY_POSTS` envois par 24 h et par espace (50 par défaut), et 100 envois par jour pour tout le projet Google
+(une vidéo longue envoyée à l'avance compte le jour de son envoi ; autres coûts : section 2, « Vidéo YouTube : quotas »).
 Création de publications : `CM_DAILY_POSTS` par espace et par 24 h glissantes (150 par défaut ; seules les publications
 réellement créées comptent, pas les tentatives refusées) → au-delà, `429`.
 
