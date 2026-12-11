@@ -26,10 +26,12 @@ dans les appels à LinkedIn, ils passent dans le corps ou les en-têtes, jamais 
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
+from contextlib import nullcontext
 from datetime import datetime, timedelta
-from typing import Any, AsyncIterator, Optional
+from typing import Any, AsyncIterator, BinaryIO, Optional, Union
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
@@ -279,9 +281,17 @@ async def userinfo(token: str) -> dict:
 
 # --------------------------------------------------------------------------- Fichiers
 
-async def _read_range(path: str, start: int, end: int) -> AsyncIterator[bytes]:
-    """Octets [start, end] inclus du fichier, par blocs : une vidéo de 500 Mo ne passe jamais en mémoire."""
-    with open(path, "rb") as f:
+Source = Union[str, BinaryIO]
+
+
+def _size(source: Source) -> int:
+    return os.path.getsize(source) if isinstance(source, str) else source.seek(0, io.SEEK_END)
+
+
+async def _read_range(source: Source, start: int, end: int) -> AsyncIterator[bytes]:
+    """Octets [start, end] inclus du fichier, par blocs : une vidéo de 500 Mo ne passe jamais en mémoire. `source` :
+    chemin d'un fichier local, ou fichier déjà ouvert, fermé par l'appelant (objet du magasin lu par plages)."""
+    with open(source, "rb") if isinstance(source, str) else nullcontext(source) as f:
         f.seek(start)
         left = end - start + 1
         while left > 0:
@@ -292,11 +302,11 @@ async def _read_range(path: str, start: int, end: int) -> AsyncIterator[bytes]:
             yield block
 
 
-async def _put(token: str, url: str, path: str, start: int, end: int) -> httpx.Response:
+async def _put(token: str, url: str, source: Source, start: int, end: int) -> httpx.Response:
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/octet-stream",
                "Content-Length": str(end - start + 1)}
     resp = await _send("PUT", url, upload=True, timeout=UPLOAD_TIMEOUT_S, headers=headers,
-                       content=_read_range(path, start, end))
+                       content=_read_range(source, start, end))
     _raise_for_api(resp)
     return resp
 
@@ -327,9 +337,10 @@ async def upload_document(token: str, owner: str, path: str) -> str:
     return await _upload_single(token, owner, path, "document")
 
 
-async def upload_video(token: str, owner: str, path: str) -> str:
-    """initializeUpload, PUT de chaque morceau donné par LinkedIn (ETag gardé dans l'ordre), finalizeUpload."""
-    size = os.path.getsize(path)
+async def upload_video(token: str, owner: str, source: Source) -> str:
+    """initializeUpload, PUT de chaque morceau donné par LinkedIn (ETag gardé dans l'ordre), finalizeUpload. `source` :
+    chemin d'un fichier local, ou fichier déjà ouvert (objet du magasin lu par plages, sans copie)."""
+    size = _size(source)
     value = _value(await _rest_post(token, "/videos?action=initializeUpload", {"initializeUploadRequest": {
         "owner": owner, "fileSizeBytes": size, "uploadCaptions": False, "uploadThumbnail": False}}))
     urn, parts = value.get("video"), value.get("uploadInstructions")
@@ -341,7 +352,7 @@ async def upload_video(token: str, owner: str, path: str) -> str:
             url, first, last = part["uploadUrl"], int(part["firstByte"]), int(part["lastByte"])
         except (KeyError, TypeError, ValueError) as e:
             raise LinkedInError("network") from e
-        resp = await _put(token, url, path, first, last)
+        resp = await _put(token, url, source, first, last)
         etag = resp.headers.get("etag")
         if not etag:
             raise LinkedInError("network", resp.status_code)

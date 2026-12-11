@@ -303,7 +303,7 @@ async def test_publish_now_everywhere_then_followed_to_published(pg_session, cme
         assert tt_t.status == "PUBLISHING" and tp.status == "QUEUED" and tiktok.launched == [tp.id]
         assert tp.privacy_level == "PUBLIC_TO_EVERYONE" and tp.title == "Debussy au piano #piano"
         assert tp.disable_comment is False and tp.disable_duet is True    # duo coupé : non coché
-        assert tp.tmp_path != media and open(tp.tmp_path, "rb").read() == data
+        assert tp.tmp_path is None                       # vidéo du post lue par la tâche d'envoi, sans copie
         yt_t = await pg_session.get(CmTarget, targets["youtube"]["id"])
         yp = await pg_session.get(YouTubePost, yt_t.youtube_post_id)
         assert yt_t.status == "PUBLISHING" and yp.status == "QUEUED" and google.launched == [yp.id]
@@ -317,6 +317,8 @@ async def test_publish_now_everywhere_then_followed_to_published(pg_session, cme
         init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
         assert init["post_info"]["video_cover_timestamp_ms"] == 41_950
         assert init["post_info"]["is_aigc"] is True
+        assert b"".join(p.content for p in tiktok.calls if p.url.host == "upload.tiktok.test") == data
+        assert os.path.exists(media)
         await tiktok_jobs.poll_post(pg_session, tp)
         await youtube_jobs.process_post(pg_session, yp)
         await youtube_jobs.poll_post(pg_session, yp)

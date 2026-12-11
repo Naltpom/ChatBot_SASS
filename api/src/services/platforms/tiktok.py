@@ -220,7 +220,6 @@ class Adapter(PlatformAdapter):
             t.notice = DRAFT_FALLBACK_NOTICE
         if not await tiktok_router.post_limiter.check(tenant.key):
             raise Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
-        path = await cm_jobs._copy_media(post, tiktok_jobs.tmp_dir())
         tp = TikTokPost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,
             tiktok_account_id=acc.id, user_id=post.user_id, mode="direct" if direct else "draft",
@@ -232,7 +231,7 @@ class Adapter(PlatformAdapter):
             cover_timestamp_ms=_cover_in_video(o.get("cover_timestamp_ms"), post.duration_sec) if direct else None,
             is_aigc=direct and bool(o.get("is_aigc")),
             file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
-            received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
+            received_bytes=post.video_size, duration_sec=post.duration_sec,
             status=tk_models.POST_QUEUED,
         )
         db.add(tp)
