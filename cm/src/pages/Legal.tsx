@@ -4,7 +4,7 @@
 // c'est aussi lui que lit le pré-rendu). `?version=N` montre une version précise (lien du bandeau « Nos
 // conditions évoluent » et de l'e-mail) ; une version à accepter se valide en bas de la page.
 import { useEffect, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link, useLocation } from 'react-router-dom'
 import { getLegal, type LegalDoc, type LegalKind } from '../api/admin'
 import { BrandMark, Msg } from '../components/ui'
@@ -17,12 +17,22 @@ import termsEn from '../legal/terms.en.md?raw'
 import { getLang, locale, t } from '../i18n'
 import { useSession } from '../session'
 import { ConsentSettings } from '../components/ConsentBanner'
-import { headingId } from '../legal/platform-legal'
+import { headingId, splitAfterSection } from '../legal/platform-legal'
 
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
   return headingId((Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' ? c : '').join(''))
 }
+
+const MARKDOWN: Components = {
+  h2: ({ children }) => <h2 id={slug(children)}>{children}</h2>,
+  h3: ({ children }) => <h3 id={slug(children)}>{children}</h3>,
+  a: ({ href, children }) => href?.startsWith('/') ? <Link to={href}>{children}</Link>
+    : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+}
+// Ancre de la fenêtre d'accord (« En savoir plus ») : le titre « Cookies » du texte s'il en a un, le réglage suit
+// alors sa section ; sinon le réglage seul, en bas de la page.
+const COOKIES = 'cookies'
 
 const DOCS: Record<'privacy' | 'terms' | 'sales', { md: string | null; en: string | null; title: string; kind: LegalKind }> = {
   privacy: { md: privacy, en: privacyEn, title: 'Politique de confidentialité', kind: 'privacy' },
@@ -77,6 +87,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
   const fallback = getLang() === 'en' ? d.en : d.md
   // Pendant la lecture : le texte d'origine (celui du pré-rendu), sauf si une version précise est demandée.
   const text = pub ? pub.content : pub === undefined && version ? null : fallback
+  const cookies = doc === 'privacy' && text != null ? splitAfterSection(text, COOKIES) : null
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
       <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -95,20 +106,21 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
             {t('Une nouvelle version s’applique à partir du {date}.', { date: day(pub.upcoming.effective_at) })} <Link to={pub.upcoming.url}>{t('Lire la nouvelle version')}</Link>
           </div>
         )}
-        {text != null ? (
-          <ReactMarkdown components={{
-            h2: ({ children }) => <h2 id={slug(children)}>{children}</h2>,
-            h3: ({ children }) => <h3 id={slug(children)}>{children}</h3>,
-            a: ({ href, children }) => href?.startsWith('/') ? <Link to={href}>{children}</Link>
-              : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-          }}>{text}</ReactMarkdown>
+        {cookies ? (
+          <>
+            <ReactMarkdown components={MARKDOWN}>{cookies[0]}</ReactMarkdown>
+            <ConsentSettings inSection />
+            <ReactMarkdown components={MARKDOWN}>{cookies[1]}</ReactMarkdown>
+          </>
+        ) : text != null ? (
+          <ReactMarkdown components={MARKDOWN}>{text}</ReactMarkdown>
         ) : pub === null && (
           <>
             <h1>{t(d.title)}</h1>
             <p>{t('Aucune version n’est publiée pour l’instant.')} <Link to="/terms">{t('Conditions d’utilisation')}</Link></p>
           </>
         )}
-        {doc === 'privacy' && <ConsentSettings />}
+        {doc === 'privacy' && !cookies && <ConsentSettings />}
         {me && pub && <AcceptBar doc={pub} />}
       </main>
       <LegalFooter />

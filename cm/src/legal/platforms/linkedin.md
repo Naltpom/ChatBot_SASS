@@ -17,7 +17,6 @@ La connexion passe par l'application LinkedIn de Chapote, avec les produits Link
 À la connexion, LinkedIn vous montre les autorisations demandées par l'application de Chapote :
 
 - `openid` et `profile` : vous identifier et lire le nom de votre profil, l'adresse de sa photo et l'identifiant du membre propre à l'application ;
-- `email` : LinkedIn transmet l'adresse e-mail de votre profil à la connexion ; Chapote CM ne l'**enregistre jamais** ;
 - `w_member_social` : publier en votre nom sur votre profil. Cette autorisation est en écriture seule : elle ne permet de lire ni vos publications, ni leurs commentaires, ni leurs chiffres.
 
 Si vous refusez une autorisation, la fonction qui en dépend ne marche pas pour ce profil (sans `w_member_social`, rien ne peut être publié) ; reconnecter le profil permet de l'accorder.
@@ -39,7 +38,6 @@ Base légale : **exécution du contrat** qui vous lie à Chapote CM (article 6.1
 ## 5. Conservation
 
 - **Jetons** : tant que le profil est connecté ; supprimés immédiatement à la déconnexion, et dès que Chapote CM constate que l'accès a été retiré depuis LinkedIn.
-- **Adresse e-mail** transmise par LinkedIn : jamais enregistrée.
 - **Fichiers des publications** : selon les règles de stockage de la [Politique de confidentialité](/privacy#durees-de-conservation) (quota de l'espace et durée choisie dans Réglages → Stockage).
 - **Historique des publications** : 12 mois.
 - **Profil déconnecté** : gardé, masqué, et retrouvé si vous le reconnectez, jusqu'à « Supprimer les données » (page Comptes) ou la suppression de votre compte Chapote CM.

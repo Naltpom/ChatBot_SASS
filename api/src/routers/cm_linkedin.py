@@ -7,7 +7,7 @@ state signé à usage unique, un profil n'est connecté que dans UN espace, lign
 - `POST   /api/cm/linkedin/oauth/start`      `{org_id?, group_id?}` → `{authorize_url}` (www.linkedin.com)
 - `POST   /api/cm/linkedin/oauth/exchange`   `{code, state}` (page /linkedin/callback de cm) → `{account, org_id}` :
   code → jetons (accès de 60 jours, refresh token si LinkedIn l'accorde, chiffrés) → profil OpenID ; auteur
-  `urn:li:person:<sub>`. L'e-mail du profil n'est jamais gardé.
+  `urn:li:person:<sub>`.
 - `DELETE /api/cm/linkedin/accounts/{id}`    → `{ok, warning}` : jetons effacés, profil gardé « déconnecté ».
 
 Erreurs : 503 sans LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET, 429 trop de départs ou LinkedIn saturé, 400 state

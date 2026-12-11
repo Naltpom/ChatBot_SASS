@@ -2,7 +2,7 @@
 
 *This is a translation; the French version prevails.*
 
-Version {version}. Draft: text to be approved before launch.
+Version {version}.
 
 ## What the assistant does
 

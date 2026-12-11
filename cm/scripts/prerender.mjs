@@ -37,8 +37,6 @@ const META = {
   '/politique-ia': {
     title: 'Politique IA · Chapote CM',
     description: 'Comment l’Assistant Chapote CM utilise l’intelligence artificielle : données envoyées, prestataire, conservation et vos choix.',
-    // Texte encore en brouillon : pas dans le sitemap ni dans Google tant qu'il n'est pas validé.
-    noindex: true,
   },
   '/fonctionnalites': {
     title: 'Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook',

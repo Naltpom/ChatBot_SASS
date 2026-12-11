@@ -17,7 +17,7 @@
 | Tables (accord, historique, permissions par compte, audit) + `conversations.data_mode` / `user_hash` | `api/src/models/cm_assistant.py`, migration `c1e3a5b7d9f2` |
 | Relais par chapote.fr : jeton dans une variable de contexte propre à la requête ; outils cm appelés **dans le même processus**, sans réseau | `api/src/routers/widget.py`, `api/src/services/mcp_client.py` |
 | Widget : `setUserTokenProvider`, `setAliases`, 409 = nouvelle conversation | `widget/widget.js` |
-| cm : Réglages → IA & MCP → Chatbot, case à l'inscription, `/politique-ia` (brouillon), composant | `cm/src/pages/AssistantSettings.tsx`, `pages/auth/Register.tsx`, `pages/AiPolicy.tsx`, `components/ChapoteAssistant.tsx` |
+| cm : Réglages → IA & MCP → Chatbot, case à l'inscription, `/politique-ia`, composant | `cm/src/pages/AssistantSettings.tsx`, `pages/auth/Register.tsx`, `pages/AiPolicy.tsx`, `components/ChapoteAssistant.tsx` |
 | Conversations « mes données » : hors boîte de réception, statistiques et rapports ; purge à 30 jours ; effacées à la déconnexion d'un compte | `routers/inbox.py`, `services/stats_service.py`, `routers/bots.py`, `services/cm_jobs.py`, `routers/youtube.py`, `routers/tiktok.py`, `routers/cm.py` |
 | Tests (les 12 cas du §6) | `api/tests/test_cm_assistant.py` |
 
