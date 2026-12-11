@@ -30,6 +30,7 @@ from src.core.time import utcnow
 from src.core.database import get_db
 from src.core.security import create_widget_token
 from src.main import app
+from src.models.analytics import TreeEvent
 from src.models.billing import BotEntitlement, BotUsageCounter
 from src.models.bot import Bot
 from src.models.conversation import Conversation, Message
@@ -529,3 +530,108 @@ async def test_trialing_serves_ai(pg_session: AsyncSession, monkeypatch):
     assert r.status_code == 200, r.text
     assert r.json()["source"] == "ai" and r.json()["message"] == "AI reply"
     assert len(calls) == 1
+
+
+# ==========================================================================
+# Départ de l'arbre par audience (`starts.guest`) : session et bouton menu
+# ==========================================================================
+
+_AUDIENCE_TREE = {
+    "start": "root",
+    "starts": {"guest": "guest_root"},
+    "nodes": {
+        "root": {"message": "Menu membre", "options": [{"label": "Mes posts", "next": "root"}]},
+        "guest_root": {"message": "Menu visiteur", "options": [{"label": "Offres", "next": "guest_root"}]},
+    },
+}
+
+
+async def _mk_tree_bot(session: AsyncSession, email: str, tree: dict) -> Bot:
+    owner = await _mk_user(session, email)
+    bot = await _mk_bot(session, owner, mode="tree")
+    bot.tree_json = tree
+    await session.commit()
+    return bot
+
+
+async def _open_session(pg_session: AsyncSession, bot: Bot, extra: dict) -> httpx.Response:
+    async with _RealApp(pg_session) as c:
+        return await c.post("/api/widget/session",
+                            json={"public_key": bot.public_key,
+                                  "visitor_id": "visitor-12345", **extra},
+                            headers={"Origin": _ORIGIN})
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_session_guest_serves_guest_start(pg_session: AsyncSession, monkeypatch):
+    """audience "guest" sur un arbre avec `starts.guest` : premier noeud visiteur,
+    compté dans le funnel sous ce noeud."""
+    _allow_limiters(monkeypatch)
+    monkeypatch.setattr(widget, "verify_captcha", _aret(True))
+    bot = await _mk_tree_bot(pg_session, "aud1@test.dev", _AUDIENCE_TREE)
+
+    r = await _open_session(pg_session, bot, {"audience": "guest"})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["first"]["node_id"] == "guest_root"
+    keys = (await pg_session.execute(
+        select(TreeEvent.node_key).where(TreeEvent.bot_id == bot.id)
+    )).scalars().all()
+    assert keys == ["guest_root"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [{}, {"audience": "member"}, {"audience": "admin"},
+                                   {"audience": 42}, {"audience": None}])
+async def test_session_other_audiences_serve_start(pg_session: AsyncSession, monkeypatch, extra):
+    """Audience absente, "member" ou inconnue : départ `start`, jamais de 422."""
+    _allow_limiters(monkeypatch)
+    monkeypatch.setattr(widget, "verify_captcha", _aret(True))
+    bot = await _mk_tree_bot(pg_session, "aud2@test.dev", _AUDIENCE_TREE)
+
+    r = await _open_session(pg_session, bot, extra)
+
+    assert r.status_code == 200, r.text
+    assert r.json()["first"]["node_id"] == "root"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_session_guest_without_starts_serves_start(pg_session: AsyncSession, monkeypatch):
+    _allow_limiters(monkeypatch)
+    monkeypatch.setattr(widget, "verify_captcha", _aret(True))
+    tree = {"start": "root", "nodes": {"root": _AUDIENCE_TREE["nodes"]["root"]}}
+    bot = await _mk_tree_bot(pg_session, "aud3@test.dev", tree)
+
+    r = await _open_session(pg_session, bot, {"audience": "guest"})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["first"]["node_id"] == "root"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_message_root_button_returns_to_audience_start(pg_session: AsyncSession, monkeypatch):
+    """Bouton menu (`node: "__root__"`) : départ visiteur pour "guest", `start` sinon."""
+    _allow_limiters(monkeypatch)
+    bot = await _mk_tree_bot(pg_session, "aud4@test.dev", _AUDIENCE_TREE)
+    conv = await _mk_conv(pg_session, bot)
+    await pg_session.commit()
+
+    token = create_widget_token(bot.id, conv.id, _DOMAIN)
+    async with _RealApp(pg_session) as c:
+        guest = await c.post("/api/widget/message",
+                             json={"node": "__root__", "audience": "guest"}, headers=_hdr(token))
+        member = await c.post("/api/widget/message",
+                              json={"node": "__root__"}, headers=_hdr(token))
+        free_text = await c.post("/api/widget/message",
+                                 json={"text": "bonjour", "audience": "guest"}, headers=_hdr(token))
+
+    assert guest.status_code == 200, guest.text
+    assert guest.json()["node_id"] == "guest_root"
+    assert member.status_code == 200, member.text
+    assert member.json()["node_id"] == "root"
+    assert free_text.status_code == 200, free_text.text
+    assert free_text.json()["node_id"] == "guest_root"
