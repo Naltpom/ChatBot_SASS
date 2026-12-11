@@ -7,8 +7,8 @@ import './demo-planning.css'
 const JOURS = Array.from({ length: 7 }, (_, i) => new Date(2026, 11, 7 + i))
 const JEUDI = 3
 const PROGRAMME = new Date(2026, 11, 10, 18, 23)
-/** Publications déjà au planning cette semaine, par jour : la vidéo glissée arrive dans une semaine qui vit. Seulement
- *  des réseaux qui reçoivent déjà les publications d'un client. */
+/** Publications déjà au planning cette semaine, par jour : la vidéo programmée arrive dans une semaine qui vit.
+ *  Seulement des réseaux qui reçoivent déjà les publications d'un client. */
 const DEJA: Partial<Record<number, Platform[]>> = { 0: ['youtube', 'linkedin'], 2: ['podcast'], 5: ['youtube', 'tiktok'] }
 const CIBLES: Platform[] = ['youtube', 'linkedin', 'tiktok']
 
@@ -18,14 +18,6 @@ function Carte({ reseaux, className = 'tr-fn-carte' }: { reseaux: Platform[]; cl
       <span className="tr-fn-vig" />
       <span className="tr-fn-logos">{reseaux.map(p => <PlatformLogo key={p} platform={p} size={14} />)}</span>
     </span>
-  )
-}
-
-function Curseur() {
-  return (
-    <svg className="tr-fn-curseur" viewBox="0 0 16 20" width="16" height="20">
-      <path d="M1.5 1.5v15l4-3.6 2.6 5.6 2.6-1.2-2.6-5.5h5.4z" />
-    </svg>
   )
 }
 
@@ -54,12 +46,7 @@ export default function DemoPlanning({ etat }: { etat: EtatDemo }) {
               <b>{d.toLocaleDateString(langue, { day: 'numeric' })}</b>
             </span>
             {DEJA[i] && <Carte reseaux={DEJA[i]} />}
-            {i === JEUDI && (
-              <span className="tr-fn-glisse">
-                <Carte reseaux={CIBLES} className="tr-fn-carte tr-fn-carte-neuve" />
-                <Curseur />
-              </span>
-            )}
+            {i === JEUDI && <Carte reseaux={CIBLES} className="tr-fn-carte tr-fn-carte-neuve" />}
           </div>
         ))}
       </div>

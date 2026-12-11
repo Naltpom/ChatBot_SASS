@@ -41,7 +41,7 @@ def test_faq_answers_are_verbatim():
     if not FAQ_SOURCE.exists():
         pytest.skip("cm/ absent (image api seule)")
     pairs = _home_faq()
-    assert len(pairs) >= 6
+    assert len(pairs) >= 5
     kb = _norm(_kb_text())
     for question, answer in pairs:
         assert _norm(question) in kb, question
@@ -56,7 +56,7 @@ def test_no_email():
 def test_key_facts_present():
     kb = _norm(_kb_text()).lower()
     for fact in ("gratuit pendant la bêta", "google drive", "admin, peut publier ou lecture seule",
-                 "connexion officielle à chaque réseau", "ton e-mail, avec google ou avec apple",
+                 "connexion officielle à chaque réseau", "ton e-mail, google ou apple",
                  "tu valides la publication", "https://cm.chapote.fr/avis"):
         assert fact in kb, fact
 

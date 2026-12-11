@@ -27,11 +27,11 @@ const EN: Record<string, string> = {
   'Le détail, réseau par réseau': 'The details, network by network',
 
   // Fonctions
-  'Glisse une vidéo sur jeudi et elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.': 'Drag a video onto Thursday and it goes out Thursday at the time you chose, even with your computer off. Each post shows its status on each network, day by day.',
-  'Les commentaires de tes vidéos arrivent dans une seule liste. Tu les lis, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste. Répondre depuis Chapote CM viendra après la revue de Google.': 'Comments on your videos land in a single list. You read them, sort them with labels and open the video in one tap. Replying from Chapote CM will come after Google’s review.',
-  'Tes commentaires YouTube, rangés au même endroit.': 'Your YouTube comments, sorted in one place.',
+  'Programme ta vidéo pour jeudi : elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.': 'Schedule your video for Thursday: it goes out Thursday at the time you chose, even with your computer off. Each post shows its status on each network, day by day.',
+  'Les commentaires de YouTube, Instagram, Threads et Facebook arrivent dans une seule liste. Tu les lis, tu y réponds, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste.': 'Comments from YouTube, Instagram, Threads and Facebook land in a single list. You read them, reply to them, sort them with labels and open the video in one tap.',
+  'Tes commentaires, rangés au même endroit.': 'Your comments, sorted in one place.',
   'Demande de morceau': 'Track request',
-  'Glisse, c’est programmé.': 'Drag it, it’s scheduled.',
+  'Choisis l’heure, c’est programmé.': 'Pick the time, it’s scheduled.',
   'C’est quoi le morceau à la fin ?': 'What’s the track at the end?',
   'Tu publies la suite quand ?': 'When are you posting part two?',
   'Merci pour le tuto, ça marche !': 'Thanks for the tutorial, it works!',
@@ -54,8 +54,8 @@ const EN: Record<string, string> = {
 
   // Contrôle
   'Rien ne part sans toi.': 'Nothing goes out without you.',
-  'Un brouillon attend que tu le programmes. Active les brouillons automatiques sur un dossier Drive : chaque nouvelle vidéo arrive en brouillon, remplie d’après le rangement du dossier, et ne part qu’une fois validée.':
-    'A draft waits until you schedule it. Turn on automatic drafts for a Drive folder: each new video arrives as a draft, filled in from how the folder is organised, and only goes out once you approve it.',
+  'Un brouillon attend que tu le programmes. Enregistre ta publication en brouillon, reprends-la quand tu veux : elle ne part qu’une fois programmée.':
+    'A draft waits until you schedule it. Save your post as a draft, pick it up whenever you like: it only goes out once it is scheduled.',
   'Les coulisses du tournage': 'Behind the scenes',
 
   // Créateur

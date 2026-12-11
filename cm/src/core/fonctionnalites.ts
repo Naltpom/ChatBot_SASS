@@ -272,8 +272,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   },
   commentaires: {
     tiktok: IMPOSSIBLE,
-    youtube: { interne: [p('obtenu_fait', 'lecture'), p('attente_fait', 'réponse')], technique: 'Réponse : youtube.force-ssl en revue',
-      aujourdhui: v('limite', ['google'], 'Lecture ; réponse après la revue Google'), finalisation: v('oui', ['google']) },
+    youtube: { interne: [p('obtenu_fait')], technique: 'Lecture et réponse : youtube.force-ssl', ...OUI },
     instagram: { interne: [p('obtenu_fait')], ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },

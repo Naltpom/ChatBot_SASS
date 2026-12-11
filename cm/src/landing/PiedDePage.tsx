@@ -13,7 +13,7 @@ export default function PiedDePage({ chapote, feedback }: { chapote: string; fee
       <div className="lp-wrap lp-foot-in">
         <div>
           <p className="lp-foot-brand"><BrandMark size={24} />Chapote CM</p>
-          <p>{t('Planification, publication, statistiques et commentaires, sur tous tes comptes.')}</p>
+          <p>{t('Planification et publication sur tous tes comptes, statistiques et commentaires là où le réseau les ouvre.')}</p>
         </div>
         <div>
           <h2>Chapote</h2>

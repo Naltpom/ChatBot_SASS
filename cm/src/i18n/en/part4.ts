@@ -17,7 +17,7 @@ const EN: Record<string, string> = {
   'Tes comptes': 'Your accounts',
   'Relie tes réseaux par leur page de connexion officielle.': 'Connect your networks through their official sign-in page.',
   'Choisis la vidéo, les comptes et l’heure. Chapote CM publie, même ordinateur éteint.': 'Pick the video, the accounts and the time. Chapote CM posts, even with your computer off.',
-  'Planification, publication, statistiques et commentaires, sur tous tes comptes.': 'Scheduling, posting, stats and comments, on all your accounts.',
+  'Planification et publication sur tous tes comptes, statistiques et commentaires là où le réseau les ouvre.': 'Scheduling and posting on all your accounts, stats and comments wherever the network allows them.',
   'Confidentialité par réseau': 'Privacy by network',
   'Planifier mes vidéos gratuitement': 'Schedule my videos for free',
   'Aller au contenu': 'Skip to content',
@@ -37,14 +37,11 @@ const EN: Record<string, string> = {
   'Quels réseaux puis-je utiliser aujourd’hui ?': 'Which networks can I use today?',
   'Sept réseaux. YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.':
     'Seven networks. YouTube: your videos and Shorts go out at the time you choose. Instagram, Threads and Facebook: your posts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your video lands in your TikTok app, as a draft or posted privately, and you approve the post. The details, network by network, are on the Features page.',
-  'Faut-il créer un nouveau compte ?': 'Do I need to create a new account?',
-  'Pas si tu as déjà un compte Chapote : c’est le même sur chapote.fr, music.chapote.fr et cm.chapote.fr. Sinon, tu en crées un avec ton e-mail, avec Google ou avec Apple.':
-    'Not if you already have a Chapote account: it’s the same one on chapote.fr, music.chapote.fr and cm.chapote.fr. Otherwise, you create one with your email, with Google or with Apple.',
   'Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.':
     'You connect each network through its official sign-in page. Chapote CM never sees your passwords, and you can remove access at any time, from Chapote CM or from the network. Each network has its own privacy page, at the bottom of this page.',
   'Où sont stockés mes fichiers ?': 'Where are my files stored?',
-  'Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tu n’as pas besoin de Google Drive : il reste facultatif, pour les comptes qui en avaient déjà relié un. Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d’une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.':
-    'With Chapote, in a private space hosted in France (OVHcloud). You don’t need Google Drive: it stays optional, for accounts that had already linked one. Your files stay within your space’s quota; when it is full, Chapote asks for your consent before removing the media of the oldest posts already published, never that of a scheduled post. You can also have your media deleted 7, 30 or 90 days after they are posted.',
+  'Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d’une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.':
+    'With Chapote, in a private space hosted in France (OVHcloud). Your files stay within your space’s quota; when it is full, Chapote asks for your consent before removing the media of the oldest posts already published, never that of a scheduled post. You can also have your media deleted 7, 30 or 90 days after they are posted.',
   'Rien pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.':
     'Nothing during the beta. If a subscription ever arrives, beta testers will keep a certain freedom.',
   'Oui. Range tes comptes en groupes, par client, artiste ou chaîne, et partage un groupe avec d’autres personnes. Chacune voit son planning et ses statistiques selon son rôle : Admin, Peut publier ou Lecture seule.':

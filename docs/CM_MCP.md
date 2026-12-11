@@ -326,7 +326,7 @@ vers la politique.
 - Nouvelle version de la politique IA **ou changement de prestataire sur le bot** : l'accord passe
   « à revoir ». L'assistant redemande l'accord et n'utilise pas les données avant.
 
-### Brouillon de la page « Politique IA »
+### Texte de la page « Politique IA » (`/politique-ia`)
 
 > **Assistant IA de Chapote CM**
 >
@@ -482,7 +482,7 @@ Source : [Meta Platform Terms](https://developers.facebook.com/terms/) (mise à 
   « Effacer mes conversations ».
 - Aucune clause IA trouvée.
 
-### À ajouter dans la politique de confidentialité de cm (brouillon, pas en ligne)
+### Assistant IA dans la politique de confidentialité de cm
 
 1. Nouvelle finalité : assistant IA facultatif sur ses propres données.
 2. Base légale : consentement, retirable à tout moment, aussi simplement (Réglages → IA & MCP → Chatbot).

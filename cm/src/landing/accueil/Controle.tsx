@@ -8,11 +8,11 @@ function Brouillon() {
     <div className="tr-ct-visuel" aria-hidden="true">
       <span className="tr-ct-vignette" />
       <span className="tr-ct-txt">
-        <small>{t('Proposés depuis le Drive')}</small>
+        <small>{t('Mes brouillons')}</small>
         <b>{t('Les coulisses du tournage')}</b>
         <span className="tr-ct-actions">
-          <span className="tr-ct-btn tr-ct-btn-plein"><Icon name="check" size={16} />{t('Vérifier et programmer')}</span>
-          <span className="tr-ct-btn">{t('Écarter')}</span>
+          <span className="tr-ct-btn tr-ct-btn-plein"><Icon name="clock" size={16} />{t('Programmer')}</span>
+          <span className="tr-ct-btn"><Icon name="trash" size={16} />{t('Supprimer')}</span>
         </span>
       </span>
     </div>
@@ -26,7 +26,7 @@ export default function Controle() {
       <div className="tr-wrap tr-ct-in">
         <div className="tr-ct-texte">
           <h2 id="tr-ct-titre">{t('Rien ne part sans toi.')}</h2>
-          <p className="tr-sous">{t('Un brouillon attend que tu le programmes. Active les brouillons automatiques sur un dossier Drive : chaque nouvelle vidéo arrive en brouillon, remplie d’après le rangement du dossier, et ne part qu’une fois validée.')}</p>
+          <p className="tr-sous">{t('Un brouillon attend que tu le programmes. Enregistre ta publication en brouillon, reprends-la quand tu veux : elle ne part qu’une fois programmée.')}</p>
           <Inscription />
         </div>
         <Brouillon />
