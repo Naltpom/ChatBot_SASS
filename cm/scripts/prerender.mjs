@@ -3,6 +3,7 @@
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (landing)
 //   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil
+//   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -76,7 +77,8 @@ function replaceOnce(html, from, to, what) {
 
 const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'))
-const { render, PAGES, FAQ } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const { render, PAGES, FAQ, LEGAL_META } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const PAGE_META = { ...META, ...LEGAL_META }
 
 // Données structurées de l'accueil (Google, moteurs IA). Rien d'inventé : pas d'avis ni de note (aggregateRating)
 // tant qu'il n'y en a pas de réels. Comptes officiels et fiches d'annuaires : "sameAs" (à compléter : fiche Google Play, AlternativeTo une fois validée).
@@ -137,7 +139,7 @@ function assetsOf(src) {
 writeFileSync(join(dist, 'app.html'), template)
 
 for (const [route, page] of Object.entries(PAGES)) {
-  const m = META[route]
+  const m = PAGE_META[route]
   if (!m) throw new Error(`prerender : pas de titre pour ${route}`)
   const body = render(route)
   if (body.length < 500) throw new Error(`prerender : ${route} presque vide (${body.length} caractères)`)

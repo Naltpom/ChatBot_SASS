@@ -2,7 +2,7 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 9, 2026.
+Last updated: December 11, 2026.
 
 ## 1. Purpose
 
@@ -10,6 +10,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) lets you schedule and publis
 
 - videos on **TikTok**, **YouTube** and **Instagram**;
 - on **Threads** and **Facebook Pages**, videos, photos, text posts, polls, threads or stories, depending on what each network allows;
+- on a **personal LinkedIn profile**, text posts, photos, videos, carousels or PDF documents;
 - **podcasts**: a show is an RSS feed hosted by Chapote CM, which you submit to Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music or Podcast Index; each episode appears there on its publication date;
 - **Twitch**: connecting a channel so that Clip Maker can read its clips and streams; nothing is published on Twitch.
 

@@ -16,6 +16,7 @@ import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
+import { isLegalPath, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
 import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
@@ -78,6 +79,7 @@ const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
+const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
 const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
@@ -133,6 +135,7 @@ const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
+const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -236,7 +239,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -260,9 +263,9 @@ function Shell() {
 
   // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,
   // sans attendre la réponse de l'API (elle bascule vers l'app si une session existe).
-  if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
+  if (!ready && (hadSession() || !isPublic(pathname))) return <Splash />
   // Page protégée, ou session connue : un écran d'erreur, jamais la connexion ; page publique d'un visiteur : la page.
-  if (sessionError && mode !== 'maintenance' && (hadSession() || !PUBLIC.includes(pathname))) {
+  if (sessionError && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
     return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
   }
   // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
@@ -304,6 +307,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
+        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/vision" element={<Vision />} />
@@ -328,6 +332,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
+        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
         {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
@@ -363,6 +368,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
+        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/vision" element={<Vision />} />
         <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
@@ -384,6 +390,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
+      <Route path={PLATFORM_LEGAL_ROUTE} element={<Suspense fallback={<Splash />}><PlatformLegal /></Suspense>} />
       <Route path="/fonctionnalites" element={<Suspense fallback={<Splash />}><Fonctionnalites /></Suspense>} />
       <Route path="/vision" element={<Suspense fallback={<Splash />}><Vision /></Suspense>} />
       <Route path="/connecteur-mcp" element={<Suspense fallback={<Splash />}><ConnecteurMcp /></Suspense>} />

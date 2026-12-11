@@ -1,6 +1,6 @@
 # Conditions d'utilisation – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 9 décembre 2026.
+Dernière mise à jour : 11 décembre 2026.
 
 ## 1. Objet
 
@@ -8,6 +8,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) permet de programmer et publ
 
 - vidéos sur **TikTok**, **YouTube** et **Instagram** ;
 - sur **Threads** et les **Pages Facebook**, vidéos, photos, textes, sondages, fils ou stories, selon ce que chaque réseau permet ;
+- sur un **profil LinkedIn personnel**, textes, photos, vidéos, carrousels ou documents PDF ;
 - **podcasts** : une émission est un flux RSS hébergé par Chapote CM, que vous inscrivez sur Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music ou Podcast Index ; chaque épisode y paraît à sa date de publication ;
 - **Twitch** : connexion d'une chaîne pour que Clip Maker lise ses clips et ses streams ; rien n'est publié sur Twitch.
 
