@@ -33,6 +33,17 @@ test('contact par e-mail, aucune adresse postale', () => {
   }
 })
 
+test('une page par plateforme du registre, dans son ordre, puis Twitch', () => {
+  assert.deepEqual(PLATFORM_LEGAL.map(p => p.network), [...PLATFORM_IDS, 'twitch'])
+})
+
+test('chaque page est dans le sitemap', () => {
+  const sitemap = read('../../public/sitemap.xml')
+  for (const p of PLATFORM_LEGAL) {
+    assert.ok(sitemap.includes(`<loc>https://cm.chapote.fr${legalPath(p.slug)}</loc>`), p.slug)
+  }
+})
+
 test('pages Meta : application « Chapote Publisher » et état de l’accès', () => {
   for (const { page, file, md } of texts) {
     if (!META.includes(page.network as typeof META[number])) continue
@@ -64,14 +75,59 @@ test('titres, descriptions et états d’accès traduits en anglais', () => {
     const n = accessNotice('instagram', access)
     assert.ok(n && EN[n], `${access} : ${n}`)
   }
+  for (const audit of ['en_revue', 'accepte'] as const) {
+    const n = accessNotice('tiktok', 'standard', audit)
+    assert.ok(n && EN[n], `${audit} : ${n}`)
+  }
 })
 
-test('état de l’accès : seulement pour les réseaux Meta, et différent quand Meta a validé', () => {
+test('état de l’accès : réseaux Meta et TikTok seulement, et différent une fois la validation passée', () => {
   for (const network of META) {
     assert.notEqual(accessNotice(network, 'standard'), accessNotice(network, 'avance'))
   }
-  assert.equal(accessNotice('youtube'), null)
-  assert.equal(accessNotice('twitch'), null)
+  assert.notEqual(accessNotice('tiktok', 'standard', 'en_revue'), accessNotice('tiktok', 'standard', 'accepte'))
+  for (const network of ['youtube', 'linkedin', 'podcast', 'twitch'] as const) assert.equal(accessNotice(network), null)
+})
+
+test('TikTok : brouillon ou privé tant que l’audit est en revue, sans date promise', () => {
+  const pending = accessNotice('tiktok', 'standard', 'en_revue') ?? ''
+  assert.match(pending, /brouillon/)
+  assert.match(pending, /privé/)
+  assert.match(pending, /aucune date/)
+  assert.doesNotMatch(accessNotice('tiktok', 'standard', 'accepte') ?? '', /brouillon|privé/)
+  assert.equal(accessNotice('tiktok', 'avance', 'en_revue'), pending)
+  const md = read(legalFiles('tiktok').fr)
+  assert.match(md, /brouillon/)
+  assert.match(md, /privé/)
+})
+
+test('YouTube : services d’API de YouTube, conditions, règles de Google, révocation et utilisation limitée', () => {
+  const urls = ['https://www.youtube.com/t/terms', 'https://policies.google.com/privacy',
+    'https://myaccount.google.com/permissions', 'https://developers.google.com/terms/api-services-user-data-policy']
+  const f = legalFiles('youtube')
+  const fr = read(f.fr)
+  const en = read(f.en)
+  assert.match(fr, /Chapote CM utilise les services d'API de YouTube/)
+  assert.match(fr, /utilisation limitée/)
+  assert.match(en, /Chapote CM uses YouTube API Services/)
+  assert.match(en, /Limited Use/)
+  for (const url of urls) {
+    assert.ok(fr.includes(`](${url})`), `FR : ${url}`)
+    assert.ok(en.includes(`](${url})`), `EN : ${url}`)
+  }
+})
+
+test('autorisations : chaque page de réseau cite les autorisations demandées par l’API', () => {
+  const scopes: Partial<Record<string, string[]>> = {
+    tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
+    youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly',
+      'https://www.googleapis.com/auth/youtube.force-ssl'],
+    linkedin: ['openid', 'profile', 'email', 'w_member_social'],
+    twitch: ['channel:manage:clips'],
+  }
+  for (const { page, file, md } of texts) {
+    for (const scope of scopes[page.network] ?? []) assert.ok(md.includes(`\`${scope}\``), `${file} : ${scope}`)
+  }
 })
 
 test('/privacy §8 (FR et EN) mène à chaque page de réseau du registre', () => {
