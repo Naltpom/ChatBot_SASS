@@ -21,7 +21,7 @@ import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, t
 import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
-import { hideUnavailableKinds } from '../core/post-kinds.ts'
+import { hideUnavailableKinds } from '../core/post-kinds-prefs.ts'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { PublicConfig } from '../core/sso.ts'
 import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'

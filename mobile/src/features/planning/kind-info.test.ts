@@ -102,6 +102,12 @@ test('types indisponibles masqués : retirés de la grille, sauf le type choisi'
   assert.deepEqual(cardsOf(li, true, 'poll').map(c => [c[0], c[1]]), [['video', false], ['image', false], ['poll', true], ['document', false]])
 })
 
+test('comptes pas encore chargés : aucune carte grisée ni masquée', () => {
+  for (const hide of [false, true]) {
+    assert.deepEqual(kindCards(open, [], null, hide, 'video').map(c => [c.kind, c.off, c.reason]), gridKinds(open).map(k => [k, false, null]))
+  }
+})
+
 test('la fenêtre (i) d’un type grisé dit quels réseaux le reçoivent', () => {
   const info = kindInfo('document', { max_upload_bytes: 1, ...open }, [account('tiktok', 1)], F)
   assert.deepEqual(info.platforms.map(p => p.label), ['LinkedIn'])

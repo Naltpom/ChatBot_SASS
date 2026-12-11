@@ -87,7 +87,7 @@ test('grille : types dans l’ordre du référentiel, comme dans l’app', () =>
 
 const GRID = ['video', 'image', 'text', 'carousel', 'story', 'document'] as const
 const OPEN = { ...POST_KINDS, text: ['threads', 'facebook', 'linkedin'], story: ['instagram', 'facebook'], document: ['linkedin'] }
-const cards = (accounts: ReturnType<typeof acc>[], hide = false, value: (typeof GRID)[number] = 'video') =>
+const cards = (accounts: ReturnType<typeof acc>[] | null, hide = false, value: (typeof GRID)[number] = 'video') =>
   kindCards(GRID, OPEN, accounts, hide, value).map(c => [c.kind, c.off, c.reason ? formatRuleText(c.reason) : null])
 const formatRuleText = (r: { text: string; values: Readonly<Record<string, string>> }) => F.t(r.text, r.values)
 
@@ -107,6 +107,10 @@ test('grille : type qu’aucun de mes comptes ne reçoit grisé avec le réseau 
 test('types indisponibles masqués : retirés, sauf le type choisi', () => {
   assert.deepEqual(cards([acc('linkedin')], true).map(c => c[0]), ['video', 'text', 'document'])
   assert.deepEqual(cards([acc('linkedin')], true, 'story').map(c => [c[0], c[1]]), [['video', false], ['text', false], ['story', true], ['document', false]])
+})
+
+test('comptes pas encore chargés : aucune carte grisée ni masquée', () => {
+  for (const hide of [false, true]) assert.deepEqual(cards(null, hide).map(c => [c[0], c[1]]), GRID.map(k => [k, false]))
 })
 
 test('(i) d’un type grisé : la fenêtre dit quels réseaux le reçoivent', () => {

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type PostKind } from '../api'
 import { KIND_GLYPHS, kindLabel } from '../core/post-kinds.ts'
+import { hidePrefMemory } from '../core/post-kinds-prefs.ts'
 import { Glyph } from '../components/Glyph'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
@@ -10,19 +11,18 @@ import { useSession } from '../session'
 import { kindCards } from './kind-info-logic'
 import { KindInfoSheet } from './KindInfoSheet'
 
-/** Dernier choix connu de la personne : la page rouverte l'applique sans attendre la lecture du serveur. */
-let rememberedHide: { user: number; hide: boolean } | null = null
+const hidePref = hidePrefMemory()
 
 /** Types indisponibles masqués (préférence du compte, commune au site et à l'app) : appliqués tout de suite,
  *  enregistrés en arrière-plan. */
 function useHideUnavailableKinds(): [boolean, () => void] {
   const user = useSession().me?.id ?? 0
-  const [hide, setHide] = useState(() => rememberedHide?.user === user && rememberedHide.hide)
+  const [hide, setHide] = useState(() => hidePref.initial(user))
   const touched = useRef(false)
   useEffect(() => {
     let alive = true
     getHideUnavailableKinds()
-      .then(h => { if (!alive || touched.current) return; rememberedHide = { user, hide: h }; setHide(h) })
+      .then(h => { const read = alive ? hidePref.read(user, h, touched.current) : null; if (read !== null) setHide(read) })
       // Lecture impossible : le dernier choix connu reste affiché.
       .catch(() => {})
     return () => { alive = false }
@@ -30,24 +30,25 @@ function useHideUnavailableKinds(): [boolean, () => void] {
   const toggle = () => {
     touched.current = true
     const next = !hide
-    rememberedHide = { user, hide: next }
-    setHide(next)
+    setHide(hidePref.choose(user, next))
     // Enregistrement raté : le choix reste appliqué ici, la prochaine lecture redonne celui du serveur.
     saveHideUnavailableKinds(next).catch(() => {})
   }
   return [hide, toggle]
 }
 
-export function KindGrid({ kinds, value, onChange, postKinds, maxUploadBytes, accounts }: {
+export function KindGrid({ kinds, value, onChange, postKinds, maxUploadBytes, accounts, ready }: {
   kinds: readonly PostKind[]; value: PostKind; onChange: (k: PostKind) => void
   postKinds: Partial<Record<string, readonly string[]>> | null | undefined; maxUploadBytes: number | null | undefined
-  accounts: readonly Account[]
+  /** `ready` : comptes chargés ; avant, aucune carte n'est grisée ni masquée. */
+  accounts: readonly Account[]; ready: boolean
 }) {
   const id = useId()
   const [info, setInfo] = useState<PostKind | null>(null)
   const [hide, toggleHide] = useHideUnavailableKinds()
-  const all = kindCards(kinds, postKinds, accounts, false, value)
-  const cards = hide ? kindCards(kinds, postKinds, accounts, true, value) : all
+  const mine = ready ? accounts : null
+  const all = kindCards(kinds, postKinds, mine, false, value)
+  const cards = hide ? kindCards(kinds, postKinds, mine, true, value) : all
   return (
     <div className="col" style={{ gap: 8 }}>
       <div className="kind-grid-head">

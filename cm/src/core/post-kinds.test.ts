@@ -7,8 +7,7 @@ import {
   BY_ACCOUNT, DURATION_TEXTS, KIND_GLYPHS, LIMIT_KEYS, LIMIT_UNITS, POST_KIND_ORDER, POST_KIND_RULES,
   POST_KINDS, POST_KINDS_PAGE, POST_KINDS_TEXTS, RULE_COMBINED, RULE_TEXTS, SIZE_TEXTS, formatBytes, formatDuration,
   formatRule, kindDescription, kindLabel, kindPlatforms, kindRules, kindTakesFile, limitShape, readableDuration,
-  readableSize, uploadRules, hideUnavailableKinds, kindAvailability, type KindAccount, type LimitKey, type LimitValue,
-  type RuleFormat,
+  readableSize, uploadRules, type LimitKey, type LimitValue, type RuleFormat,
 } from './post-kinds.ts'
 
 const ALL_KINDS: Record<PostKind, true> = {
@@ -179,43 +178,6 @@ test('phrases finales : modèle, valeurs mises en forme, listes jointes par « ,
   const tiktok = kindRules('video', 'tiktok')
   assert.deepEqual(tiktok.filter(r => r.byAccount).map(r => formatRule(r, F)), ['Durée : 10\u00a0min au plus'])
   assert.deepEqual(uploadRules(500 * 1024 ** 2).map(r => formatRule(r, F)), ['Fichier de 500\u00a0Mo au plus'])
-})
-
-const acc = (platform: string, extra: Partial<KindAccount> = {}): KindAccount => ({ platform, can_publish: true, mode: 'api', ...extra })
-const OPEN = { video: ['tiktok', 'linkedin'], image: ['instagram', 'threads', 'facebook', 'linkedin'], story: ['instagram', 'facebook'], document: ['linkedin'], poll: [] }
-
-test('type disponible dès qu’un compte où je publie le reçoit ; sinon le réseau à connecter', () => {
-  assert.deepEqual(kindAvailability('document', [acc('linkedin')], OPEN), { available: true, reason: null })
-  assert.deepEqual(kindAvailability('document', [acc('tiktok')], OPEN),
-    { available: false, reason: { text: 'Connectez un compte {platform}', values: { platform: 'LinkedIn' } } })
-  assert.deepEqual(kindAvailability('story', [], OPEN),
-    { available: false, reason: { text: 'Connectez un compte {platforms} ou {last}', values: { platforms: 'Instagram', last: 'Facebook' } } })
-  assert.deepEqual(kindAvailability('image', [], OPEN).reason?.values, { platforms: 'Instagram, Threads, Facebook', last: 'LinkedIn' })
-})
-
-test('comptes qui ne comptent pas : lecture seule, sans droit de publier, réseau fermé au compte', () => {
-  for (const a of [acc('linkedin', { role: 'viewer' }), acc('linkedin', { can_publish: false }), acc('linkedin', { can_post: false })]) {
-    assert.equal(kindAvailability('document', [a], OPEN).available, false)
-  }
-})
-
-test('Instagram géré par la routine : Reel seulement, sauf si un autre compte reçoit le type', () => {
-  const routine = acc('instagram', { mode: 'routine' })
-  assert.deepEqual(kindAvailability('story', [routine], OPEN),
-    { available: false, reason: { text: 'Reel seulement : compte géré par la routine', values: {} } })
-  assert.equal(kindAvailability('story', [routine, acc('facebook')], OPEN).available, true)
-})
-
-test('vidéo toujours disponible ; type fermé partout ; sans post_kinds, natures du registre', () => {
-  assert.deepEqual(kindAvailability('video', [], OPEN), { available: true, reason: null })
-  assert.deepEqual(kindAvailability('poll', [acc('threads')], OPEN).reason, { text: 'Aucune plateforme ne propose ce type pour l’instant.', values: {} })
-  assert.equal(kindAvailability('image', [acc('threads')], null).available, true)
-  assert.equal(kindAvailability('image', [acc('instagram')], null).available, false)
-})
-
-test('préférence « types indisponibles masqués » : vraie seulement si le serveur dit true', () => {
-  assert.equal(hideUnavailableKinds({ open: 'last', hide_unavailable_kinds: true }), true)
-  for (const raw of [{ hide_unavailable_kinds: false }, { hide_unavailable_kinds: 'true' }, {}, null, 'x']) assert.equal(hideUnavailableKinds(raw), false)
 })
 
 test('un glyphe plein par type : tracé SVG absolu dans la case 24 × 24, tous différents', () => {

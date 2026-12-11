@@ -12,6 +12,12 @@ export const isAttachmentKind = (k: PostKind): k is AttachmentKind => (ATTACHMEN
 
 export interface AttachedFile extends MediaFile { size: number; duration: number | null }
 
+/** Fichier choisi, rattaché au type pour lequel il l'a été : une photo de story n'est pas un document. */
+export interface KindFile<F> { kind: PostKind; file: F }
+/** Le fichier du type affiché ; null si le type a changé depuis le choix, ou s'il ne prend pas de fichier joint. */
+export const attachmentFor = <F>(picked: KindFile<F> | null, kind: PostKind): F | null =>
+  (picked && picked.kind === kind && isAttachmentKind(kind) ? picked.file : null)
+
 /** Format d'un fichier, nommé comme dans le référentiel : d'après son type MIME, sinon son extension. */
 const FORMATS: [string, RegExp, RegExp][] = [
   ['JPEG', /^image\/jpe?g$/, /\.jpe?g$/i], ['PNG', /^image\/png$/, /\.png$/i], ['WebP', /^image\/webp$/, /\.webp$/i],

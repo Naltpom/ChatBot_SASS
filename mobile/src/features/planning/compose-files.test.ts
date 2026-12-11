@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DOCUMENT_MAX_BYTES, attachmentAccountProblems, attachmentProblem, fileFormat, isAttachmentKind, isVideoFile, kindFormats,
+  DOCUMENT_MAX_BYTES, attachmentAccountProblems, attachmentFor, attachmentProblem, fileFormat, isAttachmentKind, isVideoFile, kindFormats,
 } from './compose-files.ts'
 import {
   accountKindProblem, accountProblems, buildBody, buildTarget, defaults, kindProblem, mediaFacts, offeredKinds, recapOf, stepProblems,
@@ -114,4 +114,13 @@ test('document : fichier PDF, règles du texte LinkedIn gardées, titre du docum
   assert.ok(sp.options.includes('li : format JPEG refusé sur ce réseau (PDF seulement).'))
   const recap = recapOf(li, defaults(li), { title: ' Mon guide ', caption: '' }, { kind: 'document' })
   assert.deepEqual(recap.at(-1), ['Titre du document', 'Mon guide'])
+})
+
+test('fichier joint rattaché à son type : perdu en passant de la story au document, ou à un type sans fichier joint', () => {
+  assert.equal(attachmentFor({ kind: 'story', file: photo }, 'story'), photo)
+  assert.equal(attachmentFor({ kind: 'story', file: photo }, 'document'), null)
+  assert.equal(attachmentFor({ kind: 'document', file: pdf }, 'story'), null)
+  assert.equal(attachmentFor({ kind: 'story', file: photo }, 'video'), null)
+  assert.equal(attachmentFor({ kind: 'video', file: clip }, 'video'), null)
+  assert.equal(attachmentFor(null, 'story'), null)
 })

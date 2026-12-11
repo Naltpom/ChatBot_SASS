@@ -15,7 +15,7 @@ import {
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
-import { hideUnavailableKinds } from './core/post-kinds.ts'
+import { hideUnavailableKinds } from './core/post-kinds-prefs.ts'
 import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
 import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
 import type { LongUploads, YouTubeFeatures } from './core/youtube.ts'

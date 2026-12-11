@@ -33,7 +33,8 @@ import { AbandonSheet } from '../features/planning/AbandonSheet'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { backChoice, composeHasContent, FEEDBACK_ASKED_KEY, feedbackDue } from '../features/planning/compose-back-logic'
 import { draftKeyOf, draftStep, draftUsable, type ComposeDraft } from '../features/planning/compose-draft-logic'
-import { pickCoverFile, pickDocumentFile, pickImageFile, pickItemFiles, pickSoundFile, pickStoryFile, pickVideoFile, type Cover, type PickedVideo } from '../features/planning/compose-pickers'
+import { pickCoverFile, pickVideoFile, type Cover, type PickedVideo } from '../features/planning/compose-pickers'
+import { useComposeFiles } from '../features/planning/useComposeFiles'
 import { confirmProtected, sendingLabel, sendPost, sentFlash, trackSent, type SendResume } from '../features/planning/compose-send'
 import { ComposeAudienceCard } from '../features/planning/ComposeAudienceCard'
 import { ComposeFooter } from '../features/planning/ComposeFooter'
@@ -88,12 +89,7 @@ export default function NewPost() {
 
   const [video, setVideo] = useState<PickedVideo | null>(null)
   const [asset, setAsset] = useState<Asset | null>(null)
-  // Nature de la publication ; image, éléments d'un carrousel, son (podcast), fichier d'une story ou d'un document.
   const [kind, setKind] = useState<PostKind>('video')
-  const [image, setImage] = useState<PickedVideo | null>(null)
-  const [sound, setSound] = useState<PickedVideo | null>(null)
-  const [items, setItems] = useState<PickedVideo[]>([])
-  const [attachment, setAttachment] = useState<PickedVideo | null>(null)
   const [threads, setThreads] = useState<ThreadsKindState>(() => emptyThreadsKind(threadsKindLimits(config)))
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
@@ -111,6 +107,11 @@ export default function NewPost() {
   const [picking, setPicking] = useState(false)
   const [library, setLibrary] = useState(false)
   const [step, setStep] = useState<1 | 2 | 3>(1)
+  // Image, son, éléments d'un carrousel (Threads : images et vidéos, de 2 à 20), fichier d'une story ou d'un document.
+  const [minItems, maxItems] = carouselRange(config)
+  const titleFrom = (name: string) => { if (!title.trim()) setTitle(titleFromFile(name)) }
+  const files = useComposeFiles(kind, maxItems, name => { setErr(''); titleFrom(name) })
+  const { image, sound, items, attachment } = files
   const busy = progress != null
   const tipNow = useTicker(6000, busy)
   const [errCode, setErrCode] = useState<string | null>(null)
@@ -195,17 +196,14 @@ export default function NewPost() {
       if (new Date(d.at).getTime() > Date.now()) setAt(new Date(d.at))
       if (d.video) setVideo(d.video)
       if (d.kind) setKind(d.kind)
-      if (d.image) setImage(d.image)
-      if (d.sound) setSound(d.sound)
-      if (d.items?.length) setItems(d.items)
-      if (d.attachment) setAttachment(d.attachment)
+      files.restore(d)
       setThreads(readThreadsKindDraft(d.threads, threadsKindLimits(config)))
       const resumeStep = draftStep(d)
       if (resumeStep) setStep(resumeStep)
       add((accounts.data || []).filter(a => d.picked.includes(accKey(a))))
       setResumed(true)
     }).catch(() => {})
-  }, [accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- add, draftKey et fresh lus à la première lecture des comptes : restored borne la reprise du brouillon à une fois
+  }, [accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- add, files, draftKey et fresh lus à la première lecture des comptes : restored borne la reprise du brouillon à une fois
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
@@ -217,7 +215,7 @@ export default function NewPost() {
   const clearDraft = () => AsyncStorage.removeItem(draftKey).catch(() => {})
   const restart = () => {
     clearDraft(); setResumed(false); setTitle(''); setCaption(''); setVideo(null); setPicked([]); setRights(''); setRightsNote(''); setWhen('at'); setAt(earliestSlot()); setStep(1); setKids(''); setAi(false)
-    setKind('video'); setImage(null); setItems([]); setSound(null); setAttachment(null); setThreads(emptyThreadsKind(threadsKindLimits(config)))
+    setKind('video'); files.clear(); setThreads(emptyThreadsKind(threadsKindLimits(config)))
   }
 
   const remove = (k: string) => setPicked(p => p.filter(x => x !== k))
@@ -287,20 +285,8 @@ export default function NewPost() {
     if (sharedVideo.file) sharedVideo.reset()
   }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps -- sharedVideo, objet neuf à chaque rendu du fournisseur, suivi par son fichier ; reset est lu à ce moment
 
-  const titleFrom = (name: string) => { if (!title.trim()) setTitle(titleFromFile(name)) }
   const pickVideo = () => pickVideoFile().then(v => { if (!v) return; setVideo(v); setAsset(null); setErr(''); titleFrom(v.name) })
   const pickCover = () => pickCoverFile().then(v => { if (v) setCover(v) })
-
-  // Image (Threads, Facebook) et éléments d'un carrousel (Threads : images et vidéos, de 2 à 20).
-  const [minItems, maxItems] = carouselRange(config)
-  const pickImage = () => pickImageFile().then(v => { if (!v) return; setImage(v); setErr(''); titleFrom(v.name) })
-  const chooseSoundFile = () => pickSoundFile().then(v => { if (!v) return; setSound(v); setErr(''); titleFrom(v.name) })
-  const pickAttachment = () => (kind === 'story' ? pickStoryFile() : pickDocumentFile()).then(v => { if (!v) return; setAttachment(v); setErr(''); titleFrom(v.name) })
-  const pickItems = () => pickItemFiles(maxItems - items.length).then(list => {
-    if (!list.length) return
-    setItems(cur => [...cur, ...list].slice(0, maxItems)); setErr('')
-    titleFrom(list[0].name)
-  })
 
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
   const mediaChanged = useChanged(video?.uri, asset?.id)
@@ -446,10 +432,10 @@ export default function NewPost() {
 
         {step === 1 ? (
           <>
-            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} accounts={all} video={video} asset={asset} image={image} sound={sound} items={items} attachment={attachment} minItems={minItems} maxItems={maxItems}
+            <ComposeMediaCard kinds={kinds} ready={!!accounts.data} onKind={setKind} kind={kind} accounts={all} video={video} asset={asset} image={image} sound={sound} items={items} attachment={attachment} minItems={minItems} maxItems={maxItems}
               hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled && drive} config={config} org={org} headers={headers}
-              onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onPickAttachment={pickAttachment} onLibrary={() => setLibrary(true)}
-              onRemoveItem={i => setItems(list => list.filter((_, j) => j !== i))} />
+              onPickVideo={pickVideo} onPickImage={files.pickImage} onPickSound={files.pickSound} onPickItems={files.pickItems} onPickAttachment={files.pickAttachment}
+              onLibrary={() => setLibrary(true)} onRemoveItem={files.removeItem} />
             {hasVideo ? (
               <ComposeTextCard kind={kind} title={title} onTitle={setTitle} caption={caption} onCaption={setCaption} count={count} captionOpen={captionOpen}
                 onToggleCaption={() => setCaptionOpen(o => !o)} threads={threads} onThreads={setThreads} config={config} busy={busy}

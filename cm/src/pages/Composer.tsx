@@ -521,7 +521,7 @@ export default function Composer() {
           <section className="card col" style={{ gap: 12 }} aria-label={kind === 'video' ? t('Vidéo') : t('Contenu')}>
             {kinds.length > 1 && (
               <KindGrid kinds={kinds} value={kind} onChange={changeKind} postKinds={config?.post_kinds}
-                        maxUploadBytes={config?.max_upload_bytes} accounts={all} />
+                        maxUploadBytes={config?.max_upload_bytes} accounts={all} ready={!!accounts.data} />
             )}
             {kind === 'story' && (
               <>

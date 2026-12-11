@@ -8,6 +8,7 @@ import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type A
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
+import { hidePrefMemory } from '../../core/post-kinds-prefs.ts'
 import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { kindCards } from './compose'
@@ -50,19 +51,18 @@ function AttachmentPreview({ file, story }: { file: PickedVideo; story: boolean 
   )
 }
 
-/** Dernier choix connu de la personne : l'écran rouvert l'applique sans attendre la lecture du serveur. */
-let rememberedHide: { user: number; hide: boolean } | null = null
+const hidePref = hidePrefMemory()
 
 /** Types indisponibles masqués (préférence du compte, commune au site et à l'app) : appliqués tout de suite,
  *  enregistrés en arrière-plan. */
 function useHideUnavailableKinds(): [boolean, () => void] {
   const user = useSession().me?.id ?? 0
-  const [hide, setHide] = useState(() => rememberedHide?.user === user && rememberedHide.hide)
+  const [hide, setHide] = useState(() => hidePref.initial(user))
   const touched = useRef(false)
   useEffect(() => {
     let alive = true
     getHideUnavailableKinds()
-      .then(h => { if (!alive || touched.current) return; rememberedHide = { user, hide: h }; setHide(h) })
+      .then(h => { const read = alive ? hidePref.read(user, h, touched.current) : null; if (read !== null) setHide(read) })
       // Lecture impossible : le dernier choix connu reste affiché.
       .catch(() => {})
     return () => { alive = false }
@@ -70,8 +70,7 @@ function useHideUnavailableKinds(): [boolean, () => void] {
   const toggle = () => {
     touched.current = true
     const next = !hide
-    rememberedHide = { user, hide: next }
-    setHide(next)
+    setHide(hidePref.choose(user, next))
     // Enregistrement raté : le choix reste appliqué ici, la prochaine lecture redonne celui du serveur.
     saveHideUnavailableKinds(next).catch(() => {})
   }
@@ -79,11 +78,13 @@ function useHideUnavailableKinds(): [boolean, () => void] {
 }
 
 export function ComposeMediaCard({
-  kinds, onKind, kind, accounts, video, asset, image, sound, items, attachment, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
+  kinds, ready, onKind, kind, accounts, video, asset, image, sound, items, attachment, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
   onPickVideo, onPickImage, onPickSound, onPickItems, onPickAttachment, onLibrary, onRemoveItem,
 }: {
   /** Natures que la personne peut choisir (offeredKinds) ; les autres natures de la grille sont grisées. */
   kinds: PostKind[]
+  /** Comptes chargés ; avant, aucune carte n'est grisée ni masquée. */
+  ready: boolean
   onKind: (k: PostKind) => void
   kind: PostKind
   /** Comptes de la personne : motif d'un type grisé, et liste de la fenêtre (i) d'un type. */
@@ -118,8 +119,9 @@ export function ComposeMediaCard({
   const [infoKind, setInfoKind] = useState<PostKind>(kind)
   const [infoOpen, setInfoOpen] = useState(false)
   const [hideOff, toggleHideOff] = useHideUnavailableKinds()
-  const all = kindCards(config, accounts, kinds, false, kind)
-  const cards = hideOff ? kindCards(config, accounts, kinds, true, kind) : all
+  const offered = ready ? kinds : null
+  const all = kindCards(config, accounts, offered, false, kind)
+  const cards = hideOff ? kindCards(config, accounts, offered, true, kind) : all
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
   const maxUpload = config ? fmtSize(config.max_upload_bytes) : t('1 Go')
   const pickers = kind === 'story' ? (

@@ -48,12 +48,13 @@ export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefin
 }
 export interface KindCard { kind: PostKind; off: boolean; reason: KindReason | null }
 /** Cartes de la grille : natures de gridKinds, grisées hors de `offered` avec leur motif. `hide` retire les grisées,
- *  sauf la nature choisie : elle reste visible tant qu'elle est choisie. */
+ *  sauf la nature choisie : elle reste visible tant qu'elle est choisie. Comptes pas encore chargés (`offered` null) :
+ *  aucune carte grisée ni retirée, sinon toutes le seraient le temps du chargement. */
 export function kindCards(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: readonly KindAccount[],
-  offered: readonly PostKind[], hide: boolean, value: PostKind): KindCard[] {
+  offered: readonly PostKind[] | null, hide: boolean, value: PostKind): KindCard[] {
   return gridKinds(config)
     .map(kind => {
-      const off = !offered.includes(kind)
+      const off = !!offered && !offered.includes(kind)
       return { kind, off, reason: off ? kindAvailability(kind, accounts, config?.post_kinds).reason : null }
     })
     .filter(c => !hide || !c.off || c.kind === value)

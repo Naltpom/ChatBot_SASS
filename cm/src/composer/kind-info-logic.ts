@@ -35,11 +35,13 @@ export function gridKinds(kinds: readonly PostKind[]): PostKind[] {
 export interface KindCard { kind: PostKind; off: boolean; reason: KindReason | null }
 
 /** Cartes de la grille dans l'ordre du référentiel : grisées, avec leur motif, quand aucun compte où je publie ne
- *  reçoit le type. `hide` retire les grisées, sauf le type choisi : il reste visible tant qu'il est choisi. */
-export function kindCards(kinds: readonly PostKind[], postKinds: PostKinds, accounts: readonly AccountLike[], hide: boolean,
+ *  reçoit le type. `hide` retire les grisées, sauf le type choisi : il reste visible tant qu'il est choisi. Comptes pas
+ *  encore chargés (`accounts` null) : aucune carte grisée ni retirée, sinon toutes le seraient le temps du chargement. */
+export function kindCards(kinds: readonly PostKind[], postKinds: PostKinds, accounts: readonly AccountLike[] | null, hide: boolean,
   value: PostKind): KindCard[] {
   return gridKinds(kinds)
     .map(kind => {
+      if (!accounts) return { kind, off: false, reason: null }
       const { available, reason } = kindAvailability(kind, accounts, postKinds)
       return { kind, off: !available, reason }
     })
