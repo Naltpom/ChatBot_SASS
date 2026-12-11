@@ -36,7 +36,7 @@ BASE = "/api/cm/linkedin"
 ACCESS, REFRESH, CODE = "acc-tok-SECRET-1", "ref-tok-SECRET-1", "code-SECRET-xyz"
 ME = {"sub": "abc123", "name": "Ada Lovelace", "picture": "https://media.licdn.com/p.jpg",
       "email": "ada@exemple.test", "email_verified": True}
-TOKEN = {"access_token": ACCESS, "expires_in": 5184000, "scope": "email,openid,profile,w_member_social"}
+TOKEN = {"access_token": ACCESS, "expires_in": 5184000, "scope": "openid,profile,w_member_social"}
 ADAPTER = platforms.get("linkedin")
 
 
@@ -230,7 +230,7 @@ async def test_start_builds_authorize_url(api, pg_session):
     url = urlsplit(r.json()["authorize_url"])
     assert (url.hostname, url.path) == ("www.linkedin.com", "/oauth/v2/authorization")
     q = {k: v[0] for k, v in parse_qs(url.query).items()}
-    assert q["scope"] == "openid profile email w_member_social"
+    assert q["scope"] == "openid profile w_member_social"
     assert q["redirect_uri"] == "https://cm.chapote.fr/linkedin/callback"
     claims = jwt.decode(q["state"], settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
     assert claims["scope"] == "linkedin_oauth" and claims["sub"] == str(u.id)
@@ -252,7 +252,7 @@ async def test_exchange_connects_profile(api, pg_session):
     acc, = await _accounts(pg_session)
     assert (acc.owner_user_id, acc.connected_by_user_id) == (uid, uid)
     assert (acc.author_type, acc.author_urn, acc.member_sub) == ("person", "urn:li:person:abc123", "abc123")
-    assert acc.profile_picture_url == ME["picture"] and acc.scopes == "email,openid,profile,w_member_social"
+    assert acc.profile_picture_url == ME["picture"] and acc.scopes == "openid,profile,w_member_social"
     assert decrypt_secret(acc.access_token_enc) == ACCESS and acc.refresh_token_enc is None
     assert acc.access_token_expires_at - utcnow() > timedelta(days=59)
     assert ME["email"] not in {str(getattr(acc, col.name)) for col in LinkedInAccount.__table__.columns}

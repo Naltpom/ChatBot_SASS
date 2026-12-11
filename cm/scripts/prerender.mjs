@@ -37,8 +37,6 @@ const META = {
   '/politique-ia': {
     title: 'Politique IA · Chapote CM',
     description: 'Comment l’Assistant Chapote CM utilise l’intelligence artificielle : données envoyées, prestataire, conservation et vos choix.',
-    // Texte encore en brouillon : pas dans le sitemap ni dans Google tant qu'il n'est pas validé.
-    noindex: true,
   },
   '/fonctionnalites': {
     title: 'Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook',
@@ -96,9 +94,9 @@ function homeJsonLd() {
           'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
           'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',
           'Planning de la semaine avec le statut de chaque publication sur chaque réseau',
-          'Statistiques réunies (vues, abonnés, engagement), aujourd’hui pour YouTube',
-          'Commentaires réunis et rangés par étiquettes, aujourd’hui pour YouTube, en lecture',
-          'Brouillons à valider avant publication, dont les brouillons automatiques d’un dossier Google Drive',
+          'Statistiques réunies (vues, abonnés, engagement) : YouTube, Instagram, Threads, Facebook et écoutes du podcast',
+          'Commentaires de YouTube, Instagram, Threads et Facebook réunis dans une seule liste, avec réponse et étiquettes',
+          'Brouillons : rien ne part tant que tu ne les as pas programmés',
           'Stockage des fichiers inclus, hébergé en France (OVHcloud)',
           'Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule)',
           'Connecteur MCP pour brancher un assistant IA (Claude, ChatGPT, Mistral…) sur son compte',
@@ -148,6 +146,9 @@ for (const [route, page] of Object.entries(PAGES)) {
   // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
   const notShown = route === '/' ? FAQ.flat().filter(text => !body.includes(esc(text).replace(/'/g, '&#x27;'))) : []
   if (notShown.length) throw new Error(`prerender : FAQ déclarée mais absente de « / » : ${notShown[0]}`)
+  // Le lien /privacy#cookies doit mener à une seule section : celle du texte ou, à défaut, le réglage des cookies.
+  const cookieIds = route === '/privacy' ? body.split('id="cookies"').length - 1 : 0
+  if (cookieIds > 1) throw new Error(`prerender : /privacy porte ${cookieIds} id="cookies"`)
   const url = SITE + (route === '/' ? '/' : route)
   const { css, js } = assetsOf(page.src)
   const head = [
@@ -176,7 +177,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   ].map(x => '    ' + x).join('\n')
   let html = template
   html = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`, '<title>')
-  html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />${m.noindex ? '\n    <meta name="robots" content="noindex" />' : ''}`, 'meta description')
+  html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />`, 'meta description')
   html = replaceOnce(html, /\s*<\/head>/, `\n${head}\n  </head>`, "</head>")
   html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root"><div data-prerender="${route}">${body}</div></div>`, '<div id="root">')
   const out = route === '/' ? join(dist, 'index.html') : join(dist, route.slice(1), 'index.html')

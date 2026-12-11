@@ -5,7 +5,7 @@ import { PLATFORM_IDS } from '../core/platforms.ts'
 import { META } from '../core/fonctionnalites.ts'
 import EN from '../i18n/en/legal-plateformes.ts'
 import {
-  accessNotice, headingId, isLegalPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug,
+  accessNotice, headingId, isLegalPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug, splitAfterSection,
 } from './platform-legal.ts'
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
@@ -122,7 +122,7 @@ test('autorisations : chaque page de réseau cite les autorisations demandées p
     tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
     youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly',
       'https://www.googleapis.com/auth/youtube.force-ssl'],
-    linkedin: ['openid', 'profile', 'email', 'w_member_social'],
+    linkedin: ['openid', 'profile', 'w_member_social'],
     twitch: ['channel:manage:clips'],
   }
   for (const { page, file, md } of texts) {
@@ -157,4 +157,15 @@ test('ancres des titres : numéro retiré, sans accents ni ponctuation', () => {
   assert.equal(headingId('6. Retirer l\'accès'), 'retirer-l-acces')
   assert.equal(headingId('2. Autorisations demandées'), 'autorisations-demandees')
   assert.equal(headingId('9. Conditions et politique d\'Instagram'), 'conditions-et-politique-d-instagram')
+})
+
+test('section coupée à sa fin : sous-titres gardés, suite à part, rien si le titre manque', () => {
+  const md = '# Titre\n\n## 9. Vos droits\n\nDroits.\n\n## 10. Cookies\n\nTexte.\n\n### PostHog\n\nMesure.\n\n## 11. Contact\n\nFin.'
+  assert.deepEqual(splitAfterSection(md, 'cookies'), [
+    '# Titre\n\n## 9. Vos droits\n\nDroits.\n\n## 10. Cookies\n\nTexte.\n\n### PostHog\n\nMesure.\n',
+    '## 11. Contact\n\nFin.',
+  ])
+  assert.deepEqual(splitAfterSection('## 10. Cookies\n\nTexte.', 'cookies'), ['## 10. Cookies\n\nTexte.', ''])
+  assert.equal(splitAfterSection('## 3. Cookies de mesure\n\nTexte.', 'cookies'), null)
+  assert.equal(splitAfterSection('### Cookies\n\nTexte.', 'cookies'), null)
 })

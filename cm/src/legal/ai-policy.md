@@ -1,6 +1,6 @@
 # Politique IA – Assistant Chapote CM
 
-Version {version}. Brouillon : texte à valider avant la mise en service.
+Version {version}.
 
 ## Ce que fait l'assistant
 

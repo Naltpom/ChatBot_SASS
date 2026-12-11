@@ -4,11 +4,11 @@ Seuls https://www.linkedin.com (OAuth) et https://api.linkedin.com (API) sont ap
 d'envoi de fichiers rendues par LinkedIn ne sont suivies que sur un sous-domaine https de linkedin.com (`_send`).
 Contrats LinkedIn (learn.microsoft.com/linkedin) :
 - Autorisation : www.linkedin.com/oauth/v2/authorization, `redirect_uri` en correspondance exacte
-  (LINKEDIN_REDIRECT_URI) ; scopes `openid profile email w_member_social` (« Sign In with LinkedIn using OpenID
-  Connect » et « Share on LinkedIn »).
+  (LINKEDIN_REDIRECT_URI) ; scopes `openid profile w_member_social` (« Sign In with LinkedIn using OpenID Connect »
+  et « Share on LinkedIn ») : `email` n'est pas demandé, l'adresse ne servirait à rien.
 - Jetons : POST /oauth/v2/accessToken (authorization_code, refresh_token). Jeton d'accès de 60 jours ; un refresh
   token n'est rendu qu'aux apps que LinkedIn y autorise.
-- Profil : GET /v2/userinfo (sub, name, picture, email) ; auteur des publications `urn:li:person:<sub>`.
+- Profil : GET /v2/userinfo (sub, name, picture) ; auteur des publications `urn:li:person:<sub>`.
 - API versionnées (/rest/…) : en-têtes `Linkedin-Version` (LINKEDIN_API_VERSION) et `X-Restli-Protocol-Version`.
   Publication : POST /rest/posts, id du post dans l'en-tête `x-restli-id`. Texte « little text » : les caractères
   réservés sont échappés par une barre oblique inverse. Image : /rest/images initializeUpload puis PUT (JPG, PNG, GIF,
@@ -50,9 +50,8 @@ ALLOWED_HOSTS = frozenset({"www.linkedin.com", "api.linkedin.com"})
 UPLOAD_DOMAIN = "linkedin.com"
 SCOPE_OPENID = "openid"
 SCOPE_PROFILE = "profile"
-SCOPE_EMAIL = "email"
 SCOPE_SHARE = "w_member_social"
-SCOPES = (SCOPE_OPENID, SCOPE_PROFILE, SCOPE_EMAIL, SCOPE_SHARE)
+SCOPES = (SCOPE_OPENID, SCOPE_PROFILE, SCOPE_SHARE)
 RESTLI_VERSION = "2.0.0"
 HTTP_TIMEOUT_S = 30.0
 UPLOAD_TIMEOUT_S = 300.0
@@ -270,7 +269,7 @@ async def refresh(refresh_token: str) -> dict:
 
 
 async def userinfo(token: str) -> dict:
-    """{sub, name, given_name, family_name, picture, email, …} de la personne du jeton."""
+    """{sub, name, given_name, family_name, picture, …} de la personne du jeton."""
     resp = await _send("GET", f"{API_BASE}/v2/userinfo", headers={"Authorization": f"Bearer {token}"})
     _raise_for_api(resp)
     body = _json(resp)

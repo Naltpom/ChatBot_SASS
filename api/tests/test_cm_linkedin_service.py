@@ -89,7 +89,7 @@ def test_authorize_url(fake):
     q = {k: v[0] for k, v in parse_qs(u.query).items()}
     assert q == {"response_type": "code", "client_id": "cid-test", "state": "state-1",
                  "redirect_uri": "https://cm.chapote.fr/linkedin/callback",
-                 "scope": "openid profile email w_member_social"}
+                 "scope": "openid profile w_member_social"}
     assert "+" not in u.query and SECRET not in url
 
 
@@ -374,8 +374,10 @@ def test_transient_codes():
 def test_scopes_and_publish_right():
     acc = account()
     assert li.can_publish(acc) and li.missing_scopes(acc) == []
+    acc.scopes = "openid,profile,w_member_social"
+    assert li.can_publish(acc) and li.missing_scopes(acc) == []
     acc.scopes = "openid,profile"
-    assert not li.can_publish(acc) and li.missing_scopes(acc) == ["email", "w_member_social"]
+    assert not li.can_publish(acc) and li.missing_scopes(acc) == ["w_member_social"]
     acc.scopes = None
     assert li.missing_scopes(acc) == list(li.SCOPES)
 

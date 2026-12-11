@@ -99,3 +99,13 @@ export function headingId(text: string): string {
   return text.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/^[0-9.\s]+/, '').replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
 }
+
+/** Texte coupé à la fin de la section `## …` dont l'ancre vaut `id` (ses sous-titres compris) : [jusqu'à la fin de
+ *  la section, la suite]. null si aucun titre de niveau 2 n'a cette ancre. */
+export function splitAfterSection(md: string, id: string): [string, string] | null {
+  const lines = md.split('\n')
+  const start = lines.findIndex(l => l.startsWith('## ') && headingId(l.slice(3)) === id)
+  if (start < 0) return null
+  const end = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l))
+  return end < 0 ? [md, ''] : [lines.slice(0, end).join('\n'), lines.slice(end).join('\n')]
+}

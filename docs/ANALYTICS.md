@@ -24,7 +24,9 @@ Partout (connexion, inscription, liste d'attente et parcours compris), sauf sur 
 (`cm/src/consent-logic.ts`). « En savoir plus » mène à `/privacy#cookies`, où le choix reste possible ; revenir sur une
 autre page sans choisir rouvre la fenêtre. Une autre fenêtre modale déjà ouverte passe d'abord ; la bulle de
 l'assistant est masquée pendant la fenêtre. Absente du HTML pré-rendu. Choix modifiable sur `/privacy#cookies` ; un
-retrait d'accord efface les cookies et recharge la page.
+retrait d'accord efface les cookies et recharge la page. Ancre `cookies` : le titre `## <n>. Cookies` du texte publié
+s'il en a un, suivi du réglage « Cookies de mesure » (`cm/src/pages/Legal.tsx`, `splitAfterSection`) ; sinon le
+réglage seul, en bas de la page.
 
 ### Événements (mêmes noms sur le site et dans l'app ; jamais de texte saisi, d'e-mail, de pseudo ni de nom)
 - `$pageview` (site, chaque page), `$screen` (app, chaque écran, ids remplacés par `:id`), `$web_vitals` (site : LCP, INP, CLS, FCP réels).

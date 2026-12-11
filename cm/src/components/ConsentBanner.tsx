@@ -1,6 +1,7 @@
 // Fenêtre d'accord des cookies de mesure : ne se ferme que par Refuser ou Accepter (refuser aussi simple qu'accepter,
 // fermer ne vaut pas accord). Pages exclues : consent-logic.ts.
-// `ConsentSettings` : le choix, modifiable à tout moment depuis la page Confidentialité.
+// `ConsentSettings` : le choix, modifiable à tout moment depuis la page Confidentialité ; `inSection` : placé sous la
+// section « Cookies » du texte, qui porte l'ancre #cookies et le titre de niveau 2.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { consentNeeded, getConsent, onConsent, setConsent, type Consent } from '../analytics'
@@ -65,12 +66,13 @@ function ConsentWindow() {
   )
 }
 
-export function ConsentSettings() {
+export function ConsentSettings({ inSection = false }: { inSection?: boolean }) {
   const c = useConsent()
   if (!consentNeeded()) return null
+  const Title = inSection ? 'h3' : 'h2'
   return (
-    <section className="consent-settings" id="cookies" aria-labelledby="cookies-h">
-      <h2 id="cookies-h">{t('Cookies de mesure')}</h2>
+    <section className="consent-settings" id={inSection ? undefined : 'cookies'} aria-labelledby="cookies-h">
+      <Title id="cookies-h">{t('Cookies de mesure')}</Title>
       <p>{c === 'oui' ? t('Vous avez accepté les cookies de mesure (PostHog, Microsoft Clarity) sur cet appareil.')
         : c === 'non' ? t('Vous avez refusé les cookies de mesure sur cet appareil : seule une mesure anonyme, sans cookie, reste active.')
           : t('Vous n’avez pas encore fait de choix : seule une mesure anonyme, sans cookie, est active.')}</p>

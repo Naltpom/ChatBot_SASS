@@ -29,17 +29,17 @@ Planifie une fois. Tu prépares la publication une fois pour tous tes comptes. C
 
 Le détail, réseau par réseau : https://cm.chapote.fr/fonctionnalites.
 
-## Content Manager : glisse, c'est programmé.
+## Content Manager : choisis l'heure, c'est programmé.
 
-Glisse une vidéo sur jeudi et elle part jeudi à l'heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.
+Programme ta vidéo pour jeudi : elle part jeudi à l'heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.
 
-## Community Manager : tes commentaires YouTube, rangés au même endroit.
+## Community Manager : tes commentaires, rangés au même endroit.
 
-Les commentaires de tes vidéos arrivent dans une seule liste. Tu les lis, tu les ranges par étiquettes et tu ouvres la vidéo d'un geste. Répondre depuis Chapote CM viendra après la revue de Google.
+Les commentaires de YouTube, Instagram, Threads et Facebook arrivent dans une seule liste. Tu les lis, tu y réponds, tu les ranges par étiquettes et tu ouvres la vidéo d'un geste.
 
 ## Rien ne part sans toi.
 
-Un brouillon attend que tu le programmes. Active les brouillons automatiques sur un dossier Drive : chaque nouvelle vidéo arrive en brouillon, remplie d'après le rangement du dossier, et ne part qu'une fois validée.
+Un brouillon attend que tu le programmes. Enregistre ta publication en brouillon, reprends-la quand tu veux : elle ne part qu'une fois programmée.
 
 ## Tout part du même planning.
 
@@ -72,10 +72,7 @@ Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Insta
 Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.
 
 ### Où sont stockés mes fichiers ?
-Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tu n'as pas besoin de Google Drive : il reste facultatif, pour les comptes qui en avaient déjà relié un. Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d'une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.
-
-### Faut-il créer un nouveau compte ?
-Pas si tu as déjà un compte Chapote : c'est le même sur chapote.fr, music.chapote.fr et cm.chapote.fr. Sinon, tu en crées un avec ton e-mail, avec Google ou avec Apple.
+Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d'une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.
 
 ### Puis-je travailler en équipe ?
 Oui. Range tes comptes en groupes, par client, artiste ou chaîne, et partage un groupe avec d'autres personnes. Chacune voit son planning et ses statistiques selon son rôle : Admin, Peut publier ou Lecture seule.

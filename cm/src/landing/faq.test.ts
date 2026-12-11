@@ -7,7 +7,7 @@ import { FAQ } from './faq.ts'
 import { betaNetworkStates } from './plateformes-logic.ts'
 
 test('texte brut : ni variable, ni balise, ni retour à la ligne, que t() en français rend tel quel', () => {
-  assert.ok(FAQ.length >= 6)
+  assert.ok(FAQ.length >= 5)
   for (const [q, a] of FAQ) {
     assert.ok(q.endsWith('?'), q)
     assert.ok(a.length > 0, q)

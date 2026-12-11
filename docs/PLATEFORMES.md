@@ -81,7 +81,7 @@ créer). Un jeton qui n'a que `w_member_social` écrit mais ne relit rien (ni po
 ## LinkedIn : configuration
 
 - **App** : une app LinkedIn Developer associée à une page LinkedIn, avec les produits « Sign In with LinkedIn using
-  OpenID Connect » (`openid`, `profile`, `email`) et « Share on LinkedIn » (`w_member_social`).
+  OpenID Connect » et « Share on LinkedIn ». cm demande `openid`, `profile` et `w_member_social`, pas `email`.
 - **URL de redirection** autorisée : `https://cm.chapote.fr/linkedin/callback`.
 - **Variables** de l'API : `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (sans elles, `GET /config` → `linkedin:
   false` et LinkedIn n'est proposé nulle part), `LINKEDIN_REDIRECT_URI` (défaut
@@ -89,7 +89,7 @@ créer). Un jeton qui n'a que `w_member_social` écrit mais ne relit rien (ni po
   `Linkedin-Version`, défaut `202611` ; chaque version est tenue au moins un an).
 - **Connexion** : dans Mes réseaux (site et app), routes `/api/cm/linkedin/oauth/start` et `/exchange`, déconnexion
   `DELETE /api/cm/linkedin/accounts/{id}`. cm garde le nom, la photo et l'identifiant du membre (auteur
-  `urn:li:person:<sub>`) ; l'e-mail est demandé par OpenID mais jamais gardé.
+  `urn:li:person:<sub>`).
 - **Jeton** : accès de 60 jours, chiffré ; refresh token seulement si LinkedIn l'accorde à l'app (réservé aux
   partenaires approuvés), sinon le profil passe « à reconnecter » à l'expiration.
 - **Publication** : Posts API (`POST /rest/posts`), images par l'Images API, plusieurs images en MultiImage, vidéo par

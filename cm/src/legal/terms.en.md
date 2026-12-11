@@ -10,7 +10,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) lets you schedule and publis
 
 - videos on **TikTok**, **YouTube** and **Instagram**;
 - on **Threads** and **Facebook Pages**, videos, photos, text posts, polls, threads or stories, depending on what each network allows;
-- on a **personal LinkedIn profile**, text posts, photos, videos, carousels or PDF documents;
+- on a **personal LinkedIn profile**, text posts, one or more photos, videos or PDF documents;
 - **podcasts**: a show is an RSS feed hosted by Chapote CM, which you submit to Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music or Podcast Index; each episode appears there on its publication date;
 - **Twitch**: connecting a channel so that Clip Maker can read its clips and streams; nothing is published on Twitch.
 
@@ -30,12 +30,12 @@ Using the service constitutes acceptance of these terms.
 - You warrant that you hold the rights to this content (music, images, people filmed…) and that it complies with the law and with the rules of each platform.
 - **Storage**: the files of your posts (videos, images, audio, covers) are stored by Chapote with OVHcloud, in France. Each space has a storage quota, 20 GB by default, which Chapote may change. When it is reached, a new upload may cause the files of posts published more than 72 hours ago to be deleted, oldest first, to make room: on the website and the up-to-date app, the list of these posts is shown to you and nothing is deleted without your confirmation; for a post made by an automation, a tool connected with a token or an older version of the app, room is made automatically. You may also choose a **retention period** (7, 30 or 90 days after publication), after which the files of your published posts are deleted. In all cases, their cover, caption, statistics, links and schedule are kept. A draft, or a post that is scheduled, in progress or still retryable, is never deleted: if there is no other room, the new upload is refused. If Chapote lowers the quota of a space that then exceeds it, nothing is deleted before **30 days' notice**, announced by a notification; during that time, the space is full and new uploads are refused as long as no room can be freed. Details and retention periods are in the [Privacy Policy](/privacy) (section 7).
 - **Podcasts**: your show's feed is public. The show's information (title, description, author, image, owner name and email address entered in the form) and the published episodes (audio, title, description, image, transcript) can be read by anyone and are picked up by listening platforms. Disconnecting the show stops upcoming episodes, but the feed and the episodes already published are still served; "Delete data" removes the show, its episodes and its feed from Chapote CM. Listening platforms may keep their own copy: remove the show from them if needed.
-- Posts are made in accordance with the rules of each platform (TikTok, YouTube, Instagram, Threads, Facebook, podcast platforms), which you accept by connecting your account; the same applies to Twitch's rules for a connected channel. A platform may refuse, restrict or remove content; Chapote CM is not responsible for this.
+- Posts are made in accordance with the rules of each platform (TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, podcast platforms), which you accept by connecting your account; the same applies to Twitch's rules for a connected channel. A platform may refuse, restrict or remove content; Chapote CM is not responsible for this.
 
 ## 4. Liability
 
 - The service is provided **as is**. The publisher makes its best efforts to keep it running and to have your posts go out on time, without any guarantee of continuous availability.
-- The publisher is not responsible for outages, refusals or changes of third-party platforms and services (TikTok, Google, Meta, Twitch, podcast platforms, hosting provider), nor for the content you publish.
+- The publisher is not responsible for outages, refusals or changes of third-party platforms and services (TikTok, Google, Meta, LinkedIn, Twitch, podcast platforms, hosting provider), nor for the content you publish.
 - Keep a copy of your important content: Chapote CM is not a backup service, and the files of published posts may be deleted when the storage quota is reached, or at the end of the retention period you have chosen (section 3). Drive archiving, for accounts that have it, does not replace your own backup either.
 - Storage may be temporarily full: a new upload is then refused, and posts already scheduled go out normally.
 

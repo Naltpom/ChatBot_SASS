@@ -19,7 +19,6 @@ The connection goes through Chapote's LinkedIn app, with the LinkedIn products "
 When you connect, LinkedIn shows you the permissions requested by Chapote's app:
 
 - `openid` and `profile`: identify you and read your profile name, the address of its picture and the app-scoped member ID;
-- `email`: LinkedIn sends your profile's email address at sign-in; Chapote CM **never stores** it;
 - `w_member_social`: publish on your behalf on your profile. This permission is write-only: it does not allow reading your posts, their comments or their figures.
 
 If you refuse a permission, the feature that depends on it does not work for that profile (without `w_member_social`, nothing can be published); reconnecting the profile lets you grant it.
@@ -41,7 +40,6 @@ Legal basis: **performance of the contract** between you and Chapote CM (Article
 ## 5. Retention
 
 - **Tokens**: as long as the profile is connected; deleted immediately on disconnection, and as soon as Chapote CM detects that access was removed from LinkedIn.
-- **Email address** sent by LinkedIn: never stored.
 - **Post files**: according to the storage rules of the [Privacy Policy](/privacy#retention-periods) (space quota and retention chosen in Settings → Storage).
 - **Post history**: 12 months.
 - **Disconnected profile**: kept, hidden, and restored if you reconnect it, until "Delete data" (Accounts page) or the deletion of your Chapote CM account.

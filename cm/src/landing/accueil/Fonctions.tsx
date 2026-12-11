@@ -48,11 +48,11 @@ export default function Fonctions() {
   return (
     <div id="fonctions" className="tr-sec tr-fn">
       <div className="tr-wrap tr-fn-in">
-        <Bloc id="tr-fn-planning" app="content" titre={t('Glisse, c’est programmé.')}
-              texte={t('Glisse une vidéo sur jeudi et elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.')}
+        <Bloc id="tr-fn-planning" app="content" titre={t('Choisis l’heure, c’est programmé.')}
+              texte={t('Programme ta vidéo pour jeudi : elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.')}
               demo={etat => <DemoPlanning etat={etat} />} />
-        <Bloc id="tr-fn-commentaires" app="community" inverse titre={t('Tes commentaires YouTube, rangés au même endroit.')}
-              texte={t('Les commentaires de tes vidéos arrivent dans une seule liste. Tu les lis, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste. Répondre depuis Chapote CM viendra après la revue de Google.')}
+        <Bloc id="tr-fn-commentaires" app="community" inverse titre={t('Tes commentaires, rangés au même endroit.')}
+              texte={t('Les commentaires de YouTube, Instagram, Threads et Facebook arrivent dans une seule liste. Tu les lis, tu y réponds, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste.')}
               demo={etat => <DemoCommentaires etat={etat} />} />
       </div>
     </div>
