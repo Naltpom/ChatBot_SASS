@@ -4,14 +4,18 @@
 import * as Haptics from 'expo-haptics'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { PostKind } from '../../lib/api'
-import { KIND_ICON } from '../../core/post-kinds.ts'
+import { KIND_GLYPHS } from '../../core/post-kinds.ts'
 import { t } from '../../lib/i18n'
+import { Glyph } from '../../ui/Glyph'
 import { Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { KIND_LABEL } from './compose'
 
 const COLUMNS = 3
-const GAP = space.sm
+const GAP = space.md
+const CARD_MIN_HEIGHT = 100
+const GLYPH_SIZE = 32
+const LABEL_SIZE = 17
 const INFO_SIZE = 44
 const INFO_DOT = 22
 
@@ -24,12 +28,12 @@ function KindCard({ kind, on, disabled, onChange, onInfo }:
     <View style={{ flex: 1 }}>
       <Pressable onPress={() => { if (disabled) return; Haptics.selectionAsync().catch(() => {}); onChange(kind) }} disabled={disabled}
         accessibilityRole="radio" accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={name}
-        style={({ pressed }) => ({ flex: 1, minHeight: 92, alignItems: 'center', justifyContent: 'center', gap: 6,
-          paddingHorizontal: space.xs, paddingVertical: space.md, borderRadius: radius.md,
+        style={({ pressed }) => ({ flex: 1, minHeight: CARD_MIN_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: space.sm,
+          paddingHorizontal: space.xs, paddingVertical: space.md, borderRadius: radius.lg,
           backgroundColor: on ? c.primary : c.surface, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: on ? c.primary : c.border,
           opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}>
-        <Icon name={KIND_ICON[kind]} size={26} color={fg} strokeWidth={2.2} />
-        <Txt bold center numberOfLines={2} color={on ? c.onPrimary : c.text}>{name}</Txt>
+        <Glyph d={KIND_GLYPHS[kind]} size={GLYPH_SIZE} color={fg} />
+        <Txt bold center size={LABEL_SIZE} numberOfLines={2} color={on ? c.onPrimary : c.text} style={{ fontWeight: '700' }}>{name}</Txt>
       </Pressable>
       <Pressable onPress={() => onInfo(kind)} accessibilityRole="button" accessibilityLabel={t('Infos sur {type}', { type: name })}
         style={({ pressed }) => ({ position: 'absolute', top: 0, right: 0, width: INFO_SIZE, height: INFO_SIZE,
@@ -48,8 +52,8 @@ export function KindChoice({ label: text, kinds, value, onChange, onInfo, disabl
   const rows: PostKind[][] = []
   for (let i = 0; i < kinds.length; i += COLUMNS) rows.push(kinds.slice(i, i + COLUMNS))
   return (
-    <View style={{ gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel={text}>
-      <Txt small bold>{text}</Txt>
+    <View style={{ gap: space.sm }} accessibilityRole="radiogroup" accessibilityLabel={text}>
+      <Txt bold size={LABEL_SIZE} style={{ fontWeight: '700' }}>{text}</Txt>
       <View style={{ gap: GAP }}>
         {rows.map(row => (
           <Row key={row.join('|')} gap={GAP} style={{ alignItems: 'stretch' }}>

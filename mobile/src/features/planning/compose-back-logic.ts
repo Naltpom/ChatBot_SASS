@@ -29,12 +29,13 @@ export interface ComposeContent {
   image: unknown
   sound: unknown
   items: readonly unknown[]
+  attachment?: unknown
   title: string
   caption: string
 }
 
 export const composeHasContent = (c: ComposeContent): boolean =>
-  Boolean(c.video || c.asset || c.image || c.sound || c.items.length || c.title.trim() || c.caption.trim())
+  Boolean(c.video || c.asset || c.image || c.sound || c.items.length || c.attachment || c.title.trim() || c.caption.trim())
 
 export const FEEDBACK_ASKED_KEY = 'cm.feedback.asked'
 export const FEEDBACK_EVERY_MS = 7 * 864e5

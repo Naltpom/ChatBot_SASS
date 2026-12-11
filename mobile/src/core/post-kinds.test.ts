@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_IDS, type PostKind } from './platforms.ts'
 import {
-  BY_ACCOUNT, DURATION_TEXTS, KIND_ICON, LIMIT_KEYS, LIMIT_UNITS, POST_KIND_ORDER, POST_KIND_RULES,
+  BY_ACCOUNT, DURATION_TEXTS, KIND_GLYPHS, KIND_ICON, LIMIT_KEYS, LIMIT_UNITS, POST_KIND_ORDER, POST_KIND_RULES,
   POST_KINDS, POST_KINDS_PAGE, POST_KINDS_TEXTS, RULE_COMBINED, RULE_TEXTS, SIZE_TEXTS, formatBytes, formatDuration,
   formatRule, kindDescription, kindLabel, kindPlatforms, kindRules, kindTakesFile, limitShape, readableDuration,
   readableSize, uploadRules, type LimitKey, type LimitValue, type RuleFormat,
@@ -183,6 +183,16 @@ test('phrases finales : modèle, valeurs mises en forme, listes jointes par « ,
 test('une icône par type, toutes différentes', () => {
   assert.deepEqual(Object.keys(KIND_ICON), [...POST_KIND_ORDER])
   assert.equal(new Set(Object.values(KIND_ICON)).size, POST_KIND_ORDER.length)
+})
+
+test('un glyphe plein par type : tracé SVG absolu dans la case 24 × 24, tous différents', () => {
+  assert.deepEqual(Object.keys(KIND_GLYPHS), [...POST_KIND_ORDER])
+  assert.equal(new Set(Object.values(KIND_GLYPHS)).size, POST_KIND_ORDER.length)
+  for (const [kind, d] of Object.entries(KIND_GLYPHS)) {
+    assert.match(d, /^M[\d.]+ [\d.]+[MmLlHhVvCcSsQqAaZz\d.\s-]*z$/, kind)
+    const absolute = [...d.matchAll(/M([\d.]+) ([\d.]+)/g)].flatMap(m => [Number(m[1]), Number(m[2])])
+    assert.ok(absolute.every(n => n >= 0 && n <= 24), kind)
+  }
 })
 
 test('blocs JSON : une ligne JSON valide par type et par couple, entre leurs marqueurs', () => {

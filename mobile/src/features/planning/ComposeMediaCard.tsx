@@ -1,5 +1,5 @@
 // Nouvelle publication, étape 1 : carte du média (vidéo du téléphone ou de la bibliothèque, image, son, éléments du
-// carrousel), boutons pour le choisir et aide sur les formats acceptés.
+// carrousel, story, document PDF), boutons pour le choisir et aide sur les formats acceptés.
 import { Image } from 'expo-image'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useState } from 'react'
@@ -9,6 +9,7 @@ import { fmtDuration, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
+import { DOCUMENT_MAX_BYTES, isVideoFile } from './compose-files'
 import type { PickedVideo } from './compose-pickers'
 import { KindChoice } from './KindChoice'
 import { KindInfoSheet } from './KindInfoSheet'
@@ -21,9 +22,35 @@ function LocalPreview({ uri }: { uri: string }) {
     style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: '#000' }} />
 }
 
+/** Story (photo ou vidéo, avec son aperçu) ou document PDF choisi. */
+function AttachmentPreview({ file, story }: { file: PickedVideo; story: boolean }) {
+  const { c } = useTheme()
+  const video = isVideoFile(file)
+  const facts = [file.size ? fmtSize(file.size) : t('taille inconnue'), ...(video ? [fmtDuration(file.duration)] : [])].join(' · ')
+  if (!story) return (
+    <Row gap={space.md}>
+      <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="file" size={24} color={c.muted} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Txt bold numberOfLines={2}>{file.name}</Txt>
+        <Txt size={12} muted>{facts}</Txt>
+      </View>
+    </Row>
+  )
+  return (
+    <>
+      <Txt bold numberOfLines={1}>{file.name}</Txt>
+      <Txt size={12} muted>{facts}</Txt>
+      {video ? <LocalPreview key={file.uri} uri={file.uri} />
+        : <Image source={{ uri: file.uri }} style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: c.surface2 }} contentFit="contain" accessibilityLabel={t('Photo choisie')} />}
+    </>
+  )
+}
+
 export function ComposeMediaCard({
-  kinds, onKind, kind, accounts, video, asset, image, sound, items, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
-  onPickVideo, onPickImage, onPickSound, onPickItems, onLibrary, onRemoveItem,
+  kinds, onKind, kind, accounts, video, asset, image, sound, items, attachment, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
+  onPickVideo, onPickImage, onPickSound, onPickItems, onPickAttachment, onLibrary, onRemoveItem,
 }: {
   /** Natures proposées : le choix n'apparaît qu'à partir de deux. */
   kinds: PostKind[]
@@ -36,6 +63,8 @@ export function ComposeMediaCard({
   image: PickedVideo | null
   sound: PickedVideo | null
   items: PickedVideo[]
+  /** Fichier d'une story ou d'un document. */
+  attachment: PickedVideo | null
   minItems: number
   maxItems: number
   /** Le média est choisi (toujours vrai pour un texte). */
@@ -50,6 +79,8 @@ export function ComposeMediaCard({
   onPickImage: () => void
   onPickSound: () => void
   onPickItems: () => void
+  /** Choisir le fichier d'une story ou d'un document. */
+  onPickAttachment: () => void
   onLibrary: () => void
   onRemoveItem: (index: number) => void
 }) {
@@ -58,7 +89,11 @@ export function ComposeMediaCard({
   const [infoOpen, setInfoOpen] = useState(false)
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
   const maxUpload = config ? fmtSize(config.max_upload_bytes) : t('1 Go')
-  const pickers = kind === 'audio' ? (
+  const pickers = kind === 'story' ? (
+    <Button icon="upload" title={attachment ? t('Autre fichier') : t('Choisir une photo ou une vidéo')} disabled={busy} onPress={onPickAttachment} />
+  ) : kind === 'document' ? (
+    <Button icon="upload" title={attachment ? t('Autre document') : t('Choisir un document PDF')} disabled={busy} onPress={onPickAttachment} />
+  ) : kind === 'audio' ? (
     <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={onPickSound} />
   ) : kind === 'image' ? (
     <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={onPickImage} />
@@ -70,7 +105,9 @@ export function ComposeMediaCard({
       <Button icon="upload" title={video ? t('Autre fichier') : t('Fichier')} disabled={busy} onPress={onPickVideo} style={{ flex: 1 }} />
     </Row>
   )
-  const mediaHint = kind === 'audio' ? t('MP3 ou M4A, gardé tel quel : un épisode de podcast, {max} au plus.', { max: maxUpload })
+  const mediaHint = kind === 'story' ? t('Story (Instagram, Facebook) : une photo ou une vidéo de 3 à 60 s, verticale de préférence. Visible 24 h, sans légende ni sticker.')
+    : kind === 'document' ? t('Un PDF de {max} et 300 pages au plus, publié sur LinkedIn. Le titre de la publication devient le titre du document.', { max: fmtSize(DOCUMENT_MAX_BYTES) })
+    : kind === 'audio' ? t('MP3 ou M4A, gardé tel quel : un épisode de podcast, {max} au plus.', { max: maxUpload })
     : kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
     : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
     : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
@@ -85,7 +122,8 @@ export function ComposeMediaCard({
       ) : null}
       <KindInfoSheet visible={infoOpen} kind={infoKind} config={config} accounts={accounts} onClose={() => setInfoOpen(false)} />
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-        {kind === 'audio' ? (sound ? (
+        {kind === 'story' || kind === 'document' ? (attachment ? <AttachmentPreview file={attachment} story={kind === 'story'} /> : null)
+        : kind === 'audio' ? (sound ? (
           <Row gap={space.md}>
             <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="mic" size={24} color={c.muted} />

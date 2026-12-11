@@ -3,9 +3,9 @@
 // compte, on glisse de l'un à l'autre) quand un réseau en demande (TikTok). Avant l'envoi, une fenêtre fait valider
 // chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/pages/Composer.tsx.
 // Paramètres : `asset` (vidéo de la bibliothèque) et `proposal` (brouillon automatique « À valider »).
-// Nature (dès qu'un compte Threads ou une Page Facebook est connecté) : vidéo, image, texte, carrousel, ou sondage,
-// texte long et fil de posts (Threads, saisie unique pour tous ses comptes) ; son MP3 ou M4A dès qu'une émission de
-// podcast est visible et que le serveur l'annonce ; les comptes d'un réseau qui ne l'accepte pas sont grisés.
+// Nature, selon les comptes et ce que le serveur annonce : vidéo, image, texte, carrousel, story, son (podcast), sondage,
+// texte long et fil de posts (Threads, saisie unique pour tous ses comptes), document PDF (LinkedIn) ; les comptes
+// d'un réseau qui ne l'accepte pas sont grisés.
 import * as Haptics from 'expo-haptics'
 import { File } from 'expo-file-system'
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
@@ -26,14 +26,14 @@ import { locale, t } from '../lib/i18n'
 import { useTheme } from '../ui/theme'
 import {
   accKey, fromApiOptions, accountProblems, captionCount, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
-  needsOptions, recapOf, stepProblems, tooClose, carouselRange, kindProblem, offeredKinds, platformOfKey,
+  needsOptions, recapOf, stepProblems, tooClose, carouselRange, accountKindProblem, mediaFacts, offeredKinds, platformOfKey,
   titleFromFile, withCommon, type ComposeState, type CreatorState, type Opts,
 } from '../features/planning/compose'
 import { AbandonSheet } from '../features/planning/AbandonSheet'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { backChoice, composeHasContent, FEEDBACK_ASKED_KEY, feedbackDue } from '../features/planning/compose-back-logic'
 import { draftKeyOf, draftStep, draftUsable, type ComposeDraft } from '../features/planning/compose-draft-logic'
-import { pickCoverFile, pickImageFile, pickItemFiles, pickSoundFile, pickVideoFile, type Cover, type PickedVideo } from '../features/planning/compose-pickers'
+import { pickCoverFile, pickDocumentFile, pickImageFile, pickItemFiles, pickSoundFile, pickStoryFile, pickVideoFile, type Cover, type PickedVideo } from '../features/planning/compose-pickers'
 import { confirmProtected, sendingLabel, sendPost, sentFlash, trackSent, type SendResume } from '../features/planning/compose-send'
 import { ComposeAudienceCard } from '../features/planning/ComposeAudienceCard'
 import { ComposeFooter } from '../features/planning/ComposeFooter'
@@ -88,11 +88,12 @@ export default function NewPost() {
 
   const [video, setVideo] = useState<PickedVideo | null>(null)
   const [asset, setAsset] = useState<Asset | null>(null)
-  // Nature de la publication ; image (Threads, Facebook), éléments d'un carrousel (Threads) et son (podcast).
+  // Nature de la publication ; image, éléments d'un carrousel, son (podcast), fichier d'une story ou d'un document.
   const [kind, setKind] = useState<PostKind>('video')
   const [image, setImage] = useState<PickedVideo | null>(null)
   const [sound, setSound] = useState<PickedVideo | null>(null)
   const [items, setItems] = useState<PickedVideo[]>([])
+  const [attachment, setAttachment] = useState<PickedVideo | null>(null)
   const [threads, setThreads] = useState<ThreadsKindState>(() => emptyThreadsKind(threadsKindLimits(config)))
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
@@ -118,7 +119,7 @@ export default function NewPost() {
   const [ask, setAsk] = useState<null | (() => void)>(null)
   const [otherText, setOtherText] = useState('')
   const [leaving, setLeaving] = useState(false)
-  const back = { step, sending: busy, hasContent: composeHasContent({ video, asset, image, sound, items, title, caption }) || (isThreadsTextKind(kind) && threadsKindHasContent(threads)), asking: !!ask }
+  const back = { step, sending: busy, hasContent: composeHasContent({ video, asset, image, sound, items, attachment, title, caption }) || (isThreadsTextKind(kind) && threadsKindHasContent(threads)), asking: !!ask }
   // `published` et l'action bloquée sont lus dans le rappel : la navigation qui suit la publication part avant le rendu
   // suivant, et la condition du hook ne connaît pas l'action (une redirection imposée n'est pas un retour).
   usePreventRemove(!leaving && backChoice({ ...back, done: false, forced: false }) !== 'leave', ({ data, repeat }) => {
@@ -197,6 +198,7 @@ export default function NewPost() {
       if (d.image) setImage(d.image)
       if (d.sound) setSound(d.sound)
       if (d.items?.length) setItems(d.items)
+      if (d.attachment) setAttachment(d.attachment)
       setThreads(readThreadsKindDraft(d.threads, threadsKindLimits(config)))
       const resumeStep = draftStep(d)
       if (resumeStep) setStep(resumeStep)
@@ -207,15 +209,15 @@ export default function NewPost() {
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
-      const d: ComposeDraft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound, threads }
+      const d: ComposeDraft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound, attachment, threads }
       AsyncStorage.setItem(draftKey, JSON.stringify(d)).catch(() => {})
     }, 600)
     return () => clearTimeout(t)
-  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound, threads]) // eslint-disable-line react-hooks/exhaustive-deps -- seule une modification de la saisie relance l'écriture du brouillon ; asset, draftKey et fresh sont lus à ce moment
+  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound, attachment, threads]) // eslint-disable-line react-hooks/exhaustive-deps -- seule une modification de la saisie relance l'écriture du brouillon ; asset, draftKey et fresh sont lus à ce moment
   const clearDraft = () => AsyncStorage.removeItem(draftKey).catch(() => {})
   const restart = () => {
     clearDraft(); setResumed(false); setTitle(''); setCaption(''); setVideo(null); setPicked([]); setRights(''); setRightsNote(''); setWhen('at'); setAt(earliestSlot()); setStep(1); setKids(''); setAi(false)
-    setKind('video'); setImage(null); setItems([]); setSound(null); setThreads(emptyThreadsKind(threadsKindLimits(config)))
+    setKind('video'); setImage(null); setItems([]); setSound(null); setAttachment(null); setThreads(emptyThreadsKind(threadsKindLimits(config)))
   }
 
   const remove = (k: string) => setPicked(p => p.filter(x => x !== k))
@@ -293,6 +295,7 @@ export default function NewPost() {
   const [minItems, maxItems] = carouselRange(config)
   const pickImage = () => pickImageFile().then(v => { if (!v) return; setImage(v); setErr(''); titleFrom(v.name) })
   const chooseSoundFile = () => pickSoundFile().then(v => { if (!v) return; setSound(v); setErr(''); titleFrom(v.name) })
+  const pickAttachment = () => (kind === 'story' ? pickStoryFile() : pickDocumentFile()).then(v => { if (!v) return; setAttachment(v); setErr(''); titleFrom(v.name) })
   const pickItems = () => pickItemFiles(maxItems - items.length).then(list => {
     if (!list.length) return
     setItems(cur => [...cur, ...list].slice(0, maxItems)); setErr('')
@@ -304,11 +307,7 @@ export default function NewPost() {
   if (mediaChanged) setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
   const isVideo = kind === 'video'
   const state: ComposeState = {
-    kind, items: items.length, caption,
-    hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'audio' ? !!sound : kind === 'carousel' ? items.length > 0 : true,
-    size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : kind === 'audio' && sound ? sound.size : null,
-    duration: isVideo ? (video ? video.duration : asset ? asset.duration_sec : null) : null,
-    files: isVideo ? (video ? [video] : []) : kind === 'image' && image ? [image] : kind === 'carousel' ? items : [],
+    kind, items: items.length, caption, ...mediaFacts(kind, { video, asset, image, sound, items, attachment }),
     title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover, threads,
   }
   const kinds = offeredKinds(config, all)
@@ -349,7 +348,7 @@ export default function NewPost() {
     setReview(false); setErr(''); setErrCode(null); setProgress(0)
     const s = { ...state, caption, rights: isVideo ? rights || undefined : undefined, rightsNote }
     try {
-      await sendPost({ s, kind, chosen, org, video, image, sound, items, asset, cover, asDraft }, resume.current, setProgress)
+      await sendPost({ s, kind, chosen, org, video, image, sound, items, attachment, asset, cover, asDraft }, resume.current, setProgress)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       clearDraft()
       published.current = true
@@ -393,7 +392,7 @@ export default function NewPost() {
       {busy ? (
         <>
           <Txt small muted numberOfLines={2} accessibilityRole="text">
-            {sendingLabel({ kind, progress: progress || 0, video, asset, image, sound })}
+            {sendingLabel({ kind, progress: progress || 0, video, asset, image, sound, attachment })}
           </Txt>
           <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}
             style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
@@ -407,7 +406,8 @@ export default function NewPost() {
   )
 
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
-  const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : textOnly ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
+  const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : textOnly ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel')
+    : kind === 'story' ? t('Votre story') : kind === 'document' ? t('Votre document') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
   const media: Media = { duration: state.duration,
     source: video ? video.uri : asset && headers ? { uri: apiUrl(asset.stream || `/api/cm/assets/${asset.id}/stream`, org), headers } : null }
   const common: Common = { title, caption }
@@ -446,9 +446,9 @@ export default function NewPost() {
 
         {step === 1 ? (
           <>
-            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} accounts={all} video={video} asset={asset} image={image} sound={sound} items={items} minItems={minItems} maxItems={maxItems}
+            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} accounts={all} video={video} asset={asset} image={image} sound={sound} items={items} attachment={attachment} minItems={minItems} maxItems={maxItems}
               hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled && drive} config={config} org={org} headers={headers}
-              onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onLibrary={() => setLibrary(true)}
+              onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onPickAttachment={pickAttachment} onLibrary={() => setLibrary(true)}
               onRemoveItem={i => setItems(list => list.filter((_, j) => j !== i))} />
             {hasVideo ? (
               <ComposeTextCard kind={kind} title={title} onTitle={setTitle} caption={caption} onCaption={setCaption} count={count} captionOpen={captionOpen}
@@ -488,7 +488,7 @@ export default function NewPost() {
         when={a => (when === 'now' ? null : timeOf(accKey(a)))} recap={recap} problems={accProblems} renderEdit={panel}
         onRemove={a => remove(accKey(a))} onDone={() => publish()} onDraft={() => publish(true)} />
       <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={a => accountDetail(a, { duration: state.duration, config })}
-        why={a => kindProblem(config, kind, a.platform)}
+        why={a => accountKindProblem(config, kind, a)}
         onChange={(keys, added) => {
           if (busy) return
           setPicked(p => p.filter(k => keys.includes(k)))

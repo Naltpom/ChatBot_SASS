@@ -51,6 +51,7 @@ test('contenu : vidéo, élément de bibliothèque, image, son, carrousel, titre
   assert.equal(composeHasContent({ ...empty, image: { uri: 'file:///i.jpg' } }), true)
   assert.equal(composeHasContent({ ...empty, sound: { uri: 'file:///s.mp3' } }), true)
   assert.equal(composeHasContent({ ...empty, items: [{ uri: 'file:///a.jpg' }] }), true)
+  assert.equal(composeHasContent({ ...empty, attachment: { uri: 'file:///d.pdf' } }), true)
   assert.equal(composeHasContent({ ...empty, title: 'Titre' }), true)
   assert.equal(composeHasContent({ ...empty, caption: 'Légende' }), true)
 })

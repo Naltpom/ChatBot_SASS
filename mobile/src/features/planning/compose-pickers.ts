@@ -1,5 +1,5 @@
 // Choix dans le téléphone pour la Nouvelle publication : vidéo, couverture Instagram, image, son, éléments d'un
-// carrousel. Chaque fonction rend le fichier choisi (rien si on annule) et affiche elle-même l'erreur de la galerie.
+// carrousel, story (photo ou vidéo), document PDF. Chaque fonction rend le fichier choisi (rien si on annule) et affiche elle-même l'erreur de la galerie.
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
 import { t } from '../../lib/i18n'
@@ -73,4 +73,18 @@ export async function pickItemFiles(room: number): Promise<PickedVideo[]> {
         duration: a.duration != null ? a.duration / 1000 : null, mime: a.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg') }
     })
   } catch (e) { galleryError(e); return [] }
+}
+
+/** Photo ou vidéo d'une story. */
+export async function pickStoryFile(): Promise<PickedVideo | null> {
+  return (await pickItemFiles(1))[0] ?? null
+}
+
+/** Document PDF (LinkedIn), choisi dans les fichiers du téléphone. */
+export async function pickDocumentFile(): Promise<PickedVideo | null> {
+  try {
+    const r = await File.pickFileAsync({ mimeTypes: ['application/pdf'] })
+    if (!r || r.canceled) return null
+    return { uri: r.result.uri, name: r.result.name, size: sizeOf(r.result.uri, r.result.size), duration: null, mime: r.result.type || 'application/pdf' }
+  } catch { showDialog(t('Lecture du fichier impossible.')); return null }
 }

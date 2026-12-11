@@ -26,6 +26,8 @@ test('titre, légende ou fichier : brouillon repris', () => {
   assert.equal(draftUsable(draft({ sound: video }), NOW), true)
   assert.equal(draftUsable(draft({ items: [video] }), NOW), true)
   assert.equal(draftUsable(draft({ items: [] }), NOW), false)
+  assert.equal(draftUsable(draft({ kind: 'story', attachment: video }), NOW), true)
+  assert.equal(draftStep(draft({ kind: 'document', attachment: video, step: 3 })), 2)
 })
 
 test('saisie Threads seule (sondage) : brouillon repris', () => {

@@ -2,7 +2,7 @@
 // référentiel, puis mes comptes, ceux qui ne peuvent pas recevoir ce type à part avec leur motif. Les phrases sont
 // mises en forme par `formatRule` du référentiel, comme sur la page publique et dans l'app.
 import {
-  kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindRule, type RuleFormat,
+  POST_KIND_ORDER, kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindRule, type RuleFormat,
 } from '../core/post-kinds.ts'
 import { canPost, type PostRight } from '../core/networks.ts'
 import type { PostKind } from '../core/platforms.ts'
@@ -22,6 +22,12 @@ export function kindInfo(kind: PostKind, postKinds: PostKinds, maxUploadBytes?: 
     platforms: kindPlatforms(kind, postKinds),
     upload: kindTakesFile(kind) ? uploadRules(maxUploadBytes) : [],
   }
+}
+
+/** Types de la grille dans l'ordre du référentiel, comme dans l'app ; un type inconnu du référentiel vient après. */
+export function gridKinds(kinds: readonly PostKind[]): PostKind[] {
+  const rank = (k: PostKind) => { const i = POST_KIND_ORDER.indexOf(k); return i < 0 ? POST_KIND_ORDER.length : i }
+  return [...kinds].sort((a, b) => rank(a) - rank(b))
 }
 
 /** Motif d'un compte qui ne peut pas recevoir ce type : Instagram géré par la routine (Reel seulement), ou type

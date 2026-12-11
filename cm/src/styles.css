@@ -517,15 +517,15 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
 .pick input { width: 20px; height: 20px; accent-color: var(--primary); flex: none; }
 .pick.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
 .pick.off { opacity: .55; cursor: not-allowed; }
-.kind-grid-title { font-size: 15px; font-weight: 700; }
+.kind-grid-title { font-size: 17px; font-weight: 700; }
 /* Cartes de même taille : rangées égales, la plus haute donne sa hauteur aux autres. */
-.kind-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; }
+.kind-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
 /* Deux boutons frères par carte : un bouton ne peut pas en contenir un autre, le (i) est posé dans le coin de la carte. */
 .kind-cell { position: relative; display: flex; }
 .kind-pick {
-  flex: 1; min-width: 0; min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  padding: 14px 8px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text);
-  font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer;
+  flex: 1; min-width: 0; min-height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 4px 12px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: 17px; font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: anywhere; cursor: pointer;
   & svg { color: var(--accent); }
   &:hover { border-color: var(--border-strong); }
   &[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); & svg { color: currentColor; } }
@@ -544,7 +544,7 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
   &:hover { background: rgb(255 255 255 / 18%); color: var(--on-primary); }
   &:focus-visible { outline-color: var(--on-primary); }
 }
-@container zone (width >= 687px) { .kind-grid { gap: 12px; } .kind-pick { min-height: 96px; font-size: 15px; } }
+@container zone (width >= 687px) { .kind-grid { gap: 16px; } .kind-pick { min-height: 120px; gap: 10px; } }
 .kind-info-desc { margin: 0; font-size: 15px; line-height: 1.5; }
 .kind-info-h { font-size: 13px; font-family: var(--sans); font-weight: 600; letter-spacing: 0; color: var(--muted); text-transform: uppercase; }
 .kind-info-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }

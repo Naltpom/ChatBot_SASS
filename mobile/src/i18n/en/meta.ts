@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : Threads et Pages Facebook (connexion, publication
-// vidéo / image / texte / carrousel, commentaires, messages Messenger).
+// vidéo / image / texte / carrousel / story, commentaires, messages Messenger), document LinkedIn.
 const EN: Record<string, string> = {
   // Comptes et connexion
   'Le profil Threads connecté dans le navigateur du téléphone.': 'The Threads profile signed in in the phone’s browser.',
@@ -127,6 +127,47 @@ const EN: Record<string, string> = {
   'Sondage': 'Poll',
   'Texte long': 'Long text',
   'Fil de posts': 'Thread of posts',
+  // Story et document (un seul fichier)
+  'Votre story': 'Your story',
+  'Votre document': 'Your document',
+  'Photo choisie': 'Chosen photo',
+  'Choisir une photo ou une vidéo': 'Choose a photo or a video',
+  'Autre document': 'Other document',
+  'Choisir un document PDF': 'Choose a PDF document',
+  'Story (Instagram, Facebook) : une photo ou une vidéo de 3 à 60 s, verticale de préférence. Visible 24 h, sans légende ni sticker.': 'Story (Instagram, Facebook): a photo or a video of 3 to 60 s, vertical if possible. Visible for 24 h, no caption or sticker.',
+  'Un PDF de {max} et 300 pages au plus, publié sur LinkedIn. Le titre de la publication devient le titre du document.': 'A PDF of {max} and 300 pages at most, posted on LinkedIn. The post title becomes the document title.',
+  'Fichier envoyé · préparation de la publication…': 'File sent · preparing the post…',
+  'Envoi du fichier… {pct} %': 'Sending the file… {pct}%',
+  'Story (24 h, sans légende)': 'Story (24 h, no caption)',
+  'La story reste visible 24 h. Instagram ne permet ni légende ni sticker (lien, sondage, lieu, mention) par une application : ajoutez-les depuis l’app Instagram si besoin.': 'The story stays visible for 24 h. Instagram doesn’t allow captions or stickers (link, poll, location, mention) from an app: add them in the Instagram app if needed.',
+  'La story reste visible 24 h, sans texte : Facebook n’en accepte pas par l’API.': 'The story stays visible for 24 h, with no text: Facebook doesn’t accept any through the API.',
+  'Titre du document : {title}': 'Document title: {title}',
+  'Titre du document': 'Document title',
+  'Choisissez une photo ou une vidéo.': 'Choose a photo or a video.',
+  'Choisissez un document PDF.': 'Choose a PDF document.',
+  'Document PDF seulement.': 'PDF document only.',
+  'Story : une photo (JPEG, PNG, WebP) ou une vidéo (MP4, MOV).': 'Story: a photo (JPEG, PNG, WebP) or a video (MP4, MOV).',
+  'Story : Instagram et Facebook seulement': 'Story: Instagram and Facebook only',
+  'Document : LinkedIn seulement': 'Document: LinkedIn only',
+  'Reel seulement : compte géré par la routine': 'Reel only: account managed by the routine',
+  'story : Instagram et Facebook seulement.': 'story: Instagram and Facebook only.',
+  '{account} : story : Instagram et Facebook seulement.': '{account}: story: Instagram and Facebook only.',
+  'document : LinkedIn seulement.': 'document: LinkedIn only.',
+  '{account} : document : LinkedIn seulement.': '{account}: document: LinkedIn only.',
+  'reel seulement : compte géré par la routine.': 'Reel only: account managed by the routine.',
+  '{account} : reel seulement : compte géré par la routine.': '{account}: Reel only: account managed by the routine.',
+  'format {format} refusé sur ce réseau ({list} seulement).': '{format} format refused on this network ({list} only).',
+  '{account} : format {format} refusé sur ce réseau ({list} seulement).': '{account}: {format} format refused on this network ({list} only).',
+  'vidéo de {min} à {max} sur ce réseau.': 'video of {min} to {max} on this network.',
+  '{account} : vidéo de {min} à {max} sur ce réseau.': '{account}: video of {min} to {max} on this network.',
+  'vidéo de {max} au plus sur ce réseau.': 'video of {max} max on this network.',
+  '{account} : vidéo de {max} au plus sur ce réseau.': '{account}: video of {max} max on this network.',
+  'vidéo de {min} au moins sur ce réseau.': 'video of at least {min} on this network.',
+  '{account} : vidéo de {min} au moins sur ce réseau.': '{account}: video of at least {min} on this network.',
+  'image trop lourde ({max} au plus sur ce réseau).': 'image too large ({max} max on this network).',
+  '{account} : image trop lourde ({max} au plus sur ce réseau).': '{account}: image too large ({max} max on this network).',
+  'fichier trop lourd ({max} au plus sur ce réseau).': 'file too large ({max} max on this network).',
+  '{account} : fichier trop lourd ({max} au plus sur ce réseau).': '{account}: file too large ({max} max on this network).',
 }
 
 export default EN

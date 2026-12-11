@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../core/post-kinds.ts'
-import { accountOff, kindAccounts, kindInfo, offText } from './kind-info-logic.ts'
+import { accountOff, gridKinds, kindAccounts, kindInfo, offText } from './kind-info-logic.ts'
 
 const F: RuleFormat = { t: (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m)), num: String }
 const text = (rules: readonly KindRule[]) => rules.map(r => formatRule(r, F))
@@ -77,4 +77,10 @@ test('plafond du serveur : seulement sur la ligne « Tous les réseaux », taill
   assert.deepEqual(text(kindInfo('video', POST_KINDS).upload), ['Fichier de 1\u00a0Go au plus'])
   assert.deepEqual(text(kindInfo('video', POST_KINDS, null).upload), ['Fichier de 1\u00a0Go au plus'])
   assert.deepEqual(kindInfo('text', { text: ['threads'] }, 500 * 1024 ** 2).upload, [])
+})
+
+test('grille : types dans l’ordre du référentiel, comme dans l’app', () => {
+  assert.deepEqual(gridKinds(['video', 'image', 'text', 'carousel', 'story', 'audio', 'document', 'poll', 'long_text', 'thread']),
+    ['video', 'image', 'text', 'carousel', 'story', 'audio', 'poll', 'long_text', 'thread', 'document'])
+  assert.deepEqual(gridKinds(['document', 'video']), ['video', 'document'])
 })

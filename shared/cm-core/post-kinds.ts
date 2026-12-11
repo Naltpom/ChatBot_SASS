@@ -282,6 +282,21 @@ export const KIND_ICON = {
   long_text: 'pilcrow', thread: 'thread', document: 'file',
 } as const satisfies Record<PostKind, string>
 
+/** Glyphe plein de chaque type pour la grille du choix du type : un tracé SVG (viewBox 0 0 24 24), à remplir avec la
+ *  règle evenodd (les formes imbriquées se creusent : cadre de l'image, bord de la story, coin du document). */
+export const KIND_GLYPHS = {
+  video: 'M7 4.2v15.6a.8.8 0 0 0 1.2.7l12.4-7.8a.8.8 0 0 0 0-1.4L8.2 3.5A.8.8 0 0 0 7 4.2z',
+  image: 'M3 3h18v18H3zM5.5 5.5v13h13v-13zM7.5 7.5h9v9h-9z',
+  text: 'M3 3h18v5.5h-3V6.5h-4.2V18H16v3H8v-3h2.2V6.5H6v2H3z',
+  carousel: 'M3 3h13v3.5H6.5V16H3zM8.5 8.5H21V21H8.5zM11 11v7.5h7.5V11z',
+  story: 'M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19zM12 4.7a7.3 7.3 0 1 0 0 14.6 7.3 7.3 0 0 0 0-14.6zM12 6.2V12h5.8A5.8 5.8 0 0 0 12 6.2z',
+  audio: 'M11.5 2.5H14c.2 2.3 1.5 3.6 3.4 4.7 1.7 1 2.6 2.4 2.6 4.3 0 1.1-.3 2.2-.9 3.1-.2-2.1-1.4-3.4-3.2-4.3-.7-.3-1.3-.7-1.9-1.2v8.4c0 2.2-2.2 4-4.8 4S4.5 19.9 4.5 18s2.2-3.7 4.8-3.7c.8 0 1.6.2 2.2.5z',
+  poll: 'M3.5 4h17v3.6h-17zM3.5 10.2h17v3.6h-17zM3.5 16.4h17V20h-17z',
+  long_text: 'M10.2 3H20v2.6h-1.8V21h-2.6V5.6h-2.1V21h-2.6v-8.2h-.7a4.9 4.9 0 0 1 0-9.8z',
+  thread: 'M5 6.2h14v2.1H5zM5 10.95h14v2.1H5zM5 15.7h14v2.1H5z',
+  document: 'M5 2h9.5L20 7.5V21a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM13.5 3.5V8.5h5z',
+} as const satisfies Record<PostKind, string>
+
 /** Tous les textes (clés françaises) de ce module : chaque projet vérifie qu'ils ont leur anglais. */
 export const POST_KINDS_TEXTS: readonly string[] = [...new Set([
   ...POST_KINDS.flatMap(e => [e.label, e.description]),
