@@ -1,0 +1,44 @@
+/* Démo Commentaires : la page, onglet « À traiter » ; chaque commentaire reçoit son étiquette. Teintes d'avatar de
+   CommentCard, lisibles dans les deux thèmes. */
+.tr-fn-cm { display: grid; align-content: start; gap: .6em; padding: .9em .8em 1em; }
+.tr-fn-cc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .55em;
+  padding: .55em .65em;
+  border: 1px solid var(--border);
+  border-radius: .6em;
+  background: var(--surface);
+}
+.tr-fn-av { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; font-weight: 700; }
+.tr-fn-av-a { background: #dbeafe; color: #1e3a8a; }
+.tr-fn-av-b { background: #ffedd5; color: #9a3412; }
+.tr-fn-av-c { background: #dcfce7; color: #14532d; }
+.tr-fn-cc-corps { display: grid; justify-items: start; align-content: start; gap: .3em; min-width: 0; }
+.tr-fn-cc-h {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  color: var(--muted);
+  font-size: .85em;
+  b { color: var(--text); }
+  svg { display: block; }
+}
+/* Puce d'étiquette, comme dans la page Commentaires. */
+.tr-fn-etiquette {
+  padding: .15em .65em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: color-mix(in srgb, var(--primary) 70%, var(--text));
+  font-size: .85em;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tr-fn-cm[data-etat="repos"] .tr-fn-etiquette { visibility: hidden; }
+  .tr-fn-cm[data-etat="joue"] .tr-fn-etiquette { animation: tr-fn-pose .45s cubic-bezier(.34, 1.45, .64, 1) both; animation-delay: calc(500ms + var(--i) * 550ms); }
+}
+
+@keyframes tr-fn-pose {
+  from { opacity: 0; scale: .6; }
+}

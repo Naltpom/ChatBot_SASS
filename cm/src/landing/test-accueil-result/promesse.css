@@ -1,0 +1,212 @@
+/* Promesse. Sans script, cartes posées dans leur état final ; avec, elles attendent l'envoi (cachées, pas retirées :
+   rien ne bouge en dessous). */
+.tr-pm {
+  padding-block: clamp(48px, 9vw, 104px) clamp(24px, 4vw, 48px);
+  h2 { font-size: clamp(36px, 9vw, 64px); }
+}
+.tr-pm-in { container-type: inline-size; display: grid; gap: 32px; }
+.tr-pm-texte { display: grid; justify-items: start; gap: 16px; }
+@media (width >= 960px) {
+  .tr-pm-in { gap: 48px; }
+}
+
+.tr-pm-scene {
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  > .tr-pm-video, > .tr-pm-cartes { grid-area: 1 / 1; }
+  &::before, &::after { content: ''; position: absolute; z-index: -1; }
+  &::before { inset: 6% -10%; background: radial-gradient(closest-side, var(--glow), transparent); }
+  &::after {
+    inset: auto 8% -22px;
+    height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 34%), transparent 70%),
+      radial-gradient(closest-side, color-mix(in srgb, var(--text) 16%, transparent), transparent);
+  }
+}
+
+.tr-pm-vignette {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  border-radius: 10px;
+  background: var(--thumb);
+  overflow: hidden;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 30%;
+    aspect-ratio: 1;
+    background: rgb(255 255 255 / 90%);
+    clip-path: polygon(28% 18%, 28% 82%, 82% 50%);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 16% 10%;
+    height: 4%;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 70%);
+  }
+}
+
+.tr-pm-video {
+  visibility: hidden;
+  place-self: start center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 12px 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  > .tr-pm-vignette { width: min(42cqi, 150px); border-radius: 12px; }
+}
+.tr-pm-video-h { font-size: 13px; font-weight: 700; color: var(--muted); }
+.tr-pm-cibles { display: flex; gap: 6px; svg { display: block; } }
+
+/* Étroit : une ligne par réseau ; le statut passe sous le nom quand la ligne manque de place. Chaque carte part du
+   centre de la liste : décalage = (rang du milieu - rang) × (sa hauteur + écart). */
+.tr-pm-cartes {
+  --gap: 10px;
+  --milieu: 3;
+  display: grid;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-pm-carte {
+  --dx: 0px;
+  --dy: calc((var(--milieu) - var(--i)) * (100% + var(--gap)));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding-block: 10px;
+  padding-inline: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  > .tr-pm-vignette { width: 30px; border-radius: 6px; }
+}
+.tr-pm-txt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.tr-pm-reseau {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 16px;
+  svg { flex: none; display: block; }
+}
+.tr-pm-statut { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.2; }
+.tr-pm-coche {
+  flex: none;
+  display: block;
+  circle { fill: var(--ok); }
+  path {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+.tr-pm-boite circle { fill: var(--warn); }
+/* Réseau fermé aux clients : vignette et logo éteints, pastille en texte discret. */
+.tr-pm-off {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  > .tr-pm-vignette, .tr-pm-reseau svg { opacity: .45; filter: grayscale(1); }
+  .tr-pm-statut { color: var(--muted); font-weight: 600; }
+}
+
+/* Moyen : deux colonnes de lignes ; chaque carte part du centre de la grille (colonne --c, rangée --r). */
+@container (width >= 560px) {
+  .tr-pm-cartes { --gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tr-pm-carte {
+    --c: 0;
+    --r: calc((var(--i) - var(--c)) / 2);
+    --dx: calc((.5 - var(--c)) * (100% + var(--gap)));
+    --dy: calc((1.5 - var(--r)) * (100% + var(--gap)));
+    &:nth-child(even) { --c: 1; }
+  }
+}
+
+/* Large : une carte par réseau côte à côte, posées au sol comme la carte vidéo, nées de sa place. */
+@container (width >= 860px) {
+  .tr-pm-cartes { --gap: 14px; grid-template-columns: repeat(7, minmax(0, 1fr)); align-content: end; min-height: 340px; }
+  .tr-pm-video { place-self: end center; }
+  .tr-pm-carte {
+    --dx: calc((var(--milieu) - var(--i)) * (100% + var(--gap)));
+    --dy: -40%;
+    grid-template-columns: none;
+    align-content: start;
+    row-gap: 10px;
+    padding: 7px 7px 12px;
+    > .tr-pm-vignette { width: 100%; border-radius: 10px; }
+  }
+  .tr-pm-txt { flex-direction: column; align-items: start; gap: 6px; }
+  .tr-pm-reseau { gap: 6px; font-size: 14px; svg { width: 16px; height: 16px; } }
+  .tr-pm-statut { align-items: start; font-size: 13px; svg { width: 16px; height: 16px; } }
+  .tr-pm-detail { font-size: 12px; }
+}
+
+.tr-pm-jeu { display: grid; gap: 28px; }
+.tr-pm-detail { flex-basis: 100%; color: var(--muted); font-size: 13px; line-height: 1.3; }
+.tr-pm-fin {
+  margin: 0;
+  justify-self: center;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--ok) 80%, var(--text));
+}
+.tr-pm[data-etat="attente"]:not(.tr-pm-fait) {
+  .tr-pm-video { visibility: visible; }
+  :is(.tr-pm-carte, .tr-pm-fin) { visibility: hidden; }
+}
+.tr-pm-fait {
+  .tr-pm-fin { animation: tr-pm-statut .3s ease-out both; animation-delay: calc(700ms + 7 * 80ms); }
+  .tr-pm-video { opacity: 0; animation: tr-pm-video-envoi .42s cubic-bezier(.4, 0, .6, 1) both; }
+  .tr-pm-carte {
+    visibility: visible;
+    animation: tr-pm-carte-depart .6s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: calc(140ms + var(--i) * 80ms);
+  }
+  .tr-pm-statut { animation: tr-pm-statut .3s ease-out both; animation-delay: calc(560ms + var(--i) * 80ms); }
+  .tr-pm-coche path { animation: tr-pm-trait .34s ease-out both; animation-delay: calc(620ms + var(--i) * 80ms); }
+}
+@keyframes tr-pm-video-envoi {
+  from { visibility: visible; opacity: 1; transform: none; }
+  to { transform: scale(.82); }
+}
+@keyframes tr-pm-carte-depart {
+  from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.55); }
+}
+@keyframes tr-pm-statut {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes tr-pm-trait {
+  from { stroke-dashoffset: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-pm-fait :is(.tr-pm-video, .tr-pm-carte, .tr-pm-statut, .tr-pm-coche path, .tr-pm-fin) { animation: none; }
+  /* Rien à rejouer : les cartes sont posées dans leur état final. */
+  .tr-pm-texte > .tr-secondaire { display: none; }
+}

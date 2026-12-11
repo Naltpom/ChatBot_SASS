@@ -56,6 +56,7 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
 
 const Landing = lazyPage(() => import('./pages/Landing'))
 const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
+const TestAccueilResult = lazyPage(() => import('./pages/TestAccueilResult'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -133,7 +134,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil', '/test-accueil/result',
   ...Object.values(JOURNEY_PATHS)]
 const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
 const HINT = 'cm.session'
@@ -239,7 +240,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname === '/test-accueil/result' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /test-accueil/result et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -310,6 +311,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
+        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
         <Route path="/vision" element={<Vision />} />
         <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
         <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
@@ -336,6 +338,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
+        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
         {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
         <Route path="/vision" element={<Vision />} />
         <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
@@ -357,6 +360,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
+        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
@@ -398,6 +402,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
+      <Route path="/test-accueil/result" element={<Suspense fallback={<Splash />}><TestAccueilResult /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>

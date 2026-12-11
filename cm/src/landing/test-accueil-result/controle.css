@@ -1,0 +1,51 @@
+/* Rien ne part sans toi : la réponse, le brouillon tel qu'il apparaît dans l'app, puis l'inscription. */
+.tr-ct { padding-block: clamp(48px, 9vw, 104px); }
+.tr-ct-in { display: grid; gap: 32px; align-items: center; }
+.tr-ct-texte {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  h2 { font-size: clamp(32px, 8vw, 56px); }
+  > .tr-inscription { margin-block-start: 8px; }
+}
+@media (width >= 960px) {
+  .tr-ct-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 64px; }
+}
+.tr-ct-visuel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.tr-ct-vignette {
+  width: 72px;
+  aspect-ratio: 9 / 16;
+  border-radius: 10px;
+  background: var(--thumb);
+}
+.tr-ct-txt {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  small { color: var(--muted); font-size: 13px; font-weight: 700; }
+  b { font-size: 18px; }
+}
+.tr-ct-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 8px; }
+.tr-ct-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  svg { display: block; }
+}
+/* Bouton de la maquette en ton clair : le seul bouton plein de l'écran reste celui de l'inscription. */
+.tr-ct-btn-plein { border-color: transparent; background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: color-mix(in srgb, var(--primary) 70%, var(--text)); }
