@@ -22,10 +22,11 @@ export interface NetworkState {
 }
 
 type SiteOnly = Exclude<Platform, Reseau>
-/** Réseaux absents du tableau des fonctionnalités : aucune validation de plateforme en attente. */
-const SITE_TABLE: Record<SiteOnly, { access: Acces; detail: string }> = {
+/** Réseaux absents du tableau des fonctionnalités. `badge` : libellé de la pastille quand il dit mieux que l'accès seul.
+ *  LinkedIn publie, mais ses statistiques attendent la validation de l'entreprise par LinkedIn. */
+const SITE_TABLE: Record<SiteOnly, { access: Acces; badge?: string; detail: string }> = {
   podcast: { access: 'oui', detail: 'Par flux RSS' },
-  linkedin: { access: 'oui', detail: 'Profil personnel' },
+  linkedin: { access: 'limite', badge: 'Sans statistiques', detail: 'Statistiques : validation LinkedIn en attente' },
 }
 
 const inTable = (p: Platform): p is Reseau => (PLATEFORMES as readonly Platform[]).includes(p)
@@ -49,7 +50,7 @@ export function networkState(p: Platform, a: Approvals = CURRENT_APPROVALS): Net
   const name = platformDef(p).label
   if (inTable(p)) return { platform: p, name, ...fromTable(p, a) }
   const row = SITE_TABLE[p]
-  return { platform: p, name, access: row.access, badge: ACCES_LABEL[row.access], detail: row.detail }
+  return { platform: p, name, access: row.access, badge: row.badge ?? ACCES_LABEL[row.access], detail: row.detail }
 }
 
 /** Les réseaux du registre, dans son ordre. */

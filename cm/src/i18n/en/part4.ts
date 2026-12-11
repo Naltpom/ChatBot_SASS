@@ -118,7 +118,8 @@ const EN: Record<string, string> = {
   'Envoyé à l’heure sur {n} compte.': 'Sent on time to {n} account.',
   'À terminer dans {app}': 'To finish in {app}',
   'Par flux RSS': 'Via RSS feed',
-  'Profil personnel': 'Personal profile',
+  'Sans statistiques': 'No stats',
+  'Statistiques : validation LinkedIn en attente': 'Stats: awaiting LinkedIn approval',
   'Recommencer': 'Start over',
 
   // Connexion, inscription, mot de passe oublié

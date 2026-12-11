@@ -56,12 +56,21 @@ test('TikTok : brouillon ou privé tant que l’audit est en revue, disponible e
   assert.equal(accepted.detail, null)
 })
 
-test('YouTube, LinkedIn et Podcast : disponibles quelles que soient les validations', () => {
+test('YouTube et Podcast : disponibles quelles que soient les validations', () => {
   for (const a of ALL) {
-    for (const p of ['youtube', 'linkedin', 'podcast'] as const) assert.equal(networkState(p, a).access, 'oui', p)
+    for (const p of ['youtube', 'podcast'] as const) assert.equal(networkState(p, a).access, 'oui', p)
   }
-  assert.equal(networkState('linkedin').detail, 'Profil personnel')
   assert.equal(networkState('podcast').detail, 'Par flux RSS')
+})
+
+test('LinkedIn : publie, sans statistiques, quelles que soient les validations Meta et TikTok', () => {
+  for (const a of ALL) {
+    const s = networkState('linkedin', a)
+    assert.equal(s.access, 'limite')
+    assert.equal(s.badge, 'Sans statistiques')
+    assert.equal(s.detail, 'Statistiques : validation LinkedIn en attente')
+    assert.ok(isOpen(s))
+  }
 })
 
 // Libellés passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
