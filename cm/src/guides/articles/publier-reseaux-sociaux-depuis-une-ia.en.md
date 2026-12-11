@@ -91,7 +91,7 @@ Several scheduling tools now have their own MCP server. From their public pages,
 
 On December 4, 2026, Planable, Iconosquare, Publer and Vista Social kept their AI assistant or MCP connection for paid plans. Chapote CM's server covers both scheduling (Content Manager) and comments and messages (Community Manager), and you choose per app between read-only and read-and-act access. Detailed comparisons: [Chapote CM vs Metricool](/en/alternatives/metricool), [vs Buffer](/en/alternatives/buffer) and [vs Hootsuite](/en/alternatives/hootsuite).
 
-Chapote CM is free during the beta. To try it with your assistant, [create your account](/inscription), connect your networks, then check whether the MCP tab is open for you.
+Chapote CM is free during the beta. To try it with your assistant, [create your account](/inscription), connect your networks, then open the MCP tab in Settings → AI & MCP.
 
 ## Frequently asked questions
 

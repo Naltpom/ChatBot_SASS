@@ -92,7 +92,7 @@ Plusieurs outils de programmation ont maintenant leur propre serveur MCP. D'apr�
 
 Au relevé du 4 décembre 2026, Planable, Iconosquare, Publer et Vista Social réservaient leur assistant IA ou leur connexion MCP à une offre payante. Le serveur de Chapote CM couvre à la fois la programmation (Content Manager) et les commentaires et messages (Community Manager), et tu choisis pour chaque app la lecture seule ou la lecture et les actions. Les comparaisons détaillées sont sur [Chapote CM ou Metricool](/alternatives/metricool), [Chapote CM ou Buffer](/alternatives/buffer) et [Chapote CM ou Hootsuite](/alternatives/hootsuite).
 
-Chapote CM est gratuit pendant la bêta. Si tu veux essayer avec ton assistant : [crée ton compte](/inscription), relie tes réseaux, puis regarde si l'onglet MCP est ouvert.
+Chapote CM est gratuit pendant la bêta. Si tu veux essayer avec ton assistant : [crée ton compte](/inscription), relie tes réseaux, puis ouvre l'onglet MCP dans Réglages → IA & MCP.
 
 ## Questions fréquentes
 
