@@ -3,7 +3,6 @@
 const EN: Record<string, string> = {
   // ---- En-tête et chiffres clés
   '{n} plateformes': '{n} platforms',
-  'chiffres relevés plusieurs fois par jour': 'figures collected several times a day',
   'Chiffres clés': 'Key figures',
   'Par rapport à la période d’avant, de même durée': 'Compared with the previous period of the same length',
   'dernier relevé': 'latest reading',

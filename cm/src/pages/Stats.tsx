@@ -294,9 +294,6 @@ export default function Stats() {
       <div className="page-head">
         <div>
           <h1>{t('Statistiques')}</h1>
-          <p>{d && d.totals.accounts > 0
-            ? `${d.totals.accounts > 1 ? t('{n} comptes', { n: d.totals.accounts }) : t('{n} compte', { n: d.totals.accounts })} · ${d.platforms.length > 1 ? t('{n} plateformes', { n: d.platforms.length }) : PLATFORM_LABEL[d.platforms[0]?.platform] ?? ''} · ${t('chiffres relevés plusieurs fois par jour')}`
-            : t('Chiffres relevés plusieurs fois par jour, sur les comptes affichés.')}</p>
         </div>
         <div className="row stats-actions" style={{ gap: 8 }}>
           <Seg label={t('Période')} value={days} onChange={setDays} options={[[7, t('{n} j', { n: 7 })], [30, t('{n} j', { n: 30 })], [90, t('{n} j', { n: 90 })], [365, t('1 an')]]} />
