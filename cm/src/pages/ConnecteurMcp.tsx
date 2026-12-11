@@ -168,6 +168,7 @@ export default function ConnecteurMcp() {
             <Link to={SETTINGS} className="lp-cta">{t('Ouvrir mes réglages IA & MCP')}</Link>
           </div>
           <nav className="fx-foot" aria-label={t('Légal')}>
+            <LangSwitch />
             <Link to={localPath('/')}>{t('Accueil')}</Link>
             <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
             <Link to={localPath('/vision')}>{t('Notre vision')}</Link>

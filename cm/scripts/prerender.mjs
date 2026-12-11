@@ -8,7 +8,7 @@
 //   dist/guides/…, dist/alternatives/…, dist/en/… → guides, pages « alternative » et leurs index, en français et en
 //     anglais (registre src/guides/guides.ts)
 //   dist/sitemap.xml           → plan du site : exactement ces pages, avec leurs versions (hreflang) et leur date
-//   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
+//   dist/app.html              → la coquille vide d'origine, en noindex : repli de nginx pour toutes les autres adresses
 // Chaque page : <html lang>, <title>, description, lien canonique, hreflang, Open Graph, JSON-LD, CSS de la page
 // (manifeste de Vite) ; en-têtes calculés par src/prerender.tsx (PAGE_META).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -63,8 +63,11 @@ function assetsOf(src) {
   return { css: [...css], js: file }
 }
 
-// La coquille d'origine, avant d'écraser index.html.
-writeFileSync(join(dist, 'app.html'), template)
+// La coquille d'origine, avant d'écraser index.html, en noindex : nginx la sert pour toute adresse sans page
+// pré-rendue (app, connexion, inscription, adresse inconnue), qu'un moteur ne doit pas garder. Les pages pré-rendues
+// partent de `template`, sans cette balise.
+const NOINDEX = '<meta name="robots" content="noindex" />'
+writeFileSync(join(dist, 'app.html'), replaceOnce(template, /\s*<\/head>/, `\n    ${NOINDEX}\n  </head>`, '</head>'))
 
 for (const [route, page] of Object.entries(PAGES)) {
   const m = PAGE_META[route]
@@ -112,6 +115,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   html = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`, '<title>')
   html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />`, 'meta description')
   html = replaceOnce(html, /\s*<\/head>/, `\n${head}\n  </head>`, "</head>")
+  if (html.includes('name="robots"')) throw new Error(`prerender : ${route} porte une balise robots`)
   html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root"><div data-prerender="${route}">${body}</div></div>`, '<div id="root">')
   const out = route === '/' ? join(dist, 'index.html') : join(dist, route.slice(1), 'index.html')
   mkdirSync(dirname(out), { recursive: true })

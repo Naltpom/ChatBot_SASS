@@ -189,6 +189,7 @@ export default function Fonctionnalites() {
           </div>
           <p className="fx-sources">{t('Sources : documentation des API de TikTok, YouTube, Instagram, Threads et Facebook ; consoles développeur des plateformes ; pages publiques des outils cités, lues le {date}. Mise à jour : {date}.', { date })}</p>
           <nav className="fx-foot" aria-label={t('Légal')}>
+            <LangSwitch />
             <Link to={localPath('/')}>{t('Accueil')}</Link>
             <Link to={localPath('/vision')}>{t('Notre vision')}</Link>
             <Link to={localPath('/connecteur-mcp')}>{t('Connecteur MCP pour assistants IA')}</Link>

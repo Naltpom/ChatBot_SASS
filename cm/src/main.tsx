@@ -17,7 +17,7 @@ import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
 import { isLegalPath, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
-import { AUTH_PATHS, EN_PAGES, frAddress, queryLang } from './public-pages'
+import { EN_PAGES, frAddress, queryLang } from './public-pages'
 import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from './guides/guides'
 import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
@@ -255,16 +255,6 @@ function Shell() {
     if ((base === '/' && !me) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
     document.title = `${TITLES[base] ? t(TITLES[base]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
-
-  // Connexion et inscription dans la langue de `?lang=` : même page que sans paramètre, rien de plus à indexer.
-  const authInLang = fromQuery !== null && AUTH_PATHS.includes(pathname)
-  useEffect(() => {
-    if (!authInLang) return
-    const m = document.createElement('meta')
-    m.name = 'robots'; m.content = 'noindex'
-    document.head.append(m)
-    return () => { m.remove() }
-  }, [authInLang])
 
   // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
   useEffect(() => { if (ready) setUser(me ? { id: me.id, is_superadmin: me.is_superadmin } : null) }, [ready, me?.id, me?.is_superadmin]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par id et is_superadmin, seuls champs envoyés : une relecture de la session (objet me neuf) ne renvoie rien à la mesure d'audience

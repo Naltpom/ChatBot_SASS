@@ -119,6 +119,7 @@ export default function Vision() {
             ? t('Audiences : ordres de grandeur publics. « Chez les autres outils » : relevé de 11 outils de programmation, détaillé sur la page Fonctionnalités. Mise à jour : {date}.', { date })
             : t('Audiences : ordres de grandeur publics. « Chez les autres outils » : relevé de 11 outils de programmation, détaillé sur la page Fonctionnalités.')}</p>
           <nav className="fx-foot" aria-label={t('Légal')}>
+            <LangSwitch />
             <Link to={localPath('/')}>{t('Accueil')}</Link>
             <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
             <Link to={localPath('/avis')}>{t('Donner mon avis')}</Link>

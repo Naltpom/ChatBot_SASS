@@ -109,6 +109,7 @@ export default function TypesPublication() {
             <Link to={localPath('/inscription')} className="lp-cta">{t('Créer mon compte')}</Link>
           </div>
           <nav className="fx-foot" aria-label={t('Légal')}>
+            <LangSwitch />
             <Link to={localPath('/')}>{t('Accueil')}</Link>
             <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
             <Link to={localPath('/vision')}>{t('Notre vision')}</Link>

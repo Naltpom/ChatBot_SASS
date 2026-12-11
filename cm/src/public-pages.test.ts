@@ -106,6 +106,12 @@ test('plan du site : pages uniques, langue de l’adresse, date, versions prése
   for (const g of guides) assert.ok(byPath.has(g.path), g.path)
 })
 
+test('plan du site : dates fixées dans le code, jamais après aujourd’hui (une date qui suit le build est ignorée)', () => {
+  const today = new Date().toISOString().slice(0, 10)
+  for (const e of entries) assert.ok(e.updated <= today, `${e.path} : lastmod ${e.updated} après le ${today}`)
+  assert.deepEqual(publicEntries(guides).map(e => e.updated), entries.map(e => e.updated), 'mêmes dates à chaque calcul')
+})
+
 test('plan du site : XML avec chaque adresse, sa date et ses versions', () => {
   const xml = sitemapXml(SITE, entries)
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9" xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml">/)
@@ -119,9 +125,12 @@ test('plan du site : XML avec chaque adresse, sa date et ses versions', () => {
   assert.ok(xml.includes(`<loc>${SITE}/</loc>`))
 })
 
-test('robots.txt ouvre les pages anglaises ; llms.txt cite leurs adresses', () => {
+test('robots.txt ouvre les pages anglaises et la connexion ; llms.txt cite leurs adresses', () => {
   const robots = publicFile('robots.txt')
   for (const rule of ['/en$', '/en/']) assert.match(robots, new RegExp(`^Allow: ${rule.replace('$', '\\$')}$`, 'm'))
+  // Connexion et inscription : servies en noindex (dist/app.html) ; bloquées ici, Google ne lirait pas ce noindex.
+  const disallowed = [...robots.matchAll(/^Disallow: (\S+)$/gm)].map(([, p]) => p)
+  for (const p of AUTH_PATHS) assert.ok(!disallowed.some(d => p.startsWith(d.replace(/\*.*$/, ''))), `${p} bloquée par robots.txt`)
   const llms = publicFile('llms.txt')
   for (const p of PAGE_PAIRS) assert.ok(llms.includes(`(${SITE}${p.en})`), `llms.txt : ${p.en}`)
 })
