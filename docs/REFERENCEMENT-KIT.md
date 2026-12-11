@@ -526,8 +526,8 @@ Vérifié en production : `POST https://cm.chapote.fr/mcp` sans jeton répond 40
 découverte répond avec la ressource `https://cm.chapote.fr/mcp`.
 
 **Accès** : le connecteur sert à un compte de la bêta dont l'interrupteur « MCP disponible » est allumé
-(`api/src/services/cm_features.py`, `mcp_enabled`, éteint par défaut, allumé par Nathan depuis le profil de la
-personne dans l'administration) ; une personne en liste d'attente voit une page de refus. Le MCP est ouvert à tous les
+(`api/src/services/cm_features.py`, `mcp_enabled`), allumé d'office à l'activation du compte et réglable depuis le
+profil de la personne dans l'administration ; une personne en liste d'attente voit une page de refus. Le MCP est ouvert à tous les
 comptes de la bêta : la condition pour publier dans le registre et les annuaires est remplie. Mention à employer
 partout : « inclus pour les comptes de la bêta » / « included for beta accounts ».
 
