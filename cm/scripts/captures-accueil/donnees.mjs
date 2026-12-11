@@ -51,11 +51,14 @@ const ACCOUNTS = [
   account('tiktok', 11, 'Maison Brindille', 'maisonbrindille', '#c93f17', [1], stats(18400, 412000, 36100, 96, 230, 18500)),
   account('youtube', 21, 'Maison Brindille', 'maisonbrindille', '#c93f17', [1], stats(6200, 238000, 9100, 74, 41, 7400), { long_uploads: true }),
   account('podcast', 51, 'Brindille, le podcast', 'brindille-podcast', '#6d28d9', [1], stats(null, 9400, null, 22, null, 640)),
-  account('linkedin', 61, 'Maison Brindille', 'maison-brindille', '#c93f17', [1], stats(2300, 31000, 1200, 38, 18, 1900)),
+  // LinkedIn publie mais ne fournit aucun chiffre : relevé du jour sans valeur, comme l'adaptateur de l'API.
+  account('linkedin', 61, 'Maison Brindille', 'maison-brindille', '#c93f17', [1], stats(null, null, null, null, null, null), { stats_available: false }),
   account('tiktok', 12, 'Sentiers & Cie', 'sentiersetcie', '#2f6b3a', [2], stats(7400, 151000, 12800, 61, 95, 6200)),
   account('youtube', 22, 'Sentiers & Cie', 'sentiersetcie', '#2f6b3a', [2], stats(3100, 97000, 4300, 40, 22, 3100)),
 ]
 const byKey = Object.fromEntries(ACCOUNTS.map(a => [`${a.platform}:${a.id}`, a]))
+/** Comptes qui ont des chiffres : les seuls présents dans les statistiques. */
+const MEASURED = ACCOUNTS.filter(a => a.stats_available)
 
 const GROUPS = [
   { id: 1, org_id: null, name: 'Maison Brindille', color: 'orange', mine: true, owner_name: null, description: 'Boulangerie et café',
@@ -123,7 +126,7 @@ const calendarItems = () => POSTS.flatMap(p => p.on.map((key, i) => {
 }))
 
 const calendarDays = () => [7, 8, 9, 10, 11, 12, 13].map(d => ({
-  day: `2026-12-${String(d).padStart(2, '0')}`, followers: d <= 9 ? 37400 + d * 60 : null, views: d <= 9 ? 939000 + d * 4200 : null,
+  day: `2026-12-${String(d).padStart(2, '0')}`, followers: d <= 9 ? 35100 + d * 60 : null, views: d <= 9 ? 939000 + d * 4200 : null,
   followers_delta: d <= 9 ? 58 + d * 3 : null, views_delta: d <= 9 ? 4100 + d * 150 : null,
 }))
 
@@ -149,17 +152,17 @@ const VIDEOS = [
   }
 })
 
-const PLATFORM_SHARE = { tiktok: 0.62, youtube: 0.33, linkedin: 0.04, podcast: 0.01 }
+const PLATFORM_SHARE = { tiktok: 0.64, youtube: 0.35, podcast: 0.01 }
 const series = days => Array.from({ length: days }, (_, i) => {
   const ms = NOW_MS - (days - 1 - i) * DAY
   const wave = 1 + 0.35 * Math.sin(i / 2.2) + (i % 7 === 5 ? 0.4 : 0)
   const gained = Math.round(9800 * wave * (0.8 + i / days / 2))
   const views = 820_000 + i * 10_500
   const by = Object.fromEntries(Object.entries(PLATFORM_SHARE).map(([p, k]) => [p, {
-    views: Math.round(views * k), followers: p === 'podcast' ? null : Math.round(37_000 * k + i * 9 * k),
+    views: Math.round(views * k), followers: p === 'podcast' ? null : Math.round(34_700 * k + i * 9 * k),
     views_gained: Math.round(gained * k), followers_gained: p === 'podcast' ? null : Math.round(70 * wave * k), posts: i % 3 === 0 ? 1 : 0, posts_gained: Math.floor(i / 3),
   }]))
-  return { day: isoDay(ms), views, followers: 37_000 + i * 15, views_gained: gained, followers_gained: Math.round(70 * wave),
+  return { day: isoDay(ms), views, followers: 34_700 + i * 15, views_gained: gained, followers_gained: Math.round(70 * wave),
     posts: i % 2 === 0 ? 2 : 1, posts_gained: Math.floor(i * 1.5), by_platform: by }
 })
 
@@ -172,14 +175,13 @@ const row = (posts, views, likes, comments, shares, saves, followers, followersD
 const METRICS = {
   tiktok: ['followers', 'views', 'likes', 'comments', 'shares'], youtube: ['followers', 'views', 'likes', 'comments'],
   instagram: ['followers', 'views', 'likes', 'comments', 'shares', 'saves'], threads: ['followers', 'views', 'likes', 'comments', 'shares'],
-  facebook: ['followers', 'views', 'likes', 'comments'], podcast: ['views'], linkedin: ['followers', 'views', 'likes', 'comments'],
+  facebook: ['followers', 'views', 'likes', 'comments'], podcast: ['views'], linkedin: [],
 }
 
 function detailedStats(days) {
   const accounts = [
     { ...row(14, 196_000, 17_200, 690, 1500, null, 18_400, 230), platform: 'tiktok', id: 11 },
     { ...row(9, 88_000, 3600, 270, null, null, 6200, 41), platform: 'youtube', id: 21 },
-    { ...row(8, 14_100, 610, 44, null, null, 2300, 18), platform: 'linkedin', id: 61 },
     { ...row(4, 4200, null, null, null, null, null, null), platform: 'podcast', id: 51 },
     { ...row(10, 71_000, 6100, 240, 420, null, 7400, 95), platform: 'tiktok', id: 12 },
     { ...row(6, 44_500, 2300, 120, null, null, 3100, 22), platform: 'youtube', id: 22 },
@@ -187,7 +189,7 @@ function detailedStats(days) {
   const sum = (list, k) => list.some(r => r[k] != null) ? list.reduce((s, r) => s + (r[k] ?? 0), 0) : null
   const total = list => row(sum(list, 'posts'), sum(list, 'views'), sum(list, 'likes'), sum(list, 'comments'), sum(list, 'shares'),
     sum(list, 'saves'), sum(list, 'followers'), sum(list, 'followers_delta'))
-  const platforms = ['tiktok', 'youtube', 'linkedin', 'podcast'].map(p => {
+  const platforms = ['tiktok', 'youtube', 'podcast'].map(p => {
     const list = accounts.filter(r => r.platform === p)
     return { ...total(list), platform: p, accounts: list.length, metrics: METRICS[p] }
   })
@@ -197,7 +199,7 @@ function detailedStats(days) {
       platforms: [...new Set(list.map(r => r.platform))] }
   })
   const posts = Array.from({ length: 48 }, (_, i) => ({
-    platform: ['tiktok', 'youtube', 'tiktok', 'linkedin'][i % 4],
+    platform: ['tiktok', 'youtube', 'tiktok', 'podcast'][i % 4],
     published_at: new Date(NOW_MS - (i % days) * DAY - ((i * 5) % 12) * 3_600_000 + (i % 3 === 0 ? 9 : 0) * 3_600_000).toISOString(),
     views: 2000 + ((i * 7919) % 9000) + (i % 5 === 0 ? 12_000 : 0), interactions: 150 + ((i * 131) % 700),
   }))
@@ -207,9 +209,9 @@ function detailedStats(days) {
 function overview(days) {
   const s = series(days)
   return {
-    days, series: s, accounts: ACCOUNTS, top_videos: VIDEOS.slice(0, 3),
-    totals: { views: s.at(-1).views, followers: s.at(-1).followers, likes: 39_800, views_gained: s.reduce((n, p) => n + p.views_gained, 0),
-      followers_gained: s.reduce((n, p) => n + p.followers_gained, 0), accounts: ACCOUNTS.length, upcoming: 12, published: 51, failed_recent: 0 },
+    days, series: s, accounts: MEASURED, top_videos: VIDEOS.slice(0, 3),
+    totals: { views: s.at(-1).views, followers: s.at(-1).followers, likes: 39_200, views_gained: s.reduce((n, p) => n + p.views_gained, 0),
+      followers_gained: s.reduce((n, p) => n + p.followers_gained, 0), accounts: MEASURED.length, upcoming: 12, published: 43, failed_recent: 0 },
   }
 }
 
