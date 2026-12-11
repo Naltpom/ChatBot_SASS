@@ -9,6 +9,7 @@
     "lint:prune": "eslint --prune-suppressions",
     "build": "tsc && vite build && vite build --ssr src/prerender.tsx && node scripts/prerender.mjs",
     "preview": "vite preview",
+    "captures": "node scripts/captures-accueil.mjs",
     "i18n:check": "node scripts/i18n-check.mjs",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\""
   },
@@ -32,6 +33,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-unicorn": "80.0.0",
     "globals": "17.15.0",
+    "playwright": "^1.52.0",
     "typescript": "^5.3.3",
     "typescript-eslint": "8.74.0",
     "vite": "^5.0.12"
