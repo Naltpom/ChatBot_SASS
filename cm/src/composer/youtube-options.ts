@@ -3,7 +3,7 @@
 // playlists, les fichiers de sous-titres (envoyés une fois la cible créée) et le relevé de la chaîne.
 import {
   captionProblem, defaults, fromApi, isLongVideo, longVideosOn, toApi, youtubeProblems,
-  type LongUploads, type YouTubeConfig, type YouTubeOpts as CoreOpts, type YouTubePlaylistRef,
+  type LongUploads, type YouTubeConfig, type YouTubeFormat, type YouTubeOpts as CoreOpts, type YouTubePlaylistRef,
 } from '../core/youtube.ts'
 
 export interface CaptionPick { language: string; file: File }
@@ -40,8 +40,9 @@ export const youtubeToApi = (o: YouTubeOpts): Record<string, unknown> => toApi(t
 
 export interface YouTubeCtx { duration: number | null | undefined; config: YouTubeConfig | null | undefined }
 
-/** Vidéo longue que le serveur accepte : miniature choisie, libellé « Vidéo » au lieu de « Short ». */
-export const isLongUpload = ({ duration, config }: YouTubeCtx): boolean => longVideosOn(config) && isLongVideo(duration, config)
+/** Vidéo longue que le serveur accepte (choisie, ou imposée par la durée) : miniature choisie, libellé « Vidéo ». */
+export const isLongUpload = ({ duration, config, format }: YouTubeCtx & { format?: YouTubeFormat }): boolean =>
+  longVideosOn(config) && isLongVideo(duration, config, format)
 
 /** Fichiers de sous-titres refusés : format et poids (core), langue absente ou en double. Clés françaises. */
 export function captionsProblems(captions: readonly CaptionPick[]): string[] {

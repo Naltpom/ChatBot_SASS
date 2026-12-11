@@ -23,7 +23,7 @@ import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, epi
 import { threadsKindDetails } from '../core/threads-kinds.ts'
 import {
   YT_TITLE_MAX, categoryLabel, defaults as youtubeDefaults, fromApi as youtubeFromApi, isLongVideo, toApi as youtubeToApi, visibilityChoices,
-  visibilityLabel, youtubeProblems, type LongUploads, type YouTubeOpts,
+  visibilityLabel, youtubeProblems, type LongUploads, type YouTubeFormat, type YouTubeOpts,
 } from '../core/youtube.ts'
 
 export * from '../core/platforms.ts'
@@ -88,8 +88,9 @@ export const linkedinText = (o: Pick<LinkedInOpts, 'text'>, caption: string, tit
 export const FACEBOOK_FORMAT: Record<string, string> = { auto: 'Automatique', reel: 'Reel', video: 'Vidéo classique' }
 /** Visibilités YouTube du Composer : la sortie est l'heure de la cible, pas une visibilité « planifiée ». */
 export const YT_PRIVACY = visibilityChoices(true)
-/** Format d'une vidéo YouTube (clé i18n) : vidéo longue au-delà de la limite des Shorts. */
-export const youtubeFormat = (duration: number | null | undefined, config?: Config | null) => (isLongVideo(duration, config) ? 'Vidéo' : 'Short')
+/** Format d'une vidéo YouTube (clé i18n) : celui choisi, sinon vidéo longue au-delà de la limite des Shorts. */
+export const youtubeFormat = (duration: number | null | undefined, config?: Config | null, format?: YouTubeFormat) =>
+  (isLongVideo(duration, config, format) ? 'Vidéo' : 'Short')
 
 /** Pseudos des collaborateurs Instagram (séparés par virgules ou espaces, sans @). */
 export const parseCollaborators = (s: string) => [...new Set(s.split(/[\s,;]+/).map(x => x.trim().replace(/^@/, '')).filter(Boolean))]
@@ -370,13 +371,14 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       problems: (y: YouTubeOpts, s) => youtubeProblems(y, { duration: s.duration, config: s.config, longUploads: s.longUploads }),
       needsOptions: (y: YouTubeOpts) => !y.kids,
       recap: (y: YouTubeOpts, common, extra) => [
+        ['Format', youtubeFormat(extra.duration, extra.config, y.format)],
         ['Titre', (y.title || common.title).trim() || '—'],
         ['Description', (y.description || common.caption).trim() || '—'],
         ['Visibilité', visibilityLabel(y.visibility)],
         ['Catégorie', categoryLabel(y.category)],
         ['Pour les enfants', y.kids ? yes(y.kids === 'yes') : 'à indiquer'],
         ['Contenu IA', yes(y.synthetic)],
-        ['Miniature', extra.coverImage && isLongVideo(extra.duration, extra.config) ? 'image choisie' : 'choisie par YouTube'],
+        ['Miniature', extra.coverImage && isLongVideo(extra.duration, extra.config, y.format) ? 'image choisie' : 'choisie par YouTube'],
       ],
       applyCommon: (o: YouTubeOpts, c) => ({ ...o, kids: c.kids, synthetic: c.ai }),
       asksKids: true,

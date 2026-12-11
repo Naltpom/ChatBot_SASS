@@ -8,7 +8,7 @@ import {
   youtubeFormat, type LinkedInOpts, type PodcastOpts, type ProblemContext, type YouTubeOpts,
 } from './platforms.ts'
 import {
-  YT_CATEGORIES, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
+  YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
 } from '../core/youtube.ts'
 import type { Config } from './api'
 import { kindAllows } from '../features/planning/compose.ts'
@@ -193,6 +193,21 @@ test('YouTube : vidéo de 10 min acceptée et présentée comme une vidéo, pas 
   assert.ok(!YT_PRIVACY.some(([v]) => v === 'scheduled'))
 })
 
+test('YouTube : format choisi, repris dans le récapitulatif et la miniature', () => {
+  const c = APP_PLATFORMS.youtube.composer
+  const y: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), kids: 'no' }
+  const recap = (o: YouTubeOpts, duration: number) =>
+    Object.fromEntries(c.recap(o, { title: 'T', caption: '' }, { kind: 'video', coverImage: true, duration, config: youtubeConfig }))
+  assert.equal(recap(y, 60).Format, 'Short')
+  assert.equal(recap(y, 600).Format, 'Vidéo')
+  assert.equal(recap({ ...y, format: 'long' }, 60).Format, 'Vidéo')
+  assert.equal(recap({ ...y, format: 'long' }, 60).Miniature, 'image choisie')
+  assert.equal(youtubeFormat(60, youtubeConfig, 'long'), 'Vidéo')
+  assert.deepEqual(c.problems({ ...y, format: 'short' }, youtubeCtx(600, youtubeConfig)), ['un Short dure 3 min au plus : choisissez « Vidéo ».'])
+  assert.deepEqual(c.problems({ ...y, format: 'long' }, youtubeCtx(60, youtubeConfig)), [])
+  assert.equal(c.toApi({ ...y, format: 'long' }, { kind: 'video' }).format, 'long')
+})
+
 test('YouTube : plus de 15 min refusées sur une chaîne non vérifiée, acceptées sur une chaîne pas encore relevée', () => {
   const c = APP_PLATFORMS.youtube.composer
   const y: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), kids: 'no' }
@@ -213,8 +228,9 @@ test('YouTube : libellés et messages du code commun traduits en anglais', () =>
   const bad: YouTubeOpts = { ...c.defaults({ platform: 'youtube' }), title: '<'.repeat(101), description: 'é'.repeat(2501), tags: 'x'.repeat(501),
     language: 'français', visibility: 'scheduled', playlists: Array.from({ length: 6 }, (_, i) => ({ title: String(i) })) }
   const config: YouTubeConfig = youtubeConfig
-  const problems = [...youtubeProblems(bad, { duration: 50000, config }), durationProblem(1000, config, 'eligible'), durationProblem(200, {}, null)]
-  const labels = [...[...YT_PRIVACY, ...YT_LICENSES, ...YT_CATEGORIES].map(([, l]) => l), ...YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT,
+  const problems = [...youtubeProblems(bad, { duration: 50000, config }), durationProblem(1000, config, 'eligible'), durationProblem(200, {}, null),
+    durationProblem(200, config, null, 'short')]
+  const labels = [...[...YT_PRIVACY, ...YT_LICENSES, ...YT_CATEGORIES, ...YT_FORMATS].map(([, l]) => l), ...YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, YT_FORMAT_HINT,
     youtubeFormat(600, youtubeConfig), youtubeFormat(60, youtubeConfig)]
   for (const k of [...labels, ...problems.flatMap(p => (p ? [p, `{account} : ${p}`] : []))]) assert.ok(keys.has(k), k)
 })

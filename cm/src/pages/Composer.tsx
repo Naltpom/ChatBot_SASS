@@ -622,7 +622,7 @@ export default function Composer() {
                        onChange={e => onFile(e.target.files?.[0] || null)} />
               </label>
             </div>
-            {!hasVideo && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('MP4 ou MOV, vertical, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })}</span>}
+            {!hasVideo && <span className="tiny muted" style={{ textAlign: 'center' }}>{t('MP4 ou MOV, vertical ou horizontal, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })}</span>}
             </>}
           </section>
 

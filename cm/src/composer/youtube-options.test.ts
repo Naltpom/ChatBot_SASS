@@ -51,6 +51,16 @@ test('vidéo longue : seulement si le serveur l’accepte et au-delà de la limi
   assert.equal(isLongUpload({ duration: null, config: LONG_CONFIG }), false)
 })
 
+test('format choisi : vidéo à 3 min ou moins, Short refusé au-delà, ignoré sans vidéo longue', () => {
+  assert.equal(isLongUpload({ duration: 60, config: LONG_CONFIG, format: 'long' }), true)
+  assert.equal(isLongUpload({ duration: 60, config: SHORT_CONFIG, format: 'long' }), false)
+  assert.equal(isLongUpload({ duration: 600, config: LONG_CONFIG, format: 'short' }), false)
+  assert.deepEqual(problemsOf(opts({ format: 'short' }), { duration: 600, config: LONG_CONFIG }), ['un Short dure 3 min au plus : choisissez « Vidéo ».'])
+  assert.deepEqual(problemsOf(opts({ format: 'long' }), { duration: 60, config: LONG_CONFIG }), [])
+  assert.equal(youtubeToApi(opts({ format: 'long' })).format, 'long')
+  assert.equal(youtubeFromApi({ format: 'short' }, opts()).format, 'short')
+})
+
 test('10 min sur une chaîne non relevée : acceptée ; plus de 15 min sur une chaîne non vérifiée : refusée', () => {
   assert.deepEqual(problemsOf(opts(), { duration: 600, config: LONG_CONFIG }), [])
   assert.deepEqual(problemsOf(opts({ longUploads: 'eligible' }), { duration: 16 * 60, config: LONG_CONFIG }),

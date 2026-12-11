@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { targetCaptionsPath } from './api-paths.ts'
 import {
-  canReplaceVideo, captionProblem, captionStatus, defaults, durationProblem, firstCommentStatus, fromApi, isLongVideo, onlineEditable,
+  canReplaceVideo, captionProblem, captionStatus, chosenFormat, defaults, durationProblem, formatAsked, formatChoices, firstCommentStatus, fromApi, isLongVideo, onlineEditable,
   playlistStatus, studioUrl, tagsLength, toApi, uploadStatuses, uploadStep, visibilityChoices, youtubeProblems, youtubeUpload, YT_PLAYLISTS_MAX,
 } from './youtube.ts'
 import type { YouTubeConfig, YouTubeOpts } from './youtube.ts'
@@ -12,7 +12,7 @@ const SHORTS_ONLY: YouTubeConfig = { youtube_max_duration_sec: 180 }
 
 const full: YouTubeOpts = {
   title: 'Blanche-Neige, le conte en entier', description: '00:00 Début\n05:12 Le miroir', tags: 'conte, grimm, histoire du soir',
-  category: '24', language: 'fr', audioLanguage: 'fr-FR', visibility: 'scheduled', publishAt: '2027-01-04T20:30:00Z',
+  category: '24', language: 'fr', audioLanguage: 'fr-FR', visibility: 'scheduled', format: 'long', publishAt: '2027-01-04T20:30:00Z',
   license: 'creativeCommon', embeddable: false, publicStats: false, kids: 'no', synthetic: true, recordingDate: '2026-11-30',
   paidPlacement: true, notify: false, playlists: [{ id: 'PL123' }, { title: 'Contes en entier' }], firstComment: 'Quel conte ensuite ?',
 }
@@ -39,12 +39,57 @@ test('durée : serveur sans vidéo longue, Shorts seulement', () => {
   assert.equal(isLongVideo(null, LONG), false)
 })
 
+test('format : au choix jusqu’à la limite des Shorts, vidéo au-delà, Short seul sans vidéo longue', () => {
+  assert.equal(formatChoices(60, LONG), 'ask')
+  assert.equal(formatChoices(180, LONG), 'ask')
+  assert.equal(formatChoices(null, LONG), 'ask')
+  assert.equal(formatChoices(181, LONG), 'long')
+  assert.equal(formatChoices(60, SHORTS_ONLY), 'short')
+  assert.equal(formatChoices(600, SHORTS_ONLY), 'short')
+  assert.equal(formatChoices(60, null), 'short')
+  assert.equal(chosenFormat('auto', 'ask'), 'short')
+  assert.equal(chosenFormat('long', 'ask'), 'long')
+  assert.equal(chosenFormat('short', 'ask'), 'short')
+  assert.equal(chosenFormat('auto', 'long'), 'long')
+  assert.equal(chosenFormat('short', 'long'), 'short')
+  assert.equal(chosenFormat('long', 'short'), 'short')
+  assert.equal(formatAsked('auto', 'ask'), true)
+  assert.equal(formatAsked('auto', 'long'), false)
+  assert.equal(formatAsked('short', 'long'), true)
+  assert.equal(formatAsked('long', 'short'), false)
+})
+
+test('format : vidéo longue choisie à 3 min ou moins, Short refusé au-delà', () => {
+  assert.equal(isLongVideo(60, LONG, 'long'), true)
+  assert.equal(isLongVideo(null, LONG, 'long'), true)
+  assert.equal(isLongVideo(600, LONG, 'short'), false)
+  assert.equal(isLongVideo(60, LONG, 'auto'), false)
+  assert.equal(isLongVideo(600, LONG, 'auto'), true)
+  const tooLong = 'un Short dure 3 min au plus : choisissez « Vidéo ».'
+  assert.equal(durationProblem(181, LONG, 'allowed', 'short'), tooLong)
+  assert.equal(durationProblem(180, LONG, 'allowed', 'short'), null)
+  assert.equal(durationProblem(60, LONG, 'allowed', 'long'), null)
+  assert.equal(durationProblem(181, SHORTS_ONLY, null, 'short'), 'vidéo trop longue pour un Short (3 min au plus).')
+  assert.deepEqual(youtubeProblems({ ...full, format: 'short' }, { duration: 600, config: LONG, longUploads: 'allowed' }), [tooLong])
+  assert.deepEqual(youtubeProblems({ ...full, format: 'long' }, { duration: 60, config: LONG, longUploads: 'allowed' }), [])
+})
+
+test('format : lu et écrit comme l’API, absent ou null pour l’automatique', () => {
+  assert.equal(fromApi({ format: 'short' }).format, 'short')
+  assert.equal(fromApi({ format: 'long' }).format, 'long')
+  assert.equal(fromApi({ format: null }, { ...defaults(), format: 'long' }).format, 'auto')
+  assert.equal(fromApi({}, { ...defaults(), format: 'long' }).format, 'long')
+  assert.equal(fromApi({ format: 'vertical' }).format, 'auto')
+  assert.equal(toApi({ ...defaults(), format: 'short' }).format, 'short')
+  assert.equal('format' in toApi(defaults()), false)
+})
+
 test('aller-retour fromApi / toApi de toutes les options', () => {
   const api = toApi(full)
   assert.deepEqual(api, {
     title: 'Blanche-Neige, le conte en entier', description: '00:00 Début\n05:12 Le miroir', tags: ['conte', 'grimm', 'histoire du soir'],
     category_id: '24', default_language: 'fr', default_audio_language: 'fr-FR', privacy_status: 'public',
-    publish_at: '2027-01-04T20:30:00Z', license: 'creativeCommon', embeddable: false, public_stats_viewable: false,
+    publish_at: '2027-01-04T20:30:00Z', format: 'long', license: 'creativeCommon', embeddable: false, public_stats_viewable: false,
     made_for_kids: false, synthetic_media: true, recording_date: '2026-11-30', paid_product_placement: true,
     notify_subscribers: false, playlists: [{ id: 'PL123' }, { title: 'Contes en entier' }], first_comment: 'Quel conte ensuite ?',
   })
@@ -67,6 +112,7 @@ test('toApi : champs vides à null, « planifiée » = publique + date', () => {
   assert.equal(api.recording_date, null)
   assert.equal(api.first_comment, null)
   assert.equal(api.made_for_kids, null)
+  assert.equal('format' in api, false)
   assert.deepEqual(api.playlists, [])
 })
 
@@ -130,6 +176,12 @@ test('après la sortie : heure et « Prévenir les abonnés » non modifiables',
   assert.equal(onlineEditable('notify_subscribers', false), true)
   assert.equal(onlineEditable('notify_subscribers', false, true), false)
   assert.equal(onlineEditable('scheduled_at', false, true), true)
+})
+
+test('format figé dès l’envoi de la vidéo à YouTube', () => {
+  assert.equal(onlineEditable('format', false, false), true)
+  assert.equal(onlineEditable('format', false, true), false)
+  assert.equal(onlineEditable('format', true), false)
 })
 
 test('remplacement de la vidéo refusé dès qu’une cible est partie', () => {

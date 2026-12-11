@@ -40,7 +40,7 @@ export function youtubeTargetView(item: YouTubeTargetInput, ctx: YouTubeTargetCt
   const scheduled = item.status === 'SCHEDULED'
   const features = ctx.config?.features
   const edit = ctx.canEdit && features?.youtube_edit === true
-  const long = ctx.video && isLongVideo(ctx.duration, ctx.config)
+  const long = ctx.video && isLongVideo(ctx.duration, ctx.config, fromApi(item.options || {}).format)
   const { captions, playlists, firstComment } = uploadStatuses(upload)
   return {
     released, uploaded: released || !!upload?.state || !!upload?.video_id,

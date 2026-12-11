@@ -21,6 +21,10 @@ export type YouTubeLicense = 'youtube' | 'creativeCommon'
 export type YouTubeKids = '' | 'yes' | 'no'
 /** Relevé de la chaîne (GET /accounts → long_uploads) ; null : pas encore relevé. */
 export type LongUploads = 'allowed' | 'eligible' | 'disallowed' | null
+/** 'auto' : Short jusqu'à la limite des Shorts, vidéo longue au-delà. */
+export type YouTubeFormat = 'auto' | 'short' | 'long'
+/** Format à demander ('ask' : Short ou vidéo au choix), sinon celui qu'impose la durée ou le serveur. */
+export type YouTubeFormatChoice = 'ask' | 'short' | 'long'
 /** Playlist par son id YouTube, ou par son titre (créée si la chaîne ne l'a pas). */
 export type YouTubePlaylistRef = { id: string } | { title: string }
 
@@ -28,6 +32,7 @@ export interface YouTubeOpts {
   title: string; description: string; tags: string; category: string
   language: string; audioLanguage: string
   visibility: YouTubeVisibility
+  format: YouTubeFormat
   /** Date de sortie (ISO) d'une vidéo « planifiée » ; ignorée pour les autres visibilités. */
   publishAt: string
   license: YouTubeLicense; embeddable: boolean; publicStats: boolean
@@ -64,6 +69,8 @@ export const YT_STUDIO_ONLY: readonly string[] = [
 ]
 export const YT_STUDIO_ONLY_HINT = 'L’API de YouTube ne permet pas de les régler : à faire dans YouTube Studio.'
 export const YT_NOTIFY_FROZEN_HINT = 'Fixé à l’envoi de la vidéo : YouTube ne permet plus de le changer.'
+export const YT_FORMATS: readonly [Exclude<YouTubeFormat, 'auto'>, string][] = [['short', 'Short'], ['long', 'Vidéo']]
+export const YT_FORMAT_HINT = 'YouTube range lui-même en Short toute vidéo verticale ou carrée de 3 min au plus, même en « Vidéo ».'
 
 export const visibilityLabel = (v: string): string => YT_VISIBILITIES.find(([k]) => k === v)?.[1] ?? v
 export const licenseLabel = (v: string): string => YT_LICENSES.find(([k]) => k === v)?.[1] ?? v
@@ -74,7 +81,7 @@ export const visibilityChoices = (released: boolean): readonly [YouTubeVisibilit
 
 export const defaults = (): YouTubeOpts => ({
   title: '', description: '', tags: '', category: YT_DEFAULT_CATEGORY, language: '', audioLanguage: '',
-  visibility: 'public', publishAt: '', license: 'youtube', embeddable: true, publicStats: true, kids: '',
+  visibility: 'public', format: 'auto', publishAt: '', license: 'youtube', embeddable: true, publicStats: true, kids: '',
   synthetic: false, recordingDate: '', paidPlacement: false, notify: true, playlists: [], firstComment: '',
 })
 
@@ -82,6 +89,7 @@ const str = (x: unknown) => (typeof x === 'string' ? x : undefined)
 const bool = (x: unknown) => (typeof x === 'boolean' ? x : undefined)
 const isPrivacy = (x: unknown): x is YouTubePrivacy => x === 'public' || x === 'unlisted' || x === 'private'
 const isLicense = (x: unknown): x is YouTubeLicense => x === 'youtube' || x === 'creativeCommon'
+const isFormat = (x: unknown): x is YouTubeFormat => x === 'short' || x === 'long'
 
 function playlistsFromApi(v: unknown): YouTubePlaylistRef[] | undefined {
   if (!Array.isArray(v)) return undefined
@@ -103,6 +111,7 @@ export function fromApi(v: Record<string, unknown>, b: YouTubeOpts = defaults())
     category: category ?? b.category,
     language: str(v.default_language) ?? b.language, audioLanguage: str(v.default_audio_language) ?? b.audioLanguage,
     visibility: publishAt ? 'scheduled' : privacy ?? b.visibility, publishAt: publishAt ?? b.publishAt,
+    format: isFormat(v.format) ? v.format : v.format === null ? 'auto' : b.format,
     license: isLicense(v.license) ? v.license : b.license,
     embeddable: bool(v.embeddable) ?? b.embeddable, publicStats: bool(v.public_stats_viewable) ?? b.publicStats,
     kids: typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : b.kids,
@@ -117,7 +126,7 @@ export const splitTags = (tags: string): string[] => tags.split(',').map(s => s.
 
 /** Saisie → options de l'API. Un champ vide part à null : l'API revient au texte commun du post ou au réglage de la
  *  chaîne (PATCH /targets fusionne les options, une clé absente n'y changerait rien). Public enfant non indiqué : null,
- *  que l'API refuse comme le composeur. */
+ *  que l'API refuse comme le composeur. Format automatique : absent, la saisie ne revient jamais à l'automatique. */
 export function toApi(y: YouTubeOpts): Record<string, unknown> {
   const scheduled = y.visibility === 'scheduled'
   return {
@@ -125,6 +134,7 @@ export function toApi(y: YouTubeOpts): Record<string, unknown> {
     tags: splitTags(y.tags), category_id: y.category,
     default_language: y.language.trim() || null, default_audio_language: y.audioLanguage.trim() || null,
     privacy_status: scheduled ? 'public' : y.visibility, publish_at: scheduled ? y.publishAt || null : null,
+    ...(y.format === 'auto' ? {} : { format: y.format }),
     license: y.license, embeddable: y.embeddable, public_stats_viewable: y.publicStats,
     made_for_kids: y.kids ? y.kids === 'yes' : null, synthetic_media: y.synthetic, recording_date: y.recordingDate || null,
     paid_product_placement: y.paidPlacement, notify_subscribers: y.notify,
@@ -137,13 +147,15 @@ export function toApi(y: YouTubeOpts): Record<string, unknown> {
 export const longVideosOn = (config: YouTubeConfig | null | undefined): boolean =>
   config?.features?.youtube_long === true || typeof config?.youtube_long_max_duration_sec === 'number'
 
-/** Durée refusée par YouTube pour cette chaîne, ou null. Chaîne pas encore relevée : la limite des chaînes non
- *  vérifiées ne s'applique pas, YouTube tranche à l'envoi. */
-export function durationProblem(duration: number | null | undefined, config: YouTubeConfig | null | undefined, longUploads: LongUploads | undefined): string | null {
+const shortMax = (config: YouTubeConfig | null | undefined): number => config?.youtube_max_duration_sec || YT_SHORT_MAX_SEC
+
+/** Durée refusée par YouTube pour cette chaîne et ce format, ou null. Chaîne pas encore relevée : la limite des chaînes
+ *  non vérifiées ne s'applique pas, YouTube tranche à l'envoi. */
+export function durationProblem(duration: number | null | undefined, config: YouTubeConfig | null | undefined, longUploads: LongUploads | undefined,
+  format: YouTubeFormat = 'auto'): string | null {
   if (duration == null) return null
-  if (!longVideosOn(config)) {
-    return duration > (config?.youtube_max_duration_sec || YT_SHORT_MAX_SEC) ? 'vidéo trop longue pour un Short (3 min au plus).' : null
-  }
+  if (!longVideosOn(config)) return duration > shortMax(config) ? 'vidéo trop longue pour un Short (3 min au plus).' : null
+  if (format === 'short' && duration > shortMax(config)) return 'un Short dure 3 min au plus : choisissez « Vidéo ».'
   if (duration > (config?.youtube_long_max_duration_sec || YT_LONG_MAX_SEC)) return 'vidéo trop longue pour YouTube (12 h au plus).'
   if (duration > YT_UNVERIFIED_MAX_SEC && (longUploads === 'eligible' || longUploads === 'disallowed')) {
     return 'chaîne YouTube non vérifiée : 15 min au plus (vérification dans YouTube Studio).'
@@ -151,9 +163,27 @@ export function durationProblem(duration: number | null | undefined, config: You
   return null
 }
 
-/** Vidéo longue (au-delà de la limite des Shorts) : lien `watch?v=`, miniature choisie. */
-export const isLongVideo = (duration: number | null | undefined, config?: YouTubeConfig | null): boolean =>
-  duration != null && duration > (config?.youtube_max_duration_sec || YT_SHORT_MAX_SEC)
+/** Vidéo longue (choisie, ou au-delà de la limite des Shorts) : lien `watch?v=`, miniature choisie. */
+export const isLongVideo = (duration: number | null | undefined, config?: YouTubeConfig | null, format: YouTubeFormat = 'auto'): boolean =>
+  format === 'long' || (format === 'auto' && duration != null && duration > shortMax(config))
+
+/** Short ou vidéo au choix pour une vidéo de la durée d'un Short, si le serveur accepte les vidéos longues ; au-delà :
+ *  vidéo. Durée inconnue : au choix. */
+export function formatChoices(duration: number | null | undefined, config: YouTubeConfig | null | undefined): YouTubeFormatChoice {
+  if (!longVideosOn(config)) return 'short'
+  return duration != null && duration > shortMax(config) ? 'long' : 'ask'
+}
+
+/** Choix à montrer : possible, ou Short demandé au-delà de sa limite (refusé, à corriger en « Vidéo »). */
+export const formatAsked = (format: YouTubeFormat, choice: YouTubeFormatChoice): boolean =>
+  choice === 'ask' || (choice === 'long' && format === 'short')
+
+/** Format qui partira : celui choisi, sinon Short jusqu'à la limite. */
+export function chosenFormat(format: YouTubeFormat, choice: YouTubeFormatChoice): Exclude<YouTubeFormat, 'auto'> {
+  if (choice === 'short') return 'short'
+  if (format !== 'auto') return format
+  return choice === 'long' ? 'long' : 'short'
+}
 
 /** Longueur des mots-clés comptée par YouTube : virgules entre eux, guillemets autour d'un mot-clé à espaces. */
 export const tagsLength = (tags: readonly string[]): number =>
@@ -168,7 +198,7 @@ export interface YouTubeProblemCtx { duration: number | null | undefined; config
 export function youtubeProblems(y: YouTubeOpts, ctx: YouTubeProblemCtx): string[] {
   const out: string[] = []
   if (!y.kids) out.push('indiquez si la vidéo est conçue pour les enfants.')
-  const d = durationProblem(ctx.duration, ctx.config, ctx.longUploads ?? null)
+  const d = durationProblem(ctx.duration, ctx.config, ctx.longUploads ?? null, y.format)
   if (d) out.push(d)
   if (y.title.trim().length > YT_TITLE_MAX) out.push('titre YouTube trop long (100 caractères au plus).')
   if (utf8Length(y.description) > YT_DESCRIPTION_MAX_BYTES) out.push('description YouTube trop longue (5 000 octets au plus).')
@@ -291,7 +321,7 @@ export const studioUrl = (u: Pick<YouTubeUpload, 'studio_url' | 'video_id'> | nu
   u?.studio_url || (u?.video_id ? `https://studio.youtube.com/video/${encodeURIComponent(u.video_id)}/edit` : null)
 
 /** Champ d'une cible : une option de l'API, ou l'heure de sortie. */
-export type YouTubeField = 'scheduled_at' | 'title' | 'description' | 'tags' | 'category_id' | 'default_language'
+export type YouTubeField = 'scheduled_at' | 'format' | 'title' | 'description' | 'tags' | 'category_id' | 'default_language'
   | 'default_audio_language' | 'privacy_status' | 'publish_at' | 'license' | 'embeddable' | 'public_stats_viewable'
   | 'made_for_kids' | 'synthetic_media' | 'recording_date' | 'paid_product_placement' | 'notify_subscribers'
   | 'playlists' | 'first_comment'
@@ -299,9 +329,11 @@ export type YouTubeField = 'scheduled_at' | 'title' | 'description' | 'tags' | '
 // publishAt ne se pose que sur une vidéo jamais publiée ; le premier commentaire part à la sortie.
 const FROZEN_AFTER_RELEASE: readonly YouTubeField[] = ['scheduled_at', 'publish_at', 'notify_subscribers', 'first_comment']
 
-/** Champ encore modifiable : tout avant l'envoi ; « Prévenir les abonnés » est un paramètre de l'envoi seulement. */
+const SET_AT_UPLOAD: readonly YouTubeField[] = ['format', 'notify_subscribers']
+
+/** Champ encore modifiable : tout avant l'envoi ; le format et « Prévenir les abonnés » sont des paramètres de l'envoi. */
 export function onlineEditable(field: YouTubeField, released: boolean, uploaded: boolean = released): boolean {
-  if (field === 'notify_subscribers' && uploaded) return false
+  if (uploaded && SET_AT_UPLOAD.includes(field)) return false
   return !(released && FROZEN_AFTER_RELEASE.includes(field))
 }
 
