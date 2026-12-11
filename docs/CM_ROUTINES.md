@@ -914,6 +914,27 @@ curl -sX POST -H "Authorization: Bearer $CM_SERVICE_TOKEN" -F file=@flux.mmd -F 
   https://cm.chapote.fr/api/cm/routine/user-stories/42/media
 ```
 
+## Textes légaux (routine)
+Les CGU (`terms`), la confidentialité (`privacy`) et les CGV (`sales`) de `/admin/legal` (docs/CM.md, « Administration
+de la plateforme ») se lisent, se préparent et se publient avec `Authorization: Bearer <CM_SERVICE_TOKEN>` quand le
+compte du jeton (`CM_SERVICE_USER_EMAIL`) est superadmin ou admin de cm, comme `/api/cm/admin/vision` et
+`GET /api/cm/admin/analytics`. Jeton faux : 401 ; compte non admin : 403 `Réservé aux administrateurs` ; jeton non
+configuré : 503. Un Bearer présent est toujours lu comme le jeton de service (jamais de repli sur le cookie). Les autres
+routes `/api/cm/admin/*` ne prennent pas le jeton.
+
+| Méthode et chemin | Corps | Réponse |
+|---|---|---|
+| `GET /api/cm/admin/legal` | — | 200, la liste des textes (versions publiées, brouillon) |
+| `PUT /api/cm/admin/legal/{kind}/draft` | JSON, champs donnés seulement : `content`, `content_en`, `summary`, `summary_en`, `effective_at` (`"2027-01-01"`, jour à Paris), `requires_acceptance`, `notify` | 200, la liste |
+| `DELETE /api/cm/admin/legal/{kind}/draft` | — | 200, la liste |
+| `POST /api/cm/admin/legal/{kind}/publish` | — | 200, la liste |
+
+- L'auteur noté du brouillon (`created_by`) et de la publication (`published_by`) est le compte du jeton.
+- Publier envoie l'e-mail à tous les utilisateurs de cm si `notify` (par lots, tâche planifiée) et redemande
+  l'acceptation si `requires_acceptance` : une publication est annoncée à Nathan avant d'être lancée.
+- Erreurs : `kind` inconnu ou pas de brouillon : 404 ; texte vide, résumé manquant (e-mail ou acceptation demandés),
+  date d'entrée en vigueur passée ou illisible : 400.
+
 ## 5 ter. Boîte de réception et étiquettes (docs/CM_FLAGS.md, lot 1)
 Commentaires relevés par cm (Instagram, YouTube, Facebook… ; Instagram « routine » : remontés par la routine, section 5),
 lus et traités par la routine dans la boîte de réception de cm (claude-cloud : `chapote_cm.py commentaires-cm`,

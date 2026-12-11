@@ -1256,7 +1256,9 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
   (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
   fois) ; le bandeau d'acceptation (web `components/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
   rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
-  `POST /api/cm/legal/accept`.
+  `POST /api/cm/legal/accept`. Les routes d'administration des textes (`GET /api/cm/admin/legal`,
+  `PUT|DELETE /api/cm/admin/legal/{kind}/draft`, `POST /api/cm/admin/legal/{kind}/publish`) acceptent aussi le jeton
+  de service quand son compte est superadmin ou admin de cm (docs/CM_ROUTINES.md « Textes légaux (routine) »).
 - `/admin/nouveautes` : journal « Quoi de neuf » (site, app ou les deux ; une date future le programme), lu sur
   `/quoi-de-neuf` (web, avec le point « N nouveautés » du menu de l'avatar) et `whats-new` (app, feuille « Moi »,
   `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
