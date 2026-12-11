@@ -1,6 +1,6 @@
-# How to cross-post the same video to TikTok, Reels and Shorts
+# How to cross-post one video to TikTok, Instagram Reels and YouTube Shorts
 
-To cross-post one video to TikTok, Instagram Reels and YouTube Shorts, export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three at the time you pick, from one post. Today, with Chapote CM, YouTube publishes directly, TikTok receives the video as a draft or a private post, and Instagram is available to beta accounts; opening it to everyone is waiting on Meta's review.
+To cross-post a TikTok to Instagram Reels and YouTube Shorts, don't repost the downloaded TikTok: export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three at the time you pick, from one post. Today, with Chapote CM, YouTube publishes directly, TikTok receives the video as a draft or a private post, and Instagram is available to beta accounts; opening it to everyone is waiting on Meta's review.
 
 ## One format that works everywhere
 
@@ -71,6 +71,10 @@ Other tools also do "one video, three platforms"; see how Chapote CM compares wi
 
 ## Frequently asked questions
 
+### Can you post the same video on TikTok and YouTube Shorts?
+
+Yes, as long as it's vertical or square and 3 minutes or shorter, so YouTube files it as a Short. Upload your original file to both rather than a video downloaded from TikTok.
+
 ### Does posting the same video on several platforms hurt reach?
 
 What Instagram says it avoids recommending is low-resolution or watermarked reels. Post your original, high-quality file rather than a video downloaded from another platform.
@@ -87,6 +91,6 @@ Yes: in Chapote CM, the same date and time apply to every selected account by de
 
 It isn't required, but it helps: YouTube wants a 100-character title, while TikTok and Instagram take a longer caption. Chapote CM keeps one shared text and lets you change it per platform.
 
-### Is Chapote CM free for cross-posting?
+### Is there a free app to post to all social media at once?
 
-Yes, Chapote CM is free during its beta.
+Chapote CM is free during its beta and works from a browser; on TikTok the video arrives as a draft or a private post for now. Buffer and Metricool also have limited free plans; see our comparisons with [Buffer](/en/alternatives/buffer) and [Metricool](/en/alternatives/metricool).

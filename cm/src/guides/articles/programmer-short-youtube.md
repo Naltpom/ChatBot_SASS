@@ -1,4 +1,4 @@
-# Programmer un Short YouTube (et une vidéo longue) gratuitement
+# Programmer un Short YouTube gratuitement, sur PC ou sur téléphone
 
 Pour programmer un Short YouTube, importe ta vidéo dans YouTube Studio, choisis la visibilité « Programmer », puis la date et l'heure : la vidéo reste privée et devient publique toute seule au moment choisi. C'est gratuit, et ça marche aussi pour une vidéo longue. Si tu publies la même vidéo sur plusieurs chaînes ou d'autres réseaux, Chapote CM, gratuit pendant la bêta, programme tes Shorts et tes vidéos YouTube depuis une seule publication.
 
@@ -25,6 +25,8 @@ La méthode intégrée à YouTube est décrite dans [l'aide « Programmer la pub
 6. Clique sur **Programmer**.
 
 Jusqu'à l'heure prévue, la vidéo est privée. Pour changer l'heure, va dans **Contenus**, ouvre la vidéo, puis **Visibilité**.
+
+Sur téléphone, la même page d'aide indique que tu peux aussi programmer depuis l'app YouTube, pas seulement depuis YouTube Studio sur ordinateur.
 
 Deux points signalés par YouTube :
 
@@ -86,17 +88,21 @@ Si ta vidéo verticale part aussi sur TikTok et Instagram, lis [comment publier 
 
 Oui. YouTube Studio permet de programmer un Short ou une vidéo sans payer, et Chapote CM est gratuit pendant la bêta.
 
+### Peut-on programmer un Short depuis son téléphone ?
+
+Oui : d'après la page d'aide de YouTube sur la programmation, l'app YouTube le permet aussi, en plus de YouTube Studio sur ordinateur. Avec Chapote CM, tu programmes depuis le site, dans un navigateur.
+
 ### Comment programmer une vidéo YouTube depuis un ordinateur ?
 
 Dans YouTube Studio, clique sur Créer puis Importer des vidéos, remplis les détails, puis choisis Programmer à l'étape de visibilité, avec la date, l'heure et le fuseau horaire.
 
-### Que devient un Short programmé avant sa sortie ?
+### Quelle est la durée maximale d'un Short YouTube ?
 
-Il reste privé jusqu'à l'heure choisie, puis devient public automatiquement. Avec Chapote CM, la vidéo sort à l'heure prévue.
+3 minutes, en carré ou en vertical, d'après l'aide de YouTube. Au-delà, c'est une vidéo classique : jusqu'à 15 minutes si ta chaîne n'est pas vérifiée, jusqu'à 12 heures si elle l'est. Chapote CM programme les deux.
 
-### Chapote CM programme-t-il aussi les vidéos YouTube longues ?
+### Un Short programmé fait-il moins de vues ?
 
-Oui. Au-delà de 3 minutes, la vidéo part en vidéo classique : jusqu'à 15 minutes si ta chaîne n'est pas vérifiée, jusqu'à 12 heures si elle l'est.
+La page d'aide de YouTube sur la programmation ne dit pas qu'une vidéo programmée est diffusée autrement, et nous n'avons trouvé aucune donnée officielle de YouTube dans un sens ou dans l'autre. La vidéo reste privée, puis devient publique à l'heure choisie.
 
 ### Peut-on programmer le même Short sur plusieurs chaînes ?
 

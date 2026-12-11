@@ -1,8 +1,8 @@
-# How to schedule Threads posts: in the app or with a free tool
+# Can you schedule posts on Threads? Yes, in the app or with a free tool
 
-You can schedule Threads posts right in Threads: in the composer, open the "..." menu, tap Schedule, then pick a date and time. The post waits in your drafts until it goes live. A tool like Chapote CM helps when you also want to schedule polls, threads of several posts or long text, or run Threads from the same planner as your other platforms.
+Yes, you can schedule posts on Threads for free, right in the app or on threads.com: in the composer, open the "..." menu, tap Schedule, then pick a date and time. The post waits in your drafts until it goes live. A tool like Chapote CM helps when you also want to schedule polls, threads of several posts or long text, or run Threads from the same planner as your other platforms.
 
-## Schedule a post in Threads
+## How to schedule Threads posts in the app
 
 Scheduling rolled out to all Threads users in January 2025, according to [TechCrunch](https://techcrunch.com/2025/01/23/threads-rolls-out-a-post-scheduler-markup-feature-and-more). It's free.
 
@@ -90,9 +90,13 @@ If you post one thought a day on one profile, Threads does the job well. If Thre
 
 ## Frequently asked questions
 
-### Can you schedule a Threads post without a third-party tool?
+### Can you schedule posts on Threads without a third-party tool?
 
 Yes. In the Threads composer, the "..." menu has a Schedule option. The post waits in your drafts until the time you picked.
+
+### Can you schedule Threads posts from a computer?
+
+Yes, on threads.com, with the same "..." menu and Schedule option. Remember that a draft made on the web doesn't show up in the app, and vice versa. Chapote CM also works from a browser on your computer.
 
 ### Where do you find scheduled Threads posts?
 

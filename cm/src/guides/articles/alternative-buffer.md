@@ -26,7 +26,7 @@ Chapote CM est édité par Chapote, en France. Il est en bêta privée : tu t'in
 Ce qui marche aujourd'hui (détail à jour sur [/fonctionnalites](/fonctionnalites)) :
 
 - **YouTube** : Shorts et vidéos publiés à l'heure choisie ([guide Shorts](/guides/programmer-short-youtube)).
-- **Instagram, Threads, Facebook** : Reels, photos, carrousels, stories, textes, sondages et fils Threads partent à l'heure choisie pour les personnes de la bêta. L'ouverture à tous attend la validation de Meta, en cours.
+- **Instagram, Threads, Facebook** : Reels, photos, carrousels, stories, textes, sondages et fils Threads partent à l'heure choisie pour les personnes de la bêta. L'ouverture à tous attend la validation de Meta.
 - **TikTok** : tant que l'audit de TikTok n'est pas passé, ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication ([guide TikTok](/guides/programmer-video-tiktok)).
 - **LinkedIn** : publication sur ton profil personnel, sans statistiques pour l'instant ; pas de Page entreprise ([guide LinkedIn](/guides/programmer-post-linkedin)).
 - **Podcast** : un flux RSS hébergé pour ton émission, à inscrire sur Spotify, Apple Podcasts, Deezer, Amazon Music ou YouTube Music.
@@ -88,17 +88,25 @@ Buffer reste le meilleur choix si :
 3. Reprends ta file Buffer dans le planning de Chapote CM, publication par publication.
 4. Garde Buffer pour les réseaux que Chapote CM ne gère pas.
 
-Tu peux aussi lire notre comparatif avec [Metricool](/alternatives/metricool).
+Tu peux aussi lire nos comparatifs avec [Metricool](/alternatives/metricool) et [Hootsuite](/alternatives/hootsuite).
 
 ## Questions fréquentes
 
-### Buffer est-il gratuit ?
+### Existe-t-il une version gratuite de Buffer ?
 
 Oui, Buffer a un forfait Free sans limite de durée : 3 canaux, 10 publications programmées par canal, 1 utilisateur, d'après sa page tarifs relevée le 11 décembre 2026.
 
 ### Quelles sont les limites de Buffer gratuit ?
 
 Trois comptes reliés au plus, 10 publications programmées à la fois par compte, un seul utilisateur et 30 jours d'historique de statistiques (page tarifs relevée le 11 décembre 2026).
+
+### Quelles sont les alternatives à Buffer ?
+
+D'après notre relevé du 27 novembre 2026, Metricool (1 marque, 20 posts par mois) et Publer (3 comptes, 10 posts programmés par compte) ont aussi une offre gratuite, et Chapote CM est gratuit pendant sa bêta. Choisis selon tes réseaux : Buffer gère X, Bluesky et Pinterest, Chapote CM non.
+
+### Buffer ou Hootsuite ?
+
+Tout dépend de ton budget et de ton équipe. Buffer a une offre gratuite, puis facture 5 $ par canal et par mois en Essentials ; Hootsuite n'a pas d'offre gratuite, commence à 69 $ par mois en annuel pour un utilisateur, et ajoute la veille de marque et l'automatisation des messages dans ses forfaits supérieurs (pages relevées le 11 décembre 2026).
 
 ### Buffer est-il un outil français ?
 

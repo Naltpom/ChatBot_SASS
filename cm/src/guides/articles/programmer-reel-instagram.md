@@ -1,4 +1,4 @@
-# Programmer un Reel Instagram : dans l'app, avec Meta Business Suite ou avec Chapote CM
+# Programmer un Reel Instagram : dans l'app, sur PC avec Meta Business Suite ou avec Chapote CM
 
 Pour programmer un Reel Instagram gratuitement, tu peux le faire dans l'app Instagram : avec un compte public, tu prépares ton Reel, tu ouvres « Plus d'options », tu actives « Programmer ce reel » et tu choisis la date, jusqu'à 30 jours à l'avance. Sur ordinateur, Meta Business Suite fait la même chose. Un outil comme Chapote CM sert quand tu veux envoyer le même Reel sur plusieurs réseaux, ou programmer plus loin.
 
@@ -112,6 +112,18 @@ Si tu publies tes Reels aussi en Shorts et sur TikTok, lis [comment publier une 
 
 Oui. L'app Instagram permet de programmer un Reel gratuitement depuis un compte public, jusqu'à 30 jours à l'avance et 25 publications par jour. Meta Business Suite est aussi gratuit, et Chapote CM l'est pendant sa bêta.
 
+### Pourquoi n'ai-je pas l'option programmer sur Instagram ?
+
+L'aide d'Instagram donne deux causes fréquentes : le compte doit être public, et certains contenus ne se programment pas, comme les publications collaboratives, les tags de produits, les publications sponsorisées et les collectes de dons. Si l'option n'apparaît pas, vérifie ces points, puis publie ce Reel à la main au bon moment.
+
+### Où sont les Reels programmés sur Instagram ?
+
+Sur ton profil, ouvre le menu en haut à droite, puis « Contenu programmé » sous « Vos statistiques et outils ». Tu peux y modifier, reprogrammer, supprimer ou publier tout de suite chaque contenu. Dans Meta Business Suite, ils sont dans l'onglet « Planificateur ».
+
+### Peut-on programmer un Reel Instagram sur PC ?
+
+Oui, avec Meta Business Suite, l'outil gratuit de Meta sur ordinateur : « Contenu », « Créer une publication », options de programmation, puis date et heure. Chapote CM s'utilise aussi depuis le navigateur de ton ordinateur.
+
 ### Combien de temps à l'avance peut-on programmer un Reel ?
 
 Jusqu'à 30 jours dans l'app Instagram, ou jusqu'à un an avec un abonnement Meta One, d'après l'aide de Meta. Chapote CM permet de programmer jusqu'à 6 mois à l'avance.
@@ -123,7 +135,3 @@ Dans l'app, la programmation des stories est réservée aux comptes éligibles a
 ### Faut-il un compte professionnel pour programmer sur Instagram ?
 
 L'app demande un compte public. Pour publier avec Chapote CM, qui passe par l'API officielle de Meta, le compte doit être professionnel : Créateur ou Entreprise.
-
-### Peut-on ajouter une musique Instagram à un Reel programmé par un outil ?
-
-Non. L'API officielle d'Instagram ne donne pas accès à sa bibliothèque musicale. Mets la musique dans ta vidéo avant de l'envoyer, en vérifiant que tu as le droit de l'utiliser.

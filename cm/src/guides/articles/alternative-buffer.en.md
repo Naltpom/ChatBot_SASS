@@ -1,4 +1,4 @@
-# Free Buffer alternative: an honest comparison with Chapote CM
+# Buffer alternative: a free option, compared honestly with Chapote CM
 
 If you are looking for a free Buffer alternative to schedule videos and posts on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta and its price doesn't grow with the number of accounts you connect. Buffer supports more networks and opens right away, with no waitlist. Here are the facts on both sides, with their sources.
 
@@ -26,7 +26,7 @@ Chapote CM is built and hosted in France by Chapote. It is in private beta: you 
 What works today (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
 - **YouTube**: Shorts and videos published at the time you choose ([Shorts guide](/en/guides/schedule-youtube-shorts)).
-- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members ([Reels guide](/en/guides/schedule-instagram-reels), [Threads guide](/en/guides/schedule-threads-posts)). Opening to everyone depends on Meta's review, which is in progress.
+- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members ([Reels guide](/en/guides/schedule-instagram-reels), [Threads guide](/en/guides/schedule-threads-posts)). Opening to everyone is waiting on Meta's review.
 - **TikTok**: until TikTok's audit is passed, your video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself ([TikTok guide](/en/guides/schedule-tiktok-videos)).
 - **LinkedIn**: posting to your personal profile, with no analytics for now; no Company Pages ([LinkedIn guide](/en/guides/schedule-linkedin-posts)).
 - **Podcast**: a hosted RSS feed for your show, to submit to Spotify, Apple Podcasts, Deezer, Amazon Music or YouTube Music.
@@ -88,17 +88,25 @@ Buffer remains the better choice if:
 3. Move your Buffer queue into Chapote CM's planner, post by post.
 4. Keep Buffer for the networks Chapote CM doesn't handle.
 
-You can also read our comparison with [Metricool](/en/alternatives/metricool).
+You can also read our comparisons with [Metricool](/en/alternatives/metricool) and [Hootsuite](/en/alternatives/hootsuite).
 
 ## Frequently asked questions
 
-### Is Buffer free?
+### Is there a free version of Buffer?
 
 Yes, Buffer has a Free plan with no time limit: 3 channels, 10 scheduled posts per channel and 1 user, according to its pricing page checked on December 11, 2026.
 
 ### What are the limits of Buffer's free plan?
 
 Three connected accounts at most, 10 scheduled posts at a time per account, a single user and 30 days of analytics history (pricing page checked on December 11, 2026).
+
+### What can I use instead of Buffer?
+
+As of our November 27, 2026 review, Metricool (1 brand, 20 posts a month) and Publer (3 accounts, 10 scheduled posts per account) also have free plans, and Chapote CM is free during its beta. Pick based on the networks you use: Buffer covers X, Bluesky and Pinterest, Chapote CM doesn't.
+
+### Which is better, Buffer or Hootsuite?
+
+It depends on your budget and team. Buffer has a free plan, then bills $5 per channel per month on Essentials; Hootsuite has no free plan, starts at $69 a month billed annually for one user, and adds brand monitoring and message automations on higher plans (pages checked on December 11, 2026).
 
 ### Is Chapote CM really free?
 

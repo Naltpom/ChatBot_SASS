@@ -1,4 +1,4 @@
-# Programmer une vidéo TikTok : sur ordinateur avec TikTok, ou avec Chapote CM
+# Programmer une vidéo TikTok : sur PC avec l'outil de TikTok, ou avec Chapote CM
 
 Pour programmer une vidéo TikTok, tu peux utiliser l'outil intégré de TikTok : sur ordinateur, tu importes la vidéo, tu actives la programmation et tu choisis une date entre 15 minutes et 10 jours plus tard. Si tu veux programmer plus loin, sur plusieurs comptes ou en même temps sur YouTube et d'autres réseaux, un outil comme Chapote CM prend le relais. Attention : tant que l'audit de TikTok n'est pas passé, la vidéo envoyée par Chapote CM arrive dans ton app TikTok en brouillon ou en privé, et c'est toi qui valides la publication.
 
@@ -21,6 +21,10 @@ TikTok fait évoluer son interface (l'import se fait aujourd'hui dans TikTok Stu
 4. Active l'option de programmation.
 5. Choisis la date et l'heure de publication.
 6. Clique sur « Programmer ». La vidéo apparaît comme programmée sur le web et dans l'app.
+
+### Sur téléphone ou dans TikTok Studio
+
+L'article de TikTok place le planificateur sur la page d'import web, qui s'ouvre aujourd'hui dans TikTok Studio : la méthode documentée passe donc par un ordinateur, dans le navigateur. Si l'app de ton téléphone te propose l'option de programmation, elle marche de la même façon ; sinon, passe par un ordinateur. Une fois programmée, la vidéo est visible sur le web comme dans l'app.
 
 ## Les limites de l'outil de TikTok
 
@@ -81,9 +85,17 @@ Si tu ne publies que sur TikTok, l'outil de TikTok fait très bien le travail et
 
 ## Questions fréquentes
 
-### Peut-on programmer une vidéo TikTok depuis l'application mobile ?
+### Comment programmer une vidéo TikTok sur son téléphone ?
 
-D'après TikTok, son planificateur se trouve sur la page d'import web, donc sur ordinateur. Avec Chapote CM, tu programmes depuis le site, et la vidéo arrive ensuite dans ton app TikTok.
+D'après TikTok, son planificateur se trouve sur la page d'import web, donc sur ordinateur ; si ton app affiche l'option, tu peux t'en servir. Avec Chapote CM, tu programmes depuis le site, dans un navigateur, et la vidéo arrive ensuite dans ton app TikTok.
+
+### Comment automatiser la publication sur TikTok ?
+
+Avec un outil relié à TikTok par son API officielle, qui envoie la vidéo à l'heure prévue, même ordinateur éteint. Chez Chapote CM, tant que l'audit de TikTok n'est pas passé, la vidéo arrive en brouillon ou en privé, et c'est toi qui la rends publique.
+
+### Les vidéos TikTok programmées font-elles moins de vues ?
+
+TikTok n'a rien publié qui dise qu'une vidéo programmée est moins montrée : son article sur le planificateur ne parle pas de portée, et nous n'avons trouvé aucune donnée officielle dans un sens ou dans l'autre. Compare tes propres statistiques, à heures de publication égales.
 
 ### Combien de temps à l'avance peut-on programmer un TikTok ?
 
@@ -91,7 +103,7 @@ Avec l'outil de TikTok, de 15 minutes à 10 jours selon l'article de TikTok qui 
 
 ### Faut-il un compte professionnel pour programmer sur TikTok ?
 
-TikTok réserve son planificateur aux créateurs et aux comptes Entreprise. Pour Chapote CM, il suffit de connecter ton compte TikTok par la page de connexion officielle.
+TikTok réserve son planificateur aux créateurs et aux comptes Entreprise, sans seuil d'abonnés mentionné. Pour Chapote CM, il suffit de connecter ton compte TikTok par la page de connexion officielle.
 
 ### Pourquoi ma vidéo arrive-t-elle en brouillon ou en privé avec Chapote CM ?
 

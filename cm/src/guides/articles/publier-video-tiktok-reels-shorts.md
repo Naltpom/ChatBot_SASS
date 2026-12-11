@@ -71,6 +71,10 @@ D'autres outils font aussi « une vidéo, trois réseaux » : vois comment Chapo
 
 ## Questions fréquentes
 
+### Comment publier une vidéo TikTok sur Instagram ?
+
+Ne télécharge pas la vidéo depuis TikTok : elle porte le filigrane de TikTok, et Instagram dit éviter de recommander les Reels avec un filigrane. Envoie sur Instagram le fichier d'origine exporté par ton logiciel de montage.
+
 ### Est-ce que publier la même vidéo sur plusieurs réseaux est pénalisé ?
 
 Ce qu'Instagram dit éviter de recommander, ce sont les Reels en basse résolution ou avec un filigrane. Publie le fichier d'origine, en bonne qualité, plutôt qu'une vidéo téléchargée depuis un autre réseau.
@@ -79,7 +83,7 @@ Ce qu'Instagram dit éviter de recommander, ce sont les Reels en basse résoluti
 
 Un MP4 vertical en 9:16, de 3 secondes à 3 minutes, de moins de 300 Mo. Il passe sur les trois réseaux, et sur Facebook s'il dure 90 secondes au plus.
 
-### Peut-on publier sur TikTok et Instagram exactement à la même heure ?
+### Comment publier sur TikTok et Instagram en même temps ?
 
 Oui : dans Chapote CM, la même date et la même heure valent par défaut pour tous les comptes choisis. Sur TikTok, la vidéo arrive pour l'instant en brouillon ou en privé, à valider dans l'app.
 

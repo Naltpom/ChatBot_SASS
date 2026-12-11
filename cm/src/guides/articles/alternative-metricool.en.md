@@ -24,7 +24,7 @@ Chapote CM is built and hosted in France by Chapote. It is in private beta: you 
 What works today, network by network (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
 - **YouTube**: Shorts and videos published at the time you choose ([Shorts guide](/en/guides/schedule-youtube-shorts)).
-- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members. Opening to everyone depends on Meta's review, which is in progress.
+- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members. Opening to everyone is waiting on Meta's review.
 - **TikTok**: until TikTok's audit is passed, your video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself ([TikTok guide](/en/guides/schedule-tiktok-videos)).
 - **LinkedIn**: posting to your personal profile (text, photos, videos, PDFs), with no analytics for now. Company Pages are not supported.
 - **Podcast**: Chapote CM hosts your show's RSS feed, which you submit to Spotify, Apple Podcasts, Deezer, Amazon Music or YouTube Music ([podcast guide](/en/guides/schedule-podcast-episodes)).
@@ -85,7 +85,7 @@ Metricool remains the better choice if:
 3. Reschedule your upcoming posts in Chapote CM's planner.
 4. Keep Metricool for any network Chapote CM doesn't handle.
 
-You can also read our comparison with [Buffer](/en/alternatives/buffer).
+You can also read our comparisons with [Buffer](/en/alternatives/buffer) and [Hootsuite](/en/alternatives/hootsuite).
 
 ## Frequently asked questions
 
@@ -96,6 +96,14 @@ Yes, Metricool has a Free plan with no time limit: 1 brand, up to 20 scheduled p
 ### What are the limits of Metricool's free plan?
 
 One brand, 20 posts per month, no LinkedIn or X, 30 days of analytics and 5 competitor profiles, according to its pricing page checked on December 11, 2026.
+
+### Is Metricool worth it?
+
+It depends on what you post. The Free plan works for one brand that posts fewer than 20 times a month without LinkedIn or X; Starter, from $20 a month billed annually for up to 5 brands, makes sense if you need those networks, more posts or competitor tracking. If you mostly post short videos and can wait for a beta, Chapote CM is free for now.
+
+### Is Metricool better than Hootsuite?
+
+They don't target the same budget. Metricool has a Free plan and starts at $20 a month billed annually for up to 5 brands; Hootsuite has no free plan and starts at $69 a month billed annually for 1 user and 5 social accounts, with brand monitoring and message automations on higher plans (pages checked on December 11, 2026).
 
 ### Is Chapote CM really free?
 

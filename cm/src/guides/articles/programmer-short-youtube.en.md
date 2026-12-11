@@ -1,6 +1,6 @@
-# How to schedule YouTube Shorts (and long videos) for free
+# How to schedule YouTube Shorts for free, on desktop or phone
 
-To schedule a YouTube Short, upload it in YouTube Studio, open the "Schedule" option, and pick a date and time: the video stays private until then and goes public on its own. It's free, and it works for long videos too. If the same video goes to several channels or other platforms, Chapote CM, free during its beta, schedules your Shorts and YouTube videos from a single post.
+To schedule YouTube Shorts, upload the video in YouTube Studio, open the "Schedule" option, and pick a date and time: the video stays private until then and goes public on its own. It's free, and it works for long videos too. If the same video goes to several channels or other platforms, Chapote CM, free during its beta, schedules your Shorts and YouTube videos from a single post.
 
 ## Shorts vs. long videos
 
@@ -25,6 +25,8 @@ YouTube's built-in method is described in the help article ["Schedule video publ
 6. Click **Schedule**.
 
 Until the scheduled time, the video is private. To change the time, go to **Content**, select the video, then **Visibility**.
+
+On a phone, the same help article says you can also schedule from the YouTube app, not only from YouTube Studio on a computer.
 
 Two caveats from YouTube:
 
@@ -86,17 +88,21 @@ If your vertical video also goes to TikTok and Instagram, read [how to cross-pos
 
 Yes. YouTube Studio lets you schedule a Short or a video at no cost, and Chapote CM is free during its beta.
 
+### How do I schedule YouTube Shorts on my phone?
+
+YouTube's help article on scheduling says you can use the YouTube app as well as YouTube Studio on a computer. With Chapote CM, you schedule from the website in a browser, and the Short goes out at the chosen time.
+
 ### How do I schedule a YouTube video on desktop?
 
 In YouTube Studio, click Create, then Upload videos, fill in the details, then open Schedule at the visibility step and set the date, time and time zone.
 
-### What happens to a scheduled Short before it goes live?
+### Do scheduled Shorts get less views?
 
-It stays private until the time you picked, then goes public automatically. With Chapote CM, the video goes live at the scheduled time.
+YouTube's help article on scheduling doesn't say scheduled videos are distributed differently, and we found no official YouTube data either way. A scheduled video stays private, then goes public at the time you picked.
 
-### Does Chapote CM schedule long YouTube videos too?
+### How long can a YouTube Short be?
 
-Yes. Past 3 minutes, the video goes out as a regular video: up to 15 minutes if your channel isn't verified, up to 12 hours if it is.
+Up to 3 minutes, square or vertical, according to YouTube Help. Anything longer is a regular video: up to 15 minutes if your channel isn't verified, up to 12 hours if it is.
 
 ### Can I schedule the same Short on several channels?
 

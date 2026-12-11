@@ -69,13 +69,13 @@ export const GUIDE_SECTIONS: Record<GuideKind, Record<Lang, { root: string; labe
 export const GUIDES: readonly Guide[] = [
   {
     kind: 'guide', slug: 'programmer-video-tiktok', updated: UPDATED,
-    title: 'Programmer une vidéo TikTok à l’avance, sur PC · Chapote CM',
-    description: 'Programmer une vidéo TikTok sur ordinateur (15 min à 10 jours) ou avec Chapote CM : ce que chacun permet et les limites actuelles.',
+    title: 'Programmer une vidéo TikTok sur PC ou téléphone · Chapote CM',
+    description: 'Programmer une vidéo TikTok sur PC (15 min à 10 jours), sur téléphone ou avec Chapote CM : étapes, limites et effet sur les vues.',
     related: ['publier-video-tiktok-reels-shorts', 'programmer-reel-instagram', 'programmer-short-youtube'],
     en: {
       slug: 'schedule-tiktok-videos',
-      title: 'How to Schedule TikTok Videos on Desktop · Chapote CM',
-      description: 'How to schedule TikTok videos: TikTok’s built-in scheduler (15 min to 10 days, desktop), what Chapote CM adds, and its current limits.',
+      title: 'How to Schedule a TikTok on Desktop or Phone · Chapote CM',
+      description: 'How to schedule a TikTok: TikTok’s scheduler (15 min to 10 days, desktop) or Chapote CM. Why you can’t schedule, and do scheduled TikToks get fewer views?',
     },
   },
   {
@@ -85,30 +85,30 @@ export const GUIDES: readonly Guide[] = [
     related: ['programmer-video-tiktok', 'programmer-reel-instagram', 'programmer-short-youtube'],
     en: {
       slug: 'cross-post-tiktok-reels-shorts',
-      title: 'Cross-Post One Video to TikTok, Reels and Shorts',
+      title: 'Cross-Post TikTok to Instagram Reels & YouTube Shorts',
       description: 'Cross-post one video to TikTok, Reels and Shorts: 9:16 format, length limits, watermarks, captions and hashtags, then post it once with Chapote CM.',
     },
   },
   {
     kind: 'guide', slug: 'programmer-short-youtube', updated: UPDATED,
-    title: 'Programmer un Short YouTube gratuitement · Chapote CM',
-    description: 'Programmer un Short YouTube ou une vidéo longue : YouTube Studio pas à pas, puis plusieurs chaînes et réseaux en une fois avec Chapote CM, gratuit.',
+    title: 'Programmer un Short YouTube sur PC ou mobile · Chapote CM',
+    description: 'Programmer un Short YouTube gratuitement dans YouTube Studio ou l’app, durée maximale, effet sur les vues, puis plusieurs chaînes avec Chapote CM.',
     related: ['publier-video-tiktok-reels-shorts', 'programmer-video-tiktok', 'programmer-reel-instagram'],
     en: {
       slug: 'schedule-youtube-shorts',
       title: 'How to Schedule YouTube Shorts for Free · Chapote CM',
-      description: 'Schedule YouTube Shorts and long videos for free: YouTube Studio step by step, length limits, then several channels and platforms at once with Chapote CM.',
+      description: 'Schedule YouTube Shorts for free in YouTube Studio or the YouTube app, length limits, views, then several channels and platforms at once with Chapote CM.',
     },
   },
   {
     kind: 'guide', slug: 'programmer-reel-instagram', updated: UPDATED,
     title: 'Programmer un Reel Instagram gratuitement · Chapote CM',
-    description: 'Programme un Reel Instagram dans l’app (30 jours, compte public), avec Meta Business Suite ou Chapote CM. Étapes, limites, stories.',
+    description: 'Programme un Reel Instagram dans l’app (30 jours), sur PC avec Meta Business Suite ou avec Chapote CM. Option absente, Reels programmés : réponses.',
     related: ['publier-video-tiktok-reels-shorts', 'programmer-post-threads', 'programmer-video-tiktok'],
     en: {
       slug: 'schedule-instagram-reels',
       title: 'How to Schedule Instagram Reels for Free · Chapote CM',
-      description: 'Schedule Instagram Reels in the app (public accounts, 30 days ahead), in Meta Business Suite or with Chapote CM. Steps, limits, Stories.',
+      description: 'How to schedule Instagram Reels free in the app (30 days ahead), on desktop with Meta Business Suite, or Chapote CM. Plus: why the option is missing.',
     },
   },
   {
@@ -118,19 +118,19 @@ export const GUIDES: readonly Guide[] = [
     related: ['programmer-reel-instagram', 'programmer-post-linkedin', 'publier-reseaux-sociaux-depuis-une-ia'],
     en: {
       slug: 'schedule-threads-posts',
-      title: 'How to Schedule Threads Posts for Free · Chapote CM',
-      description: 'Schedule Threads posts in the app or with a free tool: steps, polls, multi-post threads, long text, and what Chapote CM does and doesn’t do.',
+      title: 'Can You Schedule Posts on Threads? How-To · Chapote CM',
+      description: 'Yes, you can schedule posts on Threads: in the app, on threads.com, or with a free tool for polls, multi-post threads and long text. Steps and limits.',
     },
   },
   {
     kind: 'guide', slug: 'programmer-post-linkedin', updated: UPDATED,
     title: 'Programmer un post LinkedIn gratuitement · Chapote CM',
-    description: 'Programme un post LinkedIn sur ton profil personnel : outil intégré (jusqu’à 3 mois), ou Chapote CM (6 mois, PDF, vidéo), sans statistiques.',
+    description: 'Programme un post LinkedIn sur ton profil : outil intégré (3 mois), modifier ou retrouver un post programmé, ou Chapote CM (6 mois, PDF, vidéo).',
     related: ['programmer-post-threads', 'publier-reseaux-sociaux-depuis-une-ia', 'programmer-episode-podcast'],
     en: {
       slug: 'schedule-linkedin-posts',
       title: 'How to Schedule LinkedIn Posts for Free · Chapote CM',
-      description: 'Schedule LinkedIn posts on your personal profile: the built-in scheduler (up to 3 months) or Chapote CM (6 months, PDF, video), no analytics yet.',
+      description: 'How to schedule LinkedIn posts for free: built-in scheduler (3 months, desktop and mobile), edit or find scheduled posts, or Chapote CM (6 months).',
     },
   },
   {
@@ -146,35 +146,46 @@ export const GUIDES: readonly Guide[] = [
   },
   {
     kind: 'guide', slug: 'publier-reseaux-sociaux-depuis-une-ia', updated: UPDATED,
-    title: 'Publier sur les réseaux avec ChatGPT ou Claude · Chapote CM',
-    description: 'Programme tes posts depuis ChatGPT, Claude ou Mistral grâce au connecteur MCP de Chapote CM : demandes concrètes, sécurité, branchement.',
+    title: 'MCP réseaux sociaux : publier avec ChatGPT ou Claude',
+    description: 'Un serveur MCP pour tes réseaux sociaux : programme tes posts depuis ChatGPT, Claude ou Mistral. Fonctionnement, sécurité, MCP de Metricool et Buffer.',
     related: ['programmer-post-threads', 'programmer-post-linkedin', 'publier-video-tiktok-reels-shorts'],
     en: {
       slug: 'post-to-social-media-with-ai',
-      title: 'Post to Social Media with ChatGPT & Claude · Chapote CM',
-      description: 'Use a social media MCP server to schedule posts from ChatGPT, Claude or Mistral: real requests, tools, OAuth security and setup.',
+      title: 'Social Media MCP Server for ChatGPT & Claude · Chapote CM',
+      description: 'A social media MCP server lets ChatGPT, Claude or Mistral schedule posts, read analytics and reply to comments. How it works, security, free options.',
     },
   },
   {
     kind: 'alternative', slug: 'metricool', updated: UPDATED,
     title: 'Alternative gratuite à Metricool : comparatif · Chapote CM',
-    description: 'Metricool gratuit : 1 marque, 20 posts/mois. Chapote CM, gratuit en bêta, hébergé en France : comparatif sourcé, et quand rester sur Metricool.',
-    related: ['buffer', 'publier-video-tiktok-reels-shorts'],
+    description: 'Metricool gratuit : 1 marque, 20 posts/mois, Metricool MCP inclus. Chapote CM, gratuit en bêta, hébergé en France : comparatif sourcé et alternatives.',
+    related: ['buffer', 'hootsuite', 'publier-video-tiktok-reels-shorts'],
     en: {
       slug: 'metricool',
       title: 'Free Metricool alternative: honest comparison · Chapote CM',
-      description: 'Metricool’s free plan: 1 brand, 20 posts/month. Chapote CM is free in beta and hosted in the EU. A sourced comparison, and when to stay.',
+      description: 'Metricool’s free plan: 1 brand, 20 posts/month. Chapote CM is free in beta and hosted in France. A sourced comparison: is Metricool worth it, when to stay.',
+    },
+  },
+  {
+    kind: 'alternative', slug: 'hootsuite', updated: UPDATED,
+    title: 'Alternative à Hootsuite gratuite : comparatif · Chapote CM',
+    description: 'Hootsuite : pas d’offre gratuite, dès 69 $/mois. Chapote CM, gratuit en bêta, sans prix par utilisateur : comparatif sourcé et quand rester.',
+    related: ['metricool', 'buffer'],
+    en: {
+      slug: 'hootsuite',
+      title: 'Hootsuite alternative: honest comparison · Chapote CM',
+      description: 'Hootsuite has no free plan and starts at $69/month. Chapote CM is free in beta, with no per-user pricing. A sourced comparison, and when to stay.',
     },
   },
   {
     kind: 'alternative', slug: 'buffer', updated: UPDATED,
     title: 'Alternative française à Buffer : comparatif · Chapote CM',
-    description: 'Buffer gratuit : 3 canaux, 10 posts par canal. Chapote CM, outil français gratuit en bêta, hébergé en France : comparatif sourcé et limites.',
-    related: ['metricool', 'publier-video-tiktok-reels-shorts'],
+    description: 'Buffer gratuit : 3 canaux, 10 posts par canal. Chapote CM, outil français gratuit en bêta, hébergé en France : comparatif sourcé, alternatives, Hootsuite.',
+    related: ['metricool', 'hootsuite', 'publier-video-tiktok-reels-shorts'],
     en: {
       slug: 'buffer',
-      title: 'Free Buffer alternative: honest comparison · Chapote CM',
-      description: 'Buffer’s free plan: 3 channels, 10 posts each. Chapote CM is free in beta, priced per workspace not per channel. A sourced comparison.',
+      title: 'Buffer Alternative (Free): Honest Comparison · Chapote CM',
+      description: 'Buffer’s free plan: 3 channels, 10 posts each. Chapote CM is free in beta, priced per workspace not per channel. Free version, alternatives, Hootsuite.',
     },
   },
 ]

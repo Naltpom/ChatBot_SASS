@@ -1,6 +1,6 @@
-# How to schedule TikTok videos: on desktop with TikTok, or with Chapote CM
+# How to schedule a TikTok: on desktop with TikTok's scheduler, or with Chapote CM
 
-To schedule a TikTok video, you can use TikTok's built-in scheduler: on desktop, upload the video, turn on scheduling, and pick a time between 15 minutes and 10 days out. If you want to plan further ahead, post from several accounts, or send the same video to YouTube and other networks, a scheduling tool like Chapote CM takes over. One catch: until TikTok's audit is approved, a video sent by Chapote CM lands in your TikTok app as a draft or as a private post, and you finish publishing it yourself.
+To schedule a TikTok, use TikTok's free built-in scheduler on desktop: upload the video at tiktok.com, turn on scheduling, and pick a time between 15 minutes and 10 days out. If you want to plan further ahead, post from several accounts, or send the same video to YouTube and other networks, a scheduling tool like Chapote CM takes over. One catch: until TikTok's audit is approved, a video sent by Chapote CM lands in your TikTok app as a draft or as a private post, and you finish publishing it yourself.
 
 ## TikTok's built-in scheduler
 
@@ -21,6 +21,10 @@ TikTok keeps changing its interface (uploads now go through TikTok Studio). If t
 4. Turn on the schedule option.
 5. Pick the date and time.
 6. Click "Schedule". The video now shows as scheduled on the web and in the app.
+
+### On iPhone, Android or in TikTok Studio
+
+TikTok's announcement places the scheduler on the web upload page, which now opens in TikTok Studio: the documented way is a computer, Windows or Mac, in a browser. If the app on your phone shows a schedule option, it works the same way; if it doesn't, switch to a computer. Once scheduled, the video is visible in both the web and the app versions of TikTok.
 
 ## Where TikTok's scheduler falls short
 
@@ -81,17 +85,25 @@ If you only post on TikTok, TikTok's scheduler does the job and publishes public
 
 ## Frequently asked questions
 
-### Can I schedule a TikTok from the mobile app?
+### Why won't TikTok let me schedule posts?
 
-According to TikTok, its scheduler is on the web upload page, so on a computer. With Chapote CM, you schedule from the website, and the video then lands in your TikTok app.
+According to TikTok's announcement, the scheduler is for creators and Business Accounts and sits on the web upload page. If you don't see the option, open tiktok.com on a computer and check your account type. TikTok changes its interface often, so what your account shows is the reference.
+
+### Do scheduled TikToks get less views?
+
+TikTok hasn't published anything saying scheduled videos are shown less: its announcement of the scheduler says nothing about reach, and we found no official data either way. Compare your own analytics, for videos posted at similar times.
+
+### How many followers do you need on TikTok to schedule a video?
+
+TikTok's announcement mentions no follower minimum: it lists creators and Business Accounts. For Chapote CM, you only connect your TikTok account through TikTok's official login page.
+
+### Can I schedule a TikTok on my phone?
+
+TikTok documents its scheduler on the web upload page, so on a computer. With Chapote CM, you schedule from the website in a browser, and at the scheduled time the video lands in your TikTok app.
 
 ### How far in advance can you schedule a TikTok?
 
 With TikTok's scheduler, from 15 minutes to 10 days, according to TikTok's announcement of the feature. With Chapote CM, up to 6 months ahead.
-
-### Do I need a Business account to schedule TikTok videos?
-
-TikTok offers its scheduler to creators and Business Accounts. For Chapote CM, you just connect your TikTok account through TikTok's official login page.
 
 ### Why does my video arrive as a draft or private post with Chapote CM?
 

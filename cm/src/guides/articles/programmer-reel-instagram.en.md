@@ -1,6 +1,6 @@
-# How to schedule Instagram Reels: in the app, in Meta Business Suite, or with Chapote CM
+# How to schedule Instagram Reels: in the app, on desktop with Meta Business Suite, or with Chapote CM
 
-You can schedule Instagram Reels for free right in the Instagram app: with a public account, set up your Reel, tap "More options", turn on "Schedule this reel" and pick a date up to 30 days out. Meta Business Suite does the same from a computer. A tool like Chapote CM helps when you want to send the same Reel to several platforms or schedule further ahead.
+To schedule Instagram Reels for free, use the Instagram app: with a public account, set up your Reel, tap "More options", turn on "Schedule this reel" and pick a date up to 30 days out. Meta Business Suite does the same from a computer. A tool like Chapote CM helps when you want to send the same Reel to several platforms or schedule further ahead.
 
 ## Schedule a Reel in the Instagram app
 
@@ -112,6 +112,18 @@ If your Reels also go out as Shorts and TikToks, read [how to cross-post one vid
 
 Yes. The Instagram app lets public accounts schedule Reels for free, up to 30 days ahead and 25 posts a day. Meta Business Suite is free too, and Chapote CM is free during its beta.
 
+### Why can't I schedule a reel on Instagram?
+
+Instagram's Help Center lists two common reasons: the account must be public, and some content can't be scheduled, namely collaborative posts, product tags, sponsored posts and fundraisers. If the schedule option doesn't show up, check those first, then post that Reel by hand at the right time.
+
+### Where do I find my scheduled posts on Instagram?
+
+On your profile, tap Menu in the top right, then "Scheduled content" under "Your insights and tools". From there you can edit, reschedule, delete or share each post now. In Meta Business Suite, they're in the Planner tab.
+
+### How do I schedule Instagram Reels from a computer?
+
+Use Meta Business Suite, Meta's free desktop tool: Content, Create post, turn on Scheduling options, then pick the date and time. Chapote CM also works from a browser on your computer.
+
 ### How far in advance can you schedule a Reel?
 
 Up to 30 days in the Instagram app, or up to a year with a Meta One subscription, according to Meta's help pages. Chapote CM lets you schedule up to 6 months ahead.
@@ -123,7 +135,3 @@ In the app, story scheduling is limited to eligible accounts with a Meta One sub
 ### Do you need a professional account to schedule on Instagram?
 
 The app needs a public account. To publish with Chapote CM, which goes through Meta's official API, the account must be a professional one: Creator or Business.
-
-### Can a scheduling tool add Instagram music to a Reel?
-
-No. Instagram's official API doesn't give access to its music library. Add the music to your video before uploading it, and make sure you have the rights to use it.

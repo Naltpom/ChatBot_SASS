@@ -1,6 +1,6 @@
-# Publier sur les réseaux sociaux avec ChatGPT ou Claude, grâce au MCP
+# MCP pour les réseaux sociaux : publier depuis ChatGPT ou Claude
 
-Pour publier sur les réseaux sociaux depuis ChatGPT, Claude ou Mistral, il faut relier l'assistant à un outil de programmation par un connecteur MCP. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram » (Instagram : bêta Meta), et l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il peut aussi lire tes statistiques et répondre à tes commentaires, avec tes droits et jamais plus.
+Un serveur MCP pour les réseaux sociaux permet à un assistant IA comme Claude, ChatGPT ou Mistral d'utiliser ton outil de programmation à ta place : créer et programmer des publications, lire tes statistiques, répondre aux commentaires. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram » (Instagram : bêta Meta), et l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il agit avec tes droits, jamais plus.
 
 ## Comment ça marche, en une minute
 
@@ -79,21 +79,38 @@ Un assistant peut se tromper d'heure ou de compte : relis toujours le résumé a
 - **Pas d'épisode de podcast** par l'assistant.
 - **Chapote CM ne crée pas les visuels** : l'assistant programme ce que tu lui donnes.
 
-## Et les autres outils ?
+## Les autres serveurs MCP pour les réseaux sociaux
 
-D'après leurs pages de tarifs relevées le 4 décembre 2026, Metricool et Buffer incluent un assistant IA ou une connexion MCP ; Hootsuite, Planable, Iconosquare, Publer et Vista Social le réservent à une offre payante. Les comparaisons détaillées sont sur [Chapote CM ou Metricool](/alternatives/metricool) et [Chapote CM ou Buffer](/alternatives/buffer).
+Plusieurs outils de programmation ont maintenant leur propre serveur MCP. D'après leurs pages publiques, relevées le 11 décembre 2026 :
+
+| Outil | Serveur MCP | Offre nécessaire |
+| --- | --- | --- |
+| Metricool | Metricool MCP ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Toutes les offres, gratuite comprise |
+| Buffer | Buffer MCP ([page MCP](https://buffer.com/mcp)) | Toutes les offres, gratuite comprise |
+| Hootsuite | Connecteurs MCP pour ChatGPT, Claude, Gemini et Copilot ([forfaits](https://www.hootsuite.com/fr/forfaits)) | Toutes les offres ; pas d'offre gratuite, à partir de 69 $ par mois en annuel |
+| Chapote CM | `https://cm.chapote.fr/mcp`, avec OAuth | Gratuit pendant la bêta ; ouvert compte par compte |
+
+Au relevé du 4 décembre 2026, Planable, Iconosquare, Publer et Vista Social réservaient leur assistant IA ou leur connexion MCP à une offre payante. Le serveur de Chapote CM couvre à la fois la programmation (Content Manager) et les commentaires et messages (Community Manager), et tu choisis pour chaque app la lecture seule ou la lecture et les actions. Les comparaisons détaillées sont sur [Chapote CM ou Metricool](/alternatives/metricool), [Chapote CM ou Buffer](/alternatives/buffer) et [Chapote CM ou Hootsuite](/alternatives/hootsuite).
 
 Chapote CM est gratuit pendant la bêta. Si tu veux essayer avec ton assistant : [crée ton compte](/inscription), relie tes réseaux, puis regarde si l'onglet MCP est ouvert.
 
 ## Questions fréquentes
 
+### C'est quoi un MCP pour les réseaux sociaux ?
+
+C'est une adresse que tu ajoutes à ton assistant IA pour qu'il puisse utiliser les outils d'un service, ici ton planning, tes statistiques et tes commentaires. Le MCP (Model Context Protocol) est un standard ouvert, accepté par Claude, ChatGPT, Mistral et d'autres.
+
+### Quelle est la différence entre un LLM et un MCP ?
+
+Le LLM est le modèle qui comprend ta demande et rédige la réponse, comme celui de Claude ou de ChatGPT. Le MCP est le pont vers un service extérieur : il donne au modèle des outils à appeler, comme « créer une publication » ou « lire les commentaires », dans la limite des droits que tu as accordés.
+
+### Existe-t-il un MCP gratuit pour les réseaux sociaux ?
+
+Oui. D'après leurs pages relevées le 11 décembre 2026, Metricool et Buffer incluent leur serveur MCP dans leur offre gratuite, et celui de Chapote CM est gratuit pendant la bêta, mais ouvert compte par compte. Celui de Hootsuite n'existe que dans ses offres payantes.
+
 ### Peut-on publier sur Instagram avec ChatGPT ?
 
 Oui, si ChatGPT est relié à un outil de programmation par un connecteur MCP. Avec Chapote CM, ChatGPT crée et programme la publication, et Chapote CM la publie avec ton compte Instagram relié ; l'ouverture d'Instagram à tous les comptes attend la validation de Meta.
-
-### Qu'est-ce qu'un connecteur MCP pour les réseaux sociaux ?
-
-C'est une adresse que tu ajoutes à ton assistant IA pour qu'il puisse utiliser les outils d'un service, ici ton planning, tes statistiques et tes commentaires. Le MCP (Model Context Protocol) est un standard ouvert, accepté par Claude, ChatGPT, Mistral et d'autres.
 
 ### L'assistant peut-il publier sans me demander ?
 
@@ -102,7 +119,3 @@ Les outils qui publient, annulent ou suppriment sont signalés comme des actions
 ### Comment retirer l'accès à mon assistant ?
 
 Ouvre Réglages → IA & MCP, onglet MCP, et révoque la connexion de cet assistant, ou toutes. Son accès s'arrête aussitôt.
-
-### Le connecteur MCP de Chapote CM est-il payant ?
-
-Non, Chapote CM est gratuit pendant la bêta. L'abonnement à ton assistant IA, lui, dépend de son éditeur : chez ChatGPT par exemple, les connecteurs personnalisés sont réservés à certaines offres.

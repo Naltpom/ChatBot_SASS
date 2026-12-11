@@ -1,6 +1,6 @@
-# How to post to social media with ChatGPT or Claude using an MCP server
+# Social media MCP server: schedule posts from ChatGPT or Claude
 
-To post to social media from ChatGPT, Claude or Mistral, you connect the assistant to a scheduling tool through an MCP server. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram" (Instagram: Meta beta), and the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It can also read your analytics and reply to comments, with your permissions and never more.
+A social media MCP server lets an AI assistant like Claude, ChatGPT or Mistral use your scheduling tool for you: create and schedule posts, read analytics, reply to comments. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram" (Instagram: Meta beta), and the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It acts with your permissions, never more.
 
 ## How it works
 
@@ -78,21 +78,38 @@ An assistant can get a time zone or an account wrong: always read the summary be
 - **No podcast episodes** through the assistant.
 - **Chapote CM doesn't generate visuals**: the assistant schedules what you give it.
 
-## What about other social media tools?
+## Other social media MCP servers
 
-According to their pricing pages, checked on December 4, 2026, Metricool and Buffer include an AI assistant or an MCP connection; Hootsuite, Planable, Iconosquare, Publer and Vista Social keep it for paid plans. Detailed comparisons: [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).
+Several scheduling tools now have their own MCP server. From their public pages, checked on December 11, 2026:
+
+| Tool | MCP server | Plan needed |
+| --- | --- | --- |
+| Buffer | Buffer MCP ([MCP page](https://buffer.com/mcp)) | Every plan, Free included |
+| Metricool | Metricool MCP ([pricing](https://metricool.com/pricing/)) | Every plan, Free included |
+| Hootsuite | Hootsuite MCP connectors for ChatGPT, Claude, Gemini and Copilot ([plans](https://www.hootsuite.com/plans)) | Every plan; no free plan, from $69 a month billed annually |
+| Chapote CM | `https://cm.chapote.fr/mcp`, OAuth | Free during the beta; opened account by account |
+
+On December 4, 2026, Planable, Iconosquare, Publer and Vista Social kept their AI assistant or MCP connection for paid plans. Chapote CM's server covers both scheduling (Content Manager) and comments and messages (Community Manager), and you choose per app between read-only and read-and-act access. Detailed comparisons: [Chapote CM vs Metricool](/en/alternatives/metricool), [vs Buffer](/en/alternatives/buffer) and [vs Hootsuite](/en/alternatives/hootsuite).
 
 Chapote CM is free during the beta. To try it with your assistant, [create your account](/inscription), connect your networks, then check whether the MCP tab is open for you.
 
 ## Frequently asked questions
 
-### Can ChatGPT post to Instagram?
-
-Yes, if ChatGPT is connected to a scheduling tool through an MCP server. With Chapote CM, ChatGPT creates and schedules the post, and Chapote CM publishes it with your connected Instagram account; opening Instagram to every account is still waiting on Meta's review.
-
 ### What is a social media MCP server?
 
 It is an address you add to your AI assistant so it can use a service's tools, here your content calendar, analytics and comments. MCP (Model Context Protocol) is an open standard supported by Claude, ChatGPT, Mistral and others.
+
+### What's the difference between an LLM and an MCP server?
+
+The LLM is the model that understands your request and writes the answer, like the one behind Claude or ChatGPT. The MCP server is the bridge to an outside service: it gives the model tools it can call, such as "create a post" or "read comments", within the permissions you granted.
+
+### Is there a free social media MCP server?
+
+Yes. According to their pages checked on December 11, 2026, Buffer and Metricool include their MCP server on their free plans, and Chapote CM's is free during the beta, though it is opened account by account. Hootsuite's comes with paid plans only.
+
+### Can ChatGPT post to Instagram?
+
+Yes, if ChatGPT is connected to a scheduling tool through an MCP server. With Chapote CM, ChatGPT creates and schedules the post, and Chapote CM publishes it with your connected Instagram account; opening Instagram to every account is still waiting on Meta's review.
 
 ### Can the assistant publish without asking me?
 
@@ -101,7 +118,3 @@ Tools that publish, cancel or delete are flagged as actions, and Chapote CM tell
 ### How do I revoke my assistant's access?
 
 Open Settings → AI & MCP, MCP tab, and revoke that assistant's connection, or all of them. Its access stops immediately.
-
-### Does the Chapote CM MCP server cost anything?
-
-No, Chapote CM is free during the beta. Your AI assistant's subscription depends on its provider: in ChatGPT, for example, custom MCP servers are limited to certain plans.

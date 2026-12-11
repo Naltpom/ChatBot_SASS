@@ -101,9 +101,17 @@ Entre 10 minutes et 3 mois avec l'outil de LinkedIn, d'après son aide. Avec Cha
 
 Oui, avec l'outil de LinkedIn comme avec Chapote CM. Chapote CM ne publie d'ailleurs que sur le profil personnel, pas sur les Pages entreprise.
 
-### Où voir ses posts LinkedIn programmés ?
+### Où trouver ses posts LinkedIn programmés ?
 
 Clique sur « Commencer un post », puis sur l'icône Horloge et sur « Voir tous les posts programmés ». Dans Chapote CM, ils sont dans ton planning, avec leur statut.
+
+### Comment modifier un post programmé sur LinkedIn ?
+
+Depuis « Voir tous les posts programmés », tu peux modifier le texte d'un post, changer son heure ou le supprimer avant sa sortie. Dans Chapote CM, tu le modifies dans le planning tant qu'il n'est pas parti.
+
+### Comment automatiser des posts LinkedIn ?
+
+Programmer, c'est déjà automatiser la sortie : le post part seul à l'heure choisie. Pour préparer plusieurs mois d'un coup, ou le même contenu sur d'autres réseaux, un outil comme Chapote CM publie sur ton profil personnel jusqu'à 6 mois à l'avance, et son connecteur pour [assistant IA](/guides/publier-reseaux-sociaux-depuis-une-ia) s'ouvre compte par compte.
 
 ### Chapote CM donne-t-il les statistiques de mes posts LinkedIn ?
 

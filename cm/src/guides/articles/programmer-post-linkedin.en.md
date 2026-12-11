@@ -1,6 +1,6 @@
-# How to schedule LinkedIn posts: with LinkedIn's own scheduler or with Chapote CM
+# How to schedule LinkedIn posts: with LinkedIn's built-in scheduler or with Chapote CM
 
-You can schedule LinkedIn posts for free with the built-in scheduler: click "Start a post", write your post, click the Clock icon, then pick a date between 10 minutes and 3 months from now. It works on desktop and mobile, from your personal profile. A tool like Chapote CM helps when you want to schedule further ahead, or run LinkedIn from the same planner as your videos and other platforms.
+To schedule LinkedIn posts for free, use the built-in scheduler: click "Start a post", write your post, click the Clock icon, then pick a date between 10 minutes and 3 months from now. It works on desktop and mobile, from your personal profile. A tool like Chapote CM helps when you want to schedule further ahead, or run LinkedIn from the same planner as your videos and other platforms.
 
 ## LinkedIn's built-in scheduler
 
@@ -89,21 +89,29 @@ Not every free plan from other tools includes LinkedIn: Metricool's, for instanc
 
 ## Frequently asked questions
 
-### Can you schedule LinkedIn posts for free?
+### Can you schedule posts on LinkedIn for free?
 
-Yes. LinkedIn's built-in scheduler is free on desktop and mobile: Clock icon in the post window, then date and time. Chapote CM is also free during its beta.
+Yes. LinkedIn's built-in scheduler is free: Clock icon in the post window, then date and time. Chapote CM is also free during its beta.
+
+### Can you schedule LinkedIn posts on your phone?
+
+Yes. According to LinkedIn Help, scheduling works on desktop and mobile, from the same Clock icon. Chapote CM works from a browser.
 
 ### How far in advance can you schedule a LinkedIn post?
 
 Between 10 minutes and 3 months with LinkedIn's scheduler, according to LinkedIn Help. With Chapote CM, up to 6 months ahead.
 
-### Can you schedule posts on a personal LinkedIn profile?
-
-Yes, with LinkedIn's scheduler and with Chapote CM. Chapote CM actually only posts to personal profiles, not to company Pages.
-
 ### Where do you see scheduled LinkedIn posts?
 
 Click "Start a post", then the Clock icon, then "View all scheduled posts". In Chapote CM, they're in your planner with their status.
+
+### How do you edit a scheduled LinkedIn post?
+
+From "View all scheduled posts", you can edit a post's text, change its time or delete it before it goes out. In Chapote CM, you edit the post in the planner until it's sent.
+
+### Can you schedule posts on a personal LinkedIn profile?
+
+Yes, with LinkedIn's scheduler and with Chapote CM. Chapote CM actually only posts to personal profiles, not to company Pages.
 
 ### Does Chapote CM show analytics for my LinkedIn posts?
 

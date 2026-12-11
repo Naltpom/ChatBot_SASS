@@ -25,7 +25,7 @@ Chapote CM est un outil français, édité par Chapote, en bêta privée : tu t'
 Ce qui marche aujourd'hui, réseau par réseau (détail à jour sur [/fonctionnalites](/fonctionnalites)) :
 
 - **YouTube** : Shorts et vidéos publiés à l'heure choisie ([guide Shorts](/guides/programmer-short-youtube)).
-- **Instagram, Threads, Facebook** : Reels, photos, carrousels, stories, textes, sondages et fils Threads partent à l'heure choisie pour les personnes de la bêta. L'ouverture à tous attend la validation de Meta, en cours.
+- **Instagram, Threads, Facebook** : Reels, photos, carrousels, stories, textes, sondages et fils Threads partent à l'heure choisie pour les personnes de la bêta. L'ouverture à tous attend la validation de Meta.
 - **TikTok** : tant que l'audit de TikTok n'est pas passé, ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides toi-même la publication ([guide TikTok](/guides/programmer-video-tiktok)).
 - **LinkedIn** : publication sur ton profil personnel (textes, photos, vidéos, PDF), sans statistiques pour l'instant. Les Pages entreprise ne sont pas prises en charge.
 - **Podcast** : Chapote CM héberge le flux RSS de ton émission, que tu inscris sur Spotify, Apple Podcasts, Deezer, Amazon Music ou YouTube Music ([guide podcast](/guides/programmer-episode-podcast)).
@@ -87,7 +87,7 @@ Metricool reste le meilleur choix si :
 3. Reprogramme tes prochaines publications dans le planning de Chapote CM.
 4. Garde Metricool tant que tu utilises un réseau que Chapote CM ne gère pas.
 
-Tu peux aussi lire notre comparatif avec [Buffer](/alternatives/buffer).
+Tu peux aussi lire nos comparatifs avec [Buffer](/alternatives/buffer) et [Hootsuite](/alternatives/hootsuite).
 
 ## Questions fréquentes
 
@@ -98,6 +98,14 @@ Oui, Metricool a un forfait Free sans limite de durée : 1 marque, 20 contenus p
 ### Quelles sont les limites de Metricool gratuit ?
 
 Une seule marque, 20 contenus par mois, pas de LinkedIn ni de X, 30 jours d'historique de statistiques, 5 concurrents analysés et 5 crédits d'assistant IA par marque et par mois, d'après sa page tarifs relevée le 11 décembre 2026.
+
+### Quelles sont les alternatives à Metricool ?
+
+D'après notre relevé du 27 novembre 2026, Buffer (3 comptes, 10 posts programmés par compte) et Publer (3 comptes) ont une offre gratuite ; Hootsuite n'en a pas et commence à 69 $ par mois en annuel (relevé du 11 décembre 2026). Chapote CM est gratuit pendant sa bêta. Les comparatifs avec [Buffer](/alternatives/buffer) et [Hootsuite](/alternatives/hootsuite) donnent le détail.
+
+### Metricool MCP est-il gratuit ?
+
+Oui : d'après sa page tarifs relevée le 11 décembre 2026, le connecteur Metricool MCP est inclus dès l'offre gratuite. Celui de Chapote CM est gratuit pendant la bêta, mais ouvert compte par compte ; le détail est dans le guide [MCP pour les réseaux sociaux](/guides/publier-reseaux-sociaux-depuis-une-ia).
 
 ### Chapote CM est-il vraiment gratuit ?
 
