@@ -185,6 +185,7 @@ export default function Fonctionnalites() {
             <Link to="/">{t('Accueil')}</Link>
             <Link to="/vision">{t('Notre vision')}</Link>
             <Link to="/connecteur-mcp">{t('Connecteur MCP pour assistants IA')}</Link>
+            <Link to="/types-de-publication">{t('Types de publication et règles par réseau')}</Link>
             <Link to="/avis">{t('Donner mon avis')}</Link>
             <Link to="/privacy">{t('Confidentialité')}</Link>
             <Link to="/terms">{t('Conditions d’utilisation')}</Link>

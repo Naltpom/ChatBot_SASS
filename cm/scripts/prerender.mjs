@@ -2,7 +2,7 @@
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /test-accueil
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -50,6 +50,10 @@ const META = {
   '/connecteur-mcp': {
     title: 'Connecteur MCP de Chapote CM : votre assistant IA branché sur vos réseaux',
     description: 'Branchez Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor ou Claude Code sur votre compte Chapote CM : planning, statistiques, commentaires. Comment le connecter, la liste complète des actions et la sécurité (OAuth, révocation).',
+  },
+  '/types-de-publication': {
+    title: 'Types de publication de Chapote CM : formats, durées et tailles par réseau',
+    description: 'Vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts, document : les réseaux qui acceptent chaque type de publication et leurs conditions (formats, durée, taille, nombre d’éléments) sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast.',
   },
   '/test-accueil': {
     title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',

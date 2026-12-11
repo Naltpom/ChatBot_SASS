@@ -16,6 +16,7 @@ import Contact from './pages/Contact'
 import Fonctionnalites from './pages/Fonctionnalites'
 import Vision from './pages/Vision'
 import ConnecteurMcp from './pages/ConnecteurMcp'
+import TypesPublication from './pages/TypesPublication'
 import TestAccueil from './pages/TestAccueil'
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
@@ -32,6 +33,8 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/vision': { el: () => <Vision />, src: 'src/pages/Vision.tsx' },
   // Liste des outils complète (core/mcp-tools.ts), lue au build.
   '/connecteur-mcp': { el: () => <ConnecteurMcp />, src: 'src/pages/ConnecteurMcp.tsx' },
+  // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
+  '/types-de-publication': { el: () => <TypesPublication />, src: 'src/pages/TypesPublication.tsx' },
   '/test-accueil': { el: () => <TestAccueil />, src: 'src/pages/TestAccueil.tsx' },
 }
 
