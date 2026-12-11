@@ -99,8 +99,9 @@ const EN: Record<string, string> = {
   'Demain': 'Tomorrow',
   'Hansel et Gretel — partie 2': 'Hansel and Gretel — part 2',
   'Choisissez au moins un compte.': 'Choose at least one account.',
-  'Choisissez l’heure.': 'Choose the time.',
-  'Démo : programmez une vidéo de démonstration (rien n’est publié)': 'Demo: schedule a demo video (nothing gets posted)',
+  'Choisis au moins un compte.': 'Choose at least one account.',
+  'Choisis l’heure.': 'Choose the time.',
+  'Démo : programme une vidéo de démonstration (rien n’est publié)': 'Demo: schedule a demo video (nothing gets posted)',
   'Nouvelle publication': 'New post',
   '0:58 · vidéo verticale': '0:58 · vertical video',
   'Sur quels comptes ?': 'Which accounts?',
@@ -113,6 +114,11 @@ const EN: Record<string, string> = {
   'Programmée': 'Scheduled',
   'Publié sur {n} comptes, à l’heure.': 'Posted on {n} accounts, on time.',
   'Publié sur {n} compte, à l’heure.': 'Posted on {n} account, on time.',
+  'Envoyé à l’heure sur {n} comptes.': 'Sent on time to {n} accounts.',
+  'Envoyé à l’heure sur {n} compte.': 'Sent on time to {n} account.',
+  'À terminer dans {app}': 'To finish in {app}',
+  'Par flux RSS': 'Via RSS feed',
+  'Profil personnel': 'Personal profile',
   'Recommencer': 'Start over',
 
   // Connexion, inscription, mot de passe oublié

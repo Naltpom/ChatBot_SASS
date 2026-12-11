@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PLATFORM_IDS } from '../core/platforms.ts'
+import { META } from '../core/fonctionnalites.ts'
+import { CURRENT_APPROVALS, isOpen, networkState, networkStates, type Approvals } from './plateformes-logic.ts'
+
+const ALL: Approvals[] = [
+  { meta: 'standard', tiktok: 'en_revue' }, { meta: 'avance', tiktok: 'en_revue' },
+  { meta: 'standard', tiktok: 'accepte' }, { meta: 'avance', tiktok: 'accepte' },
+]
+
+test('un état par plateforme du registre, dans son ordre, avec son nom et sa pastille', () => {
+  for (const a of ALL) {
+    const states = networkStates(a)
+    assert.deepEqual(states.map(s => s.platform), [...PLATFORM_IDS])
+    for (const s of states) {
+      assert.ok(s.name.length > 0, s.platform)
+      assert.ok(s.badge.length > 0, s.platform)
+    }
+  }
+})
+
+test('par défaut : les validations du jour', () => {
+  assert.deepEqual(networkStates(), networkStates(CURRENT_APPROVALS))
+})
+
+test('accès Meta « avance » : Instagram, Threads et Facebook s’ouvrent, les autres ne bougent pas', () => {
+  const before = networkStates({ meta: 'standard', tiktok: 'en_revue' })
+  const after = networkStates({ meta: 'avance', tiktok: 'en_revue' })
+  for (const [i, s] of before.entries()) {
+    const meta = META.includes(s.platform)
+    if (meta) {
+      assert.equal(s.access, 'bientot', s.platform)
+      assert.equal(s.detail, 'Validation Meta en cours', s.platform)
+      assert.equal(after[i].access, 'oui', s.platform)
+      assert.equal(after[i].badge, 'Disponible', s.platform)
+      assert.equal(after[i].detail, null, s.platform)
+    } else {
+      assert.deepEqual(after[i], s, s.platform)
+    }
+  }
+  assert.equal(before.filter(s => !isOpen(s)).length, 3)
+})
+
+test('TikTok : brouillon ou privé tant que l’audit est en revue, disponible ensuite', () => {
+  const review = networkState('tiktok', { meta: 'standard', tiktok: 'en_revue' })
+  assert.equal(review.access, 'limite')
+  assert.equal(review.badge, 'Brouillon ou privé')
+  assert.equal(review.detail, 'Audit TikTok en cours')
+  assert.ok(isOpen(review))
+  const accepted = networkState('tiktok', { meta: 'standard', tiktok: 'accepte' })
+  assert.equal(accepted.access, 'oui')
+  assert.equal(accepted.badge, 'Disponible')
+  assert.equal(accepted.detail, null)
+})
+
+test('YouTube, LinkedIn et Podcast : disponibles quelles que soient les validations', () => {
+  for (const a of ALL) {
+    for (const p of ['youtube', 'linkedin', 'podcast'] as const) assert.equal(networkState(p, a).access, 'oui', p)
+  }
+  assert.equal(networkState('linkedin').detail, 'Profil personnel')
+  assert.equal(networkState('podcast').detail, 'Par flux RSS')
+})
+
+// Libellés passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
+test('chaque libellé a sa traduction anglaise', () => {
+  const dir = new URL('../i18n/en/', import.meta.url).pathname
+  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
+  const keys = new Set<string>()
+  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  const texts = ALL.flatMap(a => networkStates(a).flatMap(s => [s.badge, s.detail ?? '']).filter(Boolean))
+  assert.deepEqual([...new Set(texts)].filter(s => !keys.has(s)), [])
+})
