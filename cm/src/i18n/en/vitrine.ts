@@ -33,10 +33,10 @@ const EN: Record<string, string> = {
   'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte':
     'Post types: video, image, text, carousel, story, audio, poll, long text, thread and document, depending on what each network accepts',
   'Planning de la semaine avec le statut de chaque publication sur chaque réseau': 'Weekly schedule with the status of each post on each network',
-  'Statistiques réunies (vues, abonnés, engagement) : YouTube, Instagram, Threads, Facebook et écoutes du podcast':
-    'Combined analytics (views, followers, engagement): YouTube, Instagram, Threads, Facebook and podcast listens',
-  'Commentaires de YouTube, Instagram, Threads et Facebook réunis dans une seule liste, avec réponse et étiquettes':
-    'Comments from YouTube, Instagram, Threads and Facebook in a single list, with replies and labels',
+  'Statistiques réunies (vues, abonnés, engagement) : YouTube, Instagram, Threads, Facebook (bêta Meta) et écoutes du podcast':
+    'Combined analytics (views, followers, engagement): YouTube, Instagram, Threads, Facebook (Meta beta) and podcast listens',
+  'Commentaires de YouTube, Instagram, Threads et Facebook (bêta Meta) réunis dans une seule liste, avec réponse et étiquettes':
+    'Comments from YouTube, Instagram, Threads and Facebook (Meta beta) in a single list, with replies and labels',
   'Brouillons : rien ne part tant que tu ne les as pas programmés': 'Drafts: nothing goes out until you schedule them',
   'Stockage des fichiers inclus, hébergé en France (OVHcloud)': 'File storage included, hosted in France (OVHcloud)',
   'Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule)': 'Account groups and team sharing (Admin, Can post, Read-only)',

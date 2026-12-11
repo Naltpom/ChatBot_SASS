@@ -88,7 +88,7 @@ export default function Vision() {
             <div className="fx-hero-text">
               <p className="fx-kicker">{t('Notre vision')}</p>
               <h1 id="vx-titre">{t('Les réseaux qui arrivent')}</h1>
-              <p className="fx-lead">{t('Chapote CM publie aujourd’hui sur TikTok, YouTube, Instagram, Threads et Facebook. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.')}</p>
+              <p className="fx-lead">{t('Chapote CM publie aujourd’hui sur YouTube, LinkedIn et en podcast, sur TikTok en brouillon ou en privé pendant l’audit de TikTok, et sur Instagram, Threads et Facebook en bêta Meta. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.')}</p>
             </div>
             <div className="fx-hero-side">
               <p className="fx-view-note">{t('Notre ordre : d’abord l’audience et ce que les créateurs attendent, puis la facilité d’accès à l’API de chaque réseau.')}</p>
