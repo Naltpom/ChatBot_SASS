@@ -52,6 +52,12 @@ Community managers, content managers, freelances et agences social media, créat
 - [Conditions d'utilisation](https://cm.chapote.fr/terms)
 - [Mentions légales](https://cm.chapote.fr/mentions-legales)
 
+## Guides et comparatifs
+
+- [Guides](https://cm.chapote.fr/guides): programmer une vidéo TikTok, un Short YouTube, un Reel Instagram, un post Threads ou LinkedIn, un épisode de podcast, publier la même vidéo sur TikTok, Reels et Shorts, ou publier depuis un assistant IA (MCP), avec ce que chaque réseau permet vraiment.
+- [Alternatives](https://cm.chapote.fr/alternatives): Chapote CM comparé à Metricool et à Buffer, faits et sources des deux côtés.
+- Versions anglaises : [guides](https://cm.chapote.fr/en/guides) et [alternatives](https://cm.chapote.fr/en/alternatives).
+
 ## Confidentialité par réseau
 
 Autorisations demandées, données traitées, conservation, retrait et suppression, réseau par réseau :

@@ -1,0 +1,70 @@
+/* Guides et pages « alternative » : en-tête, fil d'Ariane, texte (classes .legal pour la typographie), appel à
+   l'inscription et « À lire aussi ». */
+.gd {
+  min-height: 100dvh;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.gd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 16px 16px 0;
+  .gd-brand { gap: 8px; margin-inline-end: auto; color: var(--text); font-weight: 700; }
+  .gd-lang { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+}
+.gd-crumbs {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 8px 16px 0;
+  font-size: 13px;
+  ol { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+  li + li::before { content: '›'; margin-inline-end: 8px; }
+}
+.gd-main {
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 8px 16px 32px;
+  line-height: 1.6;
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  [id] { scroll-margin-block-start: 16px; }
+}
+.gd-date { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+.gd-table {
+  overflow-x: auto;
+  margin-block: 16px;
+  table { border-collapse: collapse; min-width: 100%; font-size: 14px; }
+  :is(th, td) { padding: 8px 10px; border: 1px solid var(--border); text-align: start; vertical-align: top; }
+  th { background: var(--surface-2); }
+}
+.gd-main .gd-list {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  li { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+  a { font-weight: 700; }
+  p { margin: 0; color: var(--muted); font-size: 14px; }
+}
+.gd-related { margin-block-start: 40px; }
+.gd-cta-wrap { max-width: 760px; margin-inline: auto; padding: 0 16px 40px; }
+.gd-cta {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+  p { margin: 0; color: var(--muted); }
+}
+@supports (text-wrap-style: balance) {
+  .gd-cta h2 { text-wrap-style: balance; }
+}
+@supports (text-wrap-style: pretty) {
+  .gd-main .gd-list p { text-wrap-style: pretty; }
+}

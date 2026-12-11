@@ -4,8 +4,10 @@
 //   dist/index.html            → « / » (accueil)
 //   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication
 //   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
+//   dist/guides/…, dist/alternatives/…, dist/en/… → guides, pages « alternative » et leurs index, en français et en
+//     anglais (registre src/guides/guides.ts, via GUIDE_META : langue, hreflang, JSON-LD, FAQ déclarée)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
-// Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
+// Chaque page : <html lang>, <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -69,8 +71,8 @@ function replaceOnce(html, from, to, what) {
 
 const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'))
-const { render, PAGES, FAQ, LEGAL_META } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
-const PAGE_META = { ...META, ...LEGAL_META }
+const { render, PAGES, FAQ, LEGAL_META, GUIDE_META, pageLang, OG_LOCALE } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const PAGE_META = { ...META, ...LEGAL_META, ...GUIDE_META }
 
 // Données structurées de l'accueil (Google, moteurs IA). Rien d'inventé : pas d'avis ni de note (aggregateRating)
 // tant qu'il n'y en a pas de réels. Comptes officiels et fiches d'annuaires : "sameAs" (à compléter : fiche Google Play, AlternativeTo une fois validée).
@@ -119,6 +121,13 @@ function homeJsonLd() {
   return `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
 }
 
+const jsonLdScript = ld => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
+
+/** Texte lu d'un HTML rendu par React : balises retirées, espaces réduits (entités gardées, comme `esc`). Les blocs
+ *  rendus depuis le Markdown sont séparés par un saut de ligne : les mots de deux paragraphes ne se collent pas. */
+const shownText = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+const escShown = text => esc(text).replace(/'/g, '&#x27;')
+
 /** CSS et morceau JS d'une page chargée à la demande (et de ses imports statiques), hors point d'entrée. */
 function assetsOf(src) {
   const css = new Set(), seen = new Set()
@@ -146,19 +155,26 @@ for (const [route, page] of Object.entries(PAGES)) {
   // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
   const notShown = route === '/' ? FAQ.flat().filter(text => !body.includes(esc(text).replace(/'/g, '&#x27;'))) : []
   if (notShown.length) throw new Error(`prerender : FAQ déclarée mais absente de « / » : ${notShown[0]}`)
+  const shown = m.faq?.length ? shownText(body) : ''
+  const faqMissing = (m.faq ?? []).flat().filter(text => !shown.includes(escShown(text).replace(/\s+/g, ' ')))
+  if (faqMissing.length) throw new Error(`prerender : FAQ déclarée mais absente de ${route} : ${faqMissing[0]}`)
   // Le lien /privacy#cookies doit mener à une seule section : celle du texte ou, à défaut, le réglage des cookies.
   const cookieIds = route === '/privacy' ? body.split('id="cookies"').length - 1 : 0
   if (cookieIds > 1) throw new Error(`prerender : /privacy porte ${cookieIds} id="cookies"`)
   const url = SITE + (route === '/' ? '/' : route)
+  const lang = m.lang ?? pageLang(route)
+  const alternates = m.alternates ?? []
   const { css, js } = assetsOf(page.src)
   const head = [
     `<link rel="canonical" href="${url}" />`,
-    `<meta property="og:type" content="website" />`,
+    ...alternates.map(a => `<link rel="alternate" hreflang="${a.hreflang}" href="${SITE}${a.path}" />`),
+    `<meta property="og:type" content="${m.ogType ?? 'website'}" />`,
     `<meta property="og:site_name" content="Chapote CM" />`,
     `<meta property="og:title" content="${esc(m.title)}" />`,
     `<meta property="og:description" content="${esc(m.description)}" />`,
     `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:locale" content="fr_FR" />`,
+    `<meta property="og:locale" content="${OG_LOCALE[lang]}" />`,
+    ...[...new Set(alternates.map(a => a.hreflang).filter(h => h !== lang && h in OG_LOCALE))].map(h => `<meta property="og:locale:alternate" content="${OG_LOCALE[h]}" />`),
     // Image d'aperçu des liens (Instagram, WhatsApp, Slack…) : sans elle, Instagram prend une capture de la page.
     `<meta property="og:image" content="${SITE}/og.jpg" />`,
     `<meta property="og:image:width" content="1200" />`,
@@ -169,6 +185,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta name="twitter:title" content="${esc(m.title)}" />`,
     `<meta name="twitter:description" content="${esc(m.description)}" />`,
     ...(route === '/' ? [homeJsonLd()] : []),
+    ...(m.jsonLd ? [jsonLdScript(m.jsonLd)] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
     `<link rel="modulepreload" crossorigin href="/${js}" />`,
     // Session connue sur l'accueil : la landing pré-rendue reste cachée et l'app s'ouvre.
@@ -176,6 +193,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')
   let html = template
+  html = replaceOnce(html, /<html lang="[^"]*"/, `<html lang="${lang}"`, '<html lang>')
   html = replaceOnce(html, /<title>[^<]*<\/title>/, `<title>${esc(m.title)}</title>`, '<title>')
   html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />`, 'meta description')
   html = replaceOnce(html, /\s*<\/head>/, `\n${head}\n  </head>`, "</head>")

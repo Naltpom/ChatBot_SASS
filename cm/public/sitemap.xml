@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Pages publiques de cm.chapote.fr (pré-rendues au build : scripts/prerender.mjs). -->
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url><loc>https://cm.chapote.fr/</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cm.chapote.fr/privacy</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cm.chapote.fr/mentions-legales</loc><lastmod>2026-11-30</lastmod></url>
@@ -19,4 +19,148 @@
   <url><loc>https://cm.chapote.fr/legal/podcast-confidentialite</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cm.chapote.fr/legal/linkedin-confidentialite</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://cm.chapote.fr/legal/twitch-confidentialite</loc><lastmod>2026-12-11</lastmod></url>
+  <url>
+    <loc>https://cm.chapote.fr/guides</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/alternatives</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/alternatives</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-video-tiktok</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-video-tiktok" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-tiktok-videos" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-video-tiktok" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/publier-video-tiktok-reels-shorts</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/publier-video-tiktok-reels-shorts" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/cross-post-tiktok-reels-shorts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/publier-video-tiktok-reels-shorts" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-short-youtube</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-short-youtube" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-youtube-shorts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-short-youtube" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-reel-instagram</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-reel-instagram" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-instagram-reels" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-reel-instagram" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-post-threads</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-post-threads" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-threads-posts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-post-threads" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-post-linkedin</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-post-linkedin" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-linkedin-posts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-post-linkedin" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/programmer-episode-podcast</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-episode-podcast" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-podcast-episodes" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-episode-podcast" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/guides/publier-reseaux-sociaux-depuis-une-ia</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/publier-reseaux-sociaux-depuis-une-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/post-to-social-media-with-ai" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/publier-reseaux-sociaux-depuis-une-ia" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/alternatives/metricool</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives/metricool" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives/metricool" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives/metricool" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/alternatives/buffer</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives/buffer" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives/buffer" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives/buffer" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-tiktok-videos</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-video-tiktok" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-tiktok-videos" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-video-tiktok" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/cross-post-tiktok-reels-shorts</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/publier-video-tiktok-reels-shorts" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/cross-post-tiktok-reels-shorts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/publier-video-tiktok-reels-shorts" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-youtube-shorts</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-short-youtube" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-youtube-shorts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-short-youtube" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-instagram-reels</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-reel-instagram" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-instagram-reels" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-reel-instagram" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-threads-posts</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-post-threads" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-threads-posts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-post-threads" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-linkedin-posts</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-post-linkedin" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-linkedin-posts" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-post-linkedin" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/schedule-podcast-episodes</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/programmer-episode-podcast" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/schedule-podcast-episodes" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/programmer-episode-podcast" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/guides/post-to-social-media-with-ai</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/guides/publier-reseaux-sociaux-depuis-une-ia" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/guides/post-to-social-media-with-ai" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/guides/publier-reseaux-sociaux-depuis-une-ia" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/alternatives/metricool</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives/metricool" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives/metricool" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives/metricool" />
+  </url>
+  <url>
+    <loc>https://cm.chapote.fr/en/alternatives/buffer</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://cm.chapote.fr/alternatives/buffer" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://cm.chapote.fr/en/alternatives/buffer" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://cm.chapote.fr/alternatives/buffer" />
+  </url>
 </urlset>

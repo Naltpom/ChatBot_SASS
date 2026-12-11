@@ -7,7 +7,10 @@
 // Texte absent du dictionnaire : affiché en français (scripts : `npm run i18n:check` liste les manquants).
 //
 // Choix de la langue : réglage « Langue » (Réglages → Préférences) : « Automatique » par défaut (français si le
-// navigateur est en français, sinon anglais), enregistré sur le compte.
+// navigateur est en français, sinon anglais), enregistré sur le compte. Pages publiques qui ont une version anglaise :
+// langue donnée par l'adresse (lang-path.ts), sans changer le réglage.
+import { pathLang } from '../lang-path.ts'
+
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
@@ -28,15 +31,34 @@ function initial(): Lang {
   try { return resolve(JSON.parse(localStorage.getItem('cm.appearance') || 'null')?.language) } catch { return systemLang() }
 }
 let lang: Lang = initial()
-if (typeof document !== 'undefined') document.documentElement.lang = lang
+/** Langue imposée par l'adresse de la page (lang-path.ts) ; le réglage enregistré `lang` n'est pas touché. */
+let forced: Lang | null = typeof window !== 'undefined' ? pathLang(window.location.pathname) : null
+const showLang = () => { if (typeof document !== 'undefined') document.documentElement.lang = getLang() }
+showLang()
 
-export const getLang = (): Lang => lang
+export const getLang = (): Lang => forced ?? lang
 /** Change la langue tout de suite (la page se recharge pour tout réafficher). */
 export function applyLang(next: Lang, reload = true) {
   if (next === lang) return
   lang = next
-  document.documentElement.lang = next
+  showLang()
   if (reload) window.location.reload()
+}
+
+/** Langue de la page affichée, d'après son adresse : appelé par la coque à chaque changement d'adresse, avant le
+ *  rendu des pages, pour que tout le rendu soit dans la même langue. */
+export function followPath(pathname: string) {
+  const next = pathLang(pathname)
+  if (next === forced) return
+  forced = next
+  showLang()
+}
+
+/** `fn` exécuté avec la langue `l` imposée (pré-rendu d'une page anglaise), puis la langue d'avant remise. */
+export function withLang<T>(l: Lang, fn: () => T): T {
+  const before = forced
+  forced = l
+  try { return fn() } finally { forced = before }
 }
 
 // Modèles : une clé avec {nom} reconnaît aussi un texte déjà rempli (« Vidéo trop longue (3 min au plus). »
@@ -74,7 +96,7 @@ function lookup(fr: string): string | undefined {
 
 /** Le texte dans la langue choisie ; {nom} remplacés par les valeurs données. */
 export function t(fr: string, vars?: Record<string, string | number | null | undefined>): string {
-  let s = lang === 'en' ? (lookup(fr) ?? fr) : fr
+  let s = getLang() === 'en' ? (lookup(fr) ?? fr) : fr
   if (vars) s = s.replaceAll(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m))
   return s
 }
@@ -82,7 +104,8 @@ export function t(fr: string, vars?: Record<string, string | number | null | und
 /** Locale des dates et nombres : celle du navigateur si elle est dans la langue choisie, sinon fr-FR / en-US. */
 export function locale(): string {
   const n = nav()
-  return n.toLowerCase().startsWith(lang) ? n : lang === 'fr' ? 'fr-FR' : 'en-US'
+  const l = getLang()
+  return n.toLowerCase().startsWith(l) ? n : l === 'fr' ? 'fr-FR' : 'en-US'
 }
 
 export const LANGS: { id: LangPref; label: string }[] = [

@@ -10,6 +10,10 @@ Allow: /vision
 Allow: /connecteur-mcp
 Allow: /types-de-publication
 Allow: /legal/
+Allow: /guides
+Allow: /alternatives
+Allow: /en/guides
+Allow: /en/alternatives
 Disallow: /api/
 Disallow: /promo
 

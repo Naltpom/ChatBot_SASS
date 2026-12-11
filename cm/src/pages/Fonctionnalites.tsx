@@ -17,6 +17,7 @@ import {
   type VuePublique,
 } from '../core/fonctionnalites.ts'
 import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
+import { sectionPath } from '../guides/guides'
 import { getLang, t } from '../i18n'
 import '../landing.css'
 import '../fonctionnalites.css'
@@ -157,6 +158,7 @@ export default function Fonctionnalites() {
                   </div>
                 </div>
               ))}
+              <p className="fx-col-foot"><Link to={sectionPath('alternative', getLang())}>{t('Comparatifs détaillés, outil par outil')} →</Link></p>
             </div>
             <div className="fx-col fx-col-behind">
               <h3>{t('Ce que d’autres font et pas encore Chapote CM')}</h3>
@@ -188,6 +190,7 @@ export default function Fonctionnalites() {
             <Link to="/vision">{t('Notre vision')}</Link>
             <Link to="/connecteur-mcp">{t('Connecteur MCP pour assistants IA')}</Link>
             <Link to={POST_KINDS_PAGE}>{t('Types de publication et règles par réseau')}</Link>
+            <Link to={sectionPath('guide', getLang())}>{t('Guides')}</Link>
             <Link to="/avis">{t('Donner mon avis')}</Link>
             <Link to="/privacy">{t('Confidentialité')}</Link>
             <Link to="/terms">{t('Conditions d’utilisation')}</Link>
