@@ -257,6 +257,10 @@ class Settings(BaseSettings):
     CM_MEDIA_PROXY: bool = False
     # Plafond de tout le magasin (Go), garde-fou de coût ; 0 = sans plafond.
     CM_MEDIA_GLOBAL_MAX_GB: int = 0
+    # Envoi direct du client vers le bucket (multipart présigné) : seulement avec CM_MEDIA_STORE=s3, une fois la règle
+    # CORS du bucket posée ; éteint, les clients envoient par l'API. Taille maximale d'un envoi direct (Mo).
+    CM_DIRECT_UPLOAD: bool = False
+    CM_DIRECT_MAX_UPLOAD_MB: int = 262144
     # Relevé des statistiques de chaque compte (heures).
     CM_STATS_EVERY_HOURS: int = 1
     # Autorisations TikTok supplémentaires, à poser SEULEMENT une fois validées par
