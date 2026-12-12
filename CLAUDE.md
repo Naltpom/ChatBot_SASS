@@ -34,7 +34,7 @@ Celles de la CI, plus `app/` (hors CI). Pour chaque partie touchée ; `npm ci` s
 
 | partie | commandes |
 |---|---|
-| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` ; `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; `node shared/bonnes-pratiques.mjs cliquet --base origin/master` (aussi dès que `cm/` ou `mobile/` change) |
+| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` ; `node shared/tools/check-arch.mjs` (aussi dès que `cm/` ou `mobile/` change) ; `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; `node shared/bonnes-pratiques.mjs cliquet --base origin/master` (aussi dès que `cm/` ou `mobile/` change) |
 | cm | `cd cm && npm ci --no-audit --no-fund && npm test && npm run i18n:check && npm run build && npm run lint` |
 | mobile | `cd mobile && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run i18n:check && npm run lint` ; si `app.config.js`, `app.json` ou `eas.json` change : `npx expo config --type public` et `APP_VARIANT=preview npx expo config --type public` (sans la variable, la config de production ne change pas) |
 | app | `cd app && npm test` ; si le build ou les dépendances changent : `bun install && bun run build` (tsc, vite, pré-rendu) |

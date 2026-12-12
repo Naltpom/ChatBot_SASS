@@ -189,7 +189,7 @@ Interdit dans le code :
 Où va l'information : ce qui a changé → message de commit ; pourquoi la décision produit → user story cm ; comportement
 qui fait contrat → `docs/`.
 
-À partir de l'étape 0, `shared/tools/check-arch.mjs` signalera dans les lignes ajoutées d'une PR les commentaires qui contiennent une date
+`shared/tools/check-arch.mjs` signale (avertissement) dans les lignes ajoutées d'une PR les commentaires qui contiennent une date
 (`\d{1,2}/\d{1,2}/20\d\d`, `20\d\d-\d\d`), `Nathan`, `US #`, `PR-`, « avant », « depuis le », « désormais », « ancien »,
 « remplacé ».
 Le hook `.claude/hooks/apres-edition.mjs` signale déjà à l'édition les dates, noms, numéros d'US ou de PR et les
