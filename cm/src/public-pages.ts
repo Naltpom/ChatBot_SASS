@@ -37,7 +37,7 @@ const LEGAL_UPDATED = '2026-12-11'
 export const PAGE_PAIRS: readonly PagePair[] = [
   { fr: '/', en: EN_PAGES.home, updated: '2026-12-11' },
   { fr: '/fonctionnalites', en: EN_PAGES.features, updated: '2026-12-11' },
-  { fr: '/vision', en: EN_PAGES.vision, updated: '2026-12-04' },
+  { fr: '/vision', en: EN_PAGES.vision, updated: '2026-12-11' },
   { fr: '/connecteur-mcp', en: EN_PAGES.mcp, updated: '2026-12-09' },
   { fr: POST_KINDS_PAGE, en: EN_PAGES.postKinds, updated: '2026-12-11' },
   { fr: '/privacy', en: EN_PAGES.privacy, updated: '2026-12-11' },

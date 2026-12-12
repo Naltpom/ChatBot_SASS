@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.user import User, UserApp
+from src.services import cm_features
 from src.services.user_apps import APPS
 
 ACTIVE, WAITLIST, BLOCKED = "active", "waitlist", "blocked"
@@ -184,7 +185,6 @@ async def touch(db: AsyncSession, user, app: str, *, signup: bool = False) -> Us
 async def _activated(db: AsyncSession, user, app: str, was_active: bool, row: UserApp, by_id: Optional[int]) -> None:
     """Adhésion à cm qui devient active : « MCP disponible » allumé s'il n'a jamais été réglé."""
     if app == "cm" and row.status == ACTIVE and not was_active:
-        from src.services import cm_features
         await cm_features.enable_mcp_on_activation(db, user.id, by_id)
 
 

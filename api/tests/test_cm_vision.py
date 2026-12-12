@@ -27,7 +27,8 @@ ADMIN = "/api/cm/admin/vision"
 ROOT = Path(__file__).resolve().parents[2]
 VERSIONS = ROOT / "api/alembic/versions"
 MIGRATION = VERSIONS / "2027_01_21_c1a0de5e5540_cm_vision.py"
-# Migrations qui changent l'état de lignes de départ (DONE : réseau → état d'avant, OPEN_STATUSES).
+# Migrations qui changent l'état de lignes de départ (DONE : réseau → état rendu par le retour arrière ;
+# OPEN_STATUSES).
 STATUS_MIGRATIONS = (VERSIONS / "2027_02_27_c7231fbb51bd_cm_vision_podcasts_linkedin_done.py",)
 FALLBACK_TS = ROOT / "shared/cm-core/vision.ts"
 INTERNAL = {"effort", "story_ref", "note", "public", "position", "created_at", "updated_by"}
@@ -162,6 +163,7 @@ async def test_status_migration_keeps_admin_edits_and_is_replayable(env):
     await _seed_db(db)
     linkedin = (await db.execute(select(CmVisionEntry).where(CmVisionEntry.network == "LinkedIn"))).scalar_one()
     linkedin.detail = "Profils personnels"
+    linkedin.updated_by_id, linkedin.updated_via = (await _user(db, "boss@t.dev")).id, "human"
     pinterest = (await db.execute(select(CmVisionEntry).where(CmVisionEntry.network == "Pinterest"))).scalar_one()
     pinterest.status = "dropped"
     await db.commit()
@@ -182,6 +184,9 @@ async def test_status_migration_keeps_admin_edits_and_is_replayable(env):
     after = await _statuses(db)
     assert after["Podcasts"][0] == "done"
     assert after["LinkedIn"] == ("done", "Profils personnels")
+    authors = (await db.execute(select(CmVisionEntry.updated_by_id, CmVisionEntry.updated_via)
+                                .where(CmVisionEntry.network.in_(list(mig.DONE))))).all()
+    assert authors == [(None, None)] * len(mig.DONE)
     assert {n: v for n, v in after.items() if n not in mig.DONE} == {n: v for n, v in before.items() if n not in mig.DONE}
 
     await db.execute(CmVisionEntry.__table__.update().where(CmVisionEntry.network == "Podcasts").values(status="in_progress"))

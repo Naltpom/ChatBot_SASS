@@ -1,8 +1,8 @@
 """« MCP disponible » allumé à l'activation d'un compte cm (services/memberships.py, services/cm_features.py
 `enable_mcp_on_activation`) : accès donné depuis /admin/beta, adhésion réglée dans Administration → Utilisateurs ou
 dans la console des comptes, parcours, connexion d'une personne invitée ; un interrupteur éteint par un admin le reste
-après une réactivation ; la liste d'attente ne l'allume pas. Migration 714c5358d7eb (comptes déjà actifs) montée,
-descendue et remontée sur une base jetable. Vraie base jetable."""
+après une réactivation ; la liste d'attente ne l'allume pas. Migration 714c5358d7eb (comptes déjà actifs, ni fermés
+ni désactivés) montée, descendue et remontée sur une base jetable. Vraie base jetable."""
 import os
 import subprocess
 import sys
@@ -187,6 +187,13 @@ SEED = (  # adresse, accès cm (users.cm_access), adhésions {app: état}, « MC
     ("chapote@t.dev", None, {"chapote": "active"}, None),
 )
 SET_AT = datetime(2027, 2, 10, 9, 30)
+# Comptes qui ont accès à cm, fermés ou désactivés : adresse, users.is_active, users.deletion_requested_at.
+CLOSED = (
+    ("closed@t.dev", False, SET_AT),
+    ("inactive@t.dev", False, None),
+    ("closing@t.dev", True, SET_AT),
+)
+APP_ROW_AT = datetime(2027, 3, 2, 8, 0, 0, 123456)
 
 
 async def _seed() -> dict[str, int]:
@@ -207,6 +214,14 @@ async def _seed() -> dict[str, int]:
             if mcp is not None:
                 await conn.execute("INSERT INTO cm_mcp_access (user_id, enabled, set_by_id, updated_at) "
                                    "VALUES ($1, $2, $3, $4)", uid, mcp, admin, SET_AT)
+        for email, active, deletion in CLOSED:
+            uid = await conn.fetchval(
+                "INSERT INTO users (email, hashed_password, name, auth_source, is_superadmin, is_active, created_at, "
+                "cm_access, deletion_requested_at) VALUES ($1, 'x', 'X', 'local', false, $2, $3, 'beta', $4) "
+                "RETURNING id", email, active, SET_AT, deletion)
+            ids[email] = uid
+            await conn.execute("INSERT INTO user_apps (user_id, app, first_seen_at, last_seen_at, status, role) "
+                               "VALUES ($1, 'cm', $2, $2, 'active', 'member')", uid, SET_AT)
         ids["root@t.dev"] = admin
     finally:
         await conn.close()
@@ -239,23 +254,30 @@ async def test_migration_turns_mcp_on_for_members_without_a_setting_up_down_up()
             assert enabled is True and by is None and at.microsecond == 424242
         assert after[ids["off@t.dev"]] == (False, admin, SET_AT)
         assert after[ids["on@t.dev"]] == (True, admin, SET_AT)
+        assert not {ids[email] for email, _, _ in CLOSED} & set(after)
 
         conn = await asyncpg.connect(_dsn(MIG_DB))
         try:
             await conn.execute("UPDATE cm_mcp_access SET set_by_id = $1, updated_at = $2 WHERE user_id = $3",
                                admin, datetime(2027, 3, 1, 8, 0), ids["legacy@t.dev"])
+            later = await conn.fetchval(
+                "INSERT INTO users (email, hashed_password, name, auth_source, is_superadmin, is_active, created_at) "
+                "VALUES ('later@t.dev', 'x', 'X', 'local', false, true, $1) RETURNING id", APP_ROW_AT)
+            await conn.execute("INSERT INTO cm_mcp_access (user_id, enabled, set_by_id, updated_at) "
+                               "VALUES ($1, true, NULL, $2)", later, APP_ROW_AT)
         finally:
             await conn.close()
 
         _alembic("downgrade", BEFORE)
         down = await _rows()
-        assert set(down) == {ids["legacy@t.dev"], ids["off@t.dev"], ids["on@t.dev"]}
+        assert set(down) == {ids["legacy@t.dev"], ids["off@t.dev"], ids["on@t.dev"], later}
         assert down[ids["legacy@t.dev"]] == (True, admin, datetime(2027, 3, 1, 8, 0))
-        assert {k: v for k, v in down.items() if k != ids["legacy@t.dev"]} == before
+        assert down[later] == (True, None, APP_ROW_AT)
+        assert {k: v for k, v in down.items() if k not in (ids["legacy@t.dev"], later)} == before
 
         _alembic("upgrade", AFTER)
         again = await _rows()
-        assert set(again) == set(after)
+        assert set(again) == set(after) | {later}
         assert again[ids["member@t.dev"]][:2] == (True, None)
     finally:
         await _recreate(drop_only=True)
