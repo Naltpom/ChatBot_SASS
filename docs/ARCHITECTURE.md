@@ -380,7 +380,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 0 — Garde-fous
 
-- Statut : en cours (docs écrits ; outils, baselines et modèle de PR à faire)
+- Statut : fait
 - Fichiers : `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `shared/tools/check-arch.mjs`, `shared/tools/arch-baseline.json`,
   `api/tests/test_architecture.py`, `api/tests/architecture_baseline.json`, `api/tests/test_routes_snapshot.py`,
   `api/tests/routes_snapshot.txt`, `.github/pull_request_template.md`, `.github/workflows/ci.yml` (étape check-arch dans

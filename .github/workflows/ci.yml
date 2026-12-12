@@ -597,6 +597,11 @@ jobs:
           BASE: ${{ steps.base.outputs.base }}
         run: node shared/bonnes-pratiques.mjs cliquet --base "$BASE"
 
+      - name: Sens des imports (shared/tools/check-arch.mjs)
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: node shared/tools/check-arch.mjs --base "$BASE"
+
       - name: Suppressions à jour
         working-directory: cm
         continue-on-error: true
@@ -710,6 +715,11 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
         run: node shared/bonnes-pratiques.mjs cliquet --base "$BASE"
+
+      - name: Sens des imports (shared/tools/check-arch.mjs)
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: node shared/tools/check-arch.mjs --base "$BASE"
 
       - name: Suppressions à jour
         working-directory: mobile
