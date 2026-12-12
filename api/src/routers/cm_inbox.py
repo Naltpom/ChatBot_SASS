@@ -33,9 +33,9 @@ les routes d'étiquettes sont dans routers/cm_flags.py (incluses avant celles-ci
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -969,8 +969,13 @@ async def conversations(account_id: int, org_id: Optional[int] = Query(None), pl
     return out
 
 
+# Identifiant de conversation placé dans le chemin de l'appel Graph : ni « / », ni « ? », ni « % », ni « . »
+# (sinon un autre nœud ou d'autres paramètres avec le jeton du compte). Instagram : base64 url ; Messenger : t_<chiffres>.
+ConversationId = Annotated[str, Path(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_=-]+$")]
+
+
 @router.get("/inbox/conversations/{conversation_id}")
-async def conversation(conversation_id: str, account_id: int, org_id: Optional[int] = Query(None),
+async def conversation(conversation_id: ConversationId, account_id: int, org_id: Optional[int] = Query(None),
                        platform: DmPlatform = "instagram",
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
@@ -1088,7 +1093,7 @@ class SendIn(BaseModel):
 
 
 @router.post("/inbox/conversations/{conversation_id}/send")
-async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Optional[int] = Query(None),
+async def send(conversation_id: ConversationId, body: SendIn, account_id: int, org_id: Optional[int] = Query(None),
                platform: DmPlatform = "instagram",
                db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
