@@ -746,13 +746,14 @@ class CmFlagSettings(Base):
 
 
 class CmKeywordRule(Base):
-    """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots en commentaire
-    reçoit l'une des variantes de `messages` en réponse privée (Instagram, dans les 7 jours), puis l'une des variantes
-    de `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes).
+    """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots reçoit l'une des
+    variantes de `messages` en message privé quand la plateforme le permet, puis l'une des variantes de
+    `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes). Les canaux
+    viennent de l'adaptateur de la plateforme (`keyword_replies`, services/cm_keywords.py).
     words : liste de mots (casse et accents ignorés) ; match : « word » (le commentaire contient l'un des mots en mot
     entier) ou « exact » (le commentaire, sans @mentions, émojis, ponctuation ni formules de politesse, EST l'un des
     mots) ; flags : clés d'étiquettes qui déclenchent aussi la règle (mots OU étiquette posée) ; accounts / groups :
-    les comptes Instagram visés, toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un
+    les comptes visés, toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un
     compte qui n'a rien à voir) ; per_post : une fois par personne ET par publication (sinon une fois par personne) ;
     auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main). Les messages peuvent citer
     {pseudo} et les références de la publication ({url_music}… : services/cm_references.py ; sans valeur, rien
@@ -772,7 +773,9 @@ class CmKeywordRule(Base):
     # Premier contact (jamais écrit à cette personne) : le message privé arrive dans ses « demandes de messages ».
     public_replies_new = Column(JSON, nullable=True)
     accounts = Column(JSON, nullable=True)                  # ["instagram:9", …] cochés un par un
-    groups = Column(JSON, nullable=True)                    # [id de groupe, …] : leurs comptes Instagram, suivis en direct
+    groups = Column(JSON, nullable=True)                    # [id de groupe, …] : leurs comptes, suivis en direct
+    # "comment" | "dm" ; un message privé reçu n'est jamais gardé : "dm" ne sert qu'aux règles « Auto ».
+    triggers = Column(JSON, nullable=False, default=lambda: ["comment"], server_default=text("'[\"comment\"]'"))
     auto = Column(Boolean, nullable=False, default=False)
     created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
@@ -780,13 +783,14 @@ class CmKeywordRule(Base):
 
 
 class CmKeywordSend(Base):
-    """Envoi d'une réponse automatique : une ligne par personne et par règle (jamais deux messages à la même
-    personne pour le même mot-clé) ; règle « par publication » (per_post) : une ligne par personne, règle ET
-    publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans la liste à
-    contacter à la main). tracking_code : code ?b=… des liens music.chapote.fr envoyés à cette personne."""
+    """Envoi d'une réponse automatique : une ligne par personne, règle et déclencheur (jamais deux messages à la même
+    personne pour le même mot-clé et le même déclencheur) ; règle « par publication » (per_post) : une ligne par
+    personne, règle ET publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans
+    la liste à contacter à la main). tracking_code : code ?b=… des liens music.chapote.fr envoyés à cette personne.
+    Message privé reçu (trigger "dm") : son texte n'est jamais gardé, comment_id nul, author_key = id de la personne."""
     __tablename__ = "cm_keyword_sends"
-    __table_args__ = (Index("uq_cm_keyword_sends_person_scope", "rule_id", "platform", "account_id", "author_key",
-                            "scope_key", unique=True),)
+    __table_args__ = (Index("uq_cm_keyword_sends_person_scope_trigger", "rule_id", "platform", "account_id",
+                            "author_key", "scope_key", "trigger", unique=True),)
 
     id = Column(Integer, primary_key=True)
     rule_id = Column(Integer, ForeignKey("cm_keyword_rules.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -796,6 +800,7 @@ class CmKeywordSend(Base):
     author_key = Column(String(150), nullable=False)
     author = Column(String(150), nullable=True)
     scope_key = Column(String(100), nullable=False, default="", server_default="")
+    trigger = Column(String(16), nullable=False, default="comment", server_default="comment")   # "comment" | "dm"
     first_contact = Column(Boolean, nullable=True)          # None : inconnu (compte « routine », API indisponible)
     error = Column(Text, nullable=True)
     # Code de suivi propre à cette personne (?b=… des liens music.chapote.fr du message, déclaré dans

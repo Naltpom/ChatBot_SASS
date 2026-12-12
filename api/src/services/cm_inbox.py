@@ -643,7 +643,7 @@ async def sync_one_video(db: AsyncSession, platform: str, acc, v: CmVideo) -> in
 
 async def sync_due(db: AsyncSession, batch: int = 10) -> None:
     """Tâche planifiée : relit les commentaires des comptes qui le permettent (toutes les 15 min ; 5 min pour un
-    compte Instagram visé par une réponse automatique par mot-clé)."""
+    compte visé par une réponse automatique par mot-clé)."""
     done = 0
     from src.services import cm_keywords          # comptes avec une réponse automatique : relus toutes les 5 min
     fast = await cm_keywords.auto_accounts(db)
@@ -660,7 +660,7 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
             if not capabilities(platform, acc)["read"] or capabilities(platform, acc)["source"] != "api":
                 continue
             every = a.inbox_sync_every
-            if a.supports_keywords and acc.id in fast:
+            if a.keyword_triggers and (platform, acc.id) in fast:
                 every = min(every, cm_keywords.AUTO_SYNC_EVERY)
             if not await sync_lock.claim(f"{platform}:{acc.id}:{int(utcnow().timestamp() // every.total_seconds())}"):
                 continue
