@@ -77,7 +77,7 @@ from src.services.apple_oauth import (
 )
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.org_service import consume_invitations
-from src.services.rate_limit import auth_limiter, password_reset_email_limiter
+from src.services.rate_limit import auth_limiter, login_account_limiter, password_reset_email_limiter
 from src.services.stripe_service import billing_enabled
 from src.services.user_apps import app_from_request, client_ip, record_app
 
@@ -297,10 +297,14 @@ async def register(body: UserRegister, request: Request, response: Response,
 async def login(body: UserLogin, request: Request, response: Response,
                 db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
+    email = body.email.lower().strip()
+    if not await login_account_limiter.check(email):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives, réessayez dans quelques minutes")
     try:
-        user = await authenticate(db, body.email.lower().strip(), body.password)
+        user = await authenticate(db, email, body.password)
     except AuthenticationError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
+    await login_account_limiter.reset(email)
     if await cm_provisional.is_provisional(db, user.id):
         # Compte d'un parcours d'inscription pas encore finalisé : seulement dans son navigateur d'origine.
         raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
