@@ -66,6 +66,7 @@ TIKTOK_MAX_HASHTAGS = 5
 
 class Adapter(PlatformAdapter):
     name = "tiktok"
+    text_option = "title"
     label = "TikTok"
     account_label = "Compte TikTok"
     access_label = "Ce compte TikTok"

@@ -279,6 +279,22 @@ def target_changes(t: CmTarget, options: Optional[dict], scheduled_at: Optional[
     return changes
 
 
+def common_changes(adapter, changes: dict) -> dict:
+    """Changements d'une cible reportables aux autres cibles de son post (PATCH /targets/{id} `others`), nommés par
+    leur sens : `text` (texte principal), `title` (titre propre), `thumb_ms` (instant de la miniature),
+    `scheduled_at`. `changes` : celles de `target_changes`."""
+    keys = {"text": adapter.text_option, "title": adapter.title_option, "thumb_ms": adapter.thumbnail_option,
+            "scheduled_at": "scheduled_at"}
+    return {field: changes[key] for field, key in keys.items() if key and key in changes}
+
+
+def common_patch(adapter, common: dict) -> dict:
+    """Options partielles d'une autre cible pour les changements `common` de `common_changes`, l'heure à part ; un
+    champ que la plateforme n'a pas (titre propre, miniature choisie) n'est pas reporté."""
+    keys = {"text": adapter.text_option, "title": adapter.title_option, "thumb_ms": adapter.thumbnail_option}
+    return {key: common[field] for field, key in keys.items() if key and field in common}
+
+
 async def check_replacement(db: AsyncSession, post: CmPost, video: Optional[VideoInfo] = None, size: int = 0) -> None:
     """Remplacer la vidéo d'un post : refusé (409 `already_released`) dès qu'une de ses cibles est partie ; la
     nouvelle vidéo, si elle est donnée, vérifiée pour chaque cible pas annulée."""
