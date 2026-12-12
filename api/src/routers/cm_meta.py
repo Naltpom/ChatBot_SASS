@@ -22,13 +22,14 @@ Webhook Messenger : GET/POST /facebook/webhook (X-Hub-Signature-256 avec META_AP
 
 Aucun jeton n'est jamais loggé ni renvoyé au navigateur.
 """
+import contextlib
 import hmac
 import json
 import logging
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
@@ -501,10 +502,59 @@ async def _sync_page_comments(ids: set[str]) -> None:
                 await db.rollback()
 
 
+def page_messages(payload: dict) -> list[dict]:
+    """Messages Messenger reçus par une Page (pas ses échos), avec texte : {page_id, sender_id, mid, text, at}, `at`
+    en UTC naïf ou None."""
+    out: list[dict] = []
+    if not isinstance(payload, dict) or payload.get("object") != "page":
+        return out
+    for e in payload.get("entry") or []:
+        if not isinstance(e, dict):
+            continue
+        for ev in e.get("messaging") or []:
+            msg = ev.get("message") if isinstance(ev, dict) else None
+            if not isinstance(msg, dict) or msg.get("is_echo") or not msg.get("mid") or not msg.get("text"):
+                continue
+            page = str((ev.get("recipient") or {}).get("id") or e.get("id") or "")
+            sender = str((ev.get("sender") or {}).get("id") or "")
+            if not page or not sender or sender == page:
+                continue
+            ts = ev.get("timestamp")
+            at = None
+            if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
+                with contextlib.suppress(OverflowError, OSError, ValueError):
+                    at = datetime.fromtimestamp(ts / 1000, timezone.utc).replace(tzinfo=None)
+            out.append({"page_id": page, "sender_id": sender, "mid": str(msg["mid"]), "text": msg["text"], "at": at})
+    return out
+
+
+async def _page_dm_keywords(events: list[dict]) -> None:
+    from src.core.database import AsyncSessionLocal
+    from src.services import cm_keywords
+    received = utcnow()
+    async with AsyncSessionLocal() as db:
+        rows = (await db.execute(select(FacebookPage.id, FacebookPage.page_id).where(
+            FacebookPage.page_id.in_({ev["page_id"] for ev in events}), FacebookPage.revoked_at.is_(None))
+            .order_by(FacebookPage.id))).all()
+        for ev in events:
+            for acc_id, page_id in rows:
+                if page_id != ev["page_id"]:
+                    continue
+                try:
+                    acc = await db.get(FacebookPage, acc_id)
+                    await cm_keywords.on_dm(db, "facebook", acc, ev["sender_id"], ev["text"], ev["mid"],
+                                            ev["at"] or received)
+                except Exception as e:  # noqa: BLE001
+                    with contextlib.suppress(Exception):
+                        await db.rollback()
+                    logger.info("Facebook : réponse par mot-clé à un message de la Page %s impossible (%s)", acc_id,
+                                type(e).__name__)
+
+
 @public_router.post("/facebook/webhook")
 async def facebook_webhook(request: Request, background: BackgroundTasks):
-    """Webhook Meta (Pages) : signature vérifiée ; messages -> signal « du nouveau » (pages ouvertes), commentaires ->
-    relecture des commentaires de la Page."""
+    """Webhook Meta (Pages) : signature vérifiée ; messages -> signal « du nouveau » (pages ouvertes) et réponses par
+    mot-clé, commentaires -> relecture des commentaires de la Page."""
     from src.services import ig_live
     raw = await request.body()
     if not fb.signature_ok(raw, request.headers.get("x-hub-signature-256")):
@@ -518,4 +568,7 @@ async def facebook_webhook(request: Request, background: BackgroundTasks):
     comments = comment_pages(payload)
     if comments:
         background.add_task(_sync_page_comments, comments)
+    messages = page_messages(payload)
+    if messages:
+        background.add_task(_page_dm_keywords, messages)
     return {"ok": True}

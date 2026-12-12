@@ -123,10 +123,12 @@ async def record_dm_received(events: list[dict]) -> None:
     """`community.dm.received` par message reçu et compte Instagram connecté en mode API qui le reçoit (un même
     compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur, mid et `at` (heure du message, sinon
     heure de réception), jamais le texte (tâche de fond après la réponse à Meta). Le mid Instagram, trop long pour la
-    colonne dedup, y est réduit à son empreinte."""
+    colonne dedup, y est réduit à son empreinte. Puis réponses par mot-clé (`cm_keywords.on_dm`), texte en mémoire
+    seulement."""
     if not events:
         return
-    received_at = utcnow().isoformat()
+    received = utcnow()
+    received_at = received.isoformat()
     ig_ids = {ev["ig_id"] for ev in events}
     acc_ids: list[int] = []
     async with AsyncSessionLocal() as db:
@@ -151,6 +153,25 @@ async def record_dm_received(events: list[dict]) -> None:
                 await db.rollback()
             logger.warning("Instagram : événements de message reçu non enregistrés (%d messages, comptes %s) : %s",
                            len(events), acc_ids, type(exc).__name__)
+        await _keyword_replies(db, events, acc_ids, received)
+
+
+async def _keyword_replies(db, events: list[dict], acc_ids: list[int], received: datetime) -> None:
+    for ev in events:
+        for acc_id in acc_ids:
+            try:
+                # Relu par son id : un rollback précédent a expiré les comptes chargés.
+                acc = await db.get(InstagramAccount, acc_id)
+                own = (acc.ig_user_id, acc.ig_app_user_id) if acc is not None else ()
+                if ev["ig_id"] not in own or ev.get("sender_id") in own:
+                    continue
+                at = datetime.fromisoformat(ev["at"]) if ev.get("at") else received
+                await cm_keywords.on_dm(db, "instagram", acc, ev.get("sender_id"), ev.get("text"), ev["mid"], at)
+            except Exception as exc:  # noqa: BLE001
+                with contextlib.suppress(Exception):
+                    await db.rollback()
+                logger.warning("Instagram : réponse par mot-clé à un message reçu impossible (compte %s) : %s",
+                               acc_id, type(exc).__name__)
 
 
 def comment_ids(payload: dict) -> set[str]:
@@ -182,7 +203,7 @@ async def sync_comments(ig_ids: set[str]) -> None:
         # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
         if acc_ids:
             try:
-                await cm_keywords.auto_due(db, account_ids=set(acc_ids))
+                await cm_keywords.auto_due(db, account_ids={("instagram", i) for i in acc_ids})
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
                 logger.info("Instagram : réponses par mot-clé non envoyées : %s", type(exc).__name__)
