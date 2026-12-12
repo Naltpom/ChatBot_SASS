@@ -209,3 +209,42 @@ async def test_propose_emits_proposal_created(pg_session):
     events = (await pg_session.execute(select(CmEvent))).scalars().all()
     assert [(e.key, e.subject_kind, e.subject_id, e.owner_user_id, e.data) for e in events] == \
         [("library.proposal.created", "proposal", proposal.id, u.id, {"source_id": src.id, "asset_id": asset.id})]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_guest_only_sees_drafts_of_shared_groups(pg_session, cmenv, tiktok):
+    from test_tiktok import _shared_group
+    owner = await _user(pg_session, "o@t.dev")
+    guest = await _user(pg_session, "v@t.dev")
+    a1 = await _account(pg_session, owner=owner, open_id="c1")
+    a2 = await _account(pg_session, owner=owner, open_id="c2")
+    ga = await _shared_group(pg_session, owner, guest, a1, role="viewer", name="A")
+    gb = await _shared_group(pg_session, owner, None, a2, name="B")
+    drafts = {}
+    for key, group in (("a", ga.id), ("b", gb.id), ("none", None)):
+        src = CmSource(owner_user_id=owner.id, folder_id=f"f-{key}", group_id=group)
+        pg_session.add(src)
+        await pg_session.flush()
+        asset = CmAsset(source_id=src.id, file_id=f"file-{key}", name=f"{key}.mp4")
+        pg_session.add(asset)
+        await pg_session.flush()
+        p = CmProposal(owner_user_id=owner.id, source_id=src.id, asset_id=asset.id, accounts=[f"tiktok:{a1.id}"])
+        pg_session.add(p)
+        await pg_session.flush()
+        drafts[key] = p.id
+    await pg_session.commit()
+    space = f"org_id=-{owner.id}"
+    async with Client(pg_session) as c:
+        g = c.as_(guest)
+        assert (await g.get(f"/api/cm/proposals/{drafts['a']}?{space}")).status_code == 200
+        for key in ("b", "none"):
+            assert (await g.get(f"/api/cm/proposals/{drafts[key]}?{space}")).status_code == 404
+            assert (await g.get(f"/api/cm/proposals/{drafts[key]}")).status_code == 404
+        assert [p["id"] for p in (await g.get(f"/api/cm/proposals?{space}")).json()] == [drafts["a"]]
+        count = (await g.get(f"/api/cm/proposals/count?{space}")).json()
+        assert count["open"] == 1 and count["by_group"] == {str(ga.id): 1}
+        o = c.as_(owner)
+        for pid in drafts.values():
+            assert (await o.get(f"/api/cm/proposals/{pid}")).status_code == 200
+        assert (await o.get("/api/cm/proposals/count")).json()["open"] == 3
