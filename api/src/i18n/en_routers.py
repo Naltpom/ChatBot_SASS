@@ -163,6 +163,8 @@ EN = {
     "Ce compte est déjà chez vous : indiquez à qui le transférer.": "This account is already yours: say who to transfer it to.",
     "Transfert introuvable": "Transfer not found",
     "Ce transfert n'est plus en attente.": "This transfer is no longer pending.",
+    "Confirmez d'abord votre adresse e-mail pour répondre à ce transfert.":
+        "Please confirm your email address first to answer this transfer.",
     "Ce compte n'est plus chez la personne qui l'a proposé : transfert annulé.":
         "This account no longer belongs to the person who offered it: transfer canceled.",
     "Ce compte n'est plus connecté ailleurs : connectez-le simplement.":
