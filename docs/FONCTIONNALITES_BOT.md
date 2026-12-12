@@ -42,7 +42,8 @@
 
 ## 2. Éditeur d'arbre de décision (TreeFlow) & A/B test
 
-**Structure & types** (`tree_json` = `start` + `nodes{message, options[{label, next}]}`)
+**Structure & types** (`tree_json` = `start` + `nodes{message, options[{label, next}]}` + `starts` facultatif)
+- **Départ par audience** (`starts`, facultatif) : `{"guest": "<nœud>"}` = départ des visiteurs non connectés ; `start` reste le départ par défaut (membres, audience absente, inconnue ou sans départ propre). Audience connue : `guest`. La page l'envoie en `audience` dans `POST /api/widget/session` et `POST /api/widget/message` (lue sans 422 : toute autre valeur = départ `start`, rien n'est stocké) ; le bouton menu (`node: "__root__"`), un nœud inconnu et le texte libre en mode tree ramènent au départ de l'audience. Un départ d'audience n'est jamais élagué et son type terminal (`lead`, `appointment`, `handoff`) est neutralisé comme celui de `start` ; une option vers un nœud élagué revient au départ de l'audience quand son nœud n'est atteint que depuis ce départ, sinon à `start`. Une variante B sans `starts` sert `start` à tous.
 - **5 types d'option/nœud** : **Question** (vert, extensible) | **IA** (`__ai__`, violet, feuille) | **Conseiller/handoff** (rouge) | **Action** (bleu : `lead` ou `appointment`) | **Lien** (gris, pointe vers un nœud existant)
 - **Nœud lead** : champs `email`(*obligatoire*) / `phone` / `name` / `message` (défaut `[email, message]`)
 - **Nœud appointment** : URL calendrier `https://` (≤500 chars)
@@ -65,7 +66,7 @@
 - Validation structurelle de B (mêmes contraintes que l'arbre principal)
 - Comparatif stats A vs B (conversations + CSAT)
 
-**Validation arbre** : `nodes` non vide, `start` existant, message non vide, type connu, `next` valide, départ ≥1 option
+**Validation arbre** : `nodes` non vide, `start` existant, message non vide, type connu, `next` valide, départ ≥1 option ; `starts` (si présent) : objet dont chaque clé est une audience connue (`guest`) et pointe vers un nœud existant qui propose ≥1 option
 
 ## 3. Apparence / design du widget (`design_json`)
 

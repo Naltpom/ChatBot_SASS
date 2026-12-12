@@ -58,6 +58,7 @@ from src.routers.widget_helpers import (
     _get_active_bot,
     _maybe_refresh,
     _record_tree_event,
+    _sanitize_audience,
     _sanitize_journey,
     _sanitize_triggers,
     _session_active_bot,
@@ -241,6 +242,9 @@ class SessionRequest(BaseModel):
     # Type `Any` volontaire : un payload mal forme ne doit JAMAIS provoquer de
     # 422 — il est filtre par _sanitize_journey et devient None au pire.
     journey: Optional[Any] = None
+    # Audience déclarée par la page hôte ("guest" = visiteur non connecté) : choisit
+    # le départ de l'arbre. `Any` pour la même raison que `journey` ; jamais stockée.
+    audience: Optional[Any] = None
 
 
 class MessageRequest(BaseModel):
@@ -256,6 +260,9 @@ class MessageRequest(BaseModel):
     # Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md) : jeton court délivré par cm à la
     # page, fourni par la page à widget.js. Jamais stocké ni journalisé ; ignoré pour tout autre bot.
     user_token: Optional[str] = Field(None, max_length=2000)
+    # Même audience qu'au handshake, renvoyée à chaque message : le retour au départ
+    # (bouton menu, noeud inconnu, texte libre en mode tree) reste celui de l'audience.
+    audience: Optional[Any] = None
 
 
 def _assistant_token(body: "MessageRequest", bot: Bot, conversation: Conversation) -> Optional[str]:
@@ -390,7 +397,8 @@ async def create_session(body: SessionRequest, request: Request,
 
     # Premier message : noeud de depart de l'arbre (tree/hybrid) ou accueil design
     if bot.mode in ("tree", "hybrid"):
-        node_id, node = tree_engine.get_node(_active_tree(bot, conversation))
+        node_id, node = tree_engine.get_node(_active_tree(bot, conversation),
+                                             audience=_sanitize_audience(body.audience))
         first = tree_engine.format_node_response(node_id, node)
         # Funnel : le premier noeud servi compte comme un passage (l'accueil
         # du mode ai n'est pas un noeud d'arbre -> pas d'evenement). Aucun
@@ -738,7 +746,8 @@ async def _handle_tree_node(
     body: MessageRequest, bot: Bot, conversation: Conversation, db: AsyncSession, session: dict,
 ) -> dict:
     """Navigation dans l'arbre (clic option) : gratuit, illimite."""
-    node_id, node = tree_engine.get_node(_active_tree(bot, conversation), body.node)
+    node_id, node = tree_engine.get_node(_active_tree(bot, conversation), body.node,
+                                         audience=_sanitize_audience(body.audience))
     response = tree_engine.format_node_response(node_id, node)
     # Aperçu : la réponse est calculée depuis l'arbre, on NE persiste rien (ni
     # messages ni funnel) -> zero compteur. message_id absent (pas de CSAT).
@@ -809,7 +818,8 @@ async def _handle_ai_preview(
     sont DÉSACTIVÉES en aperçu : elles auraient des side-effects (la KB en lecture
     seule reste exposée pour démontrer le RAG)."""
     if bot.mode == "tree":
-        node_id, node = tree_engine.get_node(_active_tree(bot, conversation))
+        node_id, node = tree_engine.get_node(_active_tree(bot, conversation),
+                                             audience=_sanitize_audience(body.audience))
         return _maybe_refresh({
             "source": "tree", "node_id": node_id,
             "message": "Merci ! Choisissez une option ci-dessous.",
@@ -860,7 +870,8 @@ async def _handle_ai_message(
     if _is_preview_session(session):
         return await _handle_ai_preview(body, bot, conversation, db, session, text)
     if bot.mode == "tree":
-        node_id, node = tree_engine.get_node(_active_tree(bot, conversation))
+        node_id, node = tree_engine.get_node(_active_tree(bot, conversation),
+                                             audience=_sanitize_audience(body.audience))
         db.add(Message(conversation_id=conversation.id, bot_id=bot.id,
                        role="user", source="tree", content=text))
         # Pas de message assistant persiste -> pas de message_id (pas de CSAT)

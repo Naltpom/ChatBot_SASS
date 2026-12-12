@@ -25,6 +25,7 @@ from src.models.bot import Bot
 from src.models.conversation import Conversation
 from src.models.user import Organization
 from src.services.rate_limit import ip_limiter
+from src.services.tree_engine import AUDIENCES
 
 logger = logging.getLogger(__name__)
 
@@ -353,6 +354,14 @@ def _sanitize_journey(journey: Any) -> Optional[list[dict]]:
 # Triggers proactifs servis au bootstrap : bornes (miroir de _check_triggers,
 # mais SILENCIEUX — pattern _sanitize_journey). Constantes + prédicat de
 # validité factorisés dans src.core.triggers (raise vs continue chez l'appelant).
+
+
+def _sanitize_audience(audience: Any) -> Optional[str]:
+    """Audience déclarée par la page hôte : une valeur de tree_engine.AUDIENCES,
+    sinon None (départ par défaut). Silencieux comme _sanitize_journey, jamais de 4xx."""
+    if isinstance(audience, str) and audience in AUDIENCES:
+        return audience
+    return None
 
 
 def _sanitize_triggers(triggers: Any) -> list[dict]:
