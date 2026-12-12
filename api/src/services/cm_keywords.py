@@ -42,7 +42,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend
+from src.models.cm import CmComment, CmGroup, CmGroupAccount, CmKeywordRule, CmKeywordSend
 from src.services import cm_events
 from src.services import cm_inbox as inbox
 from src.services import cm_references as refs_svc
@@ -523,7 +523,6 @@ def _drawer(r: CmKeywordRule) -> Tenant:
 async def rule_targets(db: AsyncSession, r: CmKeywordRule) -> list[tuple]:
     """(adaptateur, compte) actifs visés, cochés ou dans ses groupes. Groupes relus à chaque appel : un compte ajouté
     au groupe est visé, un compte retiré ne l'est plus. Rien de coché : aucun compte (jamais « tous »)."""
-    from src.models.cm import CmGroup, CmGroupAccount
     adapters = {a.name: a for a in keyword_adapters()}
     keep: set[tuple[str, int]] = set()
     for k in r.accounts or []:
@@ -1072,6 +1071,11 @@ async def states(db: AsyncSession, comments: list[CmComment]) -> dict[int, dict]
     return out
 
 
+def dm_usable(messages: Optional[list[str]]) -> bool:
+    """Une variante sans {pseudo} ni référence : un message privé reçu ne donne ni le pseudo ni la publication."""
+    return any(v and not refs_svc.placeholders([v]) for v in messages or [])
+
+
 def dm_text(r: CmKeywordRule) -> tuple[Optional[str], Optional[str]]:
     """Le pseudo n'est pas connu dans un message privé, et aucune publication n'y donne de référence : les variantes
     qui les citent sont écartées."""
@@ -1088,18 +1092,16 @@ def dm_text(r: CmKeywordRule) -> tuple[Optional[str], Optional[str]]:
     return None, f"missing_reference:{miss[0]}" if miss else "message_too_long"
 
 
-async def _dm_quota(db: AsyncSession, a, r: CmKeywordRule) -> bool:
-    """Plafond de 24 h (la ligne réservée comptée) et limite des réponses du tiroir, comme une réponse à la main."""
-    from src.services import cm_inbox_actions as actions
+async def _dm_quota(db: AsyncSession, a, drawer_key: str) -> bool:
+    from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
     left = await daily_left(db, a)
-    if left is not None and left < 0:
+    if left is not None and left <= 0:
         return False
-    return await actions.reply_limiter.check(_drawer(r).key)
+    return await actions.reply_limiter.check(drawer_key)
 
 
 async def _aims(db: AsyncSession, r: CmKeywordRule, platform: str, acc_id: int) -> bool:
     """Le compte (déjà chargé, actif) est coché ou dans un groupe de la règle, sans charger ses autres comptes."""
-    from src.models.cm import CmGroup, CmGroupAccount
     if f"{platform}:{acc_id}" in (r.accounts or []):
         return True
     gids = [int(g) for g in (r.groups or []) if str(g).isdigit()]
@@ -1109,14 +1111,18 @@ async def _aims(db: AsyncSession, r: CmKeywordRule, platform: str, acc_id: int) 
                CmGroupAccount.account_id == acc_id, _drawer(r).where(CmGroup)).limit(1)))
 
 
-async def _reply_dm(db: AsyncSession, a, r: CmKeywordRule, acc, sender_id: str, text: str, mid: Optional[str],
-                    at: Optional[datetime]) -> str:
-    rule_id, author = r.id, str(sender_id)[:150]
-    # Relu avant d'insérer : un rollback expirerait les objets de l'appelant (webhook à plusieurs comptes).
+async def _reply_dm(db: AsyncSession, a, rule_id: int, drawer_key: str, acc, sender_id: str, text: str,
+                    mid: Optional[str], at: Optional[datetime]) -> str:
+    author = str(sender_id)[:150]
     if await db.scalar(select(CmKeywordSend.id).where(
             CmKeywordSend.rule_id == rule_id, CmKeywordSend.platform == a.name, CmKeywordSend.account_id == acc.id,
             CmKeywordSend.author_key == author, CmKeywordSend.scope_key == "", CmKeywordSend.trigger == "dm")):
         return "already_sent"
+    # Refus avant tout appel à la plateforme : rien n'est noté, la personne aura sa réponse à son prochain message.
+    if not a.dm_window_open(at):
+        return "failed:dm_window_closed"
+    if not await _dm_quota(db, a, drawer_key):
+        return "failed:quota"
     send = CmKeywordSend(rule_id=rule_id, comment_id=None, platform=a.name, account_id=acc.id, author_key=author,
                          author=None, scope_key="", trigger="dm", sent_at=utcnow())
     db.add(send)
@@ -1124,22 +1130,17 @@ async def _reply_dm(db: AsyncSession, a, r: CmKeywordRule, acc, sender_id: str, 
         await db.commit()
     except IntegrityError:                          # même message traité en parallèle
         await db.rollback()
-        await _reload(db, r, acc)
+        await _reload(db, acc)
         return "already_sent"
     err = None
-    if not a.dm_window_open(at):
-        err = "dm_window_closed"
-    elif not await _dm_quota(db, a, r):
-        err = "quota"
-    else:
-        try:
-            await a.dm_reply(db, acc, sender_id, text, at)
-        except HTTPException as e:
-            d = e.detail
-            err = str((d.get("code") or d.get("message")) if isinstance(d, dict) else d)[:500]
-        except Exception as e:
-            from src.services import cm_inbox_actions as actions
-            err = actions.platform_error(e)[1]
+    try:
+        await a.dm_reply(db, acc, sender_id, text, at)
+    except HTTPException as e:
+        d = e.detail
+        err = str((d.get("code") or d.get("message")) if isinstance(d, dict) else d)[:500]
+    except Exception as e:
+        from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
+        err = actions.platform_error(e)[1]
     if err is not None:
         logger.info("cm : mot-clé %s, réponse au message %s non envoyée (%s)", rule_id, mid, err)
         send.error = err
@@ -1178,8 +1179,10 @@ async def on_dm(db: AsyncSession, platform: str, acc, sender_id: Optional[str], 
     rules = (await db.execute(select(CmKeywordRule).where(drawer.where(CmKeywordRule), CmKeywordRule.auto.is_(True))
                               .order_by(CmKeywordRule.id))).scalars().all()
     todo = [r for r in rules if "dm" in triggers_of(r) and matches_rule(text, r) and await _aims(db, r, platform, acc.id)]
+    # Lu avant tout envoi : un rollback (envoi en parallèle) expirerait les règles.
+    plan = [(r.id, _drawer(r).key, *dm_text(r)) for r in todo]
     out: dict[int, str] = {}
-    for r in todo:
-        reply, why = dm_text(r)
-        out[r.id] = why if reply is None else await _reply_dm(db, a, r, acc, sender_id, reply, mid, at)
+    for rule_id, drawer_key, reply, why in plan:
+        out[rule_id] = why if reply is None else await _reply_dm(db, a, rule_id, drawer_key, acc, sender_id, reply,
+                                                                 mid, at)
     return out

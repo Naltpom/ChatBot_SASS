@@ -1129,13 +1129,20 @@ groups, auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référ
   `{triggers: ["comment"], replies: {comment: ["public"]}}`. Une plateforme absente de `platforms` n'a pas de mot-clé.
 - `triggers` : `comment` (commentaire qui contient le mot) et/ou `dm` (message privé reçu qui le contient, règle « Auto »
   seulement, réponse en message privé dans la fenêtre de la plateforme) ; défaut `["comment"]`. Chaque déclencheur doit
-  être offert par au moins un compte visé (`400 {code: "unsupported_trigger", trigger}`) ; déclencheur inconnu ou liste
-  vide : `400 {code: "unknown_trigger"}`. Un PATCH sans `triggers` garde ceux de la règle.
+  être offert par au moins un compte visé (`400 {code: "unsupported_trigger", trigger}` ; un groupe sans compte
+  compatible pour l'instant est accepté) ; déclencheur inconnu ou liste vide : `400 {code: "unknown_trigger"}`. Un PATCH
+  sans `triggers` garde ceux de la règle. Choisir `dm` sans « Auto » : `400 {code: "dm_needs_auto"}` (couper « Auto »
+  ensuite reste permis : la règle est en pause) ; `dm` dont chaque message privé cite `{pseudo}` ou une référence :
+  `400 {code: "dm_plain_missing"}` (un message privé reçu ne donne ni le pseudo ni la publication).
 - `messages` facultatif : au moins un message privé ou une réponse publique (400 sinon), et pour chaque déclencheur un
   texte qu'un compte visé peut envoyer (`400 {code: "public_missing" | "dm_missing", trigger}` : règle sur YouTube seul
   sans réponse publique, déclencheur `dm` sans message privé). Commentaire : message privé si la plateforme et la règle
   le permettent, puis réponse publique si la règle en a une ; sinon réponse publique seule ; ni l'un ni l'autre : état
   `no_public_reply`.
+- Message privé reçu hors de la fenêtre de la plateforme ou au-delà du débit : rien n'est envoyé ni noté, la personne
+  aura sa réponse à son prochain message. `GET /inbox/keyword-rules/{id}/sends` → `trigger` ("comment" | "dm") ; un
+  envoi `dm` n'a ni `author` ni `comment_id`. Liste à contacter (`GET /inbox/keyword?rule_id=`) : `message` = le message
+  privé si la plateforme et la règle le permettent, sinon la réponse publique ; règle sans `comment` : liste vide.
 - Message privé reçu sur un compte dont la plateforme émet `community.dm.received` (docs/CM_CHAIN.md) : une
   automatisation de Chain Maker sur cet événement (« Réponse automatique aux messages privés ») et une règle de mot-clé
   « Auto » avec `dm` répondent chacune au même message, la personne reçoit alors deux messages privés. Garder l'une ou

@@ -39,7 +39,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.database import get_db
+from src.core.database import AsyncSessionLocal, get_db
 from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import FacebookPage, IgDeletionRequest
@@ -52,6 +52,7 @@ from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_meta_testers
 from src.services import cm_oauth
+from src.services import cm_keywords
 from src.services import cm_service as cm
 from src.services import ig_live
 from src.services import facebook_service as fb
@@ -490,7 +491,6 @@ def comment_pages(payload: dict) -> set[str]:
 
 
 async def _sync_page_comments(ids: set[str]) -> None:
-    from src.core.database import AsyncSessionLocal
     from src.services import cm_inbox
     async with AsyncSessionLocal() as db:
         for acc in (await db.execute(select(FacebookPage).where(FacebookPage.page_id.in_(list(ids)),
@@ -526,8 +526,6 @@ def page_messages(payload: dict) -> list[dict]:
 
 
 async def _page_dm_keywords(events: list[dict]) -> None:
-    from src.core.database import AsyncSessionLocal
-    from src.services import cm_keywords
     received = utcnow()
     async with AsyncSessionLocal() as db:
         pages: dict[str, list[int]] = {}

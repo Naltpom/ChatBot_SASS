@@ -197,7 +197,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   if (rulesChanged) setErr('')
   useEffect(() => {
     getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
-    getKeywordTargets(org).then(setTargets).catch(() => setTargets(x => ({ accounts: [], groups: [], platforms: x?.platforms })))
+    getKeywordTargets(org).then(setTargets).catch(e => { setTargets(x => ({ accounts: [], groups: [], platforms: x?.platforms })); setErr(errText(e)) })
   }, [org, tick])
   const editAccounts = keywordAccounts(targets, capableHere)
   const editGroups = keywordGroups(targets, groupsHere)

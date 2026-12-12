@@ -372,7 +372,7 @@ async def test_keyword_rule_on_a_public_reply_only_platform(world, env):
         app_rules = await as_app(c, toto, "GET", "/api/cm/inbox/keyword-rules")
         assert [{k: v for k, v in rule.items() if k not in ("owner", "mine")}] == app_rules
 
-        body = {"words": ["merci"], "public_replies": ["Merci"], "accounts": [account], "triggers": ["dm"]}
+        body = {"words": ["merci"], "public_replies": ["Merci"], "accounts": [account], "triggers": ["dm"], "auto": True}
         app_err = await as_app(c, toto, "POST", "/api/cm/inbox/keyword-rules", expect=400, json=body)
         done, text = await tool(c, at, "community_create_keyword_rule", **body)
         assert not done and text.endswith(app_err["detail"]["message"])

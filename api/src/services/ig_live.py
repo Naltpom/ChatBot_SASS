@@ -23,6 +23,7 @@ from src.core.time import utcnow
 from src.models.cm import IG_MODE_API, InstagramAccount
 from src.services import cm_events, cm_keywords
 from src.services import cm_inbox as inbox
+from src.services.platforms.instagram import own_ids
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")
@@ -139,7 +140,6 @@ async def record_dm_received(events: list[dict]) -> None:
                 or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids)))
                 .order_by(InstagramAccount.id))).scalars().all()
             acc_ids = [a.id for a in accs]
-            from src.services.platforms.instagram import own_ids
             for ev in events:
                 for acc in accs:
                     own = own_ids(acc)

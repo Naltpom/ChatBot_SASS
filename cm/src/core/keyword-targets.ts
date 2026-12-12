@@ -3,6 +3,7 @@
 // aucun réseau nommé, un réseau s'ouvre aux mots-clés dès que l'API l'annonce. Textes : clés françaises passées au
 // `t` du projet, listées par KEYWORD_TEXTS.
 import type { Translate } from './planning-actions.ts'
+import { placeholders } from './references.ts'
 
 export type KeywordTrigger = 'comment' | 'dm'
 export const KEYWORD_TRIGGERS: readonly KeywordTrigger[] = ['comment', 'dm']
@@ -26,7 +27,8 @@ export interface KeywordTextNeeds {
   anyOf: KeywordChannel[][]
 }
 
-export type KeywordRuleProblem = 'no_target' | 'no_trigger' | 'dm_missing' | 'public_missing' | 'text_missing'
+export type KeywordRuleProblem =
+  | 'no_target' | 'no_trigger' | 'dm_missing' | 'public_missing' | 'text_missing' | 'dm_needs_auto' | 'dm_plain_missing'
 
 const isTrigger = (t: string): t is KeywordTrigger => (KEYWORD_TRIGGERS as readonly string[]).includes(t)
 const platformOfKey = (key: string) => key.slice(0, Math.max(0, key.lastIndexOf(':')))
@@ -99,7 +101,7 @@ export function keywordTextNeeds(targets: Targets, platforms: readonly string[],
 
 export function keywordRuleProblem(targets: Targets, rule: {
   accounts: readonly string[]; groups: readonly GroupRef[]; triggers: readonly string[]
-  messages?: readonly string[]; public_replies?: readonly string[]
+  messages?: readonly string[]; public_replies?: readonly string[]; auto?: boolean
 }): KeywordRuleProblem | null {
   if (!rule.accounts.length && !rule.groups.length) return 'no_target'
   const platforms = selectionPlatforms(targets, rule.accounts, rule.groups)
@@ -113,6 +115,12 @@ export function keywordRuleProblem(targets: Targets, rule: {
   if (needs.channels.dm === 'required' && !filled.dm) return 'dm_missing'
   if (needs.channels.public === 'required' && !filled.public) return 'public_missing'
   if (needs.anyOf.some(set => !set.some(c => filled[c]))) return 'text_missing'
+  if (rule.triggers.includes('dm')) {
+    if (rule.auto === false) return 'dm_needs_auto'
+    // Un message privé reçu ne donne ni le pseudo ni la publication.
+    const msgs = (rule.messages ?? []).filter(m => m.trim())
+    if (msgs.length && !msgs.some(m => !placeholders([m]).length)) return 'dm_plain_missing'
+  }
   return null
 }
 
@@ -122,6 +130,8 @@ const PROBLEM_TEXT: Record<KeywordRuleProblem, string> = {
   dm_missing: 'Écrivez le message privé.',
   public_missing: 'Écrivez la réponse publique.',
   text_missing: 'Écrivez le message privé ou la réponse publique.',
+  dm_needs_auto: 'Les messages privés reçus n’ont pas de liste à contacter : cochez « Auto ».',
+  dm_plain_missing: 'Pour les messages privés reçus, écrivez un message sans pseudo ni référence.',
 }
 export const keywordProblemText = (code: KeywordRuleProblem, t: Translate): string => t(PROBLEM_TEXT[code])
 

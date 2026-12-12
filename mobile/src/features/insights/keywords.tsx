@@ -179,7 +179,7 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
     <View style={{ gap: space.sm }}>
       {rows.map(r => (
         <View key={r.id}>
-          <Txt small><Txt small bold>@{r.author}</Txt> <Txt size={12} muted>{fmtDateTime(r.sent_at)}</Txt></Txt>
+          <Txt small><Txt small bold>{r.trigger === 'dm' ? t('Message privé reçu') : `@${r.author}`}</Txt> <Txt size={12} muted>{fmtDateTime(r.sent_at)}</Txt></Txt>
           {r.error ? <Txt size={12} color={c.danger}>{t('refusé')} : {keywordErrorText(r.error, t)}</Txt>
             : <Txt size={12} muted>{t('envoyé')}{r.first_contact === true ? ` · ${t('premier contact (demandes de messages)')}` : r.first_contact === false ? ` · ${t('conversation déjà ouverte')}` : ''}</Txt>}
           {r.comment ? <Txt size={12} muted numberOfLines={1}>« {r.comment} »</Txt> : null}

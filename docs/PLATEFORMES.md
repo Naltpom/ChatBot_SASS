@@ -93,7 +93,7 @@ mots-clés sans autre code. Contrat des routes : docs/CM_ROUTINES.md.
   (YouTube : `YOUTUBE_KEYWORD_DAILY_REPLIES`, 50 par défaut, sur 24 h glissantes pour tout cm, une réponse coûtant
   50 unités du quota Google de 10 000 par jour ; annoncé par `GET /config` → `youtube_keyword_daily_replies`) ; sans
   débit propre, le budget commun du tour (30 envois par minute pour toute l'instance) et la limite des réponses du
-  tiroir. Un message reçu au-delà du débit est noté en échec `quota`, sans nouvel essai.
+  tiroir. Un message reçu au-delà du débit ou hors fenêtre n'est ni envoyé ni noté.
 
 LinkedIn : profil personnel seulement (la page d'entreprise demande la Community Management API, validée par LinkedIn).
 Produits en libre-service, sans revue : les droits s'obtiennent en les activant sur l'app (🟣 = fait par cm, app à

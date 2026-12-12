@@ -588,7 +588,9 @@ export interface KeywordRule {
 /** `messages` facultatif : une règle peut ne répondre qu'en public ; `triggers` absent d'une modification : gardés. */
 export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
   & { messages?: string[]; triggers?: KeywordTrigger[] }
-export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null; first_contact: boolean | null }
+export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null; first_contact: boolean | null
+  /** Absent : commentaire. */
+  trigger?: KeywordTrigger }
 export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
 export const getKeywordTargets = (org: number | null) => call<KeywordTargets>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)

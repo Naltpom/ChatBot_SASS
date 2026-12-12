@@ -22,7 +22,6 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from src.core import database
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import (CmAccountStat, CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmTarget, CmVideo, FacebookPage,
@@ -702,7 +701,7 @@ async def test_facebook_webhook_messenger_keyword_reply(pg_session, cmenv, metae
     @asynccontextmanager
     async def same_session():
         yield pg_session
-    monkeypatch.setattr(database, "AsyncSessionLocal", same_session)
+    monkeypatch.setattr(cm_meta, "AsyncSessionLocal", same_session)
     monkeypatch.setattr(settings, "REDIS_URL", "")
     monkeypatch.setattr(actions, "reply_limiter", RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 300, 3600))
     sent = []

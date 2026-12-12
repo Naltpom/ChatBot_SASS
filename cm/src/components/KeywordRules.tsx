@@ -195,7 +195,7 @@ function RuleForm({ org, rule, targets, accounts, groups, refKeys, refsReady, fl
       if (!list.length && !flags.length) return setErr(flagCatalog ? t('Écrivez au moins un mot ou choisissez une étiquette.') : t('Écrivez au moins un mot.'))
       if (list.length > MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: MAX_WORDS }))
       const problem = keywordRuleProblem(targets, { accounts: picked, groups: groups.filter(g => pickedGroups.includes(g.id)), triggers: chosen,
-                                                    messages: msgs, public_replies: pubs })
+                                                    messages: msgs, public_replies: pubs, auto })
       if (problem) return setErr(keywordProblemText(problem, t))
       const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
@@ -382,7 +382,7 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
     <ul className="col" style={{ gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
       {rows.map(r => (
         <li key={r.id} className="small">
-          <b>@{r.author}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
+          <b>{r.trigger === 'dm' ? t('Message privé reçu') : `@${r.author}`}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
           {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {keywordErrorText(r.error, t)}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
           {!r.error && r.first_contact === true && <span className="tiny muted"> · {t('premier contact (demandes de messages)')}</span>}
           {!r.error && r.first_contact === false && <span className="tiny muted"> · {t('conversation déjà ouverte')}</span>}
@@ -481,6 +481,8 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const [targets, setTargets] = useState<KeywordTargets | null>(null)
   // Capacités par réseau, les mêmes pour chaque personne : gardées d'une personne à l'autre pour ne pas vider la liste.
   const [caps, setCaps] = useState<KeywordTargets | null>(null)
+  const [targetsErr, setTargetsErr] = useState('')
+  const [targetsTry, setTargetsTry] = useState(0)
   const kw = keywordCapableAccounts(caps, mine)
   // Les mots-clés appartiennent à une personne : celle des comptes (null = moi, -N = la personne N qui me partage un
   // groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
@@ -494,9 +496,9 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   if (orgChanged) setTargets(null)
   useEffect(() => {
     getKeywordTargets(org)
-      .then(r => { setTargets(r); setCaps({ accounts: [], groups: [], platforms: r.platforms ?? {} }) })
-      .catch(() => { setTargets({ accounts: [], groups: [] }); setCaps(c => c ?? { accounts: [], groups: [], platforms: {} }) })
-  }, [org])
+      .then(r => { setTargets(r); setTargetsErr(''); setCaps({ accounts: [], groups: [], platforms: r.platforms ?? {} }) })
+      .catch(e => { setTargets({ accounts: [], groups: [] }); setTargetsErr(errText(e)) })
+  }, [org, targetsTry])
   const editAccounts = keywordAccounts(targets, kwHere)
   const editGroups = keywordGroups(targets, groupsHere)
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
@@ -526,7 +528,15 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const refsReady = refsOn && refKeys !== null && !refsErr
   const formFlags = flagsOn ? flagCatalog || [] : null
   const rule = rules?.find(r => r.id === sel) || null
-  if (!caps) return <Skeleton h={90} n={2} />
+  if (!caps) {
+    if (!targetsErr) return <Skeleton h={90} n={2} />
+    return (
+      <div className="col" style={{ gap: 8 }}>
+        <Msg kind="err">{targetsErr}</Msg>
+        <button type="button" className="btn" onClick={() => setTargetsTry(n => n + 1)}>{t('Réessayer')}</button>
+      </div>
+    )
+  }
   const kwPlatforms = Object.keys(caps.platforms ?? {}).filter(p => platformTriggers(caps, p).length > 0).map(platformName).join(', ')
   if (!kw.length) {
     return (

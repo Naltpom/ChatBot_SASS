@@ -112,3 +112,11 @@ test('textes d’erreur : codes du moteur traduits, message de la plateforme tel
   assert.equal(keywordProblemText('no_target', t), '«Choisissez les comptes ou les groupes où ce mot-clé s’applique.»')
   assert.ok(KEYWORD_TEXTS.includes('Écrivez la réponse publique.'))
 })
+
+test('messages privés reçus : « Auto » exigé, et un message sans pseudo ni référence', () => {
+  const rule = { accounts: ['both:1'], groups: [], triggers: ['comment', 'dm'], messages: ['Salut {pseudo}'], auto: true }
+  assert.equal(keywordRuleProblem(TARGETS, rule), 'dm_plain_missing')
+  assert.equal(keywordRuleProblem(TARGETS, { ...rule, messages: ['Salut {pseudo}', 'Voici le lien'] }), null)
+  assert.equal(keywordRuleProblem(TARGETS, { ...rule, messages: ['Voici le lien'], auto: false }), 'dm_needs_auto')
+  assert.equal(keywordRuleProblem(TARGETS, { ...rule, triggers: ['comment'] }), null)
+})

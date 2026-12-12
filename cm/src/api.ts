@@ -896,7 +896,9 @@ export interface KeywordSend { id: number; author: string | null; comment_id: nu
   /** true : jamais écrit avant (message dans ses « demandes de messages ») ; null : inconnu */
   first_contact: boolean | null
   /** Règle « par publication » : le média concerné. */
-  scope?: string | null }
+  scope?: string | null
+  /** Absent : commentaire. */
+  trigger?: KeywordTrigger }
 /** Ce que la règle enverrait maintenant (rien n'est envoyé) : messages rendus, et les commentaires écartés avec leur
  *  raison (missing_reference:<clé> | reply_never | already_sent…, core/references.ts → skipReason). */
 export interface KeywordPreview {

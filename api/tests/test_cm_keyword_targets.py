@@ -58,7 +58,7 @@ async def _account(db, u, name):
 
 def _body(accounts=(), **kw_):
     return {"words": ["beta"], "messages": ["lien"], "public_replies": ["@{pseudo} regarde"], "accounts": list(accounts),
-            **kw_}
+            "auto": True, **kw_}
 
 
 @pytest.mark.real_db
@@ -224,3 +224,58 @@ async def test_contact_list_private_reply_from_adapter_window(pg_session, cmenv,
         monkeypatch.setattr(type(platforms.get("instagram")), "private_reply_window", timedelta(hours=1))
         people = {p["author"]: p["can_private_reply"] for p in (await h.get(f"/api/cm/inbox/keyword?rule_id={rid}")).json()}
         assert people == {"lea": True, "tom": False, "ana": False}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_dm_rule_needs_auto_and_plain_message(pg_session, cmenv):
+    """Messages privés reçus : « Auto » exigé au choix (le couper ensuite reste permis), et un message sans pseudo ni
+    référence ; un groupe encore vide peut être visé."""
+    u = await _user(pg_session, "a@t.dev")
+    igacc = await _ig(pg_session, u)
+    empty = CmGroup(owner_user_id=u.id, name="À venir")
+    pg_session.add(empty)
+    await pg_session.commit()
+    key = f"instagram:{igacc.id}"
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = await h.post(RULES, json=_body([key], triggers=["comment", "dm"], auto=False))
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "dm_needs_auto"
+        r = await h.post(RULES, json=_body([key], triggers=["comment", "dm"], messages=["Salut {pseudo}"]))
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "dm_plain_missing"
+        r = await h.post(RULES, json=_body([key], triggers=["comment", "dm"], messages=["Salut {pseudo}", "Le lien"]))
+        assert r.status_code == 201, r.text
+        rid = r.json()["id"]
+        assert (await h.patch(f"{RULES}/{rid}", json={"auto": False})).status_code == 200
+        r = await h.patch(f"{RULES}/{rid}", json={"triggers": ["dm"]})
+        assert r.status_code == 400 and r.json()["detail"]["code"] == "dm_needs_auto"
+        r = await h.post(RULES, json=_body(groups=[empty.id]))
+        assert r.status_code == 201, r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_contact_list_public_only_rule(pg_session, cmenv):
+    """Liste à contacter d'une règle à réponse publique seule : la réponse prête ; règle des messages privés seulement :
+    personne (aucun commentaire ne la déclenche)."""
+    u = await _user(pg_session, "a@t.dev")
+    ytacc = _yt(u)
+    igacc = await _ig(pg_session, u)
+    pg_session.add(ytacc)
+    await pg_session.flush()
+    pg_session.add_all([
+        CmComment(owner_user_id=u.id, platform="youtube", account_id=ytacc.id, external_id="y1", text="le lien svp",
+                  author="lea", author_id="id-lea", status="new", published_at=utcnow() - timedelta(minutes=5), media_id="v1"),
+        CmComment(owner_user_id=u.id, platform="instagram", account_id=igacc.id, external_id="i1", text="lien", author="tom",
+                  author_id="id-tom", status="new", published_at=utcnow() - timedelta(minutes=5), media_id="m1")])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = await h.post(RULES, json={"words": ["lien"], "public_replies": ["@{pseudo} dans la description"],
+                                      "accounts": [f"youtube:{ytacc.id}"]})
+        assert r.status_code == 201, r.text
+        people = (await h.get(f"/api/cm/inbox/keyword?rule_id={r.json()['id']}")).json()
+        assert [(p["author"], p["message"], p["missing_refs"]) for p in people] == [("lea", "@lea dans la description", [])]
+        r = await h.post(RULES, json=_body([f"instagram:{igacc.id}"], words=["lien"], triggers=["dm"]))
+        assert r.status_code == 201, r.text
+        assert (await h.get(f"/api/cm/inbox/keyword?rule_id={r.json()['id']}")).json() == []

@@ -43,7 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
+from src.models.cm import CmComment, CmGroupAccount, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
 from src.routers.cm import _account_filter, _bearer, _capture_account_scope, _tenant_index, get_cm_user, get_routine_user
 from src.routers.tiktok import Tenant, _tenant
@@ -507,6 +507,8 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     r = None
     if rule_id is not None:
         r = await _rule(db, tenant, rule_id)
+        if "comment" not in kw.triggers_of(r):
+            return []
         words = r.words or []
         aimed = await _targets(db, r)
         accounts = [(p, a) for p, a in accounts if (p, a.id) in aimed]
@@ -548,9 +550,11 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
             # Message prêt à envoyer, rendu ici (pseudo sans @, références de la publication) ; missing_refs : rien
             # ne peut partir tant que ces références n'ont pas de valeur.
             vals = values.get(c.id, {})
-            msgs = kw.usable(r.messages, c.author, vals, kw.DM_MAX)
+            private, public = kw.comment_channels(a, r) if a else (False, False)
+            variants = r.messages if private else r.public_replies if public else []
+            msgs = kw.usable(variants, c.author, vals, kw.DM_MAX if private else kw.PUBLIC_MAX)
             people[k]["message"] = msgs[0] if msgs else None
-            people[k]["missing_refs"] = [] if msgs else kw.missing_refs(r.messages, vals)
+            people[k]["missing_refs"] = [] if msgs else kw.missing_refs(variants, vals)
         if len(people) >= limit:
             break
     return await _with_flags(db, await _with_videos(db, list(people.values())))
@@ -700,12 +704,30 @@ def _platform_caps(a) -> dict:
     return {"triggers": list(a.keyword_triggers), "replies": {t: list(c) for t, c in a.keyword_replies.items()}}
 
 
+def _check_dm_auto(r: CmKeywordRule) -> None:
+    """Couper « Auto » reste permis (pause) ; choisir les messages privés reçus sans « Auto » ne le serait pas."""
+    if "dm" in kw.triggers_of(r) and not r.auto:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {
+            "code": "dm_needs_auto", "message": "Les messages privés reçus n'ont pas de liste à contacter : cochez « Auto »."})
+
+
 async def _check_texts(db: AsyncSession, r: CmKeywordRule) -> None:
     """Au moins un texte, et chaque déclencheur servi par un compte visé qui peut envoyer l'un des textes écrits."""
     filled = {"dm": bool(r.messages), "public": bool(r.public_replies)}
     if not any(filled.values()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez le message privé ou la réponse publique.")
-    adapters = {a.name: a for a, _acc in await kw.rule_targets(db, r)}.values()
+    names = {a.name for a, _acc in await kw.rule_targets(db, r)}
+    gids = [int(g) for g in r.groups or [] if str(g).isdigit()]
+    if gids:   # un groupe suit aussi ses comptes à venir ou à reconnecter
+        names |= set((await db.execute(select(CmGroupAccount.platform).where(CmGroupAccount.group_id.in_(gids))
+                                       .distinct())).scalars().all())
+    adapters = [a for a in kw.keyword_adapters() if a.name in names]
+    if not adapters and gids:
+        return
+    if "dm" in kw.triggers_of(r) and r.messages and not kw.dm_usable(r.messages):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {
+            "code": "dm_plain_missing", "trigger": "dm",
+            "message": "Pour les messages privés reçus, écrivez un message sans pseudo ni référence."})
     for t in kw.triggers_of(r):
         served = [a for a in adapters if t in a.keyword_triggers]
         if not served:
@@ -791,6 +813,7 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
                       auto=body.auto, created_by_user_id=user.id)
     _check_trigger(r)
     _check_target(r)
+    _check_dm_auto(r)
     await _check_texts(db, r)
     await _check_references(db, tenant, r)
     db.add(r)
@@ -823,8 +846,12 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.accounts = await _rule_accounts(db, tenant, body.accounts)
     if body.groups is not None:
         r.groups = await _rule_groups(db, tenant, body.groups)
+    if body.auto is not None:
+        r.auto = body.auto
     _check_trigger(r)
     _check_target(r)
+    if body.triggers is not None:
+        _check_dm_auto(r)
     if any(x is not None for x in (body.triggers, body.messages, body.public_replies, body.accounts, body.groups)):
         # Seulement quand ce qui la rend possible change : une règle dont un compte a été déconnecté se coupe encore.
         await _check_texts(db, r)
@@ -832,8 +859,6 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         # Seulement quand les messages changent : une règle d'avant les références dont un message cite un {mot}
         # inconnu se coupe (« Auto ») ou change de mots sans qu'on doive d'abord corriger ce message.
         await _check_references(db, tenant, r)
-    if body.auto is not None:
-        r.auto = body.auto
     r.created_by_user_id = r.created_by_user_id or user.id
     await db.commit()
     return await _out(db, tenant, r, (await kw.stats(db, [r.id])).get(r.id))
@@ -863,7 +888,7 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
     rows = [(x, text if (x.platform, x.account_id) in connected else None) for x, text in rows]
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
              "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact, "scope": x.scope_key or None,
-             "tracking_code": x.tracking_code}
+             "tracking_code": x.tracking_code, "trigger": x.trigger}
             for x, text in rows]
 
 

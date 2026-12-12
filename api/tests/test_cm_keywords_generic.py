@@ -386,8 +386,7 @@ async def test_on_dm_replies_once_within_window(pg_session, cmenv, clients, limi
 
     rows = await _sends(pg_session)
     assert [(x.platform, x.author_key, x.trigger, x.comment_id, x.author, x.error) for x in rows] == [
-        ("instagram", "4242", "dm", None, None, None), ("facebook", "77", "dm", None, None, "dm_window_closed"),
-        ("facebook", "78", "dm", None, None, None)]
+        ("instagram", "4242", "dm", None, None, None), ("facebook", "78", "dm", None, None, None)]
     assert (await pg_session.execute(select(CmEvent))).scalars().all() == []
     for said in ("je veux la BETA", "BETA encore", "Voici le lien"):
         assert said not in caplog.text
@@ -396,7 +395,7 @@ async def test_on_dm_replies_once_within_window(pg_session, cmenv, clients, limi
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_on_dm_quota_and_accounts_without_messages(pg_session, cmenv, clients, monkeypatch):
-    """Au-delà du débit : envoi noté en échec « quota », sans appel ni nouvel essai. Compte sans les messages par l'API
+    """Au-delà du débit : refus sans appel ni envoi noté (la personne aura sa réponse à son prochain message). Compte sans les messages par l'API
     (routine, permission absente) ou plateforme sans déclencheur "dm" : rien."""
     monkeypatch.setattr(actions, "reply_limiter", RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 1, 3600))
     u = await _user(pg_session, "a@t.dev")
@@ -408,14 +407,14 @@ async def test_on_dm_quota_and_accounts_without_messages(pg_session, cmenv, clie
     now = utcnow()
     assert await kw.on_dm(pg_session, "instagram", igacc, "1", "beta", "m1", now) == {rule.id: "sent"}
     assert await kw.on_dm(pg_session, "instagram", igacc, "2", "beta", "m2", now) == {rule.id: "failed:quota"}
-    assert await kw.on_dm(pg_session, "instagram", igacc, "2", "beta", "m3", now) == {rule.id: "already_sent"}
+    assert await kw.on_dm(pg_session, "instagram", igacc, "2", "beta", "m3", now) == {rule.id: "failed:quota"}
     assert len(clients) == 1
     assert await kw.on_dm(pg_session, "instagram", routine, "3", "beta", "m4", now) == {}
     assert await kw.on_dm(pg_session, "youtube", ytacc, "4", "beta", "m5", now) == {}
     igacc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS])
     await pg_session.commit()
     assert await kw.on_dm(pg_session, "instagram", igacc, "5", "beta", "m6", now) == {}
-    assert [(x.author_key, x.error) for x in await _sends(pg_session)] == [("1", None), ("2", "quota")]
+    assert [(x.author_key, x.error) for x in await _sends(pg_session)] == [("1", None)]
 
 
 @pytest.mark.real_db
