@@ -26,7 +26,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import Request, Response
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,7 +86,7 @@ def read_marker(request: Optional[Request]) -> Optional[tuple[str, str]]:
         return None
     try:
         claims = jwt.decode(raw, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     journey, visitor = claims.get("j"), str(claims.get("v") or "")
     if claims.get("scope") != MARKER_SCOPE or journey not in JOURNEYS or not visitor or len(visitor) > 32:

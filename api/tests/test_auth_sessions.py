@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pyotp
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import func, select
 from starlette.requests import Request
 from webauthn.helpers import bytes_to_base64url

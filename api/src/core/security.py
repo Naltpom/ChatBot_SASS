@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Optional
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -87,7 +87,7 @@ def session_has_mfa(request: Request) -> bool:
         return False
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return False
     return payload.get("scope") == "dashboard" and payload.get("mfa") is True
 
@@ -234,7 +234,7 @@ def widget_token_needs_refresh(payload: dict) -> bool:
 def decode_token(token: str, expected_scope: str) -> dict:
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     if payload.get("scope") != expected_scope:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Scope de token invalide")
@@ -571,7 +571,7 @@ def verify_widget_preview_token(token: str) -> Optional[dict]:
     pas casser une page publique, juste perdre le bypass d'aperçu."""
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     if payload.get("scope") != "widget_preview":
         return None

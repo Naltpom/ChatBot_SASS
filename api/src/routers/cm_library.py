@@ -26,7 +26,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -778,7 +778,7 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "La connexion Google Drive n'est pas encore configurée sur Chapote.")
     try:
         claims = jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_DRIVE_STATE)
     if claims.get("scope") != DRIVE_STATE_SCOPE or claims.get("sub") != str(user.id) or not claims.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, _BAD_DRIVE_STATE)

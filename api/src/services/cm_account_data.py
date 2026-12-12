@@ -35,7 +35,7 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -513,7 +513,7 @@ async def check_code(user, platform: str, acc, ticket: Optional[str], code: Opti
                             "Vérification nécessaire : saisissez le code reçu par e-mail."})
     try:
         c = jwt.decode(ticket, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise bad
     if c.get("scope") != CODE_SCOPE or c.get("sub") != str(user.id) or c.get("p") != platform \
             or c.get("a") != acc.id or not c.get("jti"):
