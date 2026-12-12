@@ -193,6 +193,9 @@ EN = {
     "Trop de tentatives : réessayez plus tard.": "Too many attempts. Try again later.",
     "Code de connexion invalide ou expiré : recommencez.": "Sign-in code is invalid or expired. Start over.",
     "Pas encore autorisé.": "Not authorized yet.",
+    "Tapez le code affiché sur la page de connexion.": "Enter the code shown on the sign-in page.",
+    "Code incorrect : tapez celui affiché sur la page de connexion.":
+        "Wrong code: enter the one shown on the sign-in page.",
     "Compte désactivé.": "Account disabled.",
     "Appareil introuvable": "Device not found",
     "Jeton de notifications invalide": "Invalid notification token",
@@ -214,7 +217,6 @@ EN = {
     "Date de naissance invalide.": "Invalid date of birth.",
     "La date de naissance ne se modifie pas ici : contactez-nous en cas d'erreur.":
         "Date of birth can't be changed here. Contact us if it's wrong.",
-    "Réservé à l'administration.": "Admins only.",
     "Réponse non reconnue": "Unrecognized response",
     "Réponse vide": "Empty response",
     "Formulaire indisponible": "Form unavailable",
