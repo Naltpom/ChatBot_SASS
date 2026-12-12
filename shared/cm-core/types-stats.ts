@@ -1,0 +1,21 @@
+import type { GroupColor, Platform } from './types.ts'
+
+export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
+export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
+export interface StatRow {
+  posts: number; views: number | null; likes: number | null; comments: number | null; shares: number | null
+  saves: number | null; interactions: number | null; engagement_rate: number | null; avg_views: number | null
+  followers: number | null; followers_delta: number | null
+}
+export interface PlatformStats extends StatRow { platform: Platform; accounts: number; metrics: Metric[] }
+export interface AccountStats extends StatRow { platform: Platform; id: number; name: string | null; avatar_url: string | null; stats_available: boolean }
+/** Tableau « Par groupe » : chiffres des comptes du périmètre additionnés par groupe (un compte de deux groupes compte
+ *  dans les deux). */
+export interface GroupStats extends StatRow { id: number; name: string; color: GroupColor | null; avatar_url: string | null; accounts: number; platforms: Platform[] }
+export interface DetailedStats {
+  days: number; totals: StatRow & { accounts: number }; platforms: PlatformStats[]; accounts: AccountStats[]
+  /** Absent sur une API plus ancienne. */
+  groups?: GroupStats[]
+  posts: { platform: Platform; published_at: string; views: number | null; interactions: number }[]
+  metrics: Record<Platform, Metric[]>
+}
