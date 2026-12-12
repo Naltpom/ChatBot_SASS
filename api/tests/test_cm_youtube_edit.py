@@ -223,6 +223,18 @@ async def test_unpublish_after_release_then_public_again(pg_session, cmyt, googl
     assert t.status == "PUBLISHED" and t.options["privacy_status"] == "public" and len(google.calls) == 6
 
 
+async def test_video_sent_at_its_hour_takes_title_and_private(pg_session, cmyt, google):
+    u, t, yp = await _released(pg_session, google)
+    await pg_session.execute(update(YouTubePost).values(publish_at=None))
+    await pg_session.commit()
+    r = await _patch(pg_session, u, t, {"options": {"title": "[validé] Clair de lune", "privacy_status": "private"}})
+    assert r.status_code == 200, r.text
+    await cm_jobs.upload_ahead(pg_session)
+    body = google.calls[-1][3]
+    assert body["snippet"]["title"] == "[validé] Clair de lune" and body["status"]["privacyStatus"] == "private"
+    assert google.videos["vid1"]["status"]["privacyStatus"] == "private"
+
+
 async def test_date_after_release_is_refused(pg_session, cmyt, google):
     u, t, yp = await _released(pg_session, google)
     r = await _patch(pg_session, u, t, {"scheduled_at": (utcnow() + timedelta(days=1)).isoformat() + "Z"})

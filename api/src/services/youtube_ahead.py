@@ -212,7 +212,7 @@ def _changes(t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> tuple
         if wanted[col] != bool(getattr(yp, col)):
             cols[col] = status[key] = wanted[col]
     privacy = wanted["privacy_status"]
-    hidden = privacy != "public" and yp.publish_at > now      # YouTube la rendrait publique à son heure
+    hidden = privacy != "public" and yp.publish_at is not None and yp.publish_at > now  # YouTube la rendrait publique à son heure
     if (t.scheduled_at != yp.publish_at or privacy != yp.privacy_status) and (t.scheduled_at > now + SYNC_MIN_LEAD
                                                                                or hidden):
         cols["publish_at"], cols["privacy_status"] = t.scheduled_at, privacy
