@@ -26,6 +26,11 @@ from src.models.user import User
 from src.services import cm_access, cm_notif_prefs
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
 
+MAX_GROUPS = 50
+MAX_GROUP_ACCOUNTS = 200
+GROUP_COLORS = ("blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose",
+                "sky", "emerald", "brown")
+
 ROLE_LABEL = {"admin": "Admin", "editor": "Peut publier", "viewer": "Lecture seule"}
 # Nom du groupe implicite, dans la langue de la personne qui partage (un nom de groupe n'est jamais traduit ensuite).
 IMPLICIT_NAME = {"fr": "Accès de {}", "en": "Access for {}"}
@@ -135,7 +140,6 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
     nom du compte, quand un seul compte est partagé : règle des groupes de docs/CM_FUSION_SPEC.md), sinon « Accès de
     <e-mail> » (ancienne route /shares). Sans nom choisi, un groupe de l'un de ces noms déjà partagé avec cette personne
     est réutilisé (les comptes s'y ajoutent)."""
-    from src.routers.cm import GROUP_COLORS, MAX_GROUPS
     if tenant.org_id or tenant.owner_user_id is None:     # pas un tiroir (équipe chapote.fr) : aucun groupe cm
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
     names = {lang: tpl.format(email)[:60] for lang, tpl in IMPLICIT_NAME.items()}
@@ -160,7 +164,6 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
 
 async def add_accounts(db: AsyncSession, g: CmGroup, keys) -> None:
     """Ajoute ces comptes (plateforme, id) au groupe (déjà vérifiés par l'appelant)."""
-    from src.routers.cm import MAX_GROUP_ACCOUNTS
     have = await cm_access._group_accounts(db, g.id)
     new = [k for k in dict.fromkeys(keys) if k not in have]
     if len(have) + len(new) > MAX_GROUP_ACCOUNTS:

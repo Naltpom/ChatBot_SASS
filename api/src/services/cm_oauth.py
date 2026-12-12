@@ -34,6 +34,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import _encode
 from src.core.time import utcnow
+from src.services import cm_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -77,13 +78,12 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
     cm), qui garde ses équipes (services/cm_tenant.tenant). Le state porte le tiroir tel que l'API l'émet pour la
     personne (`space_id` : null, -N ou une équipe). `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre
     jti et grp, comme avant."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access, cm_platform_access
     if not teams:
         await cm_platform_access.require(db, user, adapter.name)
     if home_org:                       # dans mon tiroir, ou dans celui du propriétaire du groupe visé
         body.org_id = await cm_access.home_org(db, user, body.group_id)
-    tenant = await tenants._tenant(db, user, body.org_id, teams=teams)
+    tenant = await cm_tenant.tenant(db, user, body.org_id, teams=teams)
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     else:
@@ -117,7 +117,6 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
     seul contrôle), `teams(claims)` (TikTok / YouTube : vrai pour une connexion lancée depuis l'Espace client
     chapote.fr, qui garde ses équipes), `on_fail(claims, decoded)` appelé avant chaque refus (TikTok : journal
     immédiat)."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access
 
     async def refuse(why: str, decoded: bool = True) -> HTTPException:
@@ -150,7 +149,7 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
             raise await refuse("state d'un autre usage")
         if claims.get("sub") != str(user.id):
             raise await refuse(f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}")
-    tenant = await tenants._tenant(db, user, claims.get("org"), teams=bool(teams and teams(claims)))
+    tenant = await cm_tenant.tenant(db, user, claims.get("org"), teams=bool(teams and teams(claims)))
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     else:
@@ -234,11 +233,10 @@ async def revoke_local(db, adapter, acc) -> Optional[str]:
 async def disconnect(db, adapter, account_id: int, org_id: Optional[int], user, *, debug_username: bool = False):
     """Déconnexion demandée depuis cm (propriétaire du compte seulement) ; rend le compte. L'avertissement
     éventuel (`adapter.disconnect_warning`) est ajouté par le routeur."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access
     from src.services import cm_debug
     from src.services import cm_service as cm
-    tenant = await tenants._tenant(db, user, org_id)
+    tenant = await cm_tenant.tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, adapter.name, account_id)
     cm_access.require_owner(tenant, adapter.name, acc, user)
     extra = {"username": acc.username} if debug_username else {}

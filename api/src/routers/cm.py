@@ -23,7 +23,6 @@ https://cm.chapote.fr/instagram/callback -> POST /instagram/oauth/exchange) ou
 compte « géré par la routine » (publication et chiffres par la routine Claude).
 """
 import hmac
-from contextvars import ContextVar
 import logging
 import os
 import secrets
@@ -87,8 +86,6 @@ from src.models.cm import (
 )
 from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
-from src.routers.cm_auth import _bearer, _service_user
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
 from src.services import cm_access
 from src.services import cm_account_data
@@ -145,47 +142,13 @@ from src.services import youtube_captions
 from src.services import youtube_service as yt
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
+from src.services.cm_share import GROUP_COLORS, MAX_GROUP_ACCOUNTS, MAX_GROUPS
+from src.services.cm_deps import ACCOUNT_SCOPE, bearer, capture_account_scope, get_cm_user, get_group, get_routine_user, in_group, only_account, tenant_index
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger(__name__)
 
-# Périmètre « un seul compte » (?account=tiktok:12) : lu une fois pour toutes les routes et appliqué
-# au même endroit que le filtre de groupe (_tenant_index / _scoped).
-_ACCOUNT_SCOPE: ContextVar[Optional[tuple]] = ContextVar("cm_account_scope", default=None)
-
-
-async def capture_clients(request: Request) -> None:
-    """Plateformes que le client sait afficher (services/cm_clients.py), pour les routeurs qui ne lisent ni `account`
-    ni `scope`. Asynchrone : la valeur posée doit rester visible de la route."""
-    cm_clients.capture(request.headers, service=_bearer(request) is not None)
-
-
-async def _capture_account_scope(request: Request, account: Optional[str] = Query(None, max_length=40),
-                                 scope_: Optional[str] = Query(None, alias="scope", max_length=2000)):
-    """`account` : un seul compte (dans l'espace demandé). `scope` : périmètre combiné multi-espaces en lecture
-    (services/cm_access.resolve_scope), utilisé quand org_id est absent. Plateformes que le client sait afficher :
-    services/cm_clients.py."""
-    await capture_clients(request)
-    cm_access.SCOPE.set(scope_.strip() if scope_ and scope_.strip() else None)
-    scope = None
-    if account:
-        platform, _, raw = account.partition(":")
-        if platform not in platforms.NAMES or not raw.isdigit():
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte invalide.")
-        scope = (platform, int(raw))
-    _ACCOUNT_SCOPE.set(scope)
-
-
-def _only_account(accounts):
-    scope = _ACCOUNT_SCOPE.get()
-    if scope is None:
-        return accounts
-    kept = [(p, a) for p, a in accounts if (p, a.id) == scope]
-    if not kept:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
-    return kept
-
-
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 # Instagram : connexion officielle, routine, rappels Meta et vidéo par lien signé sont servis par ce routeur.
 _IG = platforms.get("instagram")
@@ -209,41 +172,6 @@ full_sync_limiter = RateLimiter("rl:cmsyncfull:", 1, 3600)
 # Authentification : session, ou jeton de service (routine)
 # --------------------------------------------------------------------------
 
-async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Personne du pont du MCP utilisateur (services/cm_user_mcp_bridge.py) d'abord, traitée comme une session ;
-    sinon Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
-    minimum (services/cm_identity.py) : 403 `age_blocked` jusqu'à son anniversaire, sur le site comme dans l'app.
-    Restent ouverts : /api/auth (déconnexion, sessions) et /api/cm/mobile/identity (get_current_user)."""
-    bridged = cm_user_mcp_bridge.PRINCIPAL.get()
-    if bridged is not None:
-        user = await cm_user_mcp_bridge.principal_user(db, bridged)
-    else:
-        given = _bearer(request)
-        if given is not None:
-            return await _service_user(db, given)
-        user = await get_current_user(request, db)
-    from src.models.cm_mobile import CmUserIdentity
-    from src.services import cm_identity
-    if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "age_blocked")
-    return user
-
-
-async def get_cm_actor(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
-    """(personne, jeton de service ?) : comme get_cm_user, et dit si l'appel vient d'une routine (Bearer). Sert aux
-    routes qui notent l'origine d'une écriture (étiquettes des commentaires : source « ai » avec un Bearer). La personne
-    du pont n'est jamais le jeton de service."""
-    service = cm_user_mcp_bridge.PRINCIPAL.get() is None and _bearer(request) is not None
-    return await get_cm_user(request, db), service
-
-
-async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    given = _bearer(request)
-    if given is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton de service requis")
-    return await _service_user(db, given)
-
-
 def _same(row, tenant: Tenant) -> bool:
     if tenant.org_id:
         return row.organization_id == tenant.org_id
@@ -251,7 +179,6 @@ def _same(row, tenant: Tenant) -> bool:
 
 
 async def _tenant_for_row(db: AsyncSession, user: User, row) -> Optional[Tenant]:
-    from src.routers.tiktok import _tenant_of
     return await _tenant_of(db, user, row)
 
 
@@ -627,13 +554,13 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
     if disconnected:
         gone = cm_clients.accounts(await cm_account_data.disconnected_accounts(db, tenant))
         if group_id is not None:
-            gone = await _in_group(db, tenant, group_id, gone)
-        gone = _only_account(gone)
+            gone = await in_group(db, tenant, group_id, gone)
+        gone = only_account(gone)
         accounts = accounts + gone
         out += [cm.account_view(p, a) for p, a in gone]
     await _annotate_accounts(db, user, accounts, out)
     await _annotate_can_post(db, user, accounts, out)
-    if twitch and group_id is None and _ACCOUNT_SCOPE.get() is None and tenant.org_id is None \
+    if twitch and group_id is None and ACCOUNT_SCOPE.get() is None and tenant.org_id is None \
             and tenant.owner_user_id == user.id:
         out += await _twitch_rows(db, user)
     needle = (q or "").strip().lower().lstrip("@")
@@ -705,7 +632,7 @@ _IG_COPYRIGHT_FIELD_OFF_FOR = timedelta(hours=24)
 
 async def _visible_ig_account(db: AsyncSession, user: User, org_id: Optional[int], account_id: int) -> InstagramAccount:
     tenant = await _tenant(db, user, org_id)
-    accounts, _ = await _tenant_index(db, tenant)
+    accounts, _ = await tenant_index(db, tenant)
     acc = next((a for p, a in accounts if p == "instagram" and a.id == account_id), None)
     if acc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte Instagram introuvable.")
@@ -907,42 +834,10 @@ async def _video_refs(db: AsyncSession, tenant: Tenant, videos) -> dict:
     return {tid: ref for tid, ref in rows}
 
 
-async def _tenant_index(db: AsyncSession, tenant: Tenant, group_id: Optional[int] = None):
-    """(comptes du périmètre, noms de TOUS les comptes du tenant), plateformes que le client sait afficher."""
-    accounts = cm_clients.accounts(await cm.tenant_accounts(db, tenant))
-    names = {(p, a.id): cm.account_name(p, a) for p, a in accounts}
-    if group_id is not None:
-        accounts = await _in_group(db, tenant, group_id, accounts)
-    return _only_account(accounts), names
-
-
-async def _get_group(db: AsyncSession, tenant: Tenant, group_id: int, *, lock: bool = False) -> CmGroup:
-    stmt = select(CmGroup).where(CmGroup.id == group_id, tenant.where(CmGroup))
-    if lock:
-        stmt = stmt.with_for_update()
-    group = (await db.execute(stmt)).scalar_one_or_none()
-    if group is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
-    return group
-
-
-async def _in_group(db: AsyncSession, tenant: Tenant, group_id: int, accounts):
-    """Comptes de ce groupe parmi `accounts` ; un groupe du tiroir qui ne m'est pas partagé est introuvable (comme
-    GET /groups, qui ne le montre pas)."""
-    group = await _get_group(db, tenant, group_id)
-    subs = tenant.tenants if getattr(tenant, "multi", False) else [tenant]
-    if not any(cm_access._same_tenant(group, t) and cm_access.group_allowed(t, group.id) for t in subs):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
-    members = set((await db.execute(
-        select(CmGroupAccount.platform, CmGroupAccount.account_id).where(CmGroupAccount.group_id == group_id)
-    )).all())
-    return [(p, a) for p, a in accounts if (p, a.id) in members]
-
-
 async def _scoped(db: AsyncSession, tenant: Tenant, group_id: Optional[int]):
     """Comptes actifs du tenant, restreints au groupe s'il est donné."""
     accounts = cm_clients.accounts(await cm.tenant_accounts(db, tenant))
-    return _only_account(accounts if group_id is None else await _in_group(db, tenant, group_id, accounts))
+    return only_account(accounts if group_id is None else await in_group(db, tenant, group_id, accounts))
 
 
 def _account_filter(model, accounts, platform: Optional[str] = None, account_id: Optional[int] = None):
@@ -988,7 +883,7 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Pl
     publiée, null sinon)."""
     order = order or ("asc" if sort == "title" else "desc")
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     key = _video_sort_key(sort, order).label("_k")
     conds = [_account_filter(CmVideo, accounts, platform, account_id)]
     if external_id:
@@ -1023,7 +918,7 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
     from src.models.cm import CmAsset, CmComment, CmSource
     from src.services import cm_library as lib
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant)
+    accounts, names = await tenant_index(db, tenant)
     allowed = {(p, a.id) for p, a in accounts}
     v = await db.get(CmVideo, video_id)
     if v is None or (v.platform, v.account_id) not in allowed:
@@ -1072,7 +967,7 @@ async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), re
     (chaîne à reconnecter pour donner la permission), `reconnect`, `error`."""
     from src.models.youtube import YouTubeAccount
     tenant = await _tenant(db, user, org_id)
-    accounts, _ = await _tenant_index(db, tenant)
+    accounts, _ = await tenant_index(db, tenant)
     v = await db.get(CmVideo, video_id)
     if v is None or (v.platform, v.account_id) not in {(p, a.id) for p, a in accounts}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo introuvable")
@@ -1242,7 +1137,7 @@ async def overview(org_id: Optional[int] = Query(None), days: int = Query(30, ge
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Tableau de bord : totaux, évolution jour par jour, comptes, vidéos phares, à venir."""
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     since = utcnow().date() - timedelta(days=days)
     series = await _daily_series(db, accounts, since, utcnow().date())
 
@@ -1296,10 +1191,6 @@ async def overview(org_id: Optional[int] = Query(None), days: int = Query(30, ge
 # Groupes de comptes : un groupe réunit plusieurs comptes (toutes plateformes),
 # un compte peut appartenir à plusieurs groupes. Filtre partout (?group_id=).
 # --------------------------------------------------------------------------
-
-MAX_GROUPS = 50
-MAX_GROUP_ACCOUNTS = 200
-GROUP_COLORS = ("blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose", "sky", "emerald", "brown")
 
 
 class GroupAccountIn(BaseModel):
@@ -1484,7 +1375,7 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
     creator = tenant.cm_role == "admin"
     if not creator and not (cm_access.group_allowed(tenant, group_id) and cm_access.role_for_group(tenant, group_id) == "admin"):
         cm_access.require(tenant, "admin")
-    group = await _get_group(db, tenant, group_id, lock=True)
+    group = await get_group(db, tenant, group_id, lock=True)
     sent = body.model_fields_set
     if not creator and (body.name is not None or body.color is not None):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le créateur du groupe peut le renommer ou changer sa couleur.")
@@ -1609,7 +1500,7 @@ async def add_accounts_to_group(body: GroupAddIn, org_id: Optional[int] = Query(
         if not creator and not (cm_access.group_allowed(tenant, body.group_id)
                                 and cm_access.role_for_group(tenant, body.group_id) == "admin"):
             cm_access.require(tenant, "admin")
-        group = await _get_group(db, tenant, body.group_id, lock=True)
+        group = await get_group(db, tenant, body.group_id, lock=True)
     else:
         cm_access.require(tenant, "admin")
         name = _group_name(body.group_name or "")
@@ -1659,7 +1550,7 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
     """Supprime le groupe seulement : les comptes et leurs publications restent."""
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
-    group = await _get_group(db, tenant, group_id, lock=True)
+    group = await get_group(db, tenant, group_id, lock=True)
     from src.services import cm_flags
     await cm_flags.drop_group(db, group)        # étiquettes qui visaient ce groupe
     await db.delete(group)
@@ -1700,7 +1591,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Période invalide.")
     if end - start > timedelta(days=CALENDAR_SEARCH_DAYS if pattern else CALENDAR_MAX_DAYS):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Période de {CALENDAR_MAX_DAYS} jours au plus.")
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
 
     videos = (await db.execute(
         select(CmVideo).where(_account_filter(CmVideo, accounts), CmVideo.published_at >= start,
@@ -1856,7 +1747,7 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
     abonnés = dernier relevé et évolution sur la période. `q`/`sort`/`order` : tableau par compte
     (les totaux portent toujours sur tout le périmètre)."""
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     since = utcnow() - timedelta(days=days)
     in_period = (_account_filter(CmVideo, accounts), CmVideo.published_at >= since)
     agg = (await db.execute(
@@ -2437,7 +2328,7 @@ def _preview_later(background: Optional[BackgroundTasks], db: AsyncSession, post
 
 def _ref_setter(request: Optional[Request]) -> str:
     """Qui pose une valeur de référence : human (session) ou ai:<client> (jeton de service)."""
-    if request is not None and _bearer(request) is not None:
+    if request is not None and bearer(request) is not None:
         return f"ai:{settings.CM_SERVICE_CLIENT or 'routine'}"[:48]
     return "human"
 
@@ -2446,7 +2337,7 @@ def _rotation_consent(request: Optional[Request], body: BaseModel) -> Optional[l
     """Accord de rotation d'un dépôt (cm_media_quota.check_deposit) : None, rotation automatique, pour un jeton de
     service, un appel interne ou un client qui n'envoie pas `confirm_rotation` ; sinon les publications acceptées,
     aucune pour `false` ou `true`."""
-    if request is None or _bearer(request) is not None or "confirm_rotation" not in body.model_fields_set:
+    if request is None or bearer(request) is not None or "confirm_rotation" not in body.model_fields_set:
         return None
     return list(body.confirm_rotation) if isinstance(body.confirm_rotation, list) else []
 
@@ -2454,7 +2345,7 @@ def _rotation_consent(request: Optional[Request], body: BaseModel) -> Optional[l
 def _owner_only(request: Optional[Request], tenant: Tenant) -> bool:
     """Dépôt d'une personne dans le tiroir d'une autre, partagé avec elle : faire de la place revient au
     propriétaire, rien ne lui est montré ni retiré."""
-    return (request is not None and _bearer(request) is None and not tenant.org_id
+    return (request is not None and bearer(request) is None and not tenant.org_id
             and tenant.owner_user_id != tenant.user_id)
 
 
@@ -2493,7 +2384,7 @@ async def _targets_of(db: AsyncSession, post_ids: list[int]) -> dict[int, list[C
 
 
 async def _ready_out(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, targets: list[CmTarget]) -> dict:
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
@@ -2736,7 +2627,7 @@ async def update_post(post_id: int, body: PostPatch, request: Request = None, db
         if post.status != POST_RECEIVING and post.archive_state in (None, "error"):
             post.archive_state, post.archive_synced_at = "pending", None    # rangé au prochain passage
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return (await _with_files(db, await _with_refs(db, [_post_out(post, targets, names, user.id)]), [post]))[0]
 
 
@@ -2749,7 +2640,7 @@ async def archive_retry(post_id: int, db: AsyncSession = Depends(get_db), user: 
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication sans référence : posez-la d'abord (PATCH /posts/{id}).")
     cm_archive.retry_now(post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
 
 
@@ -2899,7 +2790,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     cm.unlink_quiet(old)
     _preview_later(background, db, post.id)
     targets = await _visible_targets(db, tenant, post)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
 
 
@@ -3006,7 +2897,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
                                                                   user_id=user.id))
     _preview_later(background, db, post.id)
     await cm_post_create.after_scheduled(db, user, post, due)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
 
 
@@ -3023,8 +2914,8 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
     ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets, user=user,
-                                                         skip_removed=_bearer(request) is not None)
-    _, names = await _tenant_index(db, tenant)
+                                                         skip_removed=bearer(request) is not None)
+    _, names = await tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
             "post": _post_out(post, visible + added, names, user.id)}
 
@@ -3048,7 +2939,7 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
     action (échec ou brouillon TikTok : ce qui attend l'utilisateur ; centre d'activité de l'app)."""
     now = utcnow()
     by_ref = bool(ref or ref_prefix)
-    if org_id is None and request is not None and _bearer(request) is not None:
+    if org_id is None and request is not None and bearer(request) is not None:
         # Jeton de service sans org_id : tous les tiroirs qu'il voit (le sien, ceux partagés avec lui), pour retrouver
         # une publication par sa référence où qu'elle soit (comme GET /posts/{id}).
         tenants = await cm_access._all_tenants(db, user)
@@ -3067,13 +2958,13 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
         conds.append(CmTarget.scheduled_at >= (cm.to_utc_naive(start) or now - timedelta(days=30)))
     if end or not by_ref:
         conds.append(CmTarget.scheduled_at <= (cm.to_utc_naive(end) or now + timedelta(days=90)))
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     per = [(tenant, accounts)]
     for other in tenants[1:]:
-        more, more_names = await _tenant_index(db, other, None)
+        more, more_names = await tenant_index(db, other, None)
         per.append((other, more))
         accounts, names = accounts + more, {**names, **more_names}
-    narrowed = len(tenants) == 1 and (group_id is not None or tenant.allowed is not None or _ACCOUNT_SCOPE.get() is not None)
+    narrowed = len(tenants) == 1 and (group_id is not None or tenant.allowed is not None or ACCOUNT_SCOPE.get() is not None)
     if narrowed:
         conds.append(_account_filter(CmTarget, accounts))
     elif len(tenants) > 1:
@@ -3395,7 +3286,7 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     targets = cm_clients.targets(await _visible_targets(db, tenant, post))
     if not targets:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     total = (await db.execute(select(func.count()).select_from(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
     # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé), ou sur une plateforme
     # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
@@ -3431,7 +3322,7 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
     Le fichier n'est effacé que si plus rien n'est à venir (`deleted`). Fait par une personne (session) : définitif,
     la routine ne recrée ni ces cibles ni la publication (`removed_at`)."""
     only = _only_targets(only_targets)
-    person = _bearer(request) is None
+    person = bearer(request) is None
     post, tenant = await _get_post(db, user, post_id, lock=True)
     cm_access.require(tenant, "edit")
     targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
@@ -3458,7 +3349,7 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
 
 async def _draft_scope(db: AsyncSession, user: User, org_id: Optional[int], group_id: Optional[int]):
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     return tenant, accounts, names
 
 
@@ -3521,7 +3412,7 @@ async def hold_post(post_id: int, only_targets: Optional[str] = Query(None, max_
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie ou en cours d'envoi : rien à mettre en brouillon.")
     post.draft_at = utcnow()
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     return (await _with_files(db, await _with_refs(db, [_post_out(post, visible, names, user.id)]), [post]))[0]
 
@@ -3539,7 +3430,7 @@ async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depe
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await cm_posts.schedule_draft(db, tenant, post, immediate=body.now, scheduled_at=body.scheduled_at)
     await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     return (await _with_files(db, await _with_refs(db, [_post_out(post, visible, names, user.id)]), [post]))[0]
 
@@ -3685,7 +3576,7 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     thumb_keys = {a.thumbnail_option for a in platforms.ALL if a.thumbnail_option}
     if any(thumb_keys & e.changes.keys() for e in edits) and not post.cover_path:
         _preview_later(background, db, post.id)          # instant de la miniature choisi : l'image de l'aperçu suit
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     out = _target_out(t, names)
     if report is not None:
         out["others"] = report
@@ -3708,7 +3599,7 @@ async def put_target_captions(target_id: int, request: Request, language: str = 
     data = await youtube_captions.read_limited(request.stream())
     await youtube_captions.put(db, t, acc, language, name, data)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3723,7 +3614,7 @@ async def delete_target_captions(target_id: int, language: str, db: AsyncSession
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     await youtube_captions.remove(db, t, acc, language)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3739,7 +3630,7 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
     t.scheduled_at = utcnow()
     await db.commit()
     cm_jobs.launch(t.id)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3757,10 +3648,10 @@ async def cancel_target(target_id: int, request: Request, db: AsyncSession = Dep
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être annulée.")
     t.status = T_CANCELLED
     cm_events.emit_target(t, "cancelled")
-    if _bearer(request) is None:
+    if bearer(request) is None:
         t.removed_at = t.removed_at or utcnow()
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3787,7 +3678,7 @@ async def remove_video(video_id: int, db: AsyncSession = Depends(get_db), user: 
     tenant = None
     if v is not None:
         for tn in await cm_access._all_tenants(db, user):
-            accounts, _ = await _tenant_index(db, tn)
+            accounts, _ = await tenant_index(db, tn)
             if (v.platform, v.account_id) in {(p, a.id) for p, a in accounts}:
                 tenant = tn
                 break
@@ -3811,7 +3702,7 @@ async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSessi
     t, post, tenant = await _get_target(db, user, target_id)
     await cm_platform_access.require(db, user, t.platform)
     await cm_posts.retry_target(db, tenant, t, post, body.scheduled_at)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3860,7 +3751,7 @@ async def mark_published(target_id: int, body: PublishedIn = PublishedIn(), db: 
     t.notice = None
     await cm_jobs._record_published(db, t, post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -3884,7 +3775,7 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
     cm_events.emit_target(t, "scheduled")
     await db.commit()
     cm_jobs.launch(t.id)
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 

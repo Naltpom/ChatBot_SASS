@@ -1,10 +1,5 @@
 {
   "imports": [
-    "cm/src/components/FacebookPagePicker.tsx -> cm/src/pages/facebook-logic.ts",
-    "cm/src/components/NotificationBell.tsx -> cm/src/pages/accounts-logic.ts",
-    "cm/src/components/ReconnectDialog.tsx -> cm/src/pages/accounts-logic.ts",
-    "cm/src/components/StepUp.tsx -> cm/src/pages/auth/TwoFactor.tsx",
-    "cm/src/components/groups.tsx -> cm/src/pages/accounts-logic.ts",
     "mobile/src/lib/ai-connections-i18n.test.ts -> mobile/src/features/ai-connections/logic.ts",
     "mobile/src/lib/app-icon.ts -> mobile/src/ui/dialog.tsx",
     "mobile/src/lib/app-icon.ts -> mobile/src/ui/theme.tsx",

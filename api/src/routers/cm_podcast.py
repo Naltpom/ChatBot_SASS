@@ -56,8 +56,6 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm_podcast import AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, CmPodcastEpisode, CmPodcastShow
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, get_cm_user
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_oauth
@@ -69,10 +67,12 @@ from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.user_apps import client_ip
+from src.services.cm_deps import capture_account_scope, get_cm_user
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.podcast")
 router = APIRouter(prefix="/api/cm", tags=["cm-podcast"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 public_router = APIRouter(tags=["podcast-public"])
 
 MAX_PUBLISH_AHEAD = timedelta(days=366)

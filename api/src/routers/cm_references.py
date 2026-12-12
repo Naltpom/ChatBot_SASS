@@ -20,14 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_CANCELLED, CmPost, CmRefKey, CmTarget
 from src.models.user import User
-from src.routers.cm import (
-    _account_by_slug,
-    _capture_account_scope,
-    _editable_post,
-    _ref_setter,
-    get_cm_user,
-)
-from src.routers.tiktok import Tenant, _tenant
+from src.routers.cm import _account_by_slug, _editable_post, _ref_setter
 from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_paging as paging
@@ -35,10 +28,12 @@ from src.services import cm_references as refs
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
+from src.services.cm_deps import capture_account_scope, get_cm_user
+from src.services.cm_tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger("cm.references")
 router = APIRouter(prefix="/api/cm", tags=["cm-references"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 
 def _err(e: refs.RefError, code: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
