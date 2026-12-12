@@ -79,6 +79,13 @@ def _require_folder_edit(tenant: Tenant, src: CmSource) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, FOLDER_ROLE.format(cm_access.ROLE_LABEL.get(role, role)))
 
 
+def _visible_sources_clause(tenant: Tenant):
+    """Condition SQL « brouillon d'un dossier d'un de mes groupes » (None : tous ceux du tiroir)."""
+    if getattr(tenant, "group_ids", None) is None:
+        return None
+    return CmProposal.source_id.in_(select(CmSource.id).where(CmSource.group_id.in_(tenant.group_ids or [-1])))
+
+
 def _editable_sources_clause(tenant: Tenant):
     """Condition SQL « brouillon d'un dossier où je peux écrire » (None : tous ceux du tiroir)."""
     if getattr(tenant, "group_ids", None) is None:
@@ -582,7 +589,11 @@ async def count_proposals(org_id: Optional[int] = Query(None), group_id: Optiona
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Brouillons à valider ; avec un groupe ou un compte (barre de filtres), seulement ceux qui le visent."""
     tenant = await _tenant(db, user, org_id)
-    conds = [tenant.where(CmProposal), CmProposal.status == "open"]
+    base = [tenant.where(CmProposal), CmProposal.status == "open"]
+    visible = _visible_sources_clause(tenant)
+    if visible is not None:
+        base.append(visible)
+    conds = list(base)
     scope = await _proposal_scope(db, tenant, group_id)
     if scope is not None:
         conds.append(scope)
@@ -601,14 +612,15 @@ async def count_proposals(org_id: Optional[int] = Query(None), group_id: Optiona
         if not keys:
             continue
         by_group[str(g.id)] = (await db.execute(select(func.count()).select_from(CmProposal).where(
-            tenant.where(CmProposal), CmProposal.status == "open",
+            *base,
             cast(CmProposal.accounts, JSONB).has_any(literal(keys, ARRAY(_S)))))).scalar() or 0
     return {"open": total, "by_group": by_group}
 
 
 async def _proposal(db: AsyncSession, tenant: Tenant, proposal_id: int) -> CmProposal:
     p = await db.get(CmProposal, proposal_id)
-    if p is None or not _same(p, tenant):
+    src = await db.get(CmSource, p.source_id) if p is not None and _same(p, tenant) else None
+    if src is None or not cm_access.group_allowed(tenant, src.group_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Brouillon introuvable")
     return p
 
@@ -677,6 +689,7 @@ async def launch_proposal(proposal_id: int, body: LaunchIn, db: AsyncSession = D
     tenant = await _tenant_of(db, user, p)
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Brouillon introuvable")
+    await _proposal(db, tenant, proposal_id)
     cm_access.require(tenant, "edit")
     if not _hmac.compare_digest(body.s, launch_sig(p.id, user.id, p.updated_at)):
         raise HTTPException(status.HTTP_409_CONFLICT,
@@ -709,10 +722,7 @@ async def dismiss_proposal(proposal_id: int, org_id: Optional[int] = Query(None)
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "edit")
     p = await _proposal(db, tenant, proposal_id)
-    src = await db.get(CmSource, p.source_id)
-    if src is None or not cm_access.group_allowed(tenant, src.group_id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Brouillon introuvable")
-    _require_folder_edit(tenant, src)
+    _require_folder_edit(tenant, await db.get(CmSource, p.source_id))
     p.status = "dismissed"
     await db.commit()
     return {"ok": True}
