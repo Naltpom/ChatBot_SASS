@@ -736,11 +736,10 @@ async def put_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
 # --------------------------------------------------------------------------
 
 @router.get("/metrics")
-async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db),
+                  user: User = Depends(memberships.require_admin("cm"))):
     """Par semaine d'inscription dans l'app (étape « Vos informations ») : inscrits, avec au moins une publication
     créée, revenus le 1er, le 3e et le 7e jour (ouverture de l'app ce jour-là)."""
-    if not memberships.is_admin(user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     from datetime import timedelta as _td
     from sqlalchemy import func
     from src.models.cm import CmPost
@@ -869,10 +868,9 @@ async def _mail_feedback(db: AsyncSession, user: User, text: str, versions: str 
 
 
 @router.get("/feedback")
-async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(memberships.require_admin("cm"))):
     """Dernières réponses (admins de cm)."""
-    if not memberships.is_admin(user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     rows = (await db.execute(select(CmFeedback).order_by(CmFeedback.id.desc()).limit(max(1, min(limit, 500))))).scalars()
     return [{"context": f.context, "reason": f.reason, "text": f.text, "created_at": f.created_at.isoformat(),
              "platform": f.platform, "os": f.os, "app_version": f.app_version, "app_build": f.app_build,
