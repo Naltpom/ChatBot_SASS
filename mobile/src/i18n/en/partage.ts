@@ -132,7 +132,7 @@ const EN: Record<string, string> = {
   'Un lien reçu par message ne s’ouvre pas dans l’app ? Collez-le ici.': 'A link you got by message doesn’t open in the app? Paste it here.',
   'J’ai un lien d’invitation': 'I have an invite link',
   // Fusion cm du 01/12/2026 : une personne = un tiroir, groupes avec photo, titre et description
-  'Comptes Instagram de': 'Instagram accounts of',
+  'Comptes de': 'Accounts of',
   'Comptes de {name}': '{name}’s accounts',
   'quelqu’un': 'someone',
   '{email} a maintenant le niveau « {role} » sur {where}.': '{email} now has the “{role}” level on {where}.',
