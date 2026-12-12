@@ -91,10 +91,8 @@ WIDGET_JS = Path("/app/widget/widget.js")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # IMPORTANT : l'app ne joue PLUS `alembic upgrade head` au démarrage.
-    # En multi-réplica/multi-worker, migrer au boot bloque le démarrage de TOUS
-    # les réplicas et provoque des courses. Les migrations sont désormais une
-    # ÉTAPE DE DÉPLOIEMENT DÉDIÉE, jouée UNE fois AVANT de (re)démarrer l'app :
+    # Pas d'`alembic upgrade head` au démarrage : avec plusieurs réplicas ou workers, migrer au boot bloque leur
+    # démarrage et provoque des courses. Les migrations sont une étape de déploiement jouée une fois avant l'app :
     #   - prod  : deploy.sh -> `docker compose run --rm api alembic upgrade head`
     #   - dev   : service one-shot `migrate` (docker-compose.yml), dont l'api
     #             dépend (service_completed_successfully)

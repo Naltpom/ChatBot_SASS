@@ -219,7 +219,7 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
 
-    def test_allowed() -> None:          # après la limite de tentatives, comme avant
+    def test_allowed() -> None:          # après la limite de tentatives
         if body.comments_test and not user.is_superadmin:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
 

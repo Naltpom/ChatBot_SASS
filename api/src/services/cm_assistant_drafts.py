@@ -224,7 +224,7 @@ async def _account_tenant(db, ref) -> tuple[Optional[int], Optional[int]]:
 
 def _clean_options(platform: str, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
     o = {k: v for k, v in (o or {}).items() if v is not None}
-    # Plateforme inconnue : forme Instagram (ancienne branche « sinon », défaut de PlatformAdapter), comme avant.
+    # Plateforme inconnue : forme Instagram (défaut de PlatformAdapter).
     adapter = platforms.find(platform) or platforms.get("instagram")
     return adapter.assistant_draft_options(o, kids, ai)
 
