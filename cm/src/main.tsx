@@ -25,6 +25,7 @@ import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
 import { consentWindowAllowed } from './consent-logic'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
+import { safeNextPath } from './next-path'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -182,8 +183,7 @@ function PodcastShowRedirect() {
 /** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. /oauth/… est servi
  *  par l'API (autorisation d'un assistant IA), pas par le site : navigation complète. */
 function AfterLogin() {
-  const n = new URLSearchParams(useLocation().search).get('suite') || '/'
-  const to = n.startsWith('/') && !n.startsWith('//') ? n : '/'
+  const to = safeNextPath(new URLSearchParams(useLocation().search).get('suite'))
   const viaApi = to.startsWith('/oauth/')
   useEffect(() => { if (viaApi) window.location.replace(to) }, [viaApi, to])
   return viaApi ? <Splash /> : <Navigate to={to} replace />
