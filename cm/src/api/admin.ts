@@ -12,12 +12,13 @@ import {
 import type {
   AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
 } from '../core/types.ts'
+import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/types-admin.ts'
+export type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort }
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 // ---------- Textes légaux ----------
-export type LegalKind = 'terms' | 'privacy' | 'sales'
 /** Une version publiée, telle que la lit tout le monde (contenu en Markdown, dans la langue du site). */
 export interface LegalDoc {
   kind: LegalKind; version: number; title: string; content: string; summary: string | null
@@ -36,7 +37,6 @@ export const getLegalPending = () => call<{ pending: PendingLegal[] }>('/api/cm/
 export const acceptLegal = (ids: number[]) => send<{ pending: PendingLegal[] }>('POST', '/api/cm/legal/accept', { ids })
 
 // ---------- Quoi de neuf ----------
-export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=web')
 export const getNewsUnseen = () => call<{ unseen: number }>('/api/cm/changelog/unseen?platform=web')
 export const markNewsSeen = () => send<{ ok: boolean }>('POST', '/api/cm/changelog/seen')
@@ -57,26 +57,14 @@ export interface AdminDashboard {
 }
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')
 
-export interface AdminNotifType {
-  key: string; label: string; description: string; category: string; category_label: string
-  level: Level; default_level: Level; overridden: boolean; email_offered: boolean; always: string[]
-  defaults: { phone: boolean; web: boolean; email: boolean }
-}
-export interface AdminLevels { types: AdminNotifType[]; levels: { key: Level; label: string }[] }
 export const getAdminLevels = () => call<AdminLevels>('/api/cm/admin/notifications')
 export const setAdminLevel = (key: string, level: Level) => send<AdminLevels>('PUT', `/api/cm/admin/notifications/${key}`, { level })
 export const resetAdminLevel = (key: string) => send<AdminLevels>('DELETE', `/api/cm/admin/notifications/${key}`)
 
-/** Diffusion d'une plateforme : publication programmée (true) ou à publier à la main (false). */
-export interface AdminDiffusion { platform: string; label: string; scheduled: boolean; updated_at: string | null }
 export const getAdminDiffusion = () => call<AdminDiffusion[]>('/api/cm/admin/diffusion')
 export const setAdminDiffusion = (platform: string, scheduled: boolean) =>
   send<AdminDiffusion[]>('PUT', `/api/cm/admin/diffusion/${platform}`, { scheduled })
 
-export interface LegalDraft {
-  id: number; content: string; content_en: string | null; summary: string | null; summary_en: string | null
-  effective_at: string | null; requires_acceptance: boolean; notify: boolean; updated_at: string
-}
 export interface LegalVersionRow extends Omit<LegalDoc, 'upcoming'> {
   id: number; content_en: string | null; summary_en: string | null; notify: boolean
   audience?: number; accepted?: number
@@ -86,30 +74,17 @@ export interface AdminLegal {
   kind: LegalKind; title: string; url: string; current: number | null; upcoming: number | null
   draft: LegalDraft | null; versions: LegalVersionRow[]
 }
-export type DraftFields = Partial<Pick<LegalDraft, 'content' | 'content_en' | 'summary' | 'summary_en' | 'requires_acceptance' | 'notify'>> & { effective_at?: string | null }
 export const getAdminLegal = () => call<AdminLegal[]>('/api/cm/admin/legal')
 export const saveLegalDraft = (kind: LegalKind, fields: DraftFields) => send<AdminLegal[]>('PUT', `/api/cm/admin/legal/${kind}/draft`, fields)
 export const deleteLegalDraft = (kind: LegalKind) => send<AdminLegal[]>('DELETE', `/api/cm/admin/legal/${kind}/draft`)
 export const publishLegal = (kind: LegalKind) => send<AdminLegal[]>('POST', `/api/cm/admin/legal/${kind}/publish`)
 
-export interface AdminNews {
-  id: number; title: string; title_en: string | null; body: string; body_en: string | null
-  platform: 'all' | 'web' | 'app'; published: boolean; date: string; state: 'draft' | 'scheduled' | 'published'
-}
-export type NewsFields = Partial<Pick<AdminNews, 'title' | 'title_en' | 'body' | 'body_en' | 'platform' | 'published' | 'date'>>
 export const getAdminNews = () => call<AdminNews[]>('/api/cm/admin/changelog')
 export const createAdminNews = (fields: NewsFields) => send<AdminNews>('POST', '/api/cm/admin/changelog', fields)
 export const updateAdminNews = (id: number, fields: NewsFields) => send<AdminNews>('PATCH', `/api/cm/admin/changelog/${id}`, fields)
 export const deleteAdminNews = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/changelog/${id}`)
 
 // ---------- User stories (fonctionnalités imaginées, pas encore faites) ----------
-export type StoryStatus = 'idea' | 'planned' | 'in_progress' | 'done' | 'dropped'
-export type StoryPriority = 'high' | 'medium' | 'low'
-export interface UserStory {
-  id: number; title: string; story: string; details: string | null; area: string | null
-  status: StoryStatus; priority: StoryPriority; created_at: string; updated_at: string
-}
-export type StoryFields = Partial<Pick<UserStory, 'title' | 'story' | 'details' | 'area' | 'status' | 'priority'>>
 export const getUserStories = () => call<UserStory[]>('/api/cm/admin/user-stories')
 export const createUserStory = (fields: StoryFields) => send<UserStory>('POST', '/api/cm/admin/user-stories', fields)
 export const updateUserStory = (id: number, fields: StoryFields) => send<UserStory>('PATCH', `/api/cm/admin/user-stories/${id}`, fields)
@@ -118,15 +93,12 @@ export const deleteUserStory = (id: number) => send<{ ok: boolean }>('DELETE', `
 // Tickets (02/12/2026) : historique, commentaires et fichiers joints d'une story. Deux auteurs : une personne (session
 // superadmin, « human ») ou Claude par le jeton de service (« service », mêmes routes sous /api/cm/routine/user-stories).
 export type StoryEventKind = 'created' | 'status' | 'edited' | 'priority' | 'comment' | 'media' | 'deleted'
-/** Auteur d'un changement. `label` : nom de la personne, ou « Claude (jeton de service · <client>) ». */
-export interface StoryActor { kind: 'human' | 'service' | null; client: string | null; user_id: number | null; name: string | null; label: string }
 /** Un changement. `field` : champ modifié (title, story, details, area, status, priority), « comment », ou
  *  « added »/« removed » pour un fichier. Story supprimée : `story_id` null, `story_ref` garde son numéro. */
 export interface StoryEvent {
   id: number; story_id: number | null; story_ref: number; story_title: string | null; kind: StoryEventKind
   field: string | null; old_value: string | null; new_value: string | null; actor: StoryActor; created_at: string
 }
-export interface StoryComment { id: number; story_id: number; body: string; author: StoryActor; created_at: string; edited_at: string | null }
 export type StoryMediaKind = 'image' | 'svg' | 'pdf' | 'mermaid' | 'file'
 /** Fichier joint ; `url` : lecture réservée aux superadmins (jamais publique). */
 export interface StoryMedia {
@@ -172,16 +144,6 @@ export async function fetchStoryMedia(url: string): Promise<Blob> {
 }
 
 // RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau (api/src/routers/cm_admin.py).
-export interface RgpdAccount {
-  platform: Platform; id: number; name: string | null; slug: string
-  status: 'connected' | 'update_permissions' | 'expired' | 'disconnected'; org_id: number | null; owner_user_id: number | null
-  connected_at: string | null; disconnected_at: string | null; targets: number
-}
-export interface RgpdArchive {
-  id: number; platform: Platform; account_id: number; name: string | null
-  org_id: number | null; owner_user_id: number | null; created_at: string; purge_after: string; posts: number; targets: number
-}
-export interface RgpdSearch { accounts: RgpdAccount[]; archives: RgpdArchive[]; retention_days: number }
 export const rgpdSearch = (q: string) => call<RgpdSearch>(`/api/cm/admin/rgpd?q=${encodeURIComponent(q)}`)
 export const rgpdEraseAccount = (a: Pick<RgpdAccount, 'platform' | 'id'>) =>
   send<{ ok: boolean; targets_deleted: number; posts_deleted: number; archives_deleted: number }>('POST', `/api/cm/admin/rgpd/accounts/${a.platform}/${a.id}/erase`, { confirm: 'EFFACER' })
@@ -203,9 +165,6 @@ export interface AdminFeature {
 export type FeatureSource = 'user' | 'default' | 'auto' | 'plan'
 /** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
 export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
-/** Adhésion à cm : membre (accès), liste d'attente ou refusée ; rôle membre, admin de cm ou service. */
-export type MemberStatus = 'active' | 'waitlist' | 'blocked'
-export type MemberRole = 'member' | 'admin' | 'service'
 /** Une personne de cm (un compte Chapote, une adhésion par app). `is_superadmin` : admin de CM (plus celui de
  *  chapote.fr) ; `owner` : propriétaire de la plateforme, admin de chaque app, rien ne se change ; `status` : null
  *  sans adhésion. `overrides` : exceptions de fonctionnalités plus règles de quota personnelles. */
@@ -216,9 +175,6 @@ export interface AdminUser {
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
   accounts?: { count: number; platforms: string[] }; overrides?: number; mcp_enabled?: boolean
 }
-/** `admin` : admins de CM ; `all` : les membres (accès donné). */
-export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
-export type UsersSort = 'joined' | 'seen' | 'name'
 export interface AdminUsers {
   total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
   /** Briques de Chain réglables comme des fonctionnalités. */
@@ -271,15 +227,6 @@ export interface ProfileFeature extends FeatureState {
 }
 /** Une app : son accès (null si l'app n'en a pas) et ses fonctionnalités (briques comprises pour Chain). */
 export interface ProfileApp { app: AppKey; access: ProfileFeature | null; features: ProfileFeature[] }
-/** Règle de quota : nombre de publications par compte et par 24 h glissantes ; `*` vise toutes les plateformes ou
- *  toutes les natures. `max_posts` null efface la règle (écriture seulement). */
-export interface QuotaRule { platform: string; kind: string; max_posts: number | null; updated_at?: string | null }
-/** Quota d'un compte pour une nature. `used` : ce que compte la règle (toutes natures si elle vise `*`) ;
- *  `limit` null = sans limite, 0 = bloqué ; `personal` : la règle personnelle exacte de cette nature. */
-export interface QuotaUsage {
-  kind: string; used: number; used_kind: number; limit: number | null; source: 'personal' | 'global' | null
-  rule: { platform: string; kind: string } | null; personal: number | null; ratio: number | null
-}
 export interface QuotaAccount {
   platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
   owner: { id: number; name: string; email: string } | null; personal_rules: boolean
