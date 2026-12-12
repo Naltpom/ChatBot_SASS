@@ -92,6 +92,8 @@ export interface Target {
   scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean
+  /** PATCH /targets/{id} accepté (pas encore partie, ou publiée sur une plateforme modifiable en ligne). */
+  can_modify?: boolean
   /** À publier à la main : publication programmée coupée pour la plateforme (Administration → Diffusion). */
   is_manual?: boolean
 }

@@ -1,7 +1,7 @@
 // Planning, « Modifier » sur une cible Threads sondage, texte long ou fil pas encore partie : heure, texte, et les
 // choix, le texte long ou les suites, revérifiés par l'API (PATCH /targets/{id}).
 import { useState } from 'react'
-import { patchTarget, type CalendarItem, type Target } from '../api'
+import type { CalendarItem, Target } from '../api'
 import { threadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
 import { Msg } from '../components/ui'
 import { num, toLocalInput } from '../format'
@@ -32,10 +32,8 @@ export function ThreadsKindEdit({ item, kind, targets, onDone, onCancel }: Props
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     setBusy(true); setErr('')
-    try {
-      const r = await patchTarget(item.id, { ...threadsKindPatch(kind, new Date(when).toISOString(), text, value), ...(apply.others ? { others: apply.others } : {}) })
-      onDone(apply.summary(r.others))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { onDone(await apply.save(threadsKindPatch(kind, new Date(when).toISOString(), text, value))) }
+    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <div className="col" style={{ gap: 10 }}>

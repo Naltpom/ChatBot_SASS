@@ -151,7 +151,8 @@ export interface PlanningAction {
 const LABEL: Record<PlanningActionId, string> = {
   open: 'Ouvrir', publishNow: 'Publier maintenant', markPublished: 'Marquer comme publiée', hold: 'Mettre en brouillon', remove: 'Supprimer',
 }
-const rank = (p: string) => { const i = PLATFORM_IDS.indexOf(p as never); return i < 0 ? PLATFORM_IDS.length : i }
+/** Rang d'une plateforme dans le registre (inconnue : en dernier). */
+export const rank = (p: string) => { const i = PLATFORM_IDS.indexOf(p as never); return i < 0 ? PLATFORM_IDS.length : i }
 const sortTargets = (l: ActionTarget[]) => [...l].sort((a, b) => rank(a.platform) - rank(b.platform) || a.platform.localeCompare(b.platform) || a.account_id - b.account_id || a.id - b.id)
 const uniq = (ps: string[]) => [...new Set(ps)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 const make = (id: PlanningActionId, targets: ActionTarget[], deletesPost = false, videos: PublishedRef[] = []): PlanningAction => {

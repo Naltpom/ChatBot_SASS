@@ -4,7 +4,7 @@
 // diffère, ses chiffres, le lien de la publication et ses actions), droits d'auteur et références.
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  ApiError, cancelTarget, fixLink, getPost, getReferences, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
+  ApiError, cancelTarget, fixLink, getPost, getReferences, markPublished, patchPost, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
   RIGHTS_LABEL, RIGHTS_WARNING, type Rights,
   type CalendarItem, type Group, type Post, type RefKey, type Target,
 } from '../api'
@@ -160,6 +160,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
   const [applied, setApplied] = useState<string[]>([])
+  const startEdit = (on: boolean) => { if (on) setApplied([]); setEditing(on) }
+  const saved = (lines: string[]) => { setApplied(lines); setEditing(false); onChanged() }
   useEditOpen(open && (editing || linkEdit))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -218,11 +220,11 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
             </div>
           )}
           {err && <Msg kind="err">{err}</Msg>}
-          {applied.length > 0 && !editing && <Msg kind="ok">{applied.map(l => <span key={l} style={{ display: 'block' }}>{l}</span>)}</Msg>}
-          {item.kind === 'target' && item.platform === 'youtube' && <YouTubeTargetEdit item={item} post={post} common={common} editing={editing} onEditing={on => { setApplied([]); setEditing(on) }} onChanged={onChanged} onApplied={setApplied} />}
+          {applied.length > 0 && <Msg kind="ok">{applied.map(l => <span key={l} style={{ display: 'block' }}>{l}</span>)}</Msg>}
+          {item.kind === 'target' && item.platform === 'youtube' && <YouTubeTargetEdit item={item} post={post} common={common} editing={editing} onEditing={startEdit} onChanged={onChanged} onSaved={saved} />}
           {item.kind === 'target' && editing && item.platform !== 'youtube' && (item.platform === 'threads' && item.post_kind && isThreadsTextKind(item.post_kind)
-            ? <ThreadsKindEdit item={item} kind={item.post_kind} targets={targets} onDone={lines => { setApplied(lines); setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />
-            : <EditInline item={item} targets={targets} onDone={lines => { setApplied(lines); setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />)}
+            ? <ThreadsKindEdit item={item} kind={item.post_kind} targets={targets} onDone={saved} onCancel={() => setEditing(false)} />
+            : <EditInline item={item} targets={targets} onDone={saved} onCancel={() => setEditing(false)} />)}
           {item.kind === 'target' && !editing && buttons.byHand && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
             <ManualBox item={item} common={common} busy={busy} act={act} kind={kind} onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} />
           )}
@@ -235,7 +237,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
           {item.kind === 'target' && !editing && !inbox && (
             <div className="row" style={{ gap: 8 }}>
               {buttons.byHand && item.status === 'SCHEDULED' && !manual && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setManual(true)}>{t('Publier moi-même')}</button>}
-              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => { setApplied([]); setEditing(true) }}>{t('Changer l’heure ou le texte')}</button>}
+              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => startEdit(true)}>{t('Changer l’heure ou le texte')}</button>}
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy || !!blocked} onClick={() => act(() => publishNow(item.id), publishNowAsk(item, kind))}>{t('Publier maintenant')}</button>}
               {(buttons.retry || (blocked && item.status === 'FAILED')) && <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!blocked} onClick={() => act(() => retryTarget(item.id))}>{t('Relancer')}</button>}
               {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Annuler la publication'), cancelLabel: t('Garder'), danger: true })}>{t('Annuler')}</button>}
@@ -472,10 +474,8 @@ function EditInline({ item, targets, onDone, onCancel }: {
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     setBusy(true); setErr('')
-    try {
-      const r = await patchTarget(item.id, { scheduled_at: new Date(when).toISOString(), ...(editText ? { options: { [key]: text } } : {}), ...(apply.others ? { others: apply.others } : {}) })
-      onDone(apply.summary(r.others))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { onDone(await apply.save({ scheduled_at: new Date(when).toISOString(), ...(editText ? { options: { [key]: text } } : {}) })) }
+    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <div className="col" style={{ gap: 10 }}>

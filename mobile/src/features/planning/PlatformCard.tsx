@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
-  cancelTarget, fixLink, markPublished, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL, type CalendarItem, type Target,
+  cancelTarget, fixLink, markPublished, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL, type CalendarItem, type Target,
 } from '../../lib/api'
 import { fmtDateTime, num } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
@@ -76,6 +76,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const [editing, setEditing] = useState(false)
   const [applied, setApplied] = useState<string[]>([])
   const startEdit = (on: boolean) => { if (on) setApplied([]); setEditing(on) }
+  const saved = (lines: string[]) => { setApplied(lines); setEditing(false); onChanged() }
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
   useEditOpen(editOpen(open, editing, linkEdit))
@@ -164,11 +165,11 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </Row>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
-          {applied.length > 0 && !editing ? <Msg kind="ok">{applied.join('\n')}</Msg> : null}
+          {applied.length > 0 ? <Msg kind="ok">{applied.join('\n')}</Msg> : null}
           {youtube ? <YouTubeTargetEdit item={youtube} targets={targets} duration={duration} video={!kind || kind === 'video'} canEdit={canEdit}
-            editing={editing && youtubeEdit} onEdit={startEdit} onApplied={setApplied} busy={busy} act={act} onChanged={onChanged} /> : null}
+            editing={editing && youtubeEdit} onEdit={startEdit} onSaved={saved} busy={busy} act={act} /> : null}
           {item.kind === 'target' && editing && !youtubeEdit
-            ? <EditInline item={item} kind={kind} targets={targets} onDone={lines => { setApplied(lines); setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />
+            ? <EditInline item={item} kind={kind} targets={targets} onDone={saved} onCancel={() => setEditing(false)} />
             : null}
           {item.kind === 'target' && !editing && handPublishable && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
@@ -315,10 +316,8 @@ function EditInline({ item, kind, targets, onDone, onCancel }: {
     const at = draft ? null : when
     const body = tkind ? threadsKindPatch(tkind, at, text, threads) : targetTextPatch(at, edit, text)
     setBusy(true); setErr('')
-    try {
-      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
-      onDone(apply.summary(r.others))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { onDone(await apply.save(body)) }
+    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>

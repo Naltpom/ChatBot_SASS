@@ -30,20 +30,20 @@ import {
 type Ask = { title: string; message: string; ok: string; destructive?: boolean }
 type Act = (fn: () => Promise<unknown>, ask?: Ask) => Promise<void>
 
-export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, editing, onEdit, onApplied, busy, act, onChanged }: {
+export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, editing, onEdit, onSaved, busy, act }: {
   item: Target; targets: Target[]; duration: number | null | undefined; video: boolean; canEdit: boolean
   /** Saisie ouverte (tenue par la carte, qui retient la fiche tant qu'elle l'est). */
   editing: boolean; onEdit: (v: boolean) => void
-  /** Lignes du report sur les autres plateformes, après l'enregistrement. */
-  onApplied: (lines: string[]) => void
-  busy: boolean; act: Act; onChanged: () => void
+  /** Saisie enregistrée : lignes du report sur les autres plateformes. */
+  onSaved: (applied: string[]) => void
+  busy: boolean; act: Act
 }) {
   const { config } = useSession()
   const view = youtubeTargetView(item, { targets, duration, config, canEdit, video })
   const choice = formatChoices(duration, config)
   if (editing) {
     return <EditForm item={item} view={view} choice={choice} targets={targets}
-      onDone={lines => { onEdit(false); onApplied(lines); onChanged() }} onCancel={() => onEdit(false)} />
+      onDone={onSaved} onCancel={() => onEdit(false)} />
   }
   return (
     <View style={{ gap: space.md }}>
@@ -197,10 +197,8 @@ function EditForm({ item, view, choice, targets, onDone, onCancel }: {
     const body = youtubeTargetPatch(start, o, { released: view.released, uploaded: view.uploaded, from, when })
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
-    try {
-      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
-      onDone(apply.summary(r.others))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { onDone(await apply.save(body)) }
+    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>

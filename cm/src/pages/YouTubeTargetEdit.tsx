@@ -33,12 +33,12 @@ interface Props {
   /** Texte commun de la publication (description par défaut). */
   common: string
   editing: boolean; onEditing: (on: boolean) => void; onChanged: () => void
-  /** Lignes du report sur les autres plateformes, après l'enregistrement. */
-  onApplied: (lines: string[]) => void
+  /** Saisie enregistrée : lignes du report sur les autres plateformes. */
+  onSaved: (applied: string[]) => void
 }
 
-export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onChanged, onApplied }: Props) {
-  if (editing) return <TargetForm item={item} common={common} duration={post?.duration_sec} targets={post?.targets} onDone={lines => { onEditing(false); onApplied(lines); onChanged() }} onCancel={() => onEditing(false)} />
+export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onChanged, onSaved }: Props) {
+  if (editing) return <TargetForm item={item} common={common} duration={post?.duration_sec} targets={post?.targets} onDone={onSaved} onCancel={() => onEditing(false)} />
   return <TargetPanel item={item} post={post} onEdit={() => onEditing(true)} onChanged={onChanged} />
 }
 
@@ -187,10 +187,7 @@ function TargetForm({ item, common, duration, targets, onDone, onCancel }: {
     const body = targetPatch({ initial: initial.opts, edited: o, initialWhen: initial.when, when, released: s.released, uploaded: s.uploaded })
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
-    try {
-      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
-      onDone(apply.summary(r.others))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { onDone(await apply.save(body)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <div className="col" style={{ gap: 10 }}>

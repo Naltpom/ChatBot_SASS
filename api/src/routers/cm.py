@@ -2371,6 +2371,7 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "fail_reason": t.fail_reason, "error_message": t.error_message, "notice": t.notice,
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
+        "can_modify": _editable_status(t)[0],   # PATCH /targets/{id} accepté (texte, heure : selon la plateforme)
         "is_draft": t.status == T_INBOX,      # brouillon TikTok : à publier dans l'app (légende à copier)
         "is_manual": t.status == T_MANUAL,    # à publier à la main : publication programmée coupée (cm_diffusion)
     }
@@ -3566,19 +3567,22 @@ class _TargetEdit(NamedTuple):
 def _editable_status(t: CmTarget) -> tuple[bool, bool]:
     """(modifiable, publiée et modifiable en ligne) : cible pas encore partie, ou publiée sur une plateforme qui la
     laisse modifier."""
-    online = t.status == T_PUBLISHED and platforms.get(t.platform).editable_online
+    adapter = platforms.find(t.platform)
+    online = t.status == T_PUBLISHED and adapter is not None and adapter.editable_online
     return t.status in (T_DRAFT, T_SCHEDULED, T_PAUSED) or online, online
 
 
 async def _target_edit(db: AsyncSession, user: User, tenant: Tenant, t: CmTarget, post: CmPost,
-                       patch: Optional[dict[str, Any]], scheduled_at: Optional[datetime]) -> _TargetEdit:
-    """Modification d'une cible vérifiée sans rien écrire (règles de PATCH /targets/{id})."""
+                       patch: Optional[dict[str, Any]], scheduled_at: Optional[datetime],
+                       access: dict) -> _TargetEdit:
+    """Modification d'une cible vérifiée sans rien écrire (règles de PATCH /targets/{id}) ; `access` : cache des
+    droits aux réseaux (cm_platform_access.require), partagé par les cibles d'une même requête."""
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     adapter = platforms.get(t.platform)
     editable, online = _editable_status(t)
     if not editable:
         raise HTTPException(status.HTTP_409_CONFLICT, ALREADY_GONE)
-    await cm_platform_access.require(db, user, t.platform)
+    await cm_platform_access.require(db, user, t.platform, access)
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     options = None
     if patch is not None:
@@ -3610,13 +3614,13 @@ async def _save_edit(db: AsyncSession, e: _TargetEdit) -> None:
 
 
 async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPost, common: dict,
-                       ids: list[int]) -> tuple[list[_TargetEdit], list[dict]]:
+                       ids: list[int], access: dict) -> tuple[list[_TargetEdit], list[dict]]:
     """Changements communs d'une cible (texte, titre, miniature, heure : cm_posts.common_changes) reportés sur les
     cibles `ids` du même post, toutes vérifiées avant d'écrire : un refus nomme la plateforme. Une cible partie, ou
     sans champ à recevoir, est laissée et rendue avec sa raison ; une cible publiée garde son heure."""
-    rows = (await db.execute(select(CmTarget).where(CmTarget.id.in_(ids)).with_for_update())).scalars().all()
-    found = {o.id: o for o in rows
-             if o.post_id == post.id and cm_access.account_allowed(tenant, o.platform, o.account_id)}
+    rows = (await db.execute(select(CmTarget).where(CmTarget.id.in_(ids), CmTarget.post_id == post.id)
+                             .with_for_update())).scalars().all()
+    found = {o.id: o for o in rows if cm_access.account_allowed(tenant, o.platform, o.account_id)}
     if len(found) != len(ids):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     edits, report = [], []
@@ -3630,7 +3634,7 @@ async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPos
             report.append({"id": o.id, "platform": o.platform, "applied": False, "note": reason})
             continue
         try:
-            edits.append(await _target_edit(db, user, tenant, o, post, patch or None, when))
+            edits.append(await _target_edit(db, user, tenant, o, post, patch or None, when, access))
         except HTTPException as e:
             raise HTTPException(e.status_code, f"{adapter.label} : {e.detail}")
         note = TIME_KEPT if online and "scheduled_at" in common else None
@@ -3653,12 +3657,13 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     porte alors `others` : [{id, platform, applied, note}]."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
-    source = await _target_edit(db, user, tenant, t, post, body.options, body.scheduled_at)
+    access: dict = {}
+    source = await _target_edit(db, user, tenant, t, post, body.options, body.scheduled_at, access)
     edits, report = [source], None
     ids = [i for i in dict.fromkeys(body.others or []) if i != t.id]
     if ids:
         common = cm_posts.common_changes(source.adapter, source.changes)
-        more, report = await _other_edits(db, user, tenant, post, common, ids)
+        more, report = await _other_edits(db, user, tenant, post, common, ids, access)
         edits += more
         if common.get("text") is not None:
             post.caption = str(common["text"])
@@ -3668,8 +3673,7 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
         await _save_edit(db, e)
     await db.commit()
     thumb_keys = {a.thumbnail_option for a in platforms.ALL if a.thumbnail_option}
-    chosen = (body.options and thumb_keys & body.options.keys()) or any(thumb_keys & e.changes.keys() for e in edits)
-    if chosen and not post.cover_path:
+    if any(thumb_keys & e.changes.keys() for e in edits) and not post.cover_path:
         _preview_later(background, db, post.id)          # instant de la miniature choisi : l'image de l'aperçu suit
     _, names = await _tenant_index(db, tenant)
     out = _target_out(t, names)

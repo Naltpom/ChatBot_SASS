@@ -71,6 +71,7 @@ async def test_caption_and_time_applied_to_the_other_platforms(pg_session, cmenv
         assert r.status_code == 200, r.text
         t = _by_platform(r)
         later = (utcnow() + timedelta(days=1)).replace(microsecond=0)
+        assert all(x["can_modify"] for x in t.values())
 
         r = await h.patch(f"/api/cm/targets/{t['instagram']['id']}",
                           json={"scheduled_at": later.isoformat() + "Z", "options": {"caption": "Nocturne #piano"},
@@ -156,6 +157,9 @@ async def test_published_targets_left_or_kept_at_their_time(pg_session, cmenv, t
              "note": "Cette publication est déjà partie : elle ne peut plus être modifiée."},
             {"id": yt_t.id, "platform": "youtube", "applied": True, "note": "Déjà publiée : l'heure ne change pas."},
         ]
+        post = (await h.get(f"/api/cm/posts/{post_id}")).json()
+        assert {x["platform"]: x["can_modify"] for x in post["targets"]} == \
+            {"tiktok": False, "youtube": True, "instagram": True}
         await pg_session.refresh(yt_t)
         await pg_session.refresh(yp)
         assert yt_t.options["description"] == "Après coup" and yt_t.scheduled_at == before

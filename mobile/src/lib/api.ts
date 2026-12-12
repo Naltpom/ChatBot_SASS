@@ -87,6 +87,8 @@ export interface Target {
   scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean; is_manual?: boolean
+  /** PATCH /targets/{id} accepté (pas encore partie, ou publiée sur une plateforme modifiable en ligne). */
+  can_modify?: boolean
 }
 export interface Post {
   id: number; title: string; caption: string | null; file_name: string | null; video_size: number

@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, withPost } from '../../core/planning-actions.ts'
 import { MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
 import { STORAGE_TEXTS } from '../../core/storage.ts'
+import { APPLY_OTHERS_TEXTS } from '../../core/apply-others.ts'
 import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryBlocked, retryTargets, rightsOf, rowBadge, rowKind, rowMenu, rowRemoved } from './menu.ts'
 
 // Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers src/i18n/en/*.ts).
@@ -22,7 +23,7 @@ const target = (id: number, platform: string, status: string, extra: Record<stri
   ({ kind: 'target' as const, id, platform, account_id: 1, account_name: 'A', status, post_id: 7, group: 'p7', at: '2026-12-01T10:00:00Z', title: 'T', ...extra })
 
 test('textes du module commun et de l’interface : tous traduits en anglais', () => {
-  const missing = [...PLANNING_TEXTS, ...MENU_UI_TEXTS].filter(k => !EN_KEYS.has(k))
+  const missing = [...PLANNING_TEXTS, ...MENU_UI_TEXTS, ...APPLY_OTHERS_TEXTS].filter(k => !EN_KEYS.has(k))
   assert.deepEqual(missing, [])
 })
 
