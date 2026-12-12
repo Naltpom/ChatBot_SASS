@@ -276,6 +276,12 @@ async def test_conversation_send_accepts_attachment(pg_session, cmenv, monkeypat
         r = await h.post(url, json={"recipient_id": "55", "text": "hey"})
         assert r.status_code == 200 and r.json()["message_id"] == "mt"
         assert sent == [("att", "55", "file", "https://x.fr/p.pdf"), ("text", "55", "hey")]
+        assert (await h.get(f"/api/cm/inbox/conversations/..?account_id={acc.id}")).status_code == 404
+        for bad in ("me%3Ffields%3Daccess_token", "a.b", "a%2520b", "a%5Cb", "x" * 201):
+            assert (await h.get(f"/api/cm/inbox/conversations/{bad}?account_id={acc.id}")).status_code == 422, bad
+            assert (await h.post(f"/api/cm/inbox/conversations/{bad}/send?account_id={acc.id}",
+                                 json={"recipient_id": "55", "text": "hey"})).status_code == 422, bad
+        assert (await h.get(f"/api/cm/inbox/conversations/aWdfZAG06MTpJR01lc3NhZA-_=?account_id={acc.id}")).status_code == 200
         assert (await h.post(url, json={"recipient_id": "55"})).status_code == 422
         assert (await h.post(url, json={"recipient_id": "55", "text": "a",
                                         "attachment": {"type": "file", "url": "https://x.fr/p.pdf"}})).status_code == 422
