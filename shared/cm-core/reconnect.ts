@@ -1,21 +1,22 @@
-// Reconnexion en lot (page Comptes, à partir de 50 comptes) : logique pure, testée par reconnect-logic.test.ts ; la
-// même vit dans l'app (mobile/src/features/accounts/reconnect-logic.ts).
+// Reconnexion en lot (Comptes, à partir de 50 comptes) : logique pure, commune au site et à l'app.
 //
 // Reconnecter un compte passe par la page d'autorisation de sa plateforme. On enchaîne donc les comptes choisis :
-// la page de la plateforme s'ouvre pour le premier ; au retour (pages/Callback.tsx), on passe au suivant, avec
-// « Compte 3 sur 12 — Passer / Arrêter ». La file est gardée dans sessionStorage (l'app : AsyncStorage) pour survivre
-// aux allers-retours chez la plateforme ; au-delà de RECONNECT_TTL sans mouvement, elle est oubliée.
+// la page de la plateforme s'ouvre pour le premier ; au retour (site : pages/Callback.tsx ; app : app/oauth-return.tsx,
+// ou relecture des comptes si la connexion finit dans le navigateur), on passe au suivant, avec « Compte 3 sur 12 —
+// Passer / Arrêter ». Chaque projet garde la file (reconnect-store.ts : sessionStorage sur le site, AsyncStorage dans
+// l'app, même si Android ferme l'app entre-temps) pour survivre aux allers-retours chez la plateforme ; au-delà de
+// RECONNECT_TTL sans mouvement, elle est oubliée.
 //
 // Une autorisation par compte, sans regroupement possible : chaque plateforme ne rend qu'UN compte par connexion
 // (TikTok : le compte connecté ; Google : la chaîne choisie sur son écran, lue par channels?mine=true ;
 // Instagram : le compte professionnel connecté ; Threads : le profil connecté ; Facebook : les Pages cochées sur
-// l'écran de choix de Chapote, le retour compte pour la Page attendue si elle en fait partie). Les comptes d'une même plateforme se suivent, pour rester sur la
-// même page de connexion.
+// l'écran de choix de Chapote, le retour compte pour la Page attendue si elle en fait partie). Les comptes d'une même
+// plateforme se suivent, pour rester sur la même page de connexion.
 //
 // Comptes écartés dès le départ, avec une explication : ceux que je ne peux pas reconnecter (seul leur propriétaire
 // le peut : can_reconnect faux) et ceux qui sont déjà à jour.
-import type { Platform } from '../api'
-import { PLATFORM_IDS as PLATFORMS } from '../core/platforms.ts'
+import { PLATFORM_IDS as PLATFORMS } from './platforms.ts'
+import type { Platform } from './types.ts'
 
 export const RECONNECT_KEY = 'cm.comptes.reconnect'
 export const RECONNECT_TTL = 2 * 3600_000

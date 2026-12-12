@@ -1,9 +1,10 @@
+// FICHIER COPIÉ depuis shared/cm-core/reconnect.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   current, finished, launch, parseQueue, planReconnect, progress, recordFailure, recordReturn, RECONNECT_TTL, shouldAutoOpen, skip, syncQueue,
   type QueueAccount,
-} from './reconnect-logic.ts'
+} from './reconnect.ts'
 
 const acc = (platform: QueueAccount['platform'], id: number, name: string, extra: Partial<QueueAccount & { can: boolean }> = {}) =>
   ({ platform, id, name, org_id: null, needs_reconnect: true, missing_scopes: [], owner: null, can: true, ...extra })
@@ -20,12 +21,6 @@ const plan = (accounts = list) => {
   assert.ok(q)
   return q
 }
-
-test('file : Threads et Pages Facebook après Instagram, gardés à la relecture', () => {
-  const q = plan([acc('facebook', 9, 'Page'), acc('threads', 8, 'Profil'), acc('instagram', 5, 'zeta')])
-  assert.deepEqual(q.items.map(i => i.platform), ['instagram', 'threads', 'facebook'])
-  assert.deepEqual(parseQueue(JSON.stringify(q), T0 + 1)?.items.map(i => `${i.platform}:${i.id}`), ['instagram:5', 'threads:8', 'facebook:9'])
-})
 
 test('file : comptes à reconnecter, ceux d’une même plateforme à la suite, écartés expliqués', () => {
   const all = planReconnect(list, null, can, T0)
@@ -105,4 +100,20 @@ test('file gardée : relue telle quelle, oubliée si abîmée ou trop vieille', 
   assert.equal(dirty.items.length, 5)
   assert.deepEqual(dirty.results, { 'tiktok:1': 'done' })
   assert.equal(dirty.pending, null); assert.equal(dirty.note, null)
+})
+
+test('Threads et Facebook : à la suite d’Instagram, chacun avec sa plateforme', () => {
+  const meta = [acc('facebook', 8, 'Page'), acc('threads', 9, 'Profil'), acc('instagram', 5, 'zeta'), acc('tiktok', 1, 'alpha')]
+  const q = plan(meta)
+  assert.deepEqual(q.items.map(i => `${i.platform}:${i.id}`), ['tiktok:1', 'instagram:5', 'threads:9', 'facebook:8'])
+  let r = launch(q, T0)
+  for (const [p, id] of [['tiktok', 1], ['instagram', 5], ['threads', 9]] as const) r = recordReturn(launch(r, T0 + 1), p, id, T0 + 2)
+  r = recordReturn(launch(r, T0 + 3), 'facebook', 8, T0 + 4)
+  assert.equal(finished(r), true)
+})
+
+test('file : Threads et Pages Facebook après Instagram, gardés à la relecture', () => {
+  const q = plan([acc('facebook', 9, 'Page'), acc('threads', 8, 'Profil'), acc('instagram', 5, 'zeta')])
+  assert.deepEqual(q.items.map(i => i.platform), ['instagram', 'threads', 'facebook'])
+  assert.deepEqual(parseQueue(JSON.stringify(q), T0 + 1)?.items.map(i => `${i.platform}:${i.id}`), ['instagram:5', 'threads:8', 'facebook:9'])
 })

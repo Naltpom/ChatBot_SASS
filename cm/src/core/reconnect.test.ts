@@ -1,9 +1,10 @@
+// FICHIER COPIÉ depuis shared/cm-core/reconnect.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   current, finished, launch, parseQueue, planReconnect, progress, recordFailure, recordReturn, RECONNECT_TTL, shouldAutoOpen, skip, syncQueue,
   type QueueAccount,
-} from './reconnect-logic.ts'
+} from './reconnect.ts'
 
 const acc = (platform: QueueAccount['platform'], id: number, name: string, extra: Partial<QueueAccount & { can: boolean }> = {}) =>
   ({ platform, id, name, org_id: null, needs_reconnect: true, missing_scopes: [], owner: null, can: true, ...extra })
@@ -109,4 +110,10 @@ test('Threads et Facebook : à la suite d’Instagram, chacun avec sa plateforme
   for (const [p, id] of [['tiktok', 1], ['instagram', 5], ['threads', 9]] as const) r = recordReturn(launch(r, T0 + 1), p, id, T0 + 2)
   r = recordReturn(launch(r, T0 + 3), 'facebook', 8, T0 + 4)
   assert.equal(finished(r), true)
+})
+
+test('file : Threads et Pages Facebook après Instagram, gardés à la relecture', () => {
+  const q = plan([acc('facebook', 9, 'Page'), acc('threads', 8, 'Profil'), acc('instagram', 5, 'zeta')])
+  assert.deepEqual(q.items.map(i => i.platform), ['instagram', 'threads', 'facebook'])
+  assert.deepEqual(parseQueue(JSON.stringify(q), T0 + 1)?.items.map(i => `${i.platform}:${i.id}`), ['instagram:5', 'threads:8', 'facebook:9'])
 })
