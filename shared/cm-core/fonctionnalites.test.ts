@@ -112,7 +112,7 @@ test('comparatif : un avantage Meta ne compte qu’en vue « En cours de finalis
   // Un retard reste listé tant que cm ne l'a pas : Meta aujourd'hui seulement ; en développement, dans les deux vues.
   assert.ok(comparatif('aujourdhui').some(c => c.id === 'meta_clients'))
   assert.ok(!comparatif('finalisation').some(c => c.id === 'meta_clients'))
-  // Photo, carrousel et story Instagram faits (US 48) : n'attendent plus que Meta, donc absents de la vue finalisation.
+  // Photo, carrousel et story Instagram faits : n'attendent plus que Meta, donc absents de la vue finalisation.
   assert.ok(comparatif('aujourdhui').some(c => c.id === 'instagram_photo'))
   assert.ok(!comparatif('finalisation').some(c => c.id === 'instagram_photo'))
 })

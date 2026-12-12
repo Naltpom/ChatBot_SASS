@@ -262,7 +262,7 @@ class PlatformAdapter(ABC):
     # ne le redéfinit aujourd'hui (point d'extension gardé, lu aussi par test_platforms_registry).
     signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
-    # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
+    # le compte d'une cible que pour ces plateformes.
     has_rights_policy: ClassVar[bool] = False
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
     # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).

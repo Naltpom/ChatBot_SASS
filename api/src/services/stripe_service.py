@@ -167,8 +167,8 @@ async def create_checkout_session(
         "subscription_data[metadata][user_id]": str(user_id),
         # Carte demandée SEULEMENT s'il reste un montant dû (if_required) : oui pour
         # un plan payant (intro 1er mois > 0 €), NON si un coupon 100 % ramène à 0 €
-        # (parcours « offert » sans carte). Compatible désormais car il n'y a plus
-        # d'essai à 0 € (qui aurait fait sauter la carte pour tout le monde).
+        # (parcours « offert » sans carte). Possible parce qu'aucun essai n'est à 0 €
+        # (il ferait sauter la carte pour tout le monde).
         "payment_method_collection": "if_required",
         # P4 : redirections surchargeables (plugin WordPress -> retour sur le site
         # client) ; fallback = comportement historique sur APP_URL si non fournies.

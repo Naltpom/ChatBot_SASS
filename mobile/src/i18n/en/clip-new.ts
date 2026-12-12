@@ -39,7 +39,7 @@ const en: Record<string, string> = {
   'Import : {pct} % de {size}. Gardez l’app ouverte.': 'Import: {pct}% of {size}. Keep the app open.',
   'Serveur momentanément injoignable (mise à jour ?) : l’import reprend tout seul dès son retour.':
     'Server briefly unreachable (update?): the import resumes on its own as soon as it is back.',
-  // Twitch (new/TwitchSection.tsx, feuille « Nouveau projet », libellés de core/clip-twitch.ts)
+  // Twitch (features/clip/new/TwitchPanel.tsx, feuille « Nouveau projet », libellés de core/clip-twitch.ts)
   'Clips': 'Clips',
   'Streams': 'Streams',
   'En direct': 'Live',

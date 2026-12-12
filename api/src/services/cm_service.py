@@ -74,8 +74,8 @@ def service(platform: str):
 
 
 def _adapter(platform: str, default: str):
-    """Adaptateur de `platform` ; plateforme inconnue : celui de `default`, qui reproduit l'ancienne branche
-    « sinon » de la fonction appelante (Instagram ou YouTube selon la fonction : voir chaque appel)."""
+    """Adaptateur de `platform` ; plateforme inconnue : celui de `default` (Instagram ou YouTube selon la fonction
+    appelante : voir chaque appel)."""
     return platforms.find(platform) or platforms.get(default)
 
 
@@ -96,14 +96,14 @@ def iso(dt: Optional[datetime]) -> Optional[str]:
 def account_name(platform: str, acc) -> Optional[str]:
     if acc is None:
         return None
-    # Plateforme inconnue : ancienne branche « sinon » (forme Instagram).
+    # Plateforme inconnue : forme Instagram.
     return _adapter(platform, "instagram").account_name(acc)
 
 
 def account_slug(platform: str, acc) -> str:
     """Nom lisible et stable d'un compte : « instagram:@ghosthands.music », « tiktok:@pseudo »,
     « youtube:@chaine ». À défaut de pseudo connu : le nom, simplifié."""
-    # Plateforme inconnue : ancienne branche « sinon » (forme YouTube).
+    # Plateforme inconnue : forme YouTube.
     handle = _adapter(platform, "youtube").slug_handle(acc)
     return f"{platform}:@{handle.lower()}"
 
@@ -114,19 +114,19 @@ def same_slug(slug: str, platform: str, acc) -> bool:
 
 
 def account_avatar(platform: str, acc) -> Optional[str]:
-    # Plateforme inconnue : ancienne branche « sinon » (colonne d'Instagram).
+    # Plateforme inconnue : colonne d'Instagram.
     return _adapter(platform, "instagram").avatar(acc)
 
 
 def stats_available(platform: str, acc) -> bool:
     a = platforms.find(platform)
-    return a.stats_available(acc) if a is not None else True     # inconnue : ancienne branche « sinon » (True)
+    return a.stats_available(acc) if a is not None else True     # plateforme inconnue : True
 
 
 def can_publish(platform: str, acc) -> bool:
     if acc is None or acc.revoked_at is not None or acc.needs_reconnect:
         return False
-    # Plateforme inconnue : ancienne branche « sinon » (règle Instagram).
+    # Plateforme inconnue : règle Instagram.
     return _adapter(platform, "instagram").can_publish(acc)
 
 
@@ -218,7 +218,7 @@ def _same_tenant(row, tenant) -> bool:
 def normalize_options(platform: str, acc, options: dict, post_title: str, post_caption: str) -> dict:
     """Options validées d'une cible (lève HTTPException 400 en français). Champ propre absent : la
     légende commune du post (`caption`), sinon son titre."""
-    # Plateforme inconnue : ancienne branche « sinon » (Reel Instagram).
+    # Plateforme inconnue : Reel Instagram.
     return _adapter(platform, "instagram").normalize_options(acc, options, post_title, post_caption)
 
 
@@ -234,7 +234,7 @@ def check_schedule(when: Optional[datetime]) -> datetime:
 
 def check_video_for(platform: str, acc, mime: str, duration: float, size: int) -> Optional[str]:
     """Message d'erreur si la vidéo ne convient pas à la plateforme, sinon None."""
-    # Plateforme inconnue : ancienne branche « sinon » (règles des Reels Instagram).
+    # Plateforme inconnue : règles des Reels Instagram.
     return _adapter(platform, "instagram").check_video(acc, mime, duration, size)
 
 
@@ -594,7 +594,7 @@ async def sync_account(db: AsyncSession, platform: str, acc, full: bool = False)
     TOUS les Reels d'un coup (sinon par tournées de INSIGHTS_PER_SYNC)."""
     known = platforms.find(platform)
     try:
-        # Plateforme inconnue : ancienne branche « sinon » (relevé Instagram).
+        # Plateforme inconnue : relevé Instagram.
         return await (known or platforms.get("instagram")).sync_stats(db, acc, full)
     except _reconnect_errors():
         error = "Compte à reconnecter."

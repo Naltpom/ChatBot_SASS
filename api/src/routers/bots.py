@@ -467,10 +467,10 @@ async def import_config(bot_id: int, config: dict[str, Any], db: AsyncSession = 
     _enforce_config_modules(bot, gated_in, ent)
 
     if "tree_json" in config:
-        # null inclus -> 422 (comme avant : _vt sans garde None interne)
+        # null inclus -> 422 (_vt n'a pas de garde None)
         _vt(config["tree_json"])
     # Scalaires : memes contraintes que le PATCH (BotUpdate). On ne valide que
-    # les champs presents et non-null (un null importe est ignore comme avant) ;
+    # les champs presents et non-null (un null importe est ignore) ;
     # les valeurs coercees/validees ecrasent les brutes pour ces seuls champs.
     scalar_in = {f: config[f] for f in _CONFIG_SCALAR_FIELDS
                  if f in config and config[f] is not None}

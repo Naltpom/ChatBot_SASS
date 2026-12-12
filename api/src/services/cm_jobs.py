@@ -144,7 +144,7 @@ def _tenant_of_post(post: CmPost):
 # --------------------------------------------------------------------------
 
 # Envoi propre à chaque plateforme : `dispatch` de son adaptateur (plateforme inconnue : KeyError, attrapée par
-# dispatch_target -> internal_error, comme avant).
+# dispatch_target -> internal_error).
 _DISPATCH = {a.name: a.dispatch for a in platforms.ALL}
 
 
