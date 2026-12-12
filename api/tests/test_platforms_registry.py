@@ -253,8 +253,6 @@ def test_keyword_flags_match_methods(adapter):
     assert (adapter.dm_reply_window is not None) == _overrides(adapter, "dm_reply")
     if _overrides(adapter, "dm_reply"):
         assert adapter.supports_dm
-    if adapter.supports_keywords:
-        assert adapter.keyword_triggers
 
 
 def test_unique_names_and_models():

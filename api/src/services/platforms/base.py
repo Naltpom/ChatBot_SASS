@@ -239,7 +239,6 @@ class PlatformAdapter(ABC):
     supports_dm: ClassVar[bool] = False               # messages privés (Instagram, Facebook)
     dm_read_receipts: ClassVar[bool] = False          # « vu » des messages (Instagram)
     dm_pending_code: ClassVar[Optional[str]] = None   # code PENDING si la permission messages manque
-    supports_keywords: ClassVar[bool] = False         # réponses par mot-clé (Instagram)
     # La plateforme prévient de chaque message privé reçu (webhook) : sans cela, pas de mot-clé dans les messages,
     # cm ne les relit pas.
     pushes_dm: ClassVar[bool] = False

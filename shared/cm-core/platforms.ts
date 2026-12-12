@@ -56,8 +56,6 @@ interface Def<P extends string = string> {
   privateReply: boolean
   /** Messages privés (Instagram, Messenger d'une Page). */
   dm: boolean
-  /** Réponses automatiques par mot-clé. */
-  keywordReplies: boolean
   /** Reels d'essai (versions d'essai d'une publication). */
   trials: boolean
   /** Le compte a une catégorie affichée après son type (« Page Facebook · Restaurant »). */
@@ -78,7 +76,7 @@ const DEFS = [
     id: 'tiktok', label: 'TikTok', signupHint: 'Compte TikTok', configFlag: 'tiktok', optIn: false,
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/tiktok/accounts/${id}`, withOrg: false },
     kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments', 'shares'], textKey: 'title', editKey: 'title',
-    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    comments: false, privateReply: false, dm: false, trials: false, hasCategory: false, countsPosts: false,
     inboxDrafts: true,
     profileUrl: a => (a.username ? `https://www.tiktok.com/@${encodeURIComponent(a.username)}` : null),
     publishedLink: { pattern: /^https:\/\/(www\.|vm\.|vt\.|m\.)?tiktok\.com\//i, example: 'https://www.tiktok.com/@compte/video/…' },
@@ -87,7 +85,7 @@ const DEFS = [
     id: 'youtube', label: 'YouTube', signupHint: 'Chaîne YouTube (Shorts)', configFlag: 'youtube', optIn: false,
     oauth: 'own', pagePicker: false, disconnect: { path: id => `/api/youtube/accounts/${id}`, withOrg: false },
     kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments'], textKey: 'description', editKey: 'title',
-    comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    comments: true, privateReply: false, dm: false, trials: false, hasCategory: false, countsPosts: false,
     inboxDrafts: false,
     profileUrl: a => (a.handle ? `https://www.youtube.com/${a.handle.startsWith('@') ? encodeURI(a.handle) : '@' + encodeURIComponent(a.handle)}` : null),
     publishedLink: { pattern: /^https:\/\/((www\.|m\.)?youtube\.com\/(shorts\/|watch\?v=|live\/)|youtu\.be\/)[\w-]{6,}/i, example: 'https://youtube.com/shorts/…' },
@@ -96,7 +94,7 @@ const DEFS = [
     id: 'instagram', label: 'Instagram', signupHint: 'Compte pro ou créateur', configFlag: 'instagram_api', optIn: false,
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/instagram/accounts/${id}`, withOrg: true },
     kinds: ['video'], metrics: ['followers', 'views', 'likes', 'comments', 'shares', 'saves'], textKey: 'caption', editKey: 'caption',
-    comments: true, privateReply: true, dm: true, keywordReplies: true, trials: true, hasCategory: false, countsPosts: false,
+    comments: true, privateReply: true, dm: true, trials: true, hasCategory: false, countsPosts: false,
     inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.instagram.com/${encodeURIComponent(a.username)}/` : null),
     publishedLink: { pattern: /^https:\/\/(www\.)?instagram\.com\/([\w.]+\/)?(reels?|p|tv)\/[\w-]+/i, example: 'https://www.instagram.com/reel/…' },
@@ -105,7 +103,7 @@ const DEFS = [
     id: 'threads', label: 'Threads', signupHint: 'Profil Threads', configFlag: 'threads', optIn: true,
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/threads/accounts/${id}`, withOrg: true },
     kinds: ['video', 'image', 'text', 'carousel'], metrics: ['followers', 'views', 'likes', 'comments', 'shares'], textKey: 'text', editKey: 'text',
-    comments: true, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
+    comments: true, privateReply: false, dm: false, trials: false, hasCategory: false, countsPosts: true,
     inboxDrafts: false,
     profileUrl: a => (a.username ? `https://www.threads.com/@${encodeURIComponent(a.username)}` : null),
     publishedLink: { pattern: /^https:\/\/(www\.)?threads\.(com|net)\/@[\w.]+\/post\/[\w-]+/i, example: 'https://www.threads.com/@compte/post/…' },
@@ -114,7 +112,7 @@ const DEFS = [
     id: 'facebook', label: 'Facebook', signupHint: 'Page Facebook', configFlag: 'facebook', optIn: true,
     oauth: 'meta', pagePicker: true, disconnect: { path: id => `/api/cm/facebook/pages/${id}`, withOrg: true },
     kinds: ['video', 'image', 'text'], metrics: ['followers', 'views', 'likes', 'comments'], textKey: 'description', editKey: 'description',
-    comments: true, privateReply: true, dm: true, keywordReplies: false, trials: false, hasCategory: true, countsPosts: true,
+    comments: true, privateReply: true, dm: true, trials: false, hasCategory: true, countsPosts: true,
     inboxDrafts: false,
     profileUrl: a => { const id = a.username || a.page_id; return id ? `https://www.facebook.com/${encodeURIComponent(id)}` : null },
     // publishedLink : variante propre à chaque projet (site : /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i ;
@@ -125,7 +123,7 @@ const DEFS = [
     id: 'podcast', label: 'Podcast', signupHint: 'Émission de podcast', configFlag: 'podcast', optIn: true,
     oauth: 'form', pagePicker: false, disconnect: { path: id => `/api/cm/podcast/accounts/${id}`, withOrg: true },
     kinds: ['video', 'audio'], metrics: ['views'], metricShort: { views: 'écoutes' }, textKey: 'description', editKey: 'title',
-    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    comments: false, privateReply: false, dm: false, trials: false, hasCategory: false, countsPosts: false,
     inboxDrafts: false,
     profileUrl: () => null,
     // Un épisode a une adresse par appli d'écoute : toute adresse https convient.
@@ -137,7 +135,7 @@ const DEFS = [
     id: 'linkedin', label: 'LinkedIn', signupHint: 'Profil LinkedIn', configFlag: 'linkedin', optIn: true,
     oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/linkedin/accounts/${id}`, withOrg: true },
     kinds: ['video', 'image', 'text', 'carousel', 'document'], metrics: [], textKey: 'text', editKey: 'text',
-    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
+    comments: false, privateReply: false, dm: false, trials: false, hasCategory: false, countsPosts: true,
     inboxDrafts: false,
     profileUrl: () => null,
     publishedLink: { pattern: /^https:\/\/(www\.)?linkedin\.com\/(feed\/update|posts)\/\S+/i, example: 'https://www.linkedin.com/feed/update/…' },

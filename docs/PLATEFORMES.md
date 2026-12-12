@@ -50,7 +50,7 @@ ne sont pas passées.
 | **Commentaires** | 🟢 | ❌ | 🟢 lecture et réponse | 🟢 | 🟢 | – | ❌ lecture réservée (`r_member_social`) |
 | **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
 | **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
-| **Réponse auto par mot-clé** | 🟢 | ❌ | ⚪ en public | ⚪ en public | ⚪ | – | ❌ |
+| **Réponse auto par mot-clé** | 🟢 commentaire → message privé (et réponse publique) ; message privé reçu → message privé | ❌ | 🟢 commentaire → réponse publique (plafond par jour) | 🟢 commentaire → réponse publique | 🟢 commentaire → message privé (et réponse publique) ; message reçu sur Messenger → message privé | – | ❌ |
 | **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) | ❌ profil personnel (lecture réservée) |
 | **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – | ❌ |
 | **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) | 150 requêtes / jour par membre, 100 000 pour l'app |
@@ -73,6 +73,27 @@ une vidéo déjà envoyée exige `youtube.force-ssl` (ligne « Dates de revue »
 - ❌ restriction d'âge (lue seulement), réglage et tri des commentaires, Première, lieu d'enregistrement : pas dans
   l'API, à régler dans YouTube Studio ; traductions du titre et de la description (`localizations`) : pas prises par
   cm.
+
+Réponses par mot-clé : aucune plateforme n'est nommée dans le moteur (`api/src/services/cm_keywords.py`) ; tout vient
+de l'adaptateur du registre (`api/src/services/platforms/`), et une plateforme qui gagne la capacité gagne les
+mots-clés sans autre code. Contrat des routes : docs/CM_ROUTINES.md.
+- **Déclencheurs** (`keyword_triggers`, déduits des méthodes redéfinies) : `comment` si la plateforme a une boîte de
+  réception et redéfinit `reply_comment` ou `private_reply` ; `dm` si elle redéfinit `dm_reply` et prévient de chaque
+  message reçu (`pushes_dm`, webhook : cm ne relit pas les conversations). `GET /inbox/keyword-targets` les expose dans
+  `platforms`, avec les canaux ; une règle ne vise que des comptes de plateformes à déclencheur.
+- **Canaux** (`keyword_replies`) : un commentaire reçoit le message privé de la règle (réponse privée) si la plateforme
+  et la règle le permettent, puis sa réponse publique si elle en a une ; sinon la réponse publique seule ; plateforme
+  sans réponse privée et règle sans réponse publique : rien n'est envoyé (état `no_public_reply`). Un message privé
+  reçu est répondu en message privé (`{pseudo}` inconnu : variante écartée). Une réponse par personne, règle et
+  déclencheur (et par publication si `per_post`).
+- **Fenêtres** déclarées par l'adaptateur : réponse privée à un commentaire (`private_reply_window`, Meta : 7 jours),
+  réponse à un message reçu (`dm_reply_window`, Meta : 24 h ; hors fenêtre, aucun appel à la plateforme). Commentaires
+  repris sur 7 jours pour toutes les plateformes.
+- **Débits** déclarés par l'adaptateur : `keyword_sends_per_tick` (Instagram : 30 par tour) ; `keyword_daily_max()`
+  (YouTube : `YOUTUBE_KEYWORD_DAILY_REPLIES`, 50 par défaut, sur 24 h glissantes pour tout cm, une réponse coûtant
+  50 unités du quota Google de 10 000 par jour ; annoncé par `GET /config` → `youtube_keyword_daily_replies`) ; sans
+  débit propre, le budget commun du tour (30 envois par minute pour toute l'instance) et la limite des réponses du
+  tiroir. Un message reçu au-delà du débit est noté en échec `quota`, sans nouvel essai.
 
 LinkedIn : profil personnel seulement (la page d'entreprise demande la Community Management API, validée par LinkedIn).
 Produits en libre-service, sans revue : les droits s'obtiennent en les activant sur l'app (🟣 = fait par cm, app à

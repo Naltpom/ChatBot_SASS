@@ -101,7 +101,7 @@ const LIGNES = [
   { id: 'commentaires', label: 'Commentaires', aide: 'Lus et traités dans une seule boîte', publique: true },
   { id: 'reponse_privee', label: 'Réponse privée à un commentaire', publique: true },
   { id: 'messages', label: 'Messages privés', publique: true },
-  { id: 'mot_cle', label: 'Réponse automatique par mot-clé', aide: 'Un mot dans un commentaire déclenche la réponse', publique: true },
+  { id: 'mot_cle', label: 'Réponse automatique par mot-clé', aide: 'Un mot dans un commentaire ou un message privé déclenche la réponse', publique: true },
   { id: 'statistiques', label: 'Statistiques', publique: true },
   { id: 'veille', label: 'Veille (comptes similaires)', publique: false },
 ] as const
@@ -292,10 +292,11 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   },
   mot_cle: {
     tiktok: IMPOSSIBLE,
-    youtube: { interne: [p('obtenu_fait')], note: 'Réponse publique', ...OUI },
-    instagram: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé', ...META_FAIT },
-    threads: { interne: [p('obtenu_a_faire')], note: 'Réponse publique', ...PAS_PREVU },
-    facebook: { interne: [p('obtenu_a_faire')], ...PAS_PREVU },
+    youtube: { interne: [p('obtenu_fait')], note: 'Commentaire → réponse publique',
+      technique: 'Plafond par jour pour tout cm : YOUTUBE_KEYWORD_DAILY_REPLIES (50 par défaut, 50 unités de quota par réponse)', ...OUI },
+    instagram: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé ; message privé reçu → message privé', ...META_FAIT },
+    threads: { interne: [p('obtenu_fait')], note: 'Commentaire → réponse publique', ...META_FAIT },
+    facebook: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé ; message privé reçu → message privé', ...META_FAIT },
   },
   statistiques: {
     tiktok: { interne: [p('attente_fait')], technique: 'En revue (relevé en échec, normal)',
@@ -491,9 +492,10 @@ export const COMPARATIF: readonly Comparaison[] = [
   { id: 'sondage_threads', sens: 'avance', outils: 0, titre: 'Sondage Threads',
     preuve: 'Aucun des 11 outils relevés ne le prouve sur une page publique.',
     cm: [{ plateforme: 'threads', fonction: 'sondage' }], sources: [S.PU2, S.MC3, S.BU2] },
-  { id: 'mot_cle', sens: 'avance', outils: 2, titre: 'Réponse automatique par mot-clé : un commentaire Instagram reçoit un message privé',
+  { id: 'mot_cle', sens: 'avance', outils: 2, titre: 'Réponse automatique par mot-clé, en message privé ou en réponse publique',
     preuve: 'Prouvé chez 2 des 11 outils relevés, dans une offre payante : Metricool (module Flows) et Vista Social (dès 80 $/mois). Hootsuite annonce des réponses automatiques (dès 199 €/mois) sans préciser le mot-clé.',
-    cm: [{ plateforme: 'instagram', fonction: 'mot_cle' }], sources: [S.MC4, S.VS5, S.HO1] },
+    cm: [{ plateforme: 'youtube', fonction: 'mot_cle' }, { plateforme: 'instagram', fonction: 'mot_cle' }, { plateforme: 'threads', fonction: 'mot_cle' }, { plateforme: 'facebook', fonction: 'mot_cle' }],
+    sources: [S.MC4, S.VS5, S.HO1] },
 
   { id: 'meta_clients', sens: 'retard', titre: 'Publier sur Instagram, Threads ou Facebook',
     preuve: 'Les 11 outils relevés publient sur au moins un de ces réseaux.',

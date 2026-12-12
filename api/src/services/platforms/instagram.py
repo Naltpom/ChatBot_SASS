@@ -288,7 +288,6 @@ class Adapter(PlatformAdapter):
     supports_dm = True
     dm_read_receipts = True
     dm_pending_code = "messages_ig"
-    supports_keywords = True
     pushes_dm = True
     private_reply_window = META_PRIVATE_REPLY_WINDOW
     dm_reply_window = META_DM_WINDOW

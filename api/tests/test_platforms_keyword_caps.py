@@ -42,6 +42,10 @@ def test_triggers_by_platform(name):
     assert platforms.get(name).keyword_triggers == EXPECTED_TRIGGERS[name]
 
 
+def test_no_hand_set_keyword_flag():
+    assert not any(hasattr(a, "supports_keywords") for a in platforms.ALL)
+
+
 def test_reply_channels_by_platform():
     meta = {"comment": ("private_reply", "reply"), "dm": ("dm",)}
     assert platforms.get("instagram").keyword_replies == meta

@@ -186,3 +186,18 @@ test('comparatif en vue bêta : les avantages Meta faits comptent, chaque case e
   assert.ok(avance.includes('archivage'))
   assert.ok(!comparatif('beta').some(c => c.id === 'instagram_photo'))
 })
+
+test('mot-clé : disponible sur chaque réseau qui a une réponse, impossible sur TikTok', () => {
+  const avec = PLATEFORMES.filter(pl => CASES.mot_cle[pl].interne.some(x => x.etat === 'obtenu_fait'))
+  assert.deepEqual(avec, ['youtube', 'instagram', 'threads', 'facebook'])
+  assert.equal(CASES.mot_cle.tiktok.aujourdhui.acces, 'impossible')
+  for (const pl of avec) assert.equal(affichage(vueBeta(CASES.mot_cle[pl], pl)), 'disponible', pl)
+  assert.equal(affichage(CASES.mot_cle.youtube.aujourdhui), 'disponible')
+  for (const pl of ['youtube', 'threads'] as const) assert.equal(CASES.mot_cle[pl].note, 'Commentaire → réponse publique', pl)
+  for (const pl of ['instagram', 'facebook'] as const) assert.match(CASES.mot_cle[pl].note ?? '', /message privé reçu → message privé/, pl)
+  const ligne = COMPARATIF.find(c => c.id === 'mot_cle')
+  assert.ok(ligne)
+  assert.deepEqual(ligne.cm, avec.map(plateforme => ({ plateforme, fonction: 'mot_cle' })))
+  assert.doesNotMatch(ligne.titre, new RegExp(PLATEFORMES.join('|'), 'i'))
+  assert.doesNotMatch(FONCTIONS.find(f => f.id === 'mot_cle')?.aide ?? '', new RegExp(PLATEFORMES.join('|'), 'i'))
+})
