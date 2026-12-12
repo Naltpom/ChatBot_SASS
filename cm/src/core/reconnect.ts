@@ -1,27 +1,26 @@
-// Reconnexion en lot (écran Comptes, à partir de 50 comptes) : logique pure, testée par reconnect-logic.test.ts ;
-// même règle que le site (cm/src/pages/reconnect-logic.ts).
+// FICHIER COPIÉ depuis shared/cm-core/reconnect.ts : ne le modifiez pas ici (node shared/sync.mjs).
+// Reconnexion en lot (Comptes, à partir de 50 comptes) : logique pure, commune au site et à l'app.
 //
 // Reconnecter un compte passe par la page d'autorisation de sa plateforme. On enchaîne donc les comptes choisis :
-// la page de la plateforme s'ouvre (navigateur) pour le premier ; au retour dans l'app (app/oauth-return.tsx, ou
-// connexion finie dans le navigateur : relecture des comptes), on passe au suivant, avec « Compte 3 sur 12 — Passer /
-// Arrêter ». La file est gardée dans AsyncStorage (le site : sessionStorage) pour survivre aux allers-retours chez la
-// plateforme, même si Android ferme l'app entre-temps ; au-delà de RECONNECT_TTL sans mouvement, elle est oubliée.
+// la page de la plateforme s'ouvre pour le premier ; au retour (site : pages/Callback.tsx ; app : app/oauth-return.tsx,
+// ou relecture des comptes si la connexion finit dans le navigateur), on passe au suivant, avec « Compte 3 sur 12 —
+// Passer / Arrêter ». Chaque projet garde la file (reconnect-store.ts : sessionStorage sur le site, AsyncStorage dans
+// l'app, même si Android ferme l'app entre-temps) pour survivre aux allers-retours chez la plateforme ; au-delà de
+// RECONNECT_TTL sans mouvement, elle est oubliée.
 //
 // Une autorisation par compte, sans regroupement possible : chaque plateforme ne rend qu'UN compte par connexion
 // (TikTok : le compte connecté ; Google : la chaîne choisie sur son écran, lue par channels?mine=true ;
-// Instagram : le compte professionnel connecté ; Threads : le profil connecté ; Facebook : les Pages cochées sur la
-// page web de retour). Les comptes d'une même plateforme se suivent, pour rester sur la
-// même page de connexion.
+// Instagram : le compte professionnel connecté ; Threads : le profil connecté ; Facebook : les Pages cochées sur
+// l'écran de choix de Chapote, le retour compte pour la Page attendue si elle en fait partie). Les comptes d'une même
+// plateforme se suivent, pour rester sur la même page de connexion.
 //
 // Comptes écartés dès le départ, avec une explication : ceux que je ne peux pas reconnecter (seul leur propriétaire
 // le peut : can_reconnect faux) et ceux qui sont déjà à jour.
-import type { Platform } from '../../lib/api'
-import { PLATFORM_IDS } from '../../core/platforms.ts'
+import { PLATFORM_IDS as PLATFORMS } from './platforms.ts'
+import type { Platform } from './types.ts'
 
 export const RECONNECT_KEY = 'cm.comptes.reconnect'
 export const RECONNECT_TTL = 2 * 3600_000
-/** Ordre de la file et plateformes acceptées à la relecture : celles du registre partagé. */
-const PLATFORMS: readonly Platform[] = PLATFORM_IDS
 
 export interface QueueAccount {
   platform: Platform; id: number; org_id?: number | null; name?: string | null; username?: string | null; handle?: string | null

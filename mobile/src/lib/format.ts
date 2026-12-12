@@ -1,6 +1,7 @@
 // Mise en forme (dans la langue choisie) et libellés communs (en français : t() à l'affichage).
 import type { TargetStatus } from './api'
 import { locale, t } from './i18n'
+export { dayKey } from '../core/dates.ts'
 
 // Formats de nombres refaits quand la langue change.
 let fmts: { loc: string; nf: Intl.NumberFormat; compact: Intl.NumberFormat } | null = null
@@ -58,11 +59,6 @@ export const METRIC_LABEL: Record<string, string> = {
   followers: 'Abonnés', views: 'Vues', likes: "J'aime", comments: 'Commentaires', shares: 'Partages', saves: 'Enregistrements',
 }
 
-/** Jour local (AAAA-MM-JJ) d'une date. */
-export function dayKey(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
 export function startOfWeek(d: Date): Date {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7))

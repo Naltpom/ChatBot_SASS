@@ -24,7 +24,7 @@ import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen
 import { space, useTheme } from '../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/accounts/components'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/reconnect.ts'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from '../features/accounts/twitch'
 import { TwitchLogo } from '../features/accounts/TwitchLogo'
@@ -88,7 +88,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (reconnect-logic.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
+  // Reconnexion en lot (core/reconnect.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
   // l'ouverture de l'écran), elle est relue avec les comptes frais : écran oauth-return passé par là, ou connexion
   // finie dans le navigateur (le compte n'est plus à reconnecter).
   const [queue, setQueueState] = useState<ReconnectQueue | null>(null)
