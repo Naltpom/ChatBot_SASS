@@ -77,7 +77,7 @@ The current status is on the [features](/fonctionnalites) page, and formats on t
 | Schedule a Short | Yes | Yes |
 | Schedule a long video | Yes | Yes (15 min, or 12 h if the channel is verified) |
 | Several channels at once | No | Yes |
-| TikTok, Instagram and more | No | Yes: TikTok as a draft or private post for now; Instagram, Threads, Facebook (Meta beta) |
+| TikTok, Instagram and more | No | Yes: Instagram, Threads, Facebook, TikTok |
 | Age restriction, Premiere | Yes | No, set them in YouTube Studio |
 
 If your vertical video also goes to TikTok and Instagram, read [how to cross-post one video to TikTok, Reels and Shorts](/en/guides/cross-post-tiktok-reels-shorts), then [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos) and [Instagram Reels](/en/guides/schedule-instagram-reels). Comparing tools? See [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).

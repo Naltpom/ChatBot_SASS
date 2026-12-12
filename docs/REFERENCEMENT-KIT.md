@@ -16,15 +16,18 @@ soumettre.
 
 Sources de vérité : `cm/src/core/fonctionnalites.ts` (état par réseau), `cm/src/core/post-kinds.ts`,
 `cm/src/landing/` (vue bêta, FAQ), `cm/src/public-head.ts` (JSON-LD), `cm/src/legal/*.md`, `cm/src/core/mcp-tools.ts`,
-`cm/src/pages/ConnecteurMcp.tsx`. Si l'une change, ce kit change avec elle avant toute nouvelle soumission.
+`cm/src/pages/ConnecteurMcp.tsx`. Si l'une change, ce kit change avec elle avant toute nouvelle soumission. Par
+décision de Nathan, la communication publique ne reprend pas l'état de l'audit de TikTok ni celui de la validation de
+Meta, même quand ces sources en parlent : les comptes de la bêta ont Instagram, Threads et Facebook complets, et TikTok
+est cité comme un réseau de Chapote CM, sans plus.
 
 | Sujet | Formule à employer |
 |---|---|
 | YouTube | Vidéos et Shorts publiés à l'heure choisie. |
 | LinkedIn | Publication sur le profil personnel, sans statistiques pour l'instant. |
 | Podcast | Chapote héberge le flux RSS de l'émission (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music). |
-| TikTok | La vidéo arrive dans l'app TikTok en brouillon ou en privé pendant l'audit de TikTok ; la personne valide la publication. |
-| Instagram, Threads, Facebook | Disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta. |
+| Instagram, Threads, Facebook | Reels, photos, carrousels, stories, textes, sondages et fils Threads publiés à l'heure choisie. |
+| TikTok | Un des réseaux de Chapote CM : « la vidéo part vers ton compte TikTok », « TikTok fait partie des réseaux de Chapote CM ». |
 | Prix | Gratuit pendant la bêta. |
 | Accès | Bêta privée, avec liste d'attente (`GET /api/cm/launch/status` → `available: false`, sans date d'ouverture). |
 | Connecteur MCP | Inclus pour les comptes de la bêta (en anglais : « included for beta accounts ») ; page /connecteur-mcp, `fonctionnalites.ts`. |
@@ -33,7 +36,9 @@ Sources de vérité : `cm/src/core/fonctionnalites.ts` (état par réseau), `cm/
 
 Jamais : « données dans l'UE », « conforme RGPD » (la politique de confidentialité cite des sous-traitants hors UE :
 Anthropic et Expo aux États-Unis, transfert de Microsoft Clarity vers les États-Unis), « publication directe sur
-TikTok », Instagram « ouvert à tous », un avis, une note, un nombre d'utilisateurs ou une date d'ouverture.
+TikTok », « publication automatique » ou « à l'heure exacte » sur TikTok, une vidéo TikTok « en brouillon », « en privé »,
+« à valider » ou « pendant l'audit », Instagram, Threads ou Facebook « en bêta Meta », « pour les comptes testeurs » ou
+« en attente de la validation de Meta », un avis, une note, un nombre d'utilisateurs ou une date d'ouverture.
 
 ## 1. Textes de base
 
@@ -66,20 +71,20 @@ French social media scheduler: plan videos, posts and podcast episodes once for 
 ```
 
 Ces deux textes citent les réseaux comme la description de l'accueil ; dès que la place le permet, utiliser la
-description longue, qui porte les réserves TikTok et Meta.
+description longue.
 
 ### 1.4 Description longue (environ 800 caractères)
 
-fr (867) :
+fr (743) :
 
 ```text
-Chapote CM est un planificateur de réseaux sociaux conçu en France. Tu prépares une vidéo ou une publication une seule fois, tu choisis l’heure, et elle part sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans ton podcast, dont Chapote héberge le flux RSS. Sur TikTok, la vidéo arrive dans ton app en brouillon ou en privé pendant l’audit de TikTok, et tu valides la publication. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Un planning de la semaine montre le statut de chaque publication, les statistiques et les commentaires sont réunis au même endroit, et tes fichiers sont stockés en France (OVHcloud). Un connecteur MCP, inclus pour les comptes de la bêta, permet de brancher un assistant IA comme Claude ou ChatGPT. Gratuit pendant la bêta privée, sur liste d’attente.
+Chapote CM est un planificateur de réseaux sociaux conçu en France. Tu prépares une vidéo ou une publication une seule fois, tu choisis l’heure, et elle part sur Instagram, Threads et Facebook, sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans ton podcast, dont Chapote héberge le flux RSS. TikTok fait aussi partie de ses réseaux : la vidéo part vers ton compte TikTok. Un planning de la semaine montre le statut de chaque publication, les statistiques et les commentaires sont réunis au même endroit, et tes fichiers sont stockés en France (OVHcloud). Un connecteur MCP, inclus pour les comptes de la bêta, permet de brancher un assistant IA comme Claude ou ChatGPT. Gratuit pendant la bêta privée, sur liste d’attente.
 ```
 
-en (780) :
+en (647) :
 
 ```text
-Chapote CM is a social media scheduler built in France. You prepare a video or a post once, pick the time, and it goes out on YouTube (videos and Shorts), on LinkedIn (personal profile) and in your podcast, whose RSS feed Chapote hosts. On TikTok, the video lands in your app as a draft or posted privately while TikTok’s audit is under way, and you approve the post. Instagram, Threads and Facebook are available to beta accounts; opening to everyone is waiting on Meta’s review. A weekly schedule shows the status of every post, analytics and comments are gathered in one place, and your files are stored in France (OVHcloud). An MCP connector, included for beta accounts, lets you plug in an AI assistant such as Claude or ChatGPT. Free during the private beta, with a waitlist.
+Chapote CM is a social media scheduler built in France. You prepare a video or a post once, pick the time, and it goes out on Instagram, Threads and Facebook, on YouTube (videos and Shorts), on LinkedIn (personal profile) and in your podcast, whose RSS feed Chapote hosts. TikTok is one of its networks too: the video goes to your TikTok account. A weekly schedule shows the status of every post, analytics and comments are gathered in one place, and your files are stored in France (OVHcloud). An MCP connector, included for beta accounts, lets you plug in an AI assistant such as Claude or ChatGPT. Free during the private beta, with a waitlist.
 ```
 
 Certains annuaires (Appvizer, G2) refusent le texte déjà publié ailleurs : ils ont leur propre version plus bas.
@@ -89,8 +94,8 @@ Certains annuaires (Appvizer, G2) refusent le texte déjà publié ailleurs : il
 | fr | en |
 |---|---|
 | Programmation et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l'instant) et en podcast (flux RSS hébergé par Chapote) | Scheduling and publishing on YouTube (videos and Shorts), LinkedIn (personal profile, no analytics yet) and podcasts (RSS feed hosted by Chapote) |
-| Instagram, Threads et Facebook : disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta | Instagram, Threads and Facebook: available to beta accounts; opening to everyone is waiting on Meta’s review |
-| TikTok : la vidéo arrive dans l'app TikTok, en brouillon ou publiée en privé, et tu valides la publication | TikTok: the video lands in the TikTok app, as a draft or posted privately, and you approve the post |
+| Instagram, Threads et Facebook : Reels, photos, carrousels, stories, textes, sondages et fils Threads publiés à l'heure choisie | Instagram, Threads and Facebook: Reels, photos, carousels, stories, text posts, polls and Threads threads published at the time you choose |
+| TikTok : la vidéo part vers ton compte TikTok, avec les réglages de ton compte (visibilité, commentaires, duos, collages) | TikTok: the video goes to your TikTok account, with your account’s settings (visibility, comments, Duets, Stitches) |
 | Plusieurs comptes par réseau, un fichier envoyé une seule fois | Several accounts per network, one file uploaded once |
 | Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte | Post types: video, image, text, carousel, story, audio, poll, long text, thread and document, depending on what each network accepts |
 | Planning de la semaine avec le statut de chaque publication sur chaque réseau | Weekly schedule with the status of each post on each network |
@@ -203,16 +208,16 @@ Cross-Marketplaces → Product Information → Seller Information (crayon). Une 
 « Request Updates to your categories ». G2 demande un texte objectif, avec les mots que cherchent les acheteurs, et
 pas une copie des autres pages.
 
-Nouvelle description (en, 1 019 caractères ; G2 n’affiche pas de limite dans sa documentation) :
+Nouvelle description (en, 917 caractères ; G2 n’affiche pas de limite dans sa documentation) :
 
 ```text
-Chapote CM is a social media scheduler for creators and small teams who post the same content on several networks. You upload a video or write a post once, choose the time, and Chapote CM sends it to each account in that network's format: YouTube videos and Shorts, LinkedIn posts on a personal profile (no analytics yet), and podcast episodes through an RSS feed hosted by Chapote. On TikTok, the video lands in the TikTok app as a draft or private post while TikTok's audit is under way, and the creator approves it. Instagram, Threads and Facebook are available to beta accounts; opening to everyone is waiting on Meta's review. Supported post types include video, image, text, carousel, story, audio, poll, long text, thread and document, depending on the network. A weekly schedule shows the status of each post, analytics and comments are gathered in one place, files are stored in France (OVHcloud), and an MCP connector lets an AI assistant such as Claude or ChatGPT work with the account. Free during the beta.
+Chapote CM is a social media scheduler for creators and small teams who post the same content on several networks. You upload a video or write a post once, choose the time, and Chapote CM sends it to each account in that network's format: Instagram Reels, posts and stories, Threads and Facebook posts, YouTube videos and Shorts, LinkedIn posts on a personal profile (no analytics yet), and podcast episodes through an RSS feed hosted by Chapote. TikTok is one of its networks too: the video goes to the creator's TikTok account. Supported post types include video, image, text, carousel, story, audio, poll, long text, thread and document, depending on the network. A weekly schedule shows the status of each post, analytics and comments are gathered in one place, files are stored in France (OVHcloud), and an MCP connector lets an AI assistant such as Claude or ChatGPT work with the account. Free during the beta.
 ```
 
 Version française (si G2 propose un champ par langue) :
 
 ```text
-Chapote CM est un planificateur de réseaux sociaux pour les créateurs et les petites équipes qui publient le même contenu sur plusieurs réseaux. On envoie une vidéo ou on écrit un post une seule fois, on choisit l’heure, et Chapote CM le publie sur chaque compte au format du réseau : vidéos et Shorts YouTube, posts LinkedIn sur un profil personnel (sans statistiques pour l’instant), épisodes de podcast par un flux RSS hébergé par Chapote. Sur TikTok, la vidéo arrive dans l’app en brouillon ou en privé pendant l’audit de TikTok, et le créateur la valide. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil et document, selon le réseau. Un planning de la semaine montre le statut de chaque publication, statistiques et commentaires sont réunis, les fichiers sont stockés en France (OVHcloud), et un connecteur MCP permet à un assistant IA comme Claude ou ChatGPT de travailler sur le compte. Gratuit pendant la bêta.
+Chapote CM est un planificateur de réseaux sociaux pour les créateurs et les petites équipes qui publient le même contenu sur plusieurs réseaux. On envoie une vidéo ou on écrit un post une seule fois, on choisit l’heure, et Chapote CM le publie sur chaque compte au format du réseau : Reels, publications et stories Instagram, publications Threads et Facebook, vidéos et Shorts YouTube, posts LinkedIn sur un profil personnel (sans statistiques pour l’instant), épisodes de podcast par un flux RSS hébergé par Chapote. TikTok fait aussi partie de ses réseaux : la vidéo part vers le compte TikTok du créateur. Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil et document, selon le réseau. Un planning de la semaine montre le statut de chaque publication, statistiques et commentaires sont réunis, les fichiers sont stockés en France (OVHcloud), et un connecteur MCP permet à un assistant IA comme Claude ou ChatGPT de travailler sur le compte. Gratuit pendant la bêta.
 ```
 
 Autres champs à vérifier sur la fiche :
@@ -326,19 +331,19 @@ Textes (un par place de marché, comme le demande G2) :
 Capterra (en) :
 
 ```text
-Chapote CM helps creators and small teams publish the same content on several social networks without posting by hand on each one. Upload a video or write a post once, pick a time, and it goes out on YouTube (videos and Shorts), LinkedIn (personal profile) and your podcast feed hosted by Chapote. TikTok videos arrive in the TikTok app as drafts or private posts during TikTok's audit. Instagram, Threads and Facebook are available to beta accounts while Meta's review is pending. Weekly schedule, combined analytics, one comment inbox, team roles and file storage in France. Free during the beta.
+Chapote CM helps creators and small teams publish the same content on several social networks without posting by hand on each one. Upload a video or write a post once, pick a time, and it goes out on Instagram, Threads and Facebook, YouTube (videos and Shorts), LinkedIn (personal profile) and your podcast feed hosted by Chapote. TikTok videos go to your TikTok account. Weekly schedule, combined analytics, one comment inbox, team roles and file storage in France. Free during the beta.
 ```
 
 GetApp (en) :
 
 ```text
-Social media scheduling for people who reuse one video across YouTube, TikTok, Reels and podcasts. Chapote CM publishes each post in the network's own format at the chosen time: YouTube videos and Shorts, LinkedIn personal posts, podcast episodes through a hosted RSS feed, and TikTok drafts or private posts while TikTok's audit runs. Instagram, Threads and Facebook work for beta accounts until Meta opens them to everyone. Includes a weekly calendar with post status, analytics for YouTube, Instagram, Threads, Facebook and podcasts, and an MCP connector for AI assistants. Free in beta.
+Social media scheduling for people who reuse one video across YouTube, TikTok, Reels and podcasts. Chapote CM publishes each post in the network's own format at the chosen time: Instagram Reels, posts and stories, Threads and Facebook posts, YouTube videos and Shorts, LinkedIn personal posts and podcast episodes through a hosted RSS feed. TikTok videos go to your TikTok account. Includes a weekly calendar with post status, analytics for YouTube, Instagram, Threads, Facebook and podcasts, and an MCP connector for AI assistants. Free in beta.
 ```
 
 Capterra France et GetApp France (fr) :
 
 ```text
-Chapote CM aide les créateurs et les petites équipes à publier le même contenu sur plusieurs réseaux sans tout refaire à la main. On envoie une vidéo ou on écrit un post une fois, on choisit l’heure, et il part sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans le flux du podcast hébergé par Chapote. Sur TikTok, la vidéo arrive en brouillon ou en privé pendant l’audit de TikTok. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Planning de la semaine, statistiques réunies, commentaires dans une seule liste, rôles d’équipe, fichiers stockés en France. Gratuit pendant la bêta.
+Chapote CM aide les créateurs et les petites équipes à publier le même contenu sur plusieurs réseaux sans tout refaire à la main. On envoie une vidéo ou on écrit un post une fois, on choisit l’heure, et il part sur Instagram, Threads et Facebook, sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans le flux du podcast hébergé par Chapote. TikTok fait aussi partie des réseaux : la vidéo part vers le compte TikTok. Planning de la semaine, statistiques réunies, commentaires dans une seule liste, rôles d’équipe, fichiers stockés en France. Gratuit pendant la bêta.
 ```
 
 Champs communs : catégorie Social Media Management ; déploiement Cloud / Web ; prix gratuit ; langues anglais et
@@ -373,8 +378,8 @@ Chapote CM est un logiciel français de programmation des réseaux sociaux, pens
 Que fait Chapote CM ?
 L’utilisateur envoie son fichier une seule fois, écrit son texte, choisit les comptes et l’heure. Chapote CM publie ensuite au format de chaque réseau : vidéos et Shorts sur YouTube, posts sur un profil LinkedIn personnel, épisodes de podcast par un flux RSS hébergé par Chapote et lu par Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music. Les types de publication suivent ce que chaque réseau accepte : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document.
 
-Où en sont les réseaux ?
-YouTube, LinkedIn et le podcast fonctionnent sans réserve. Sur TikTok, la vidéo arrive dans l’application en brouillon ou en privé tant que l’audit de TikTok n’est pas terminé, et l’utilisateur valide la publication. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Les statistiques LinkedIn ne sont pas encore disponibles.
+Quels réseaux ?
+Instagram, Threads et Facebook reçoivent Reels, photos, carrousels, stories, textes, sondages et fils Threads à l’heure choisie, comme YouTube, LinkedIn et le podcast. TikTok fait aussi partie des réseaux de Chapote CM : la vidéo part vers le compte TikTok de l’utilisateur. Les statistiques LinkedIn ne sont pas encore disponibles.
 
 Suivi et travail en équipe
 Un planning de la semaine affiche le statut de chaque publication sur chaque réseau. Les statistiques (vues, abonnés, engagement) de YouTube, Instagram, Threads, Facebook et du podcast sont réunies, ainsi que les commentaires, avec réponse et étiquettes. Les comptes se rangent en groupes partagés avec trois rôles : Admin, Peut publier, Lecture seule.
@@ -420,7 +425,7 @@ Champs :
 | Product link | lien direct | https://cm.chapote.fr/en (une fois en ligne), sinon https://cm.chapote.fr/ |
 | Name | 40 | Chapote CM |
 | Tagline | 60 | `Schedule one post for YouTube, TikTok, Reels and podcasts` (57) |
-| Description | 500 | voir ci-dessous (415) |
+| Description | 500 | voir ci-dessous (350) |
 | Launch tags | 3 | Social Media, Marketing, Artificial Intelligence |
 | Logo | 240 × 240, JPG/PNG/GIF, 2 Mo | `cm/public/icon-512.png` réduit à 240 × 240 |
 | Gallery | 1 au moins, 3 conseillées, 1270 × 760 | voir ci-dessous |
@@ -429,10 +434,10 @@ Champs :
 | Links | | comptes du § 1.9 |
 | Role | | I made this |
 
-Description (415) :
+Description (350) :
 
 ```text
-Chapote CM schedules one video or post to YouTube, LinkedIn and your podcast (we host the RSS feed). On TikTok it lands as a draft or private post while TikTok’s audit runs. Instagram, Threads and Facebook work for beta accounts; opening to everyone is waiting on Meta. Weekly schedule, combined analytics, one comment inbox, files stored in France, and an MCP connector for Claude or ChatGPT. Free during the beta.
+Chapote CM schedules one video or post to Instagram, Threads, Facebook, YouTube, LinkedIn and your podcast (we host the RSS feed). TikTok is one of its networks too: the video goes to your TikTok account. Weekly schedule, combined analytics, one comment inbox, files stored in France, and an MCP connector for Claude or ChatGPT. Free during the beta.
 ```
 
 Galerie conseillée (1270 × 760, PNG, texte anglais en surimpression courte) :
@@ -441,9 +446,9 @@ Galerie conseillée (1270 × 760, PNG, texte anglais en surimpression courte) :
 2. Une publication et ses réseaux (`app/post-1.webp`) : « Upload once, each network gets its own format ».
 3. Les statistiques réunies (`app/stats.webp`) : « Analytics in one place ».
 4. Le connecteur MCP (capture de /connecteur-mcp ou de Claude qui appelle `content_calendar`) : « Ask Claude to plan your week ».
-5. L'état réel par réseau (capture de /fonctionnalites) : « What works today, network by network ».
+5. Les comptes reliés (`app/accounts.webp`) : « All your accounts, every network ».
 
-Premier commentaire du créateur (en, environ 1 300 caractères ; limite 5 000 ; à reprendre avec ses propres mots) :
+Premier commentaire du créateur (en, environ 1 200 caractères ; limite 5 000 ; à reprendre avec ses propres mots) :
 
 ```text
 Hi Product Hunt 👋 I'm Nathan, the maker of Chapote CM.
@@ -451,9 +456,8 @@ Hi Product Hunt 👋 I'm Nathan, the maker of Chapote CM.
 I built it to publish the same videos on several networks and several accounts without redoing each post by hand.
 
 What it does today:
-• You upload a video or write a post once, pick the accounts and the time, and Chapote CM publishes it in each network's format: YouTube videos and Shorts, LinkedIn posts on your personal profile, and podcast episodes through an RSS feed we host.
-• TikTok: the video lands in your TikTok app as a draft or private post while TikTok's audit is under way, and you approve it.
-• Instagram, Threads and Facebook: available to beta accounts; opening to everyone is waiting on Meta's review.
+• You upload a video or write a post once, pick the accounts and the time, and Chapote CM publishes it in each network's format: Instagram Reels, posts and stories, Threads and Facebook posts, YouTube videos and Shorts, LinkedIn posts on your personal profile, and podcast episodes through an RSS feed we host.
+• TikTok is one of the networks too: the video goes to your TikTok account, with your account's settings.
 • A weekly schedule with the status of each post, analytics for YouTube, Instagram, Threads, Facebook and podcasts, and comments in one list.
 • An MCP connector, so Claude, ChatGPT or Cursor can read your schedule and stats and prepare posts with your approval. It is included for beta accounts.
 
@@ -496,14 +500,14 @@ Champs :
 |---|---|
 | Product name | Chapote CM |
 | Pitch (une phrase concrète) | `Chapote CM schedules one video or post to YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok and your podcast.` |
-| Description (un ou deux paragraphes, sans liste) | voir ci-dessous (488) |
+| Description (un ou deux paragraphes, sans liste) | voir ci-dessous (418) |
 | Website URL | https://cm.chapote.fr/ (ou /en une fois en ligne) |
 | Icon | `cm/public/icon-512.png` |
 | Gallery | 4:3, par exemple 800 × 600 : planning, publication, statistiques |
 | Topics (5 au plus, par pertinence) | Social Media, Marketing, Productivity, Podcasting, Artificial Intelligence |
 
 ```text
-Chapote CM is a social media scheduler built in France. You upload a video or write a post once, pick a time, and it goes out on YouTube, LinkedIn and your podcast, whose RSS feed Chapote hosts. On TikTok the video lands as a draft or private post while TikTok's audit runs, and Instagram, Threads and Facebook work for beta accounts until Meta opens them to everyone. A weekly schedule shows every post's status, and analytics and comments sit in one place. Free during the private beta.
+Chapote CM is a social media scheduler built in France. You upload a video or write a post once, pick a time, and it goes out on Instagram, Threads, Facebook, YouTube, LinkedIn and your podcast, whose RSS feed Chapote hosts. TikTok is one of its networks too: the video goes to your TikTok account. A weekly schedule shows every post's status, and analytics and comments sit in one place. Free during the private beta.
 ```
 
 ## 4. MCP : registre officiel et annuaires
@@ -696,7 +700,7 @@ que des dépôts GitHub publics installables : Chapote CM relève d'awesome-remo
 - Texte :
   - Name : `Chapote CM`
   - URL : `https://cm.chapote.fr/mcp`
-  - Description : `Remote MCP server (Streamable HTTP, OAuth 2.1) for Chapote CM, a social media scheduler, included for beta accounts: read your schedule, analytics and comments, and create, schedule or publish posts on YouTube, LinkedIn, podcasts, TikTok (drafts during its audit), and Instagram, Threads and Facebook for beta accounts.`
+  - Description : `Remote MCP server (Streamable HTTP, OAuth 2.1) for Chapote CM, a social media scheduler, included for beta accounts: read your schedule, analytics and comments, and create, schedule or publish posts for Instagram, Threads, Facebook, YouTube, LinkedIn, TikTok and podcasts.`
   - Page : `https://cm.chapote.fr/connecteur-mcp`
 
 ### 4.6 awesome-remote-mcp-servers (github.com/jaw9c/awesome-remote-mcp-servers)
@@ -730,7 +734,7 @@ Why it fits the list
 - Production: the same server powers the "Chapote CM" connector documented at https://cm.chapote.fr/connecteur-mcp (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code).
 
 What it does
-59 tools: read the posting schedule, analytics and comments; create, schedule, publish, cancel or retry posts on YouTube, LinkedIn and podcasts, TikTok (as drafts or private posts during TikTok's audit), and Instagram, Threads and Facebook for beta accounts; reply to, hide or label comments.
+59 tools: read the posting schedule, analytics and comments; create, schedule, publish, cancel or retry posts for Instagram, Threads, Facebook, YouTube, LinkedIn, TikTok and podcasts; reply to, hide or label comments.
 
 The connector is included for beta accounts.
 
@@ -771,7 +775,7 @@ Temps estimés pour une personne qui a déjà ses accès.
 | C | Si Nathan choisit HTTP plutôt que DNS : poser `cm/public/.well-known/mcp-registry-auth` avec la clé publique qu'il fournit (jamais la clé privée), et le `glama.json` de revendication si besoin | `cm/public/.well-known/` |
 | D | Si Nathan accepte un badge d'annuaire (SaaSHub vérifié) : l'ajouter au pied de page | `cm/src/landing/PiedDePage.tsx` |
 | E | Une fois `/en/mcp-connector` en ligne : `server.json` en 1.0.1 avec ce `websiteUrl` (Nathan republie) | `docs/mcp/server.json` |
-| F | Tenir ce kit à jour quand `fonctionnalites.ts` change (ouverture Meta, fin de l'audit TikTok, ouverture de la bêta) | `docs/REFERENCEMENT-KIT.md` |
+| F | Tenir ce kit à jour quand `fonctionnalites.ts` change (nouveau réseau, nouveau format, ouverture de la bêta) | `docs/REFERENCEMENT-KIT.md` |
 
 ## 6. Points non vérifiables
 

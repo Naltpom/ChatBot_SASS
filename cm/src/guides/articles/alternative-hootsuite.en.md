@@ -1,6 +1,6 @@
 # Hootsuite alternative: an honest comparison with Chapote CM
 
-If you are looking for a cheaper Hootsuite alternative to schedule videos and posts on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta, with no per-user pricing. Hootsuite has no free plan: it starts at $69 a month billed annually, but it supports more networks, publishes directly to TikTok and adds brand monitoring. Here are the facts on both sides, with their sources.
+If you are looking for a cheaper Hootsuite alternative to schedule videos and posts on Instagram, Threads, Facebook, YouTube, TikTok, LinkedIn and as a podcast, Chapote CM is free during its private beta, with no per-user pricing. Hootsuite has no free plan: it starts at $69 a month billed annually, but it supports more networks and adds brand monitoring. Here are the facts on both sides, with their sources.
 
 ## What Hootsuite costs
 
@@ -24,8 +24,8 @@ Chapote CM is built and hosted in France by Chapote. It is in private beta: you 
 What works today, network by network (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
 - **YouTube**: Shorts and videos published at the time you choose ([Shorts guide](/en/guides/schedule-youtube-shorts)).
-- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose; available to beta accounts, and opening to everyone is waiting on Meta's review ([Reels guide](/en/guides/schedule-instagram-reels)).
-- **TikTok**: until TikTok's audit is passed, your video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself ([TikTok guide](/en/guides/schedule-tiktok-videos)).
+- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose ([Reels guide](/en/guides/schedule-instagram-reels)).
+- **TikTok**: your video goes to your TikTok account, with your account's settings (who can watch, comments, Duets, Stitches) ([TikTok guide](/en/guides/schedule-tiktok-videos)).
 - **LinkedIn**: posting to your personal profile, with no analytics for now; no Company Pages ([LinkedIn guide](/en/guides/schedule-linkedin-posts)).
 - **Podcast**: a hosted RSS feed for your show, to submit to Spotify, Apple Podcasts, Deezer, Amazon Music or YouTube Music ([podcast guide](/en/guides/schedule-podcast-episodes)).
 
@@ -33,15 +33,15 @@ You upload a video once and it goes out to several networks and several accounts
 
 ## Comparison table
 
-Facts checked on December 11, 2026 on the pages linked, unless stated otherwise. "Meta beta": available to beta accounts; opening to everyone is waiting on Meta's review.
+Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 
 | | Hootsuite | Chapote CM |
 | --- | --- | --- |
 | Entry price | Essentials: $69/month billed annually, 1 user, 5 accounts, excl. taxes ([plans](https://www.hootsuite.com/plans)) | Free during the private beta; no price announced |
 | Free plan | None; 14-day trial, then billing ([plans](https://www.hootsuite.com/plans)) | Everything is free during the beta, via a waitlist; quotas may apply account by account ([terms](/terms)) |
 | Billing unit | Per user from Standard up ([plans](https://www.hootsuite.com/plans)) | No per-user price during the beta; team included |
-| Networks | Facebook, Instagram, X, LinkedIn, TikTok, YouTube, Threads, WhatsApp, Pinterest ([FAQ](https://www.hootsuite.com/faq)) | YouTube, TikTok (draft or private), personal LinkedIn profile, podcast; Instagram, Threads, Facebook (Meta beta) |
-| Comments and messages | Unified inbox from Standard; keyword auto-responses from Professional ([plans](https://www.hootsuite.com/plans)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); Instagram keyword auto-reply (Meta beta); not TikTok |
+| Networks | Facebook, Instagram, X, LinkedIn, TikTok, YouTube, Threads, WhatsApp, Pinterest ([FAQ](https://www.hootsuite.com/faq)) | Instagram, Threads, Facebook, YouTube, TikTok, personal LinkedIn profile, podcast |
+| Comments and messages | Unified inbox from Standard; keyword auto-responses from Professional ([plans](https://www.hootsuite.com/plans)) | One inbox for YouTube, Instagram, Threads and Facebook; Instagram keyword auto-reply; not TikTok |
 | Monitoring and competitors | Brand monitoring and 5 competitors from Standard ([plans](https://www.hootsuite.com/plans)) | Not offered |
 | Hosting and data transfers | Headquartered in Canada (an adequate country for the European Commission); providers outside Europe covered by the Data Privacy Framework or Standard Contractual Clauses ([privacy](https://www.hootsuite.com/legal/privacy)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
 | AI connector | MCP connectors on every plan, all paid ([plans](https://www.hootsuite.com/plans)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
@@ -49,7 +49,6 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 ## Where Hootsuite does better
 
 - **More networks**: X, Pinterest and WhatsApp, which Chapote CM doesn't handle, plus LinkedIn Pages ([plans](https://www.hootsuite.com/plans)), while Chapote CM sticks to personal profiles.
-- **Direct TikTok publishing** ([FAQ](https://www.hootsuite.com/faq)); with Chapote CM the video arrives as a draft or a private post until TikTok's audit is passed.
 - **Brand monitoring and competitor analysis** from Standard, with custom reports on higher plans: Chapote CM doesn't offer them.
 - **Link in bio** (Hootbio) on every plan; at Chapote CM it is in development.
 - **Bulk scheduling** from a CSV file, up to 350 posts at once.
@@ -60,9 +59,9 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 
 - **Free during the beta**, while Hootsuite starts at $69 a month for a single user. Quotas may apply account by account.
 - **No per-user pricing**: team sharing is included, with roles per group of accounts; at Hootsuite, Standard and above are billed per user.
-- **Instagram keyword auto-reply** (Meta beta): at Hootsuite it comes with the Professional plan, $199 per user per month.
+- **Instagram keyword auto-reply**: at Hootsuite it comes with the Professional plan, $199 per user per month.
 - **Podcasts**: a hosted RSS feed for your show; podcasts are not among the networks Hootsuite lists ([FAQ](https://www.hootsuite.com/faq)).
-- **Threads polls** (Meta beta): no public Hootsuite page showed them as of December 4, 2026.
+- **Threads polls**: no public Hootsuite page showed them as of December 4, 2026.
 - **Google Drive archiving** of every published video, for accounts that have already connected a Drive.
 - **Servers and post files with OVHcloud in France**, if data location matters to you or your clients.
 
@@ -73,7 +72,6 @@ Every format Chapote CM handles is listed on [/types-de-publication](/types-de-p
 Hootsuite remains the better choice if:
 
 - you post to X, Pinterest, WhatsApp or a LinkedIn Page;
-- you need your TikTok videos to go public without going through the app, today;
 - you monitor your brand or track competitors in the same tool;
 - you schedule hundreds of posts from a CSV file;
 - your team needs approval workflows and team reports;
@@ -82,7 +80,7 @@ Hootsuite remains the better choice if:
 ## Switching from Hootsuite to Chapote CM
 
 1. [Sign up](/inscription) and wait for your access to open.
-2. Connect your accounts through each network's official login page: YouTube, TikTok, LinkedIn and, if you are in the Meta beta, Instagram, Threads and Facebook.
+2. Connect your accounts through each network's official login page: Instagram, Threads, Facebook, YouTube, TikTok and LinkedIn.
 3. Reschedule your upcoming posts in Chapote CM's planner before your Hootsuite billing period ends.
 4. Keep Hootsuite for any network or feature Chapote CM doesn't have.
 
@@ -110,8 +108,8 @@ It depends on your team and budget. Buffer has a free plan (3 channels, 10 sched
 
 Yes, during the private beta, via a waitlist. No price has been announced for later; if a subscription comes, beta testers will keep some leeway.
 
-### Does Chapote CM publish directly to TikTok?
+### Does Chapote CM work with TikTok?
 
-Not publicly yet: until TikTok's audit is passed, the video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself.
+Yes, TikTok is one of Chapote CM's networks: you connect your account through TikTok's official login page, set up your video with its TikTok settings, and it goes to your TikTok account. TikTok photo carousels aren't offered yet.
 
 Comparison prepared by the Chapote CM team from the publishers' public pages, checked on November 27, December 4 and December 11, 2026; write to us via [/avis](/avis) for any correction.

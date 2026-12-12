@@ -57,7 +57,7 @@ L'app et Meta Business Suite suffisent si tu ne publies que sur Instagram, un co
 
 ## Programmer un Reel Instagram avec Chapote CM
 
-Chapote CM est un outil gratuit pendant sa bêta. Pour Instagram, il faut savoir où il en est : la publication est **disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta**. Si ton compte n'est pas encore concerné, tu peux déjà programmer sur YouTube, LinkedIn et TikTok (où la vidéo arrive en brouillon ou en privé tant que l'audit de TikTok n'est pas passé), et Instagram s'ajoutera à la même interface.
+Chapote CM est un outil gratuit pendant sa bêta. Il programme tes Reels Instagram et, depuis la même interface, tes publications pour Threads, Facebook, YouTube, TikTok, LinkedIn et le podcast.
 
 Ce que Chapote CM fait sur Instagram, d'après sa page [fonctionnalités](/fonctionnalites) :
 
@@ -95,12 +95,12 @@ Le compte doit être un compte **professionnel** (Créateur ou Entreprise), comm
 | --- | --- | --- |
 | Prix | Gratuit | Gratuit pendant la bêta |
 | Avance maximale | 30 jours (1 an avec Meta One) | 6 mois |
-| Story programmée | Avec un abonnement Meta One | Oui (bêta Meta) |
-| Reel en collaboration | Non | Oui (bêta Meta) |
-| Plusieurs comptes | Un par un | Dans la même publication (bêta Meta) |
-| Autres réseaux | Non | YouTube, TikTok, LinkedIn, podcast ; Threads, Facebook (bêta Meta) |
+| Story programmée | Avec un abonnement Meta One | Oui |
+| Reel en collaboration | Non | Oui |
+| Plusieurs comptes | Un par un | Dans la même publication |
+| Autres réseaux | Non | Threads, Facebook, YouTube, TikTok, LinkedIn, podcast |
 | Type de compte | Compte public | Compte professionnel |
-| Accès | Tous les comptes publics | Comptes de la bêta, puis tous après la validation de Meta |
+| Accès | Tous les comptes publics | Bêta privée, sur liste d'attente |
 
 Meta Business Suite se place entre les deux : gratuit, sur ordinateur, mais limité à Facebook et Instagram.
 
@@ -130,7 +130,7 @@ Jusqu'à 30 jours dans l'app Instagram, ou jusqu'à un an avec un abonnement Met
 
 ### Peut-on programmer une story Instagram ?
 
-Dans l'app, la programmation des stories est réservée aux comptes éligibles abonnés à Meta One. Chapote CM publie les stories, photo ou vidéo de 3 à 60 secondes, pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta.
+Dans l'app, la programmation des stories est réservée aux comptes éligibles abonnés à Meta One. Chapote CM publie les stories, photo ou vidéo de 3 à 60 secondes, à l'heure prévue.
 
 ### Faut-il un compte professionnel pour programmer sur Instagram ?
 

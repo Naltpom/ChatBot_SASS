@@ -51,7 +51,7 @@ D'après la page [types de publication](/types-de-publication) :
 
 Pour chaque post, tu choisis qui le voit (tout le monde, ou seulement tes relations), et tu peux ajouter des hashtags. Le document PDF est le format qui se feuillette page par page dans le fil : pratique pour un guide, une présentation ou des slides.
 
-La même publication peut partir en même temps sur d'autres réseaux : une vidéo sur YouTube, TikTok et LinkedIn, par exemple, avec un texte différent pour chacun. Sur TikTok, la vidéo arrive en brouillon ou en privé tant que l'audit de TikTok n'est pas passé : tu la publies ensuite depuis l'app TikTok.
+La même publication peut partir en même temps sur d'autres réseaux : une vidéo sur YouTube, TikTok et LinkedIn, par exemple, avec un texte différent pour chacun.
 
 ### Ce que Chapote CM ne fait pas sur LinkedIn
 
@@ -82,7 +82,7 @@ Le détail de ce que Chapote CM lit et garde est sur sa [page de confidentialit�
 | Avance maximale | 3 mois | 6 mois |
 | Profil personnel | Oui | Oui (pas de Page entreprise) |
 | Ce qui se programme | Tous les posts, sauf événements et offres d'emploi | Texte, images, vidéo, PDF |
-| Autres réseaux | Non | YouTube, TikTok, podcast ; Instagram, Threads, Facebook (bêta Meta) |
+| Autres réseaux | Non | Instagram, Threads, Facebook, YouTube, TikTok, podcast |
 | Statistiques | Dans LinkedIn | Pas encore |
 
 Parmi les autres outils, toutes les offres gratuites n'incluent pas LinkedIn : celle de Metricool, par exemple, l'exclut, d'après sa [page tarifs](https://metricool.com/fr/nos-tarifs/) relevée le 11 décembre 2026. Le détail est dans nos comparatifs [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer). Si tu publies aussi des vidéos courtes, lis [comment programmer un Short YouTube](/guides/programmer-short-youtube), et pour un public plus conversationnel, [comment programmer un post Threads](/guides/programmer-post-threads).

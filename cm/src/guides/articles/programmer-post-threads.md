@@ -39,7 +39,7 @@ Au relevé du 4 décembre 2026, aucun des 11 outils que nous avons comparés ne 
 
 ## Programmer sur Threads avec Chapote CM
 
-Chapote CM est un outil gratuit pendant sa bêta. Pour Threads, comme pour Instagram et Facebook, la publication est **disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta**. La connexion passe par la page officielle de Meta : Chapote CM ne voit jamais ton mot de passe.
+Chapote CM est un outil gratuit pendant sa bêta. Il programme Threads comme Instagram et Facebook. La connexion passe par la page officielle de Meta : Chapote CM ne voit jamais ton mot de passe.
 
 ### Les formats que Chapote CM programme sur Threads
 
@@ -80,11 +80,11 @@ Une fois publié, Chapote CM relève les **statistiques** de tes posts (vues, j'
 | Besoin | Programmation de Threads | Chapote CM |
 | --- | --- | --- |
 | Prix | Gratuit | Gratuit pendant la bêta |
-| Sondage, texte long, fil programmés | Non précisé par Threads | Oui (bêta Meta) |
+| Sondage, texte long, fil programmés | Non précisé par Threads | Oui |
 | Plusieurs profils | Un par un | Dans le même planning |
-| Autres réseaux | Non | YouTube, TikTok, LinkedIn, podcast ; Instagram, Facebook (bêta Meta) |
-| Statistiques et réponses | Dans l'app | Dans un seul écran (bêta Meta) |
-| Accès | Tous les profils | Comptes de la bêta, puis tous après la validation de Meta |
+| Autres réseaux | Non | Instagram, Facebook, YouTube, TikTok, LinkedIn, podcast |
+| Statistiques et réponses | Dans l'app | Dans un seul écran |
+| Accès | Tous les profils | Bêta privée, sur liste d'attente |
 
 Si tu publies une seule pensée par jour sur un seul profil, Threads fait très bien le travail. Si Threads fait partie d'un plan plus large, regarde aussi [comment programmer un Reel Instagram](/guides/programmer-reel-instagram) et [comment programmer un post LinkedIn](/guides/programmer-post-linkedin). Pour comparer les outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).
 
@@ -104,7 +104,7 @@ Avec Chapote CM, oui : un premier post et 1 à 10 suites, publiés à la suite �
 
 ### Peut-on programmer un sondage Threads ?
 
-Chapote CM programme les sondages Threads, une question et 2 à 4 choix, pour les comptes de la bêta. L'ouverture à tous attend la validation de Meta.
+Oui, avec Chapote CM : une question et 2 à 4 choix, publiés à l'heure prévue.
 
 ### Existe-t-il un outil gratuit pour programmer sur Threads ?
 

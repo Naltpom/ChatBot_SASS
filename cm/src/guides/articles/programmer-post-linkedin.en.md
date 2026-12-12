@@ -51,7 +51,7 @@ Per the [post types page](/types-de-publication):
 
 For each post you choose who can see it (anyone, or your connections only), and you can add hashtags. The PDF document is the format people swipe through page by page in the feed, handy for a guide, a deck or slides.
 
-The same post can go out to other platforms at once: one video to YouTube, TikTok and LinkedIn, for example, with different text for each. On TikTok, the video arrives as a draft or a private post until TikTok's audit is done, and you publish it from the TikTok app.
+The same post can go out to other platforms at once: one video to YouTube, TikTok and LinkedIn, for example, with different text for each.
 
 ### What Chapote CM doesn't do on LinkedIn
 
@@ -82,7 +82,7 @@ What Chapote CM reads and keeps is spelled out on its [LinkedIn privacy page](/l
 | How far ahead | 3 months | 6 months |
 | Personal profile | Yes | Yes (no company Pages) |
 | What you can schedule | All posts except events and jobs | Text, images, video, PDF |
-| Other platforms | No | YouTube, TikTok, podcast; Instagram, Threads, Facebook (Meta beta) |
+| Other platforms | No | Instagram, Threads, Facebook, YouTube, TikTok, podcast |
 | Analytics | In LinkedIn | Not yet |
 
 Not every free plan from other tools includes LinkedIn: Metricool's, for instance, leaves it out, according to its [pricing page](https://metricool.com/pricing/) as reviewed on December 11, 2026. The details are in our comparisons, [Chapote CM vs. Metricool](/en/alternatives/metricool) and [vs. Buffer](/en/alternatives/buffer). If you also post short videos, read [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts), and for a more conversational audience, [how to schedule Threads posts](/en/guides/schedule-threads-posts).

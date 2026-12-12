@@ -1,6 +1,6 @@
 # MCP pour les réseaux sociaux : publier depuis ChatGPT ou Claude
 
-Un serveur MCP pour les réseaux sociaux permet à un assistant IA comme Claude, ChatGPT ou Mistral d'utiliser ton outil de programmation à ta place : créer et programmer des publications, lire tes statistiques, répondre aux commentaires. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram » (Instagram : bêta Meta), et l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il agit avec tes droits, jamais plus.
+Un serveur MCP pour les réseaux sociaux permet à un assistant IA comme Claude, ChatGPT ou Mistral d'utiliser ton outil de programmation à ta place : créer et programmer des publications, lire tes statistiques, répondre aux commentaires. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram », et l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il agit avec tes droits, jamais plus.
 
 ## Comment ça marche, en une minute
 
@@ -14,13 +14,13 @@ Les outils du connecteur se répartissent entre Content Manager (planning, publi
 
 | Ta demande | Ce que fait l'assistant |
 |---|---|
-| « Programme cette vidéo demain à 18 h sur YouTube et Instagram » | Cherche tes comptes, crée la publication, la valide et la programme (Instagram : bêta Meta) |
+| « Programme cette vidéo demain à 18 h sur YouTube et Instagram » | Cherche tes comptes, crée la publication, la valide et la programme |
 | « Qu'est-ce qui part cette semaine ? » | Lit le planning de la période |
 | « Décale le post de jeudi à 19 h et raccourcis la légende » | Modifie l'heure et le texte d'une publication pas encore partie |
 | « Ma vidéo d'hier a échoué sur un réseau, relance-la » | Lit la publication, puis relance la cible en échec |
 | « Publie tout de suite celle prévue ce soir » | Publie maintenant une publication programmée |
 | « Quelles vidéos ont le mieux marché ce mois-ci ? » | Lit le tableau de bord, les vidéos publiées et leurs chiffres |
-| « Écris un sondage Threads pour demain midi » | Crée un texte, un sondage ou un fil et le programme (Threads : bêta Meta) |
+| « Écris un sondage Threads pour demain midi » | Crée un texte, un sondage ou un fil et le programme |
 | « Montre-moi les commentaires à traiter et propose des réponses » | Lit les commentaires, puis répond, masque ou marque comme lu |
 | « Quand quelqu'un écrit GUIDE en commentaire, réponds-lui » | Crée une règle de mots-clés (réponse automatique) |
 
@@ -43,8 +43,8 @@ Point important : **depuis un chat (claude.ai, ChatGPT, Le Chat), la vidéo doit
 L'assistant ne peut jamais faire plus que l'app. Il hérite donc de ses limites :
 
 - **YouTube** : Shorts et vidéos partent à l'heure choisie.
-- **Instagram, Threads, Facebook** : les publications partent à l'heure choisie pour les comptes de la bêta. L'ouverture à tous attend la validation de Meta.
-- **TikTok** : tant que l'audit de TikTok est en cours, la vidéo arrive dans ton app TikTok en brouillon ou publiée en privé, et tu valides la publication toi-même. Détails : [programmer une vidéo TikTok](/guides/programmer-video-tiktok).
+- **Instagram, Threads, Facebook** : les publications partent à l'heure choisie.
+- **TikTok** : la vidéo part vers ton compte TikTok, avec les réglages choisis pour ce compte. Détails : [programmer une vidéo TikTok](/guides/programmer-video-tiktok).
 - **LinkedIn** : publication sur ton profil personnel.
 - **Podcast** : les épisodes se programment dans l'app, pas par l'assistant. Voir [programmer un épisode de podcast](/guides/programmer-episode-podcast).
 
@@ -110,7 +110,7 @@ Oui. D'après leurs pages relevées le 11 décembre 2026, Metricool et Buffer in
 
 ### Peut-on publier sur Instagram avec ChatGPT ?
 
-Oui, si ChatGPT est relié à un outil de programmation par un connecteur MCP. Avec Chapote CM, ChatGPT crée et programme la publication, et Chapote CM la publie avec ton compte Instagram relié ; l'ouverture d'Instagram à tous les comptes attend la validation de Meta.
+Oui, si ChatGPT est relié à un outil de programmation par un connecteur MCP. Avec Chapote CM, ChatGPT crée et programme la publication, et Chapote CM la publie avec ton compte Instagram relié.
 
 ### L'assistant peut-il publier sans me demander ?
 

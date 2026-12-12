@@ -1,6 +1,6 @@
 # How to cross-post one video to TikTok, Instagram Reels and YouTube Shorts
 
-To cross-post a TikTok to Instagram Reels and YouTube Shorts, don't repost the downloaded TikTok: export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three at the time you pick, from one post. Today, with Chapote CM, YouTube publishes directly, TikTok receives the video as a draft or a private post, and Instagram is available to beta accounts; opening it to everyone is waiting on Meta's review.
+To cross-post a TikTok to Instagram Reels and YouTube Shorts, don't repost the downloaded TikTok: export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three platforms from one post.
 
 ## One format that works everywhere
 
@@ -10,9 +10,9 @@ All three platforms want vertical video. The safest choice is an **MP4 at 1080 Ã
 | --- | --- | --- | --- |
 | TikTok | Up to your account's cap (often 3 min, 10 min max) | MP4, MOV, WebM | 4 GB |
 | YouTube | Short up to 3 min; longer becomes a regular video | MP4, MOV, WebM | 256 GB |
-| Instagram (Meta beta) | Reel from 3 s to 15 min | MP4, MOV | 300 MB |
-| Facebook (Meta beta) | Reel up to 90 s; longer becomes a regular video | MP4, MOV | 1 GB |
-| Threads (Meta beta) | Up to 5 min | MP4, MOV | 1 GB |
+| Instagram | Reel from 3 s to 15 min | MP4, MOV | 300 MB |
+| Facebook | Reel up to 90 s; longer becomes a regular video | MP4, MOV | 1 GB |
+| Threads | Up to 5 min | MP4, MOV | 1 GB |
 
 These numbers come from the [post types](/types-de-publication) page. The file you upload to Chapote CM can be up to 1 GB. On YouTube's side, [YouTube Help](https://support.google.com/youtube/answer/12779649?hl=en) confirms that a Short is a **square or vertical video up to 3 minutes** long.
 
@@ -46,13 +46,13 @@ Past 3 minutes, YouTube no longer treats your video as a Short. The other way ar
 
 On TikTok, the cover is a frame from the video. On Instagram, you can upload a separate image. Make the first frame readable with the sound off: it's often what people see first.
 
-## Where Chapote CM stands, platform by platform
+## Chapote CM, platform by platform
 
-Chapote CM is free during its beta. Here is what actually happens at the scheduled time:
+Chapote CM is free during its beta. Here is what it does on each platform:
 
 - **YouTube**: your Short goes out at the time you chose, publicly. YouTube asks you to say for every video whether it's made for kids.
-- **TikTok**: TikTok's audit is in progress. Until it's approved, the video lands in your TikTok app as a draft (you paste the caption and post) or as a private post (you make it public). Details in [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos).
-- **Instagram, Threads and Facebook**: Chapote CM can publish Reels, but opening them to everyone is waiting on Meta's review. During the beta, they work for people Chapote adds as testers of its Meta app. Instagram requires a professional account (Creator or Business).
+- **TikTok**: the video goes to your TikTok account, with the caption and visibility chosen for that account. Details in [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos).
+- **Instagram, Threads and Facebook**: your Reel goes out at the time you chose. Instagram requires a professional account (Creator or Business).
 
 The up-to-date status, feature by feature, is on the [features](/fonctionnalites) page.
 
@@ -83,9 +83,9 @@ What Instagram says it avoids recommending is low-resolution or watermarked reel
 
 A vertical 9:16 MP4, between 3 seconds and 3 minutes long, under 300 MB. It works on all three, and on Facebook too if it's 90 seconds or shorter.
 
-### Can I post to TikTok and Instagram at the exact same time?
+### Can I post to TikTok and Instagram at the same time?
 
-Yes: in Chapote CM, the same date and time apply to every selected account by default. On TikTok, the video currently arrives as a draft or a private post that you finish in the app.
+Yes, from a single post in Chapote CM: the same date and time apply to every selected account by default, and you can change them per account.
 
 ### Do I need a different caption on each platform?
 
@@ -93,4 +93,4 @@ It isn't required, but it helps: YouTube wants a 100-character title, while TikT
 
 ### Is there a free app to post to all social media at once?
 
-Chapote CM is free during its beta and works from a browser; on TikTok the video arrives as a draft or a private post for now. Buffer and Metricool also have limited free plans; see our comparisons with [Buffer](/en/alternatives/buffer) and [Metricool](/en/alternatives/metricool).
+Chapote CM is free during its beta and works from a browser. Buffer and Metricool also have limited free plans; see our comparisons with [Buffer](/en/alternatives/buffer) and [Metricool](/en/alternatives/metricool).

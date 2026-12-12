@@ -57,7 +57,7 @@ The app and Meta Business Suite are enough if you only post to Instagram, one ac
 
 ## Schedule Instagram Reels with Chapote CM
 
-Chapote CM is free during its beta. For Instagram, here's where things stand: publishing is **available to beta accounts; general availability is waiting on Meta's app review**. If you're not in yet, you can already schedule to YouTube, LinkedIn and TikTok (where videos arrive as drafts or private posts until TikTok's audit is done), and Instagram will plug into the same screen.
+Chapote CM is free during its beta. It schedules your Instagram Reels and, from the same screen, your posts for Threads, Facebook, YouTube, TikTok, LinkedIn and podcasts.
 
 What Chapote CM does on Instagram, per its [features page](/fonctionnalites):
 
@@ -95,12 +95,12 @@ Your account needs to be a **professional** account (Creator or Business), as th
 | --- | --- | --- |
 | Price | Free | Free during the beta |
 | How far ahead | 30 days (1 year with Meta One) | 6 months |
-| Scheduled Stories | With a Meta One subscription | Yes (Meta beta) |
-| Collab Reels | No | Yes (Meta beta) |
-| Several accounts | One at a time | In the same post (Meta beta) |
-| Other platforms | No | YouTube, TikTok, LinkedIn, podcast; Threads, Facebook (Meta beta) |
+| Scheduled Stories | With a Meta One subscription | Yes |
+| Collab Reels | No | Yes |
+| Several accounts | One at a time | In the same post |
+| Other platforms | No | Threads, Facebook, YouTube, TikTok, LinkedIn, podcast |
 | Account type | Public account | Professional account |
-| Access | All public accounts | Beta accounts, everyone after Meta's app review |
+| Access | All public accounts | Private beta, via a waitlist |
 
 Meta Business Suite sits in between: free, on desktop, but limited to Facebook and Instagram.
 
@@ -130,7 +130,7 @@ Up to 30 days in the Instagram app, or up to a year with a Meta One subscription
 
 ### Can you schedule Instagram Stories?
 
-In the app, story scheduling is limited to eligible accounts with a Meta One subscription. Chapote CM publishes Stories, a photo or a 3 to 60 second video, for beta accounts; general availability is waiting on Meta's app review.
+In the app, story scheduling is limited to eligible accounts with a Meta One subscription. Chapote CM publishes Stories, a photo or a 3 to 60 second video, at the scheduled time.
 
 ### Do you need a professional account to schedule on Instagram?
 
