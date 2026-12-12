@@ -70,9 +70,10 @@ export function insertKey(text: string, start: number, end: number, key: string)
 // ---- État d'un commentaire pour une règle de mot-clé (GET /inbox/comments → keyword.state)
 export type KeywordStateKind =
   | 'will_send' | 'manual' | 'missing_reference' | 'reply_never' | 'already_sent' | 'queued' | 'sent' | 'failed'
-  | 'message_too_long' | 'unknown'
+  | 'message_too_long' | 'no_public_reply' | 'unknown'
 const STATE_KINDS: readonly KeywordStateKind[] = [
   'will_send', 'manual', 'missing_reference', 'reply_never', 'already_sent', 'queued', 'sent', 'failed', 'message_too_long',
+  'no_public_reply',
 ]
 /** « missing_reference:url_music » → { kind: 'missing_reference', detail: 'url_music' } ; « failed:<erreur> » → l'erreur. */
 export function keywordState(state: string | null | undefined): { kind: KeywordStateKind; detail: string | null } {

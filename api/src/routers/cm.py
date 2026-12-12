@@ -327,6 +327,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "youtube_max_duration_sec": yt.MAX_DURATION_SEC,
         "youtube_long_max_duration_sec": yt.LONG_MAX_DURATION_SEC,
         "youtube_daily_posts": settings.YOUTUBE_DAILY_POSTS,
+        "youtube_keyword_daily_replies": settings.YOUTUBE_KEYWORD_DAILY_REPLIES,
         "instagram_caption_max": ig.CAPTION_MAX,
         "instagram_max_duration_sec": ig.MAX_DURATION_SEC,
         # Photos, carrousels et stories Instagram (user story 48).

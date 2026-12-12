@@ -24,6 +24,7 @@ relues au moment de l'appel. Journalisation : mêmes messages, même logger (`sr
 (seulement `e.log_ref()`).
 """
 import logging
+from datetime import datetime
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
@@ -41,10 +42,13 @@ from src.models.cm import (
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services.platforms import options as opt
-from src.services.platforms.base import Fail, PlatformAdapter, _link, _slugify, _with_hashtags, bad, meta_fail
+from src.services.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, _link,
+                                        _slugify, _with_hashtags, bad, meta_fail)
 
 # Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
+
+DM_WINDOW_MESSAGE = "Messenger n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne."
 
 DISCONNECT_WARNING = ("Jeton supprimé de Chapote. Pour retirer aussi l'accès côté Facebook : Paramètres et "
                       "confidentialité > Paramètres > Intégrations professionnelles.")
@@ -120,6 +124,9 @@ class Adapter(PlatformAdapter):
     supports_private_reply = True
     supports_dm = True
     dm_pending_code = "messages_fb"
+    pushes_dm = True                 # webhook « messages » de la Page
+    private_reply_window = META_PRIVATE_REPLY_WINDOW
+    dm_reply_window = META_DM_WINDOW
     oauth_unavailable_message = "La connexion Facebook n'est pas encore disponible (configuration Meta en cours)."
     oauth_too_many_message = "Trop de tentatives de connexion Facebook. Réessayez dans une heure."
     oauth_bad_state_message = ("Lien de connexion Facebook invalide ou expiré : relancez « Connecter une Page "
@@ -451,11 +458,19 @@ class Adapter(PlatformAdapter):
         try:
             msgs = await fb.conversation_messages(token, conversation_id)
             if not cm_inbox.dm_window_open(msgs, acc.page_id):
-                raise HTTPException(status.HTTP_409_CONFLICT,
-                                    "Messenger n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne.")
+                raise HTTPException(status.HTTP_409_CONFLICT, DM_WINDOW_MESSAGE)
             mid = await fb.send_message(token, acc.page_id, recipient_id, text.strip())
         except fb.FacebookError as e:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, e.describe())
+        await ig_live.mark(self.dm_live_ids(acc))
+        return mid
+
+    async def dm_reply(self, db, acc, sender_id: str, text: str, received_at: Optional[datetime]) -> str:
+        from src.services import ig_live
+        if not self.dm_window_open(received_at):
+            raise HTTPException(status.HTTP_409_CONFLICT, {"code": "dm_window_closed", "message": DM_WINDOW_MESSAGE})
+        token = await fb.valid_token(db, acc)
+        mid = await fb.send_message(token, acc.page_id, sender_id, (text or "").strip())
         await ig_live.mark(self.dm_live_ids(acc))
         return mid
 

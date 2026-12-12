@@ -31,12 +31,14 @@ from __future__ import annotations
 import re
 import unicodedata
 from abc import ABC, abstractmethod
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from types import ModuleType
 from typing import Any, ClassVar, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
+
+from src.core.time import utcnow
 
 # --------------------------------------------------------------------------
 # Utilitaires génériques (ré-exportés par cm_service sous les mêmes noms)
@@ -174,6 +176,8 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread", "document")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
+META_DM_WINDOW = timedelta(hours=24)
+META_PRIVATE_REPLY_WINDOW = timedelta(days=7)
 
 
 class PlatformAdapter(ABC):
@@ -233,7 +237,11 @@ class PlatformAdapter(ABC):
     supports_dm: ClassVar[bool] = False               # messages privés (Instagram, Facebook)
     dm_read_receipts: ClassVar[bool] = False          # « vu » des messages (Instagram)
     dm_pending_code: ClassVar[Optional[str]] = None   # code PENDING si la permission messages manque
-    supports_keywords: ClassVar[bool] = False         # réponses par mot-clé (Instagram)
+    # Webhook de chaque message privé reçu : cm ne relit pas les messages, sans lui pas de mot-clé dans les messages.
+    pushes_dm: ClassVar[bool] = False
+    private_reply_window: ClassVar[Optional[timedelta]] = None
+    dm_reply_window: ClassVar[Optional[timedelta]] = None
+    keyword_sends_per_tick: ClassVar[Optional[int]] = None   # None : budget commun du tour seulement
     supports_dm_by_id: ClassVar[bool] = False         # message privé par id de la personne (Instagram)
     supports_media_comment: ClassVar[bool] = False    # commentaire du compte sous sa publication (Instagram)
     # Identification secondaire d'un compte (Instagram : pseudo pour la routine, id de l'app Instagram) :
@@ -283,6 +291,45 @@ class PlatformAdapter(ABC):
     @property
     def has_inbox(self) -> bool:
         return self.inbox_rank is not None
+
+    def _overrides(self, method: str) -> bool:
+        return getattr(type(self), method) is not getattr(PlatformAdapter, method)
+
+    @property
+    def supports_comment_reply(self) -> bool:
+        return self._overrides("reply_comment")
+
+    @property
+    def supports_dm_reply(self) -> bool:
+        return self._overrides("dm_reply")
+
+    @property
+    def keyword_triggers(self) -> tuple[str, ...]:
+        return tuple(self.keyword_replies)
+
+    @property
+    def keyword_replies(self) -> dict[str, tuple[str, ...]]:
+        """Canaux de réponse par déclencheur, dans l'ordre d'essai : "dm" (message privé, ou réponse privée à un
+        commentaire), puis "public" (réponse au commentaire). Vide : pas de mot-clé sur la plateforme."""
+        out: dict[str, tuple[str, ...]] = {}
+        comment = tuple(ch for ch, m in (("dm", "private_reply"), ("public", "reply_comment")) if self._overrides(m))
+        if self.has_inbox and comment:
+            out["comment"] = comment
+        if self.supports_dm_reply and self.pushes_dm:
+            out["dm"] = ("dm",)
+        return out
+
+    def keyword_daily_max(self) -> Optional[int]:
+        return None
+
+    def dm_window_open(self, received_at: Optional[datetime], now: Optional[datetime] = None) -> bool:
+        """Le message reçu à `received_at` (UTC) peut encore recevoir une réponse (`dm_reply_window`). Heure inconnue
+        ou plateforme sans fenêtre déclarée : fermée."""
+        if received_at is None or self.dm_reply_window is None:
+            return False
+        if received_at.tzinfo is not None:
+            received_at = received_at.astimezone(timezone.utc).replace(tzinfo=None)
+        return (now or utcnow()) - received_at < self.dm_reply_window
 
     def is_enabled(self) -> bool:
         return bool(self.service.is_enabled())
@@ -571,6 +618,17 @@ class PlatformAdapter(ABC):
         Les deux convertissent ReconnectRequired en 409 « Compte à reconnecter (page Comptes). ». Asymétrie :
         Instagram laisse passer les erreurs de la lecture ; Facebook convertit toute FacebookError en 502."""
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
+
+    async def dm_reply(self, db, acc, sender_id: str, text: str, received_at: Optional[datetime]) -> str:
+        """Répond à la personne `sender_id` qui a écrit au compte à `received_at` (UTC) ; rend l'id du message.
+        Fenêtre fermée (`dm_window_open`) : 409 `dm_window_closed`, sans aucun appel à la plateforme. Les erreurs du
+        client passent telles quelles. Redéfinie : déclencheur "dm" possible (avec `pushes_dm`)."""
+        raise NotImplementedError(f"{self.name} : réponse aux messages privés non prise en charge")
+
+    async def dm_first_contact(self, db, acc, author_id: Optional[str]) -> Optional[bool]:
+        """True : la personne n'a jamais écrit au compte (le message privé arrivera dans ses demandes de messages) ;
+        False : elle lui a déjà écrit ; None : on ne sait pas. Défaut : None."""
+        return None
 
     # ---- Conformité Meta ---------------------------------------------------------------------------------
     def parse_signed_request(self, signed_request: str) -> Optional[dict]:

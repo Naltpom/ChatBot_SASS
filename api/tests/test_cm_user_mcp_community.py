@@ -25,9 +25,12 @@ from src.models.cm import CmComment, CmCommentFlag, CmGroup, CmGroupAccount, CmG
 from src.models.cm_notifications import CmNotification
 from src.models.emails import McpAuditLog
 from src.models.user import User
+from src.models.youtube import YouTubeAccount
 from src.services import cm_ai_connections, cm_features, cm_flags, cm_inbox, cm_user_mcp, mcp_oauth, rate_limit
 from src.services import cm_inbox_actions as actions
 from src.services import instagram_service as ig
+from src.services import platforms
+from src.services import youtube_service as yt
 
 from messages_helpers import FakeGraph, ig_account, message
 
@@ -348,6 +351,47 @@ async def test_keyword_rules_in_the_drawer_of_their_accounts(world, env):
             assert listed[name]["annotations"]["destructiveHint"] is True
             assert listed[name]["annotations"]["readOnlyHint"] is False
         assert listed["community_reply"]["annotations"]["destructiveHint"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_keyword_rule_on_a_public_reply_only_platform(world, env):
+    """Compte d'une plateforme à réponse publique seule : règle sans message privé enregistrée ; déclencheur `dm`
+    refusé par la route, comme dans l'app ; aucun nom de réseau dans les outils des règles."""
+    toto = world["toto"]
+    channel = YouTubeAccount(owner_user_id=toto.id, channel_id="UC-toto", title="Toto", scopes=yt.SCOPE_FORCE_SSL)
+    env.add(channel)
+    await env.commit()
+    account = f"youtube:{channel.id}"
+    async with http() as c:
+        at = await _token(env, toto)
+        rule = await ok(c, at, "community_create_keyword_rule", words=["partition"], accounts=[account],
+                        public_replies=["@{pseudo} le lien est en bio"], auto=True)
+        assert (rule["accounts"], rule["messages"], rule["triggers"]) == ([account], [], ["comment"])
+        assert rule["owner"] == "toto" and rule["mine"] is True
+        app_rules = await as_app(c, toto, "GET", "/api/cm/inbox/keyword-rules")
+        assert [{k: v for k, v in rule.items() if k not in ("owner", "mine")}] == app_rules
+
+        body = {"words": ["merci"], "public_replies": ["Merci"], "accounts": [account], "triggers": ["dm"], "auto": True}
+        app_err = await as_app(c, toto, "POST", "/api/cm/inbox/keyword-rules", expect=400, json=body)
+        done, text = await tool(c, at, "community_create_keyword_rule", **body)
+        assert not done and text.endswith(app_err["detail"]["message"])
+        done, text = await tool(c, at, "community_update_keyword_rule", rule_id=rule["id"], triggers=["comment", "dm"])
+        assert not done and text.endswith(app_err["detail"]["message"])
+        done, text = await tool(c, at, "community_create_keyword_rule", words=["merci"], messages=["Le lien"],
+                                accounts=[account])
+        assert not done and text.endswith("Écrivez la réponse publique.")
+        async with cm_user_mcp.SessionFactory() as fresh:
+            assert (await fresh.get(CmKeywordRule, rule["id"])).triggers == ["comment"]
+
+        listed = {t["name"]: t for t in (await rpc(c, at, "tools/list")).json()["result"]["tools"]}
+    for name in ("community_create_keyword_rule", "community_update_keyword_rule", "community_list_keyword_rules"):
+        text = json.dumps({k: listed[name][k] for k in ("description", "inputSchema")}, ensure_ascii=False).lower()
+        assert not [p for p in platforms.NAMES if p in text], name
+    codes = (await env.execute(select(McpAuditLog.error_code).where(
+        McpAuditLog.tool.in_(["community_create_keyword_rule", "community_update_keyword_rule"]),
+        McpAuditLog.status != "ok").order_by(McpAuditLog.id))).scalars().all()
+    assert codes == ["unsupported_trigger", "unsupported_trigger", "public_missing"]
 
 
 @pytest.mark.real_db

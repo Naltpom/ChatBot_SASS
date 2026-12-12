@@ -28,7 +28,7 @@ import logging
 import re
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
@@ -39,7 +39,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.database import get_db
+from src.core.database import AsyncSessionLocal, get_db
 from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import FacebookPage, IgDeletionRequest
@@ -52,7 +52,9 @@ from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_meta_testers
 from src.services import cm_oauth
+from src.services import cm_keywords
 from src.services import cm_service as cm
+from src.services import ig_live
 from src.services import facebook_service as fb
 from src.services import platforms
 from src.services import threads_service as th
@@ -489,7 +491,6 @@ def comment_pages(payload: dict) -> set[str]:
 
 
 async def _sync_page_comments(ids: set[str]) -> None:
-    from src.core.database import AsyncSessionLocal
     from src.services import cm_inbox
     async with AsyncSessionLocal() as db:
         for acc in (await db.execute(select(FacebookPage).where(FacebookPage.page_id.in_(list(ids)),
@@ -501,11 +502,46 @@ async def _sync_page_comments(ids: set[str]) -> None:
                 await db.rollback()
 
 
+def page_messages(payload: dict) -> list[dict]:
+    """Messages Messenger reçus par une Page (pas ses échos), avec texte : {page_id, sender_id, mid, text, at}, `at`
+    en UTC naïf ou None."""
+    out: list[dict] = []
+    if not isinstance(payload, dict) or payload.get("object") != "page":
+        return out
+    for e in payload.get("entry") or []:
+        if not isinstance(e, dict):
+            continue
+        for ev in e.get("messaging") or []:
+            msg = ev.get("message") if isinstance(ev, dict) else None
+            if not isinstance(msg, dict) or msg.get("is_echo") or not msg.get("mid") or not msg.get("text"):
+                continue
+            page = str((ev.get("recipient") or {}).get("id") or e.get("id") or "")
+            sender = str((ev.get("sender") or {}).get("id") or "")
+            if not page or not sender or sender == page:
+                continue
+            iso = ig_live._meta_time(ev.get("timestamp"))
+            at = datetime.fromisoformat(iso) if iso else None
+            out.append({"page_id": page, "sender_id": sender, "mid": str(msg["mid"]), "text": msg["text"], "at": at})
+    return out
+
+
+async def _page_dm_keywords(events: list[dict]) -> None:
+    received = utcnow()
+    async with AsyncSessionLocal() as db:
+        pages: dict[str, list[int]] = {}
+        for acc_id, page_id in (await db.execute(select(FacebookPage.id, FacebookPage.page_id).where(
+                FacebookPage.page_id.in_({ev["page_id"] for ev in events}), FacebookPage.revoked_at.is_(None))
+                .order_by(FacebookPage.id))).all():
+            pages.setdefault(page_id, []).append(acc_id)
+        await cm_keywords.on_dm_events(db, "facebook", [
+            (acc_id, ev["sender_id"], ev["text"], ev["mid"], ev["at"] or received)
+            for ev in events for acc_id in pages.get(ev["page_id"], [])])
+
+
 @public_router.post("/facebook/webhook")
 async def facebook_webhook(request: Request, background: BackgroundTasks):
-    """Webhook Meta (Pages) : signature vérifiée ; messages -> signal « du nouveau » (pages ouvertes), commentaires ->
-    relecture des commentaires de la Page."""
-    from src.services import ig_live
+    """Webhook Meta (Pages) : signature vérifiée ; messages -> signal « du nouveau » (pages ouvertes) et réponses par
+    mot-clé, commentaires -> relecture des commentaires de la Page."""
     raw = await request.body()
     if not fb.signature_ok(raw, request.headers.get("x-hub-signature-256")):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Signature invalide")
@@ -518,4 +554,7 @@ async def facebook_webhook(request: Request, background: BackgroundTasks):
     comments = comment_pages(payload)
     if comments:
         background.add_task(_sync_page_comments, comments)
+    messages = page_messages(payload)
+    if messages:
+        background.add_task(_page_dm_keywords, messages)
     return {"ok": True}

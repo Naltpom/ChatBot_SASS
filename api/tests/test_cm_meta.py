@@ -13,6 +13,8 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -22,12 +24,16 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmAccountStat, CmComment, CmPost, CmTarget, CmVideo, FacebookPage, IgDeletionRequest, ThreadsAccount
+from src.models.cm import (CmAccountStat, CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmTarget, CmVideo, FacebookPage,
+                           IgDeletionRequest, ThreadsAccount)
+from src.routers import cm_meta
+from src.services import cm_inbox_actions as actions
 from src.services import cm_jobs
 from src.services import facebook_service as fb
 from src.services import meta_graph
 from src.services import threads_service as th
 from src.services.crypto import decrypt_secret, encrypt_secret
+from src.services.rate_limit import RateLimiter
 
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _user, mp4_bytes
@@ -662,3 +668,65 @@ async def test_facebook_text_photo_and_reel(pg_session, cmenv, metaenv):
         assert finish["video_state"] == "PUBLISHED" and finish["description"] == "Le clip"
         t = await _follow_until_done(pg_session, tid)
         assert t.status == "PUBLISHED" and t.url == "https://www.facebook.com/reel/vid1"
+
+
+# --------------------------------------------------------------------------
+# Webhook Messenger : réponses par mot-clé
+# --------------------------------------------------------------------------
+
+def _messenger(*events) -> bytes:
+    return json.dumps({"object": "page", "entry": [{"id": PAGE_A, "time": 1, "messaging": list(events)}]}).encode()
+
+
+def _msg(sender: str, recipient: str, mid: str, text: str = "je veux la BETA", **extra) -> dict:
+    return {"sender": {"id": sender}, "recipient": {"id": recipient}, "timestamp": int(time.time() * 1000),
+            "message": {"mid": mid, "text": text, **extra}}
+
+
+def test_page_messages_skip_echo_and_empty():
+    body = json.loads(_messenger(_msg("u1", PAGE_A, "m.1"), _msg(PAGE_A, "u2", "m.2", is_echo=True),
+                                 _msg("u3", PAGE_A, "m.3", text=""), _msg(PAGE_A, PAGE_A, "m.4"),
+                                 {"sender": {"id": "u1"}, "recipient": {"id": PAGE_A}, "read": {"watermark": 1}}))
+    got = cm_meta.page_messages(body)
+    assert [(e["page_id"], e["sender_id"], e["mid"], e["text"]) for e in got] == [(PAGE_A, "u1", "m.1", "je veux la BETA")]
+    assert got[0]["at"] is not None
+    assert cm_meta.page_messages({"object": "instagram", "entry": body["entry"]}) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_facebook_webhook_messenger_keyword_reply(pg_session, cmenv, metaenv, monkeypatch):
+    """Message Messenger avec le mot, règle « Auto » sur les messages privés : réponse par `dm_reply` ; écho ignoré ;
+    même message rejoué : pas de second envoi."""
+    @asynccontextmanager
+    async def same_session():
+        yield pg_session
+    monkeypatch.setattr(cm_meta, "AsyncSessionLocal", same_session)
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+    monkeypatch.setattr(actions, "reply_limiter", RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 300, 3600))
+    sent = []
+
+    async def send(tok, page_id, recipient, text_):
+        sent.append((tok, page_id, recipient, text_))
+        return "m.out"
+    monkeypatch.setattr(fb, "send_message", send)
+    u = await _user(pg_session, "a@t.dev")
+    page = await _page(pg_session, u)
+    pg_session.add(CmKeywordRule(owner_user_id=u.id, accounts=[f"facebook:{page.id}"], created_by_user_id=u.id,
+                                 words=["BETA"], messages=["Le lien"], auto=True, triggers=["dm"]))
+    await pg_session.commit()
+
+    async def post(body: bytes):
+        sig = "sha256=" + hmac.new(META_SECRET.encode(), body, hashlib.sha256).hexdigest()
+        r = await c.http.post("/api/cm/facebook/webhook", content=body,
+                              headers={"x-hub-signature-256": sig, "content-type": "application/json"})
+        assert r.status_code == 200 and r.json() == {"ok": True}
+
+    first = _messenger(_msg("u1", PAGE_A, "m.1"), _msg(PAGE_A, "u2", "m.2", is_echo=True))
+    async with Client(pg_session) as c:
+        await post(first)
+        await post(first)
+    assert sent == [("PAGEtokA", PAGE_A, "u1", "Le lien")]
+    rows = (await pg_session.execute(select(CmKeywordSend))).scalars().all()
+    assert [(x.platform, x.account_id, x.author_key, x.trigger, x.error) for x in rows] == [
+        ("facebook", page.id, "u1", "dm", None)]

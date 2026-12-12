@@ -111,8 +111,8 @@ const EN: Record<string, string> = {
   'Pour accepter, confirmez d’abord votre adresse e-mail : cela prouve que l’invitation vous est bien destinée.': 'To accept, first confirm your email address: it proves the invite is really meant for you.',
   'Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.': 'Give an editor, a client or a partner access to your accounts: you choose the accounts and what they can do. Or sort your accounts into groups (one per client) to filter the schedule and stats.',
   'Ou connectez un nouveau compte directement dans ce groupe :': 'Or connect a new account directly into this group:',
-  // Fusion cm du 01/12/2026 : une personne = un tiroir, groupes avec photo, titre et description
-  'Comptes Instagram de': 'Instagram accounts of',
+  // Une personne = un tiroir, groupes avec photo, titre et description
+  'Mots-clés des comptes de': 'Keywords of the accounts of',
   'Comptes de {name}': '{name}’s accounts',
   'quelqu’un': 'someone',
   '{email} a maintenant le niveau « {role} » sur {where}.': '{email} now has the “{role}” level on {where}.',

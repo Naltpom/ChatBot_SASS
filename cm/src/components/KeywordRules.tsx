@@ -1,7 +1,7 @@
 // Onglet Commentaires → Mot-clé : réponses automatiques par mot-clé (API /inbox/keyword-rules).
 // Une règle = des mots (BETA, bêta…), des variantes du message privé et de la réponse publique (une tirée au hasard
-// pour chaque personne), les comptes Instagram concernés, et « Auto ». Auto : envoyé dès que le commentaire arrive,
-// une seule fois par personne ; sinon, la liste des personnes à contacter en un clic (comme avant).
+// pour chaque personne), les comptes concernés, et « Auto ». Auto : envoyé dès que le commentaire arrive, une seule fois
+// par personne ; sinon, la liste des personnes à contacter en un clic.
 // Références (docs/CM.md « Références », fonction `references` de /config) : clés du tiroir ({url_music}…) dont chaque
 // publication a sa valeur (posée dans la fenêtre du Planning) ; citées dans les messages, sans valeur rien ne part.
 // Une règle peut aussi partir sur une étiquette posée (`flags`), une fois par personne ET par publication (`per_post`),
@@ -14,6 +14,7 @@ import {
   PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordPreview, type KeywordRule, type KeywordRuleIn,
   type KeywordSend, type RefKey, type RefKind,
 } from '../api'
+import type { Platform } from '../core/types.ts'
 import { getFlags, type Flag } from '../api/etiquettes'
 import { byVideo, CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
@@ -22,8 +23,12 @@ import { LiveCount } from './list'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
-import { can } from '../platforms'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
+import {
+  effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordErrorText, keywordGroups, keywordMembers, keywordProblemText,
+  keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers, selectionPlatforms,
+  type KeywordTargets, type KeywordTrigger,
+} from '../core/keyword-targets.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/references.ts'
 import { fmtDateTime } from '../format'
 import { t } from '../i18n'
@@ -65,6 +70,14 @@ function errText(e: unknown) {
   return ae?.data?.message || (typeof ae?.data?.detail === 'string' ? ae.data.detail : ae?.data?.detail?.message) || ae?.message || t('Erreur')
 }
 
+const platformName = (p: string) => PLATFORM_LABEL[p as Platform] ?? p
+const accountName = (a: Account) => `${a.name || a.username} · ${platformName(a.platform)}`
+
+function groupAccounts(targets: KeywordTargets | null, g: Group) {
+  const members = keywordMembers(targets, g)
+  return t('{n} compte(s) : {platforms}', { n: members.length, platforms: [...new Set(members.map(a => platformName(a.platform)))].join(', ') })
+}
+
 function legacy(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
 }
@@ -102,8 +115,8 @@ function Variants({ label, hint, items, onChange, max, rows, optional, onFocusAr
 
 type Field = 'messages' | 'publics' | 'publicsNew'
 
-function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatalog, onSave, onCancel }: {
-  org: number | null; rule: Partial<KeywordRule>; igAccounts: Account[]; groups: Group[]
+function RuleForm({ org, rule, targets, accounts, groups, refKeys, refsReady, flagCatalog, onSave, onCancel }: {
+  org: number | null; rule: Partial<KeywordRule>; targets: KeywordTargets; accounts: Account[]; groups: Group[]
   /** Références du tiroir (null : fonction fermée). */
   refKeys: RefKey[] | null
   /** Clés lues sans erreur : sinon (en cours de lecture, lecture en échec) pas de contrôle ici, le serveur décide. */
@@ -118,10 +131,17 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
   const [messages, setMessages] = useState<string[]>(rule.messages?.length ? rule.messages : [''])
   const [publics, setPublics] = useState<string[]>(rule.public_replies?.length ? rule.public_replies : [''])
   const [publicsNew, setPublicsNew] = useState<string[]>(rule.public_replies_new?.length ? rule.public_replies_new : [''])
-  // Toujours choisis (jamais « tous les comptes ») : un seul compte Instagram → coché d'office.
+  // Toujours choisis (jamais « tous les comptes ») : un seul compte → coché d'office.
   const [picked, setPicked] = useState<string[]>(rule.accounts?.length || rule.groups?.length ? rule.accounts || []
-    : igAccounts.length === 1 ? [accountKey(igAccounts[0])] : [])
+    : accounts.length === 1 ? [accountKey(accounts[0])] : [])
   const [pickedGroups, setPickedGroups] = useState<number[]>(rule.groups || [])
+  const [triggers, setTriggers] = useState<KeywordTrigger[]>(ruleTriggers(rule.triggers))
+  const platforms = selectionPlatforms(targets, picked, groups.filter(g => pickedGroups.includes(g.id)))
+  const showTriggers = keywordTriggers(targets, platforms).includes('dm')
+  // Cases masquées : une règle qui ne visait que les messages privés reçus revient aux commentaires.
+  const chosen = effectiveTriggers(targets, platforms, showTriggers ? triggers : ['comment'])
+  const needs = keywordTextNeeds(targets, platforms, chosen)
+  const dmPlatforms = platforms.filter(p => platformTriggers(targets, p).includes('dm')).map(platformName).join(', ')
   const [auto, setAuto] = useState(rule.auto ?? true)
   // « Par publication » : coché d'office dès qu'un message cite une référence (nouvelle règle, ou règle qui n'en citait
   // pas), tant qu'on n'y a pas touché.
@@ -130,9 +150,10 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
   const [err, setErr] = useState('')
   const [preview, setPreview] = useState(false)
   const list = words.split(/[,;\n]/).map(w => w.trim()).filter(Boolean)
-  const msgs = messages.map(m => m.trim()).filter(Boolean)
-  const pubs = publics.map(m => m.trim()).filter(Boolean)
-  const pubsNew = publicsNew.map(m => m.trim()).filter(Boolean)
+  const showNew = needs.channels.dm !== 'unused' && needs.channels.public !== 'unused'
+  const msgs = needs.channels.dm === 'unused' ? [] : messages.map(m => m.trim()).filter(Boolean)
+  const pubs = needs.channels.public === 'unused' ? [] : publics.map(m => m.trim()).filter(Boolean)
+  const pubsNew = showNew ? publicsNew.map(m => m.trim()).filter(Boolean) : []
   const texts = [...msgs, ...pubs, ...pubsNew]
   const usesRefs = refKeysOf(texts).length > 0
   const hadRefs = (rule.references?.length ?? 0) > 0
@@ -155,7 +176,9 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
   }
   const focusOn = (field: Field, index: number, el: HTMLTextAreaElement) => { last.current = { field, index, el } }
   const insert = (key: string) => {
-    const { field, index } = last.current
+    const shown: Record<Field, boolean> = { messages: needs.channels.dm !== 'unused', publics: needs.channels.public !== 'unused', publicsNew: showNew }
+    const field = shown[last.current.field] ? last.current.field : (Object.keys(shown) as Field[]).find(f => shown[f]) ?? last.current.field
+    const index = field === last.current.field ? last.current.index : 0
     const el = last.current.el?.isConnected ? last.current.el : null
     const [items, set] = fields[field]
     const cur = (items.length ? items : [''])
@@ -171,14 +194,15 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
       e.preventDefault()
       if (!list.length && !flags.length) return setErr(flagCatalog ? t('Écrivez au moins un mot ou choisissez une étiquette.') : t('Écrivez au moins un mot.'))
       if (list.length > MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: MAX_WORDS }))
-      if (!msgs.length) return setErr(t('Écrivez le message privé.'))
+      const problem = keywordRuleProblem(targets, { accounts: picked, groups: groups.filter(g => pickedGroups.includes(g.id)), triggers: chosen,
+                                                    messages: msgs, public_replies: pubs, auto })
+      if (problem) return setErr(keywordProblemText(problem, t))
       const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
-      if (!picked.length && !pickedGroups.length) return setErr(t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.'))
       setErr(''); setBusy(true)
       try {
         await onSave({ words: list, match, ...(flagsChanged ? { flags } : {}), per_post: perPost, messages: msgs, public_replies: pubs, public_replies_new: pubsNew, auto,
-                       accounts: picked, groups: pickedGroups })
+                       accounts: picked, groups: pickedGroups, triggers: chosen })
       } catch (ex) { setErr(refErrText(ex)) } finally { setBusy(false) }
     }}>
       <label className="field">{t('Mots écrits en commentaire')}{flagCatalog && <span className="muted tiny"> · {t('facultatif avec une étiquette')}</span>}
@@ -211,6 +235,41 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
           </div>
         </fieldset>
       )}
+      <fieldset className="col" style={{ gap: 2 }}>
+        <legend>{t('Où ce mot-clé s’applique')}</legend>
+        <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</p>
+        {groups.length > 0 && <span className="tiny strong" style={{ marginTop: 4 }}>{t('Groupes de comptes')}</span>}
+        {groups.map(g => (
+          <label key={`g${g.id}`} className="check small">
+            <input type="checkbox" checked={pickedGroups.includes(g.id)} onChange={e => setPickedGroups(p => (e.target.checked ? [...p, g.id] : p.filter(x => x !== g.id)))} />
+            <span>{g.name} <span className="muted tiny">· {groupAccounts(targets, g)}</span></span>
+          </label>
+        ))}
+        {accounts.length > 0 && <span className="tiny strong" style={{ marginTop: 4 }}>{t('Comptes')}</span>}
+        {accounts.map(a => {
+          const k = accountKey(a)
+          return (
+            <label key={k} className="check small">
+              <input type="checkbox" checked={picked.includes(k)} onChange={e => setPicked(p => (e.target.checked ? [...p, k] : p.filter(x => x !== k)))} />
+              <span>{accountName(a)}</span>
+            </label>
+          )
+        })}
+      </fieldset>
+      {showTriggers && (
+        <fieldset className="col" style={{ gap: 2 }}>
+          <legend>{t('Ce qui déclenche ce mot-clé')}</legend>
+          {(['comment', 'dm'] as const).map(tr => (
+            <label key={tr} className="check small">
+              <input type="checkbox" checked={triggers.includes(tr)} onChange={e => setTriggers(p => (e.target.checked ? [...p, tr] : p.filter(x => x !== tr)))} />
+              {tr === 'comment'
+                ? <span>{t('Commentaires')}</span>
+                : <span>{t('Messages privés reçus')}<br /><span className="muted tiny">{t('Réponse en message privé, avec « Envoyer automatiquement » seulement, sur : {platforms}.', { platforms: dmPlatforms })}</span></span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {!platforms.length ? <p className="tiny muted" style={{ margin: 0 }}>{t('Choisissez d’abord les comptes : les messages à écrire en dépendent.')}</p> : (
       <div className="col" style={{ gap: 4 }}>
         <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }} role="group" aria-label={t('Insérer dans le message')}>
           <span className="tiny muted">{t('Insérer :')}</span>
@@ -221,37 +280,28 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
         </div>
         {refsOn && !(refKeys || []).length && <span className="tiny muted">{t('Pas encore de référence : créez-en une dans « Références » ci-dessus (par exemple le lien de chaque vidéo).')}</span>}
       </div>
-      <Variants label={t('Message privé')}
-                hint={refsOn
-                  ? t('{pseudo} = la personne ; {url_music}… = valeur de la publication (Références) : sans valeur, rien n’est envoyé. Plusieurs variantes : une est tirée au hasard pour chaque personne.')
-                  : t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')}
-                items={messages} onChange={setMessages} max={1000} rows={3} onFocusArea={(index, el) => focusOn('messages', index, el)} />
-      <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
-                items={publics} onChange={setPublics} max={300} rows={2} optional onFocusArea={(index, el) => focusOn('publics', index, el)} />
-      <Variants label={t('Réponse publique pour un premier contact')}
-                hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
-                items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional onFocusArea={(index, el) => focusOn('publicsNew', index, el)} />
-      <fieldset className="col" style={{ gap: 2 }}>
-        <legend>{t('Où ce mot-clé s’applique')}</legend>
-        <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</p>
-        {groups.length > 0 && <span className="tiny strong" style={{ marginTop: 4 }}>{t('Groupes de comptes')}</span>}
-        {groups.map(g => (
-          <label key={`g${g.id}`} className="check small">
-            <input type="checkbox" checked={pickedGroups.includes(g.id)} onChange={e => setPickedGroups(p => (e.target.checked ? [...p, g.id] : p.filter(x => x !== g.id)))} />
-            <span>{g.name} <span className="muted tiny">· {t('{n} compte(s) Instagram', { n: g.accounts.filter(a => can(a.platform, 'keywordReplies')).length })}</span></span>
-          </label>
-        ))}
-        <span className="tiny strong" style={{ marginTop: 4 }}>{t('Comptes Instagram')}</span>
-        {igAccounts.map(a => {
-          const k = accountKey(a)
-          return (
-            <label key={k} className="check small">
-              <input type="checkbox" checked={picked.includes(k)} onChange={e => setPicked(p => (e.target.checked ? [...p, k] : p.filter(x => x !== k)))} />
-              <span>{a.name || a.username}</span>
-            </label>
-          )
-        })}
-      </fieldset>
+      )}
+      {needs.channels.dm !== 'unused' && (
+        <Variants label={t('Message privé')}
+                  hint={refsOn
+                    ? t('{pseudo} = la personne ; {url_music}… = valeur de la publication (Références) : sans valeur, rien n’est envoyé. Plusieurs variantes : une est tirée au hasard pour chaque personne.')
+                    : t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')}
+                  items={messages} onChange={setMessages} max={1000} rows={3} optional={needs.channels.dm === 'optional'}
+                  onFocusArea={(index, el) => focusOn('messages', index, el)} />
+      )}
+      {needs.channels.public !== 'unused' && (
+        <Variants label={t('Réponse publique sous le commentaire')}
+                  hint={needs.channels.dm === 'unused'
+                    ? t('Par exemple « @{pseudo} merci, le lien est dans la description ! ».')
+                    : t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
+                  items={publics} onChange={setPublics} max={300} rows={2} optional={needs.channels.public === 'optional'}
+                  onFocusArea={(index, el) => focusOn('publics', index, el)} />
+      )}
+      {showNew && (
+        <Variants label={t('Réponse publique pour un premier contact')}
+                  hint={t('La personne ne vous a jamais écrit : le réseau range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
+                  items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional onFocusArea={(index, el) => focusOn('publicsNew', index, el)} />
+      )}
       <label className="check small">
         <input type="checkbox" checked={perPost} onChange={e => setPerPostChoice(e.target.checked)} />
         <span><b>{t('Une fois par personne et par publication')}</b><br />
@@ -260,7 +310,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
       <label className="check small">
         <input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)} />
         <span><b>{t('Envoyer automatiquement')}</b><br />
-          <span className="muted tiny">{t('Dès que le commentaire arrive, une seule fois par personne, dans les 7 jours qu’Instagram autorise. Sinon, vous envoyez vous-même depuis la liste.')}</span></span>
+          <span className="muted tiny">{t('Dès que le commentaire arrive, une seule fois par personne, dans les 7 jours qui suivent le commentaire. Sinon, vous envoyez vous-même depuis la liste.')}</span></span>
       </label>
       {err && <Msg kind="err">{err}</Msg>}
       {preview && rule.id && <Preview org={org} ruleId={rule.id} saved />}
@@ -332,8 +382,8 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
     <ul className="col" style={{ gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
       {rows.map(r => (
         <li key={r.id} className="small">
-          <b>@{r.author}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
-          {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {r.error}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
+          <b>{r.trigger === 'dm' ? t('Message privé reçu') : `@${r.author}`}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
+          {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {keywordErrorText(r.error, t)}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
           {!r.error && r.first_contact === true && <span className="tiny muted"> · {t('premier contact (demandes de messages)')}</span>}
           {!r.error && r.first_contact === false && <span className="tiny muted"> · {t('conversation déjà ouverte')}</span>}
           {r.comment && <div className="tiny muted ellipsis">« {r.comment} »</div>}
@@ -358,8 +408,8 @@ function Peek({ label, items, empty }: { label: string; items: string[]; empty?:
 const ruleName = (rule: KeywordRule, catalog: Flag[] | null) =>
   (rule.words.length ? rule.words : (rule.flags || []).map(k => flagName(k, catalog))).join(', ')
 
-function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAccounts, editGroups, refKeys, refsReady, flagCatalog, selected, onSelect, onChanged }: {
-  org: number | null; rule: KeywordRule; canEdit: boolean; igAccounts: Account[]; groups: Group[]
+function RuleCard({ org, rule, canEdit: canEditPage, targets, accounts, groups, editAccounts, editGroups, refKeys, refsReady, flagCatalog, selected, onSelect, onChanged }: {
+  org: number | null; rule: KeywordRule; canEdit: boolean; targets: KeywordTargets | null; accounts: Account[]; groups: Group[]
   editAccounts: Account[]; editGroups: Group[]; refKeys: RefKey[] | null; refsReady: boolean; flagCatalog: Flag[] | null; selected: boolean
   onSelect: () => void; onChanged: (r: KeywordRule | null) => void
 }) {
@@ -370,12 +420,12 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
   const [preview, setPreview] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [err, setErr] = useState('')
-  if (edit) return <RuleForm org={org} rule={rule} igAccounts={editAccounts} groups={editGroups} refKeys={refKeys} refsReady={refsReady} flagCatalog={flagCatalog}
+  if (edit && targets) return <RuleForm org={org} rule={rule} targets={targets} accounts={editAccounts} groups={editGroups} refKeys={refKeys} refsReady={refsReady} flagCatalog={flagCatalog}
                              onCancel={() => setEdit(false)}
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
   const where = [
     ...rule.groups.map(id => groups.find(g => g.id === id)).filter(g => g !== undefined).map(g => t('Groupe « {g} »', { g: g.name })),
-    ...rule.accounts.map(k => igAccounts.find(a => accountKey(a) === k)).filter(a => a !== undefined).map(a => a.name || a.username || ''),
+    ...rule.accounts.map(k => accounts.find(a => accountKey(a) === k)).filter(a => a !== undefined).map(accountName),
   ]
   return (
     <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: ruleName(rule, flagCatalog) })}>
@@ -385,6 +435,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
           {(rule.flags || []).map(k => <span key={`f-${k}`} className="chip chip-sm" title={t('Étiquette qui déclenche aussi ce mot-clé')}><Icon name="tag" size={12} />{flagName(k, flagCatalog)}</span>)}
           {rule.match === 'exact' && <span className="chip chip-sm">{t('commentaire exact')}</span>}
           {rule.per_post && <span className="chip chip-sm">{t('par publication')}</span>}
+          {ruleTriggers(rule.triggers).includes('dm') && <span className="chip chip-sm">{t('messages privés reçus')}</span>}
         </span>
         <label className={`check small${canEdit ? '' : ' disabled'}`} style={{ paddingTop: 0, minHeight: 0, alignItems: 'center' }}>
           <input type="checkbox" checked={rule.auto} disabled={!canEdit}
@@ -394,7 +445,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
       </div>
       <div className="col" style={{ gap: 6 }}>
         <Peek label={t('Où')} items={where} empty={t('aucun compte choisi')} />
-        <Peek label={t('Messages privés')} items={rule.messages} />
+        <Peek label={t('Messages privés')} items={rule.messages} empty={t('aucun')} />
         <Peek label={t('Réponses publiques (conversation ouverte)')} items={rule.public_replies} empty={t('aucune')} />
         <Peek label={t('Réponses publiques (premier contact)')} items={rule.public_replies_new} empty={rule.public_replies.length ? t('les mêmes') : t('aucune')} />
       </div>
@@ -408,7 +459,7 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
         <button type="button" className={`btn btn-sm${selected ? ' btn-primary' : ''}`} onClick={onSelect}><Icon name="users" size={16} />{t('À contacter')}</button>
         <button type="button" className="btn btn-sm btn-ghost" aria-expanded={preview} onClick={() => setPreview(p => !p)}><Icon name="eye" size={16} />{t('Aperçu')}</button>
         {(rule.sent > 0 || rule.failed > 0) && <button type="button" className="btn btn-sm btn-ghost" aria-expanded={hist} onClick={() => setHist(h => !h)}><Icon name="clock" size={16} />{t('Historique')}</button>}
-        {canEdit && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEdit(true)}><Icon name="edit" size={16} />{t('Modifier')}</button>}
+        {canEdit && targets && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEdit(true)}><Icon name="edit" size={16} />{t('Modifier')}</button>}
         {canEdit && !confirm && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setConfirm(true)}><Icon name="trash" size={16} />{t('Supprimer')}</button>}
         {confirm && (
           <span className="row-nw" style={{ gap: 6 }}>
@@ -426,23 +477,30 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
 
 export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const { accounts: mine, groups: allGroups } = useSession()
-  // Comptes à réponses par mot-clé (capacité `keywordReplies` : Instagram).
-  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
-  // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
-  // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
-  const spaces = drawerChoices(ig)
+  // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
+  const [targets, setTargets] = useState<KeywordTargets | null>(null)
+  // Capacités par réseau, les mêmes pour chaque personne : gardées d'une personne à l'autre pour ne pas vider la liste.
+  const [caps, setCaps] = useState<KeywordTargets | null>(null)
+  const [targetsErr, setTargetsErr] = useState('')
+  const [targetsTry, setTargetsTry] = useState(0)
+  const kw = keywordCapableAccounts(caps, mine)
+  // Les mots-clés appartiennent à une personne : celle des comptes (null = moi, -N = la personne N qui me partage un
+  // groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
+  const spaces = drawerChoices(kw)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
   const spacesChanged = useChanged(spaces.map(d => d.org).join(','))
   if (spacesChanged && spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org)
-  const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
-  // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
-  const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
+  const kwHere = kw.filter(a => (a.org_id ?? null) === org)
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && keywordMembers(caps, g).length > 0)
   const orgChanged = useChanged(org)
   if (orgChanged) setTargets(null)
-  useEffect(() => { getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] })) }, [org])
-  const editAccounts = igHere.filter(a => targets?.accounts.includes(accountKey(a)))
-  const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
+  useEffect(() => {
+    getKeywordTargets(org)
+      .then(r => { setTargets(r); setTargetsErr(''); setCaps({ accounts: [], groups: [], platforms: r.platforms ?? {} }) })
+      .catch(e => { setTargets({ accounts: [], groups: [] }); setTargetsErr(errText(e)) })
+  }, [org, targetsTry])
+  const editAccounts = keywordAccounts(targets, kwHere)
+  const editGroups = keywordGroups(targets, groupsHere)
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
   const [err, setErr] = useState('')
@@ -470,15 +528,31 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const refsReady = refsOn && refKeys !== null && !refsErr
   const formFlags = flagsOn ? flagCatalog || [] : null
   const rule = rules?.find(r => r.id === sel) || null
-  if (!ig.length) return <Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty>
+  if (!caps) {
+    if (!targetsErr) return <Skeleton h={90} n={2} />
+    return (
+      <div className="col" style={{ gap: 8 }}>
+        <Msg kind="err">{targetsErr}</Msg>
+        <button type="button" className="btn" onClick={() => setTargetsTry(n => n + 1)}>{t('Réessayer')}</button>
+      </div>
+    )
+  }
+  const kwPlatforms = Object.keys(caps.platforms ?? {}).filter(p => platformTriggers(caps, p).length > 0).map(platformName).join(', ')
+  if (!kw.length) {
+    return (
+      <Empty title={t('Aucun compte compatible')} icon="comment">
+        {kwPlatforms ? t('Les réponses par mot-clé concernent : {platforms}.', { platforms: kwPlatforms }) : t('Aucun réseau ne propose les réponses par mot-clé pour l’instant.')}
+      </Empty>
+    )
+  }
   const change = (id: number, r: KeywordRule | null) => setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id)))
   return (
     <div className="col" style={{ gap: 12 }}>
       <p className="small muted" style={{ margin: 0 }}>
-        {t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}
+        {t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé si le réseau le permet, et une réponse publique sous son commentaire. Une seule fois par personne.')}
       </p>
       {spaces.length > 1 && (
-        <select className="select" aria-label={t('Comptes Instagram de')} value={org ?? ''} onChange={e => setOrg(e.target.value ? Number(e.target.value) : null)}>
+        <select className="select" aria-label={t('Mots-clés des comptes de')} value={org ?? ''} onChange={e => setOrg(e.target.value ? Number(e.target.value) : null)}>
           {spaces.map(d => <option key={d.org ?? ''} value={d.org ?? ''}>{d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })}</option>)}
         </select>
       )}
@@ -487,12 +561,12 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
       {err && <Msg kind="err">{err}</Msg>}
       {!rules && !err && <Skeleton h={90} n={2} />}
       {rules?.map(r => (
-        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups}
+        <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} targets={targets} accounts={kwHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups}
                   refKeys={formRefs} refsReady={refsReady} flagCatalog={formFlags} selected={r.id === sel}
                   onSelect={() => setSel(r.id)} onChanged={n => { change(r.id, n); if (!n && sel === r.id) setSel(null); loadRefs() }} />
       ))}
-      {rules && canCreate && (adding ? (
-        <RuleForm org={org} igAccounts={editAccounts} groups={editGroups} refKeys={formRefs} refsReady={refsReady} flagCatalog={formFlags} onCancel={() => setAdding(false)}
+      {rules && targets && canCreate && (adding ? (
+        <RuleForm org={org} targets={targets} accounts={editAccounts} groups={editGroups} refKeys={formRefs} refsReady={refsReady} flagCatalog={formFlags} onCancel={() => setAdding(false)}
                   rule={rules.length ? {} : { words: [legacy('cm.kw', '')].filter(Boolean), messages: [legacy('cm.kw.msg', '')].filter(Boolean) }}
                   onSave={async b => { const r = await createKeywordRule(org, b); setRules(rs => [...(rs || []), r]); setSel(r.id); setAdding(false); loadRefs() }} />
       ) : (
@@ -523,7 +597,7 @@ function People({ org, rule, canEdit, flagCatalog }: { org: number | null; rule:
     <section className="col" style={{ gap: 10 }} aria-label={t('Personnes à contacter')}>
       <h2 style={{ fontSize: 17, margin: '8px 0 0' }}>{t('À contacter pour « {w} »', { w: ruleName(rule, flagCatalog) })}</h2>
       <p className="tiny muted" style={{ margin: 0 }}>
-        {t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}
+        {t('Ceux qui ont écrit le mot et n’ont pas encore reçu de réponse. Réponse possible 7 jours après le commentaire ; sinon copiez le message et répondez depuis le réseau.')}
       </p>
       {err && <Msg kind="err">{err}</Msg>}
       <LiveCount n={rows.length} what={t('personnes')} />

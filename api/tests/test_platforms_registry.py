@@ -233,6 +233,28 @@ def test_capabilities_have_methods(adapter):
         assert _overrides(adapter, "parse_signed_request")
 
 
+@pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)
+def test_keyword_flags_match_methods(adapter):
+    """Capacités de réponse déduites des méthodes redéfinies, jamais posées à la main."""
+    assert adapter.supports_comment_reply == _overrides(adapter, "reply_comment")
+    assert adapter.supports_dm_reply == _overrides(adapter, "dm_reply")
+    assert adapter.supports_private_reply == _overrides(adapter, "private_reply")
+    comment = adapter.has_inbox and (_overrides(adapter, "reply_comment") or _overrides(adapter, "private_reply"))
+    dm = _overrides(adapter, "dm_reply") and adapter.pushes_dm
+    assert adapter.keyword_triggers == tuple(t for t, on in (("comment", comment), ("dm", dm)) if on)
+    assert tuple(adapter.keyword_replies) == adapter.keyword_triggers
+    if comment:
+        assert ("public" in adapter.keyword_replies["comment"]) == _overrides(adapter, "reply_comment")
+        assert ("dm" in adapter.keyword_replies["comment"]) == _overrides(adapter, "private_reply")
+    if dm:
+        assert adapter.keyword_replies["dm"] == ("dm",)
+    # Une réponse a sa fenêtre déclarée ; un message privé reçu suppose la messagerie de la boîte.
+    assert (adapter.private_reply_window is not None) == _overrides(adapter, "private_reply")
+    assert (adapter.dm_reply_window is not None) == _overrides(adapter, "dm_reply")
+    if _overrides(adapter, "dm_reply"):
+        assert adapter.supports_dm
+
+
 def test_unique_names_and_models():
     assert len(set(platforms.NAMES)) == len(platforms.NAMES)
     assert len({a.model for a in platforms.ALL}) == len(platforms.ALL)

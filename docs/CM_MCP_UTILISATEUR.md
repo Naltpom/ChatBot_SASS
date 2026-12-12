@@ -254,7 +254,7 @@ de la route.
 | `community_list_conversations` | `account` (`instagram:id` ou `facebook:id`) | `conversations [{id, with, with_id, updated_at, last, last_from_me}]` | `GET /inbox/conversations` |
 | `community_get_conversation` | `account`, `conversation_id` | `messages`, `can_write`, `seen_at` | `GET /inbox/conversations/{id}` |
 | `community_list_flags` | `account`, `status` (active\|proposed\|archived\|all) | `flags [{key, label, kind, reply_mode, accounts, groups, status, system, owner, mine…}]` (étiquettes système une fois) | `GET /flags?org_id=` par tiroir |
-| `community_list_keyword_rules` | | `rules […, owner, mine]` | `GET /inbox/keyword-rules?org_id=` par tiroir |
+| `community_list_keyword_rules` | | `rules […, triggers, owner, mine]`, `targets [{accounts, groups, platforms {plateforme: {triggers, replies}}, owner, mine}]` (comptes et groupes qu'une règle peut viser, déclencheurs et canaux de chaque plateforme) | `GET /inbox/keyword-rules?org_id=` et `GET /inbox/keyword-targets?org_id=` par tiroir |
 
 Toutes les routes sont sous `/api/cm/`. `content_post_kinds` retire les natures (`kind_*`) et les réseaux
 (`platform_*`) fermés à la personne au canal mcp, et une nature qui n'a plus de réseau : `GET /config` les calcule au
@@ -418,7 +418,7 @@ refusés par la route, comme dans l'app.
 | `community_remove_flag` | `comment_id`, `key` | le commentaire | `DELETE /inbox/comments/{id}/flags/{key}` | idempotent |
 | `community_confirm_flag` | `comment_id`, `key` | le commentaire | `POST /inbox/comments/{id}/flags/{key}/confirm` | idempotent |
 | `community_flags_batch` | `items [{comment_id, flags, none}]` (1-200) | `results [{comment_id, ok, error, flags}]` | `POST /inbox/comments/flags/batch` | idempotent |
-| `community_create_keyword_rule` | `messages`, `words`, `flags`, `match` (word\|exact), `per_post`, `public_replies`, `public_replies_new`, `accounts` (`instagram:id`), `groups`, `auto` | la règle, `owner`, `mine` | `POST /inbox/keyword-rules?org_id=` | |
+| `community_create_keyword_rule` | `words`, `flags`, `match` (word\|exact), `per_post`, `triggers` (comment\|dm, défaut comment), `messages`, `public_replies`, `public_replies_new`, `accounts` (« plateforme:id » de `targets[].accounts`), `groups`, `auto` | la règle, `owner`, `mine` | `POST /inbox/keyword-rules?org_id=` (refus `unknown_trigger`, `unsupported_trigger`, `public_missing`, `dm_missing`, `dm_needs_auto`, `dm_plain_missing`) | |
 | `community_update_keyword_rule` | `rule_id` et les champs à changer | la règle, `owner`, `mine` | `PATCH /inbox/keyword-rules/{id}?org_id=` | idempotent |
 | `community_delete_keyword_rule` | `rule_id` | `ok` | `DELETE /inbox/keyword-rules/{id}?org_id=` | destructif |
 | `community_send_message` | `account` (`instagram:id` ou `facebook:id`), `conversation_id`, `recipient_id` (`with_id`), `text` (≤ 1000) | `ok`, `message_id` | `POST /inbox/conversations/{id}/send` | monde ouvert |

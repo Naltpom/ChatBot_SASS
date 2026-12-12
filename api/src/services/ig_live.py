@@ -23,6 +23,7 @@ from src.core.time import utcnow
 from src.models.cm import IG_MODE_API, InstagramAccount
 from src.services import cm_events, cm_keywords
 from src.services import cm_inbox as inbox
+from src.services.platforms.instagram import own_ids
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")
@@ -123,12 +124,15 @@ async def record_dm_received(events: list[dict]) -> None:
     """`community.dm.received` par message reçu et compte Instagram connecté en mode API qui le reçoit (un même
     compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur, mid et `at` (heure du message, sinon
     heure de réception), jamais le texte (tâche de fond après la réponse à Meta). Le mid Instagram, trop long pour la
-    colonne dedup, y est réduit à son empreinte."""
+    colonne dedup, y est réduit à son empreinte. Puis réponses par mot-clé (`cm_keywords.on_dm`), texte en mémoire
+    seulement."""
     if not events:
         return
-    received_at = utcnow().isoformat()
+    received = utcnow()
+    received_at = received.isoformat()
     ig_ids = {ev["ig_id"] for ev in events}
     acc_ids: list[int] = []
+    replies: list[tuple] = []
     async with AsyncSessionLocal() as db:
         try:
             accs = (await db.execute(select(InstagramAccount).where(
@@ -136,6 +140,12 @@ async def record_dm_received(events: list[dict]) -> None:
                 or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids)))
                 .order_by(InstagramAccount.id))).scalars().all()
             acc_ids = [a.id for a in accs]
+            for ev in events:
+                for acc in accs:
+                    own = own_ids(acc)
+                    if ev["ig_id"] in own and ev.get("sender_id") and ev["sender_id"] not in own:
+                        at = datetime.fromisoformat(ev["at"]) if ev.get("at") else received
+                        replies.append((acc.id, ev["sender_id"], ev.get("text"), ev["mid"], at))
             for ev in events:
                 for acc in accs:
                     if ev["ig_id"] not in (acc.ig_user_id, acc.ig_app_user_id):
@@ -151,6 +161,7 @@ async def record_dm_received(events: list[dict]) -> None:
                 await db.rollback()
             logger.warning("Instagram : événements de message reçu non enregistrés (%d messages, comptes %s) : %s",
                            len(events), acc_ids, type(exc).__name__)
+        await cm_keywords.on_dm_events(db, "instagram", replies)
 
 
 def comment_ids(payload: dict) -> set[str]:
@@ -182,7 +193,7 @@ async def sync_comments(ig_ids: set[str]) -> None:
         # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
         if acc_ids:
             try:
-                await cm_keywords.auto_due(db, account_ids=set(acc_ids))
+                await cm_keywords.auto_due(db, account_ids={("instagram", i) for i in acc_ids})
             except Exception as exc:  # noqa: BLE001
                 await db.rollback()
                 logger.info("Instagram : réponses par mot-clé non envoyées : %s", type(exc).__name__)

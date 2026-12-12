@@ -31,6 +31,7 @@ import { useChanged } from '../../lib/hooks'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
+import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../core/keyword-targets.ts'
 
 export type CommentsView = 'todo' | 'keyword' | 'messages'
 type Tab = CommentsView
@@ -178,19 +179,17 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const listStyle = useListStyle()
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
-  // Réponses par mot-clé : plateformes `keywordReplies` du registre partagé (Instagram).
-  // Littéral gardé : le libellé « Comptes Instagram de » plus bas (message traduit tel quel, comme sur le site).
-  const ig = mine.filter(a => can(a.platform, 'keywordReplies'))
-  // Les mots-clés appartiennent à une personne : celle des comptes Instagram (null = moi, -N = la personne N qui me
+  const [targets, setTargets] = useState<KeywordTargets | null>(null)
+  const capable = keywordCapableAccounts(targets, mine)
+  // Les mots-clés appartiennent à une personne : celle des comptes (null = moi, -N = la personne N qui me
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
-  const spaces = drawerChoices(ig)
+  const spaces = drawerChoices(capable)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
   const spacesChanged = useChanged(spaces.map(d => d.org).join(','))
   if (spacesChanged && spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org)
-  const igHere = ig.filter(a => (a.org_id ?? null) === org)
-  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
+  const capableHere = capable.filter(a => (a.org_id ?? null) === org)
+  const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && keywordMembers(targets, g).length > 0)
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
-  const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
   const [err, setErr] = useState('')
   const [sel, setSel] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
@@ -198,10 +197,10 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   if (rulesChanged) setErr('')
   useEffect(() => {
     getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
-    getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] }))
+    getKeywordTargets(org).then(setTargets).catch(e => { setTargets(x => ({ accounts: [], groups: [], platforms: x?.platforms })); setErr(errText(e)) })
   }, [org, tick])
-  const editAccounts = igHere.filter(a => targets?.accounts.includes(`${a.platform}:${a.id}`))
-  const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
+  const editAccounts = keywordAccounts(targets, capableHere)
+  const editGroups = keywordGroups(targets, groupsHere)
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
   const add = useAddRule(org, r => { setRules(rs => [...(rs || []), r]); setSel(r.id) })
   const rule = rules?.find(r => r.id === sel) || null
@@ -214,7 +213,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const groups = rule ? byVideo(rows) : []
   const drafts = useCommentDrafts()
   const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
-  if (!ig.length) return <List data={[] as Comment[]} renderItem={() => null} contentContainerStyle={listStyle} ListHeaderComponent={<View style={{ gap: space.md }}>{top}<Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty></View>} />
+  if (!capable.length) return <List data={[] as Comment[]} renderItem={() => null} contentContainerStyle={listStyle} ListHeaderComponent={<View style={{ gap: space.md }}>{top}{targets ? <Empty title={t('Aucun compte compatible')} icon="comment">{t('Les réponses par mot-clé concernent les réseaux où Chapote peut répondre aux commentaires.')}</Empty> : <Skeleton h={120} n={2} />}</View>} />
   return (
     <List
       data={groups}
@@ -228,14 +227,14 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
       ListHeaderComponent={
         <View style={headStyle(!!rule)}>
           {top}
-          <Txt small muted>{t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
+          <Txt small muted>{t('Quand quelqu’un écrit l’un des mots, il reçoit votre message en privé si le réseau le permet, puis votre réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
           {spaces.length > 1 ? (
-            <ChipRow label={t('Comptes Instagram de')}>{spaces.map(d => <Chip key={d.org ?? 'perso'} label={d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })} selected={d.org === org} onPress={() => setOrg(d.org)} />)}</ChipRow>
+            <ChipRow label={t('Comptes de')}>{spaces.map(d => <Chip key={d.org ?? 'perso'} label={d.mine ? t('Mes comptes') : t('Comptes de {name}', { name: d.owner || t('quelqu’un') })} selected={d.org === org} onPress={() => setOrg(d.org)} />)}</ChipRow>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {!rules && !err ? <Skeleton h={120} n={2} /> : null}
           {(rules || []).map(r => (
-            <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} igAccounts={igHere} groups={groupsHere} editAccounts={editAccounts} editGroups={editGroups}
+            <RuleCard key={r.id} org={org} rule={r} canEdit={canEdit} accounts={capableHere} groups={groupsHere} targets={targets} editAccounts={editAccounts} editGroups={editGroups}
               selected={r.id === sel} onSelect={() => setSel(r.id)} onChanged={n => change(r.id, n)} />
           ))}
           {rules && canCreate ? <Button icon="plus" title={t('Ajouter un mot-clé')} style={{ alignSelf: 'flex-start' }} onPress={() => add.setOpen(true)} /> : null}
@@ -244,11 +243,11 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
           {rule ? (
             <View style={{ gap: space.xs, marginTop: space.sm }}>
               <Txt bold>{t('À contacter pour « {w} »', { w: ruleName(rule) })}</Txt>
-              <Txt small muted>{t('Ceux qui ont écrit le mot et n’ont pas encore reçu de message. Réponse privée possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation Instagram.')}</Txt>
+              <Txt small muted>{t('Ceux qui ont écrit le mot et n’ont pas encore reçu de réponse. Réponse possible 7 jours après le commentaire ; sinon copiez le message et ouvrez la conversation dans l’app du réseau.')}</Txt>
               {people ? <Txt small muted>{rows.length > 1 ? t('{n} personnes', { n: rows.length }) : t('{n} personne', { n: rows.length })}</Txt> : null}
             </View>
           ) : null}
-          <RuleSheet visible={add.open} rule={{}} igAccounts={editAccounts} groups={editGroups} onClose={() => add.setOpen(false)} onSave={add.save} />
+          <RuleSheet visible={add.open} rule={{}} accounts={editAccounts} groups={editGroups} targets={targets} onClose={() => add.setOpen(false)} onSave={add.save} />
         </View>
       }
       ListEmptyComponent={

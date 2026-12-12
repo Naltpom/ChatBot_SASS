@@ -102,9 +102,9 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
         assert (await h2.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"auto": False})).status_code == 404
         assert (await h2.get(f"/api/cm/inbox/keyword?rule_id={rule['id']}")).status_code == 404
         h = c.as_(u)
-    await kw.auto_due(pg_session, account_ids={acc.id + 1000})          # webhook d'un autre compte : rien
+    await kw.auto_due(pg_session, account_ids={("instagram", acc.id + 1000)})          # webhook d'un autre compte : rien
     assert sent == []
-    await kw.auto_due(pg_session, account_ids={acc.id})                 # webhook de ce compte : envoi immédiat
+    await kw.auto_due(pg_session, account_ids={("instagram", acc.id)})                 # webhook de ce compte : envoi immédiat
     privates = [x for x in sent if x[0] == "private"]
     assert sorted(x[1] for x in privates) == ["c1", "c3"]
     assert ("private", "c3", "Salut tom ! Le lien : https://cm.chapote.fr") in sent
@@ -167,7 +167,7 @@ async def test_auto_without_messages_permission_goes_to_routine(pg_session, cmen
     await pg_session.refresh(c1)
     assert c1.pending_action["type"] == "private_reply" and c1.pending_action["via"] == f"rule:{rid}"
     assert c1.pending_action["text"] == "lien" and c1.status == "new"
-    assert acc.id in await kw.auto_accounts(pg_session)
+    assert ("instagram", acc.id) in await kw.auto_accounts(pg_session)
 
 
 @pytest.mark.real_db
@@ -256,14 +256,16 @@ async def test_shared_access_sees_and_edits_keywords_with_permission(pg_session,
         assert (await t.delete(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}")).status_code == 403
         assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r2['id']}?org_id={org}", json={"auto": False})).status_code == 404
         assert (await t.get(f"/api/cm/inbox/keyword?rule_id={r2['id']}&org_id={org}")).status_code == 404
-        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [], "groups": []}
+        got = (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json()
+        assert {k: got[k] for k in ("accounts", "groups")} == {"accounts": [], "groups": []}
         assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "accounts": [f"instagram:{pro.id}"]})).status_code == 403
         # Toto lui donne la permission « mots-clés » : Tata modifie le mot-clé de @pro et en crée sur @pro ou le groupe.
         r = await c.as_(toto).patch("/api/cm/sharing/people/tata@t.dev", json={"role": "editor", "group_ids": [gid], "keywords": True})
         assert r.status_code == 200, r.text
         assert next(g for g in r.json()["groups"] if g["group_id"] == gid)["keywords"] is True
         t = c.as_(tata)
-        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [f"instagram:{pro.id}"], "groups": [gid]}
+        got = (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json()
+        assert {k: got[k] for k in ("accounts", "groups")} == {"accounts": [f"instagram:{pro.id}"], "groups": [gid]}
         assert (await t.get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json()[0]["can_edit"] is True
         assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}", json={"auto": False})).json()["auto"] is False
         assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "groups": [gid]})).status_code == 201

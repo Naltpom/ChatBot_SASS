@@ -53,8 +53,9 @@ RuleId = Annotated[int, Field(ge=1, description="Règle de mots-clés (community
 RecipientId = Annotated[str, Field(pattern=r"^[0-9]{1,30}$",
                                    description="Id de la personne chez la plateforme (`author_id` d'un commentaire, "
                                                "`with_id` d'une conversation).")]
-RuleAccounts = Annotated[list[Annotated[str, Field(pattern=r"^instagram:[0-9]{1,12}$")]], Field(
-    max_length=200, description="Comptes Instagram visés, « instagram:id ».")]
+RuleAccounts = Annotated[list[Annotated[str, Field(pattern=r"^[a-z_]{2,20}:[0-9]{1,12}$")]], Field(
+    max_length=200, description="Comptes visés, « plateforme:id » parmi `targets[].accounts` de "
+                                "community_list_keyword_rules.")]
 RuleGroups = Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=100,
                                                                  description="Groupes de comptes visés.")]
 Words = Annotated[list[Annotated[str, Field(min_length=1, max_length=100)]], Field(
@@ -62,6 +63,10 @@ Words = Annotated[list[Annotated[str, Field(min_length=1, max_length=100)]], Fie
 Variants = Annotated[list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(
     max_length=kw.MAX_VARIANTS,
     description="Variantes, une tirée au hasard ; {pseudo} et les références ({url_music}…) sont remplacés.")]
+Triggers = Annotated[list[Literal[kw.TRIGGERS]], Field(
+    min_length=1, max_length=len(kw.TRIGGERS),
+    description="Ce qui déclenche la règle : comment (commentaires), dm (messages privés reçus, pour une règle "
+                "`auto` seulement) ; chaque déclencheur doit être permis par un compte visé (`targets[].platforms`).")]
 TriggerFlags = Annotated[list[FlagKey], Field(max_length=20, description="Étiquettes qui déclenchent aussi la règle.")]
 
 
@@ -236,21 +241,27 @@ async def _rule_drawer(accounts: list[str], groups: list[int]) -> Drawer:
 
 
 @tool(app="community", level="write", description=(
-    "Crée une règle de mots-clés (réponse automatique) : mots et/ou étiquettes déclencheurs, messages privés, "
-    "réponses publiques, comptes Instagram ou groupes visés (tous du même tiroir). `auto` : envoi automatique, sinon "
-    "les personnes sont listées à contacter à la main."))
+    "Crée une règle de mots-clés (réponse automatique) : mots et/ou étiquettes déclencheurs, déclencheurs "
+    "(`triggers`), messages privés et/ou réponses publiques selon les canaux des comptes visés "
+    "(`targets[].platforms` de community_list_keyword_rules), comptes ou groupes visés (tous du même tiroir). "
+    "Refus : unknown_trigger, unsupported_trigger (aucun compte visé ne permet ce déclencheur), public_missing, "
+    "dm_missing (texte requis par les comptes visés). `auto` : envoi automatique, sinon les personnes sont listées "
+    "à contacter à la main."))
 async def community_create_keyword_rule(
-        messages: Annotated[Variants, Field(min_length=1)],
         words: Optional[Words] = None, flags: Optional[TriggerFlags] = None,
         match: Literal["word", "exact"] = "word",
         per_post: Annotated[bool, Field(description="Une fois par personne ET par publication.")] = False,
+        triggers: Optional[Triggers] = None, messages: Optional[Variants] = None,
         public_replies: Optional[Variants] = None, public_replies_new: Optional[Variants] = None,
         accounts: Optional[RuleAccounts] = None, groups: Optional[RuleGroups] = None, auto: bool = False,
 ) -> dict:
     d = await _rule_drawer(accounts or [], groups or [])
-    body = {"words": words or [], "match": match, "flags": flags or [], "per_post": per_post, "messages": messages,
-            "public_replies": public_replies or [], "public_replies_new": public_replies_new or [],
-            "accounts": accounts or [], "groups": groups or [], "auto": auto}
+    body = {"words": words or [], "match": match, "flags": flags or [], "per_post": per_post,
+            "messages": messages or [], "public_replies": public_replies or [],
+            "public_replies_new": public_replies_new or [], "accounts": accounts or [], "groups": groups or [],
+            "auto": auto}
+    if triggers is not None:
+        body["triggers"] = triggers
     r = await bridge(*RULES, allow=[RULES], params=params(org_id=d.org_id), json=body)
     data = r.data or {}
     note(f"keyword_rule:{data.get('id')}")
@@ -259,16 +270,16 @@ async def community_create_keyword_rule(
 
 @tool(app="community", level="write", idempotent=True, description=(
     "Modifie une règle de mots-clés : seuls les champs donnés changent (`auto` : allumer ou couper l'envoi "
-    "automatique)."))
+    "automatique ; liste vide : vide ce champ). Mêmes refus que community_create_keyword_rule."))
 async def community_update_keyword_rule(
         rule_id: RuleId, words: Optional[Words] = None, flags: Optional[TriggerFlags] = None,
         match: Optional[Literal["word", "exact"]] = None, per_post: Optional[bool] = None,
-        messages: Optional[Annotated[Variants, Field(min_length=1)]] = None,
+        triggers: Optional[Triggers] = None, messages: Optional[Variants] = None,
         public_replies: Optional[Variants] = None, public_replies_new: Optional[Variants] = None,
         accounts: Optional[RuleAccounts] = None, groups: Optional[RuleGroups] = None, auto: Optional[bool] = None,
 ) -> dict:
     body = {k: v for k, v in {"words": words, "flags": flags, "match": match, "per_post": per_post,
-                              "messages": messages, "public_replies": public_replies,
+                              "triggers": triggers, "messages": messages, "public_replies": public_replies,
                               "public_replies_new": public_replies_new, "accounts": accounts, "groups": groups,
                               "auto": auto}.items() if v is not None}
 

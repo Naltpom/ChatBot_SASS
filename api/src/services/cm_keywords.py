@@ -1,61 +1,61 @@
 """Réponses automatiques par mot-clé (onglet Commentaires → Mot-clé).
 
 Une règle = des mots (BETA, bêta…), des variantes du message privé ({pseudo} = la personne) et de la réponse
-publique (facultative), chacune tirée au hasard,
-les comptes et groupes de comptes visés (toujours choisis : jamais « tous les comptes ») et un interrupteur « Auto ». Un commentaire correspond quand il contient l'un des mots
-en mot entier, sans tenir compte des majuscules ni des accents : « BETA », « beta », « Bêta », « je veux la bêta ! »
-correspondent à BETA ; « alphabetaxx » non.
+publique, chacune tirée au hasard, les comptes et groupes de comptes visés (toujours choisis : jamais « tous les
+comptes »), ses déclencheurs (`triggers` : "comment", "dm") et un interrupteur « Auto ». Un commentaire correspond
+quand il contient l'un des mots en mot entier, sans tenir compte des majuscules ni des accents : « BETA », « beta »,
+« Bêta », « je veux la bêta ! » correspondent à BETA ; « alphabetaxx » non.
 
-Auto : dès l'arrivée du commentaire (webhook Instagram → ig_live.sync_comments), et à chaque tour de la tâche
-planifiée (cm_jobs) en repli, chaque personne qui a écrit le mot dans les 7 derniers jours
-(fenêtre de la réponse privée Instagram) reçoit le message, une seule fois par règle (cm_keyword_sends), puis la
-réponse publique. Un envoi refusé est noté et n'est pas retenté : la personne reste dans la liste à contacter à la main.
+Comptes visables, canaux, longueurs, fenêtres et débits viennent de l'adaptateur. Canaux d'un commentaire : message privé si la plateforme et la règle le permettent, puis réponse
+publique si la règle en a une ; sinon réponse publique seule ; rien à envoyer : état `no_public_reply`.
 
-Depuis le 02/12/2026 :
-- `match` : « word » (défaut, ci-dessus) ou « exact » : le commentaire, sans @mentions, émojis, ponctuation ni formules
-  de politesse (please, pls, plz, svp, stp, por favor, bitte, thanks), EST l'un des mots (« SHEET », « Sheet please »,
-  « @compte SHEET » ; pas « what is this sheet music » ni « I have actual sheet, its different ») ; depuis le
-  03/12/2026, politesse dans les langues courantes et mots d'une demande ignorés aussi (« mándame la partitura »,
-  « 楽譜をください », « 악보 주세요 » ; POLITE, FILLER), le commentaire peut enchaîner plusieurs mots de la règle
-  (« sheet pdf »), et une règle a jusqu'à 80 mots ;
+Auto : dès l'arrivée du commentaire (webhook → auto_due) et à chaque tour de la tâche planifiée (cm_jobs) en repli,
+chaque personne qui a écrit le mot dans les PRIVATE_REPLY_DAYS derniers jours reçoit la réponse, une seule fois par
+règle et par déclencheur (cm_keyword_sends). Un envoi refusé est noté et n'est pas retenté : la personne reste dans la
+liste à contacter à la main.
+
+- `match` : « word » (défaut, ci-dessus) ou « exact » : le commentaire, sans @mentions, émojis, ponctuation, formules
+  de politesse (POLITE) ni mots d'une demande (FILLER), EST l'un des mots (« SHEET », « Sheet please »,
+  « mándame la partitura », « 楽譜をください » ; pas « what is this sheet music ») ; il peut enchaîner plusieurs mots
+  de la règle (« sheet pdf ») ; une règle a jusqu'à MAX_WORDS mots ;
 - `flags` : la règle se déclenche aussi sur un commentaire qui porte l'une de ces étiquettes (mots OU étiquette) ;
 - références : les messages citent {url_music}… (services/cm_references) ; sans valeur pour la publication du
   commentaire, la variante n'est pas utilisable ; aucune variante utilisable : rien n'est envoyé, aucun envoi noté
-  (la règle enverra dès que la valeur sera posée, dans les 7 jours) ;
+  (la règle enverra dès que la valeur sera posée) ;
 - `per_post` : une fois par personne ET par publication ;
 - un commentaire dont les étiquettes disent « personne ne répond » (reply_mode never) n'est jamais envoyé ;
 - liens music.chapote.fr du message privé : un code de suivi ?b=… propre à la personne, déclaré dans la boutique à
   l'envoi (tracked_message ; l'aperçu et la liste à la main montrent le lien de la vidéo).
 """
+import contextlib
 import functools
 import logging
 import random
 import re
 import unicodedata
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Iterable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, InstagramAccount
+from src.models.cm import CmComment, CmGroup, CmGroupAccount, CmKeywordRule, CmKeywordSend
 from src.services import cm_events
 from src.services import cm_inbox as inbox
 from src.services import cm_references as refs_svc
 from src.services import cm_service as cm
-
-# Fonction propre à Instagram (adaptateur : supports_keywords) : les filtres « instagram » de ce module restent
-# littéraux (contrat du registre, cm_keywords:121/170 ; ig.conversation_with est hors interface).
+from src.services import platforms
+from src.services.cm_tenant import Tenant
 
 logger = logging.getLogger("cm.keywords")
 
 MAX_RULES = 20
 MAX_WORDS = 80               # une règle « exacte » multilingue (SHEET dans 30 langues) en a besoin
 MAX_VARIANTS = 10
-SENDS_PER_TICK = 30          # par tour (1 min) et pour toute l'instance : Instagram n'aime pas les rafales
+SENDS_PER_TICK = 30          # par tour (1 min), pour toute l'instance : plateformes sans débit propre
 AUTO_SYNC_EVERY = timedelta(minutes=5)
 SCAN_CHUNK = 200             # commentaires lus par tranche (les écartés ne comptent pas dans la limite)
 
@@ -484,7 +484,7 @@ def rule_out(r: CmKeywordRule, stats: Optional[dict] = None) -> dict:
             "per_post": bool(r.per_post), "references": rule_keys(r),
             "messages": r.messages or [], "public_replies": r.public_replies or [],
             "public_replies_new": r.public_replies_new or [],
-            "accounts": r.accounts or [], "groups": r.groups or [], "auto": bool(r.auto), "sent": s.get("sent", 0), "failed": s.get("failed", 0),
+            "accounts": r.accounts or [], "groups": r.groups or [], "triggers": triggers_of(r), "auto": bool(r.auto), "sent": s.get("sent", 0), "failed": s.get("failed", 0),
             "last_sent_at": s.get("last"), "created_at": cm.iso(r.created_at)}
 
 
@@ -503,23 +503,82 @@ async def stats(db: AsyncSession, rule_ids: list[int]) -> dict[int, dict]:
     return out
 
 
-async def rule_accounts(db: AsyncSession, r: CmKeywordRule) -> list[InstagramAccount]:
-    """Comptes Instagram actifs visés par la règle : ceux qu'elle coche, plus ceux de ses groupes (lus à chaque fois :
-    un compte ajouté au groupe est visé, un compte retiré ne l'est plus). Rien de coché : aucun compte."""
-    keep = {str(k) for k in (r.accounts or [])}
+TRIGGERS = ("comment", "dm")
+DAY = timedelta(hours=24)
+
+
+def triggers_of(r: CmKeywordRule) -> list[str]:
+    """Nul tant que la règle n'est pas enregistrée : les commentaires, comme le défaut de la colonne."""
+    return [t for t in (["comment"] if r.triggers is None else r.triggers) if t in TRIGGERS]
+
+
+def keyword_adapters() -> list:
+    return [a for a in platforms.ALL if a.keyword_triggers]
+
+
+def _drawer(r: CmKeywordRule) -> Tenant:
+    return Tenant(r.organization_id, r.owner_user_id, None)
+
+
+async def rule_targets(db: AsyncSession, r: CmKeywordRule) -> list[tuple]:
+    """(adaptateur, compte) actifs visés, cochés ou dans ses groupes. Groupes relus à chaque appel : un compte ajouté
+    au groupe est visé, un compte retiré ne l'est plus. Rien de coché : aucun compte (jamais « tous »)."""
+    adapters = {a.name: a for a in keyword_adapters()}
+    keep: set[tuple[str, int]] = set()
+    for k in r.accounts or []:
+        p, _, i = str(k).partition(":")
+        if p in adapters and i.isdigit():
+            keep.add((p, int(i)))
     gids = [int(g) for g in (r.groups or []) if str(g).isdigit()]
-    if gids:
-        from src.models.cm import CmGroup, CmGroupAccount
-        rows = (await db.execute(select(CmGroupAccount.account_id).join(CmGroup, CmGroup.id == CmGroupAccount.group_id).where(
-            CmGroupAccount.group_id.in_(gids), CmGroupAccount.platform == "instagram",
-            CmGroup.organization_id == r.organization_id if r.organization_id else CmGroup.owner_user_id == r.owner_user_id))).scalars().all()
-        keep |= {f"instagram:{a}" for a in rows}
-    if not keep:
-        return []
-    q = select(InstagramAccount).where(InstagramAccount.revoked_at.is_(None),
-                                       InstagramAccount.organization_id == r.organization_id if r.organization_id
-                                       else InstagramAccount.owner_user_id == r.owner_user_id)
-    return [a for a in (await db.execute(q)).scalars().all() if f"instagram:{a.id}" in keep]
+    if gids and adapters:
+        rows = (await db.execute(
+            select(CmGroupAccount.platform, CmGroupAccount.account_id)
+            .join(CmGroup, CmGroup.id == CmGroupAccount.group_id).where(CmGroupAccount.group_id.in_(gids), CmGroupAccount.platform.in_(list(adapters)),
+                   _drawer(r).where(CmGroup)))).all()
+        keep |= {(p, a) for p, a in rows}
+    out: list[tuple] = []
+    for a in adapters.values():
+        ids = sorted(i for p, i in keep if p == a.name)
+        if not ids:
+            continue
+        m = a.model
+        q = select(m).where(m.id.in_(ids), m.revoked_at.is_(None), _drawer(r).where(m)).order_by(m.id)
+        out += [(a, acc) for acc in (await db.execute(q)).scalars().all()]
+    return out
+
+
+def comment_channels(a, r: CmKeywordRule) -> tuple[bool, bool]:
+    """(message privé, réponse publique) : canal offert par la plateforme ET texte dans la règle."""
+    replies = a.keyword_replies.get("comment", ())
+    private = "dm" in replies and bool(r.messages)
+    public = "public" in replies and bool(r.public_replies or (private and r.public_replies_new))
+    return private, public
+
+
+def pick_public(a, variants: Optional[list[str]], author: Optional[str], refs: Optional[dict] = None) -> Optional[str]:
+    v = [t for t in usable(variants, author, refs, PUBLIC_MAX) if a.reply_max is None or a.reply_len(t) <= a.reply_max]
+    return random.choice(v) if v else None
+
+
+def first_text(a, r: CmKeywordRule, author: Optional[str], refs: Optional[dict]) -> tuple[Optional[str], Optional[str]]:
+    """Message privé, sinon réponse publique seule ; sans texte : (None, missing_reference:<clé> | message_too_long |
+    no_public_reply)."""
+    private, public = comment_channels(a, r)
+    if private:
+        variants, text = r.messages, pick(r.messages, author, refs, DM_MAX)
+    elif public:
+        variants, text = r.public_replies, pick_public(a, r.public_replies, author, refs)
+    else:
+        return None, "no_public_reply"
+    if text is None:
+        miss = missing_refs(variants, refs)
+        return None, f"missing_reference:{miss[0]}" if miss else "message_too_long"
+    return text, None
+
+
+def _own(a, acc, c: CmComment) -> bool:
+    mine = (getattr(acc, "username", None) or "").lstrip("@").lower()
+    return bool(mine) and (c.author or "").lstrip("@").lower() == mine or a.is_own_comment(acc, c)
 
 
 def sql_trigger(r: CmKeywordRule):
@@ -536,8 +595,9 @@ def sql_trigger(r: CmKeywordRule):
 
 
 class Scan:
-    """Résultat d'un passage d'une règle : `ok` = [(commentaire, compte, références, message)] à envoyer maintenant ;
-    `skipped` = [(commentaire, raison)] : missing_reference:<clé> | reply_never | already_sent."""
+    """Résultat d'un passage d'une règle : `ok` = [(commentaire, compte, références, premier texte)] à envoyer
+    maintenant ; `skipped` = [(commentaire, raison)] : missing_reference:<clé> | reply_never | already_sent |
+    message_too_long | no_public_reply."""
 
     def __init__(self):
         self.ok: list[tuple] = []
@@ -545,20 +605,29 @@ class Scan:
 
 
 async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
-               comment_ids: Optional[list[int]] = None) -> Scan:
-    """Commentaires pas encore traités, de moins de 7 jours, qui déclenchent la règle (mots selon son mode, ou étiquette),
-    une ligne par personne (et par publication si per_post), personnes déjà contactées exclues, commentaires « never »
-    exclus, message rendu avec les références de la publication (sans valeur : écarté AVANT de compter dans `limit`,
-    pour ne pas affamer les autres). `comment_ids` : seulement ceux-là (état d'une page de commentaires)."""
+               comment_ids: Optional[list[int]] = None, targets: Optional[list[tuple]] = None) -> Scan:
+    """Commentaires pas encore traités, de moins de PRIVATE_REPLY_DAYS jours, qui déclenchent la règle (mots selon son
+    mode, ou étiquette), une ligne par personne (et par publication si per_post), personnes déjà contactées, compte
+    lui-même et « never » exclus, premier texte rendu avec les références de la publication (sans texte possible :
+    écarté AVANT de compter dans `limit`, pour ne pas affamer les autres). `comment_ids` : seulement ceux-là (état
+    d'une page de commentaires)."""
     from src.services import cm_flags
     out = Scan()
-    accs = {a.id: a for a in await rule_accounts(db, r)}
+    if "comment" not in triggers_of(r):
+        return out
+    if targets is None:
+        targets = await rule_targets(db, r)
+    accs = {(a.name, acc.id): (a, acc) for a, acc in targets if "comment" in a.keyword_triggers}
     trigger = sql_trigger(r)
     if not accs or trigger is None:
         return out
+    by_platform: dict[str, list[int]] = {}
+    for p, i in accs:
+        by_platform.setdefault(p, []).append(i)
+    aimed = or_(*(and_(CmComment.platform == p, CmComment.account_id.in_(ids)) for p, ids in by_platform.items()))
     since = utcnow() - timedelta(days=inbox.PRIVATE_REPLY_DAYS) + timedelta(minutes=5)
     base = select(CmComment).where(
-        CmComment.platform == "instagram", CmComment.account_id.in_(list(accs)), CmComment.parent_external_id.is_(None),
+        aimed, CmComment.parent_external_id.is_(None),
         CmComment.status == "new", CmComment.private_replied_at.is_(None), _no_pending(),
         # Déjà traité sur la plateforme par un agent (jeton de service : le statut reste « new ») : masqué, répondu.
         CmComment.replied_at.is_(None),
@@ -586,12 +655,12 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
         modes = await cm_flags.reply_modes(db, ids)
         values = await refs_svc.resolve(db, rows, keys) if keys else {}
         for c in rows:
-            acc = accs[c.account_id]
+            a, acc = accs[(c.platform, c.account_id)]
             if not (c.id in flagged or matches_rule(c.text, r)):
                 continue
-            if (c.author or "").lstrip("@").lower() == (acc.username or "").lstrip("@").lower():
-                continue                                   # le compte lui-même
-            k = (c.account_id, author_key(c), scope_key(r, c))
+            if _own(a, acc, c):
+                continue
+            k = (c.platform, c.account_id, author_key(c), scope_key(r, c))
             if k in done:
                 out.skipped.append((c, "already_sent"))
                 continue
@@ -601,13 +670,12 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
                 out.skipped.append((c, "reply_never"))
                 continue
             vals = values.get(c.id, {})
-            msg = pick(r.messages, c.author, vals, DM_MAX)
-            if msg is None:
-                miss = missing_refs(r.messages, vals)
-                out.skipped.append((c, f"missing_reference:{miss[0]}" if miss else "message_too_long"))
+            text, why = first_text(a, r, c.author, vals)
+            if text is None:
+                out.skipped.append((c, why))
                 continue
             seen.add(k)
-            out.ok.append((c, acc, vals, msg))
+            out.ok.append((c, acc, vals, text))
             if comment_ids is None and len(out.ok) >= limit:
                 return out
         if comment_ids is not None or len(rows) < SCAN_CHUNK:
@@ -615,16 +683,19 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
 
 
 async def _done_keys(db: AsyncSession, r: CmKeywordRule) -> set[tuple]:
-    """Envois déjà notés pour cette règle, dans la portée ACTUELLE de la règle (per_post a pu changer depuis) :
-    une fois par personne → (compte, personne, '') pour tout envoi, quelle que soit sa portée ; par publication →
-    (compte, personne, média), le média d'un ancien envoi « une fois par personne » étant celui de son commentaire."""
+    """Envois déjà notés pour cette règle, dans la portée ACTUELLE de la règle (per_post a pu changer) : une fois par
+    personne → (plateforme, compte, personne, '') pour tout envoi, quelle que soit sa portée ; par publication →
+    (plateforme, compte, personne, média), le média d'un envoi « une fois par personne » étant celui de son
+    commentaire."""
     from src.models.cm import CmComment as C
     rows = (await db.execute(
-        select(CmKeywordSend.account_id, CmKeywordSend.author_key, CmKeywordSend.scope_key, C.media_id)
-        .outerjoin(C, C.id == CmKeywordSend.comment_id).where(CmKeywordSend.rule_id == r.id))).all()
+        select(CmKeywordSend.platform, CmKeywordSend.account_id, CmKeywordSend.author_key, CmKeywordSend.scope_key,
+               C.media_id)
+        .outerjoin(C, C.id == CmKeywordSend.comment_id)
+        .where(CmKeywordSend.rule_id == r.id, CmKeywordSend.trigger == "comment"))).all()
     if not r.per_post:
-        return {(a, k, "") for a, k, _sk, _m in rows}
-    return {(a, k, sk or (m or "")[:100]) for a, k, sk, m in rows}
+        return {(p, a, k, "") for p, a, k, _sk, _m in rows}
+    return {(p, a, k, sk or (m or "")[:100]) for p, a, k, sk, m in rows}
 
 
 def _no_pending():
@@ -633,28 +704,9 @@ def _no_pending():
     return func.coalesce(cast(CmComment.pending_action, Text), "null") == "null"
 
 
-async def candidates(db: AsyncSession, r: CmKeywordRule, limit: int = 100) -> list[tuple[CmComment, InstagramAccount]]:
+async def candidates(db: AsyncSession, r: CmKeywordRule, limit: int = 100) -> list[tuple]:
     """Commentaires à envoyer maintenant pour cette règle (voir scan)."""
     return [(c, acc) for c, acc, _v, _m in (await scan(db, r, limit)).ok]
-
-
-async def first_contact(db: AsyncSession, acc: InstagramAccount, c: CmComment) -> Optional[bool]:
-    """True : la personne n'a jamais écrit au compte (le message privé arrivera dans ses « demandes de messages ») ;
-    False : elle lui a déjà écrit (conversation acceptée) ; None : on ne sait pas (routine, API indisponible)."""
-    if not c.author_id or getattr(acc, "mode", None) != "api" or not inbox.capabilities("instagram", acc).get("messages"):
-        return None
-    try:
-        from src.services import instagram_service as ig
-        convs = await ig.conversation_with(await ig.valid_token(db, acc), acc.ig_user_id, c.author_id)
-    except Exception as e:                          # réseau, permission… : on ne sait pas
-        logger.info("cm : conversation avec %s non lue (%s)", c.author_id, type(e).__name__)
-        return None
-    me = {str(acc.ig_user_id), str(getattr(acc, "ig_app_user_id", "") or "")}
-    for cv in convs:
-        for m in ((cv.get("messages") or {}).get("data") or []):
-            if str((m.get("from") or {}).get("id")) not in me:
-                return False                        # la personne a déjà écrit au compte : la conversation est acceptée
-    return True
 
 
 def public_for(r: CmKeywordRule, first: Optional[bool]) -> list[str]:
@@ -770,7 +822,7 @@ async def _reload(db: AsyncSession, *objs) -> None:
 
 
 async def tracked_message(db: AsyncSession, r: CmKeywordRule, send: CmKeywordSend, c: CmComment,
-                          acc: InstagramAccount, message: str) -> str:
+                          acc, message: str) -> str:
     """Message privé dont les liens music.chapote.fr portent un code de suivi propre à la personne (?b=…), déclaré
     dans la boutique comme POST /api/music/ingest/links (pseudo, source « cm_rule », référence de la publication) et
     gardé sur la ligne d'envoi (un envoi repris réutilise son code). Message inchangé (lien de la vidéo) : sans lien
@@ -784,7 +836,7 @@ async def tracked_message(db: AsyncSession, r: CmKeywordRule, send: CmKeywordSen
     try:
         if not await shop_drawer(db, r):
             return message
-        # Le code a toujours la même longueur : la limite d'Instagram se vérifie avant de déclarer quoi que ce soit.
+        # Le code a toujours la même longueur : la limite du message se vérifie avant de déclarer quoi que ce soit.
         if len(track_music_links(message, "0" * len(send.tracking_code or ms.new_track_code()))) > DM_MAX:
             logger.info("cm : mot-clé %s, message trop long avec le code de suivi ; lien de la vidéo envoyé", rule_id)
             return message
@@ -814,19 +866,33 @@ async def tracked_message(db: AsyncSession, r: CmKeywordRule, send: CmKeywordSen
     return track_music_links(message, code)
 
 
-async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: InstagramAccount,
+async def _act(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc, kind: str, text: str) -> Optional[str]:
+    try:
+        await inbox.act(db, c, acc, kind, text, r.created_by_user_id, via=f"rule:{r.id}")
+    except HTTPException as e:
+        d = e.detail
+        return (d.get("message") if isinstance(d, dict) else str(d))[:500]
+    except Exception as e:                          # réseau, jeton… : noté, pas retenté
+        return type(e).__name__
+    return None
+
+
+async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc,
                    refs: Optional[dict] = None) -> Optional[str]:
-    """Réponse privée puis réponse publique ; l'envoi est noté (une fois par personne, et par publication si
-    per_post). `refs` : références de la publication (relues si absentes). Renvoie l'erreur, sinon None. Message
-    impossible (référence sans valeur) : rien n'est envoyé ni noté."""
+    """Réponse privée puis réponse publique, ou réponse publique seule ; l'envoi est noté (une fois par personne, et
+    par publication si per_post). `refs` : références de la publication (relues si absentes). Renvoie l'erreur, sinon
+    None. Aucun texte possible : rien n'est envoyé ni noté, la raison est rendue."""
+    a = platforms.get(c.platform)
     if refs is None:
         keys = rule_keys(r)
         refs = (await refs_svc.resolve(db, [c], keys)).get(c.id, {}) if keys else {}
-    message = pick(r.messages, c.author, refs, DM_MAX)
-    if message is None:
-        return "missing_reference"
+    private, _public = comment_channels(a, r)
+    text, why = first_text(a, r, c.author, refs)
+    if text is None:
+        return why.partition(":")[0]
     send = CmKeywordSend(rule_id=r.id, comment_id=c.id, platform=c.platform, account_id=c.account_id,
-                         author_key=author_key(c), author=c.author, scope_key=scope_key(r, c), sent_at=utcnow())
+                         author_key=author_key(c), author=c.author, scope_key=scope_key(r, c), trigger="comment",
+                         sent_at=utcnow())
     db.add(send)
     try:
         await db.commit()                           # réservé avant d'envoyer : jamais deux messages à la même personne
@@ -834,24 +900,21 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
         await db.rollback()
         return None
     send_id = send.id
-    message = await tracked_message(db, r, send, c, acc, message)   # lien music.chapote.fr : code propre à la personne
-    err = None
-    first = await first_contact(db, acc, c)          # avant l'envoi : après, la conversation existe
-    try:
-        await inbox.act(db, c, acc, "private_reply", message, r.created_by_user_id, via=f"rule:{r.id}")
-    except HTTPException as e:
-        d = e.detail
-        err = (d.get("message") if isinstance(d, dict) else str(d))[:500]
-    except Exception as e:                          # réseau, jeton… : noté, pas retenté
-        err = type(e).__name__
-    public = pick(public_for(r, first), c.author, refs, PUBLIC_MAX)
-    if err is None and public and not c.pending_action:
-        # Compte « routine » : une seule action en file par commentaire (la réponse privée) ; sinon réponse publique.
-        try:
-            await inbox.act(db, c, acc, "reply", public, r.created_by_user_id, via=f"rule:{r.id}")
-        except Exception as e:
-            logger.info("cm : réponse publique du mot-clé %s non envoyée (%s)", r.id, type(e).__name__)
-            await db.rollback()
+    first = None
+    if private:
+        message = await tracked_message(db, r, send, c, acc, text)   # lien music.chapote.fr : code propre à la personne
+        first = await a.dm_first_contact(db, acc, c.author_id)       # avant l'envoi : après, la conversation existe
+        err = await _act(db, r, c, acc, "private_reply", message)
+        public = pick_public(a, public_for(r, first), c.author, refs)
+        if err is None and public and not c.pending_action:
+            # Compte « routine » : une seule action en file par commentaire (la réponse privée) ; sinon réponse publique.
+            try:
+                await inbox.act(db, c, acc, "reply", public, r.created_by_user_id, via=f"rule:{r.id}")
+            except Exception as e:
+                logger.info("cm : réponse publique du mot-clé %s non envoyée (%s)", r.id, type(e).__name__)
+                await db.rollback()
+    else:
+        err = await _act(db, r, c, acc, "reply", text)
     await db.rollback()
     row = await db.get(CmKeywordSend, send_id)
     if row is not None:
@@ -864,47 +927,91 @@ async def send_one(db: AsyncSession, r: CmKeywordRule, c: CmComment, acc: Instag
     return err
 
 
-async def auto_due(db: AsyncSession, account_ids: Optional[set[int]] = None) -> None:
-    """Envoie les réponses des règles « Auto » : à l'arrivée d'un commentaire (webhook Instagram, `account_ids` = les
-    comptes concernés) et à chaque tour de la tâche planifiée (chaque minute, repli si le webhook n'arrive pas)."""
+async def _sent_24h(db: AsyncSession, a) -> int:
+    return (await db.execute(select(func.count()).select_from(CmKeywordSend).where(
+        CmKeywordSend.platform == a.name, CmKeywordSend.sent_at >= utcnow() - DAY))).scalar_one()
+
+
+async def daily_left(db: AsyncSession, a) -> Optional[int]:
+    """None : pas de plafond. Compté en base pour toute l'instance, échecs compris : le quota de la plateforme est
+    celui du projet, et un envoi refusé l'a consommé."""
+    cap = a.keyword_daily_max()
+    return None if cap is None else cap - await _sent_24h(db, a)
+
+
+class Budget:
+    """Envois d'un tour : débit propre de la plateforme, sinon budget commun ; plus le plafond de 24 h."""
+
+    def __init__(self):
+        self.common = SENDS_PER_TICK
+        self.own = {a.name: a.keyword_sends_per_tick for a in platforms.ALL if a.keyword_sends_per_tick is not None}
+        self.daily: dict[str, Optional[int]] = {}
+
+    def left(self) -> int:
+        return self.common + sum(self.own.values())
+
+    async def take(self, db: AsyncSession, a) -> bool:
+        if (self.own[a.name] if a.name in self.own else self.common) <= 0:
+            return False
+        if a.name not in self.daily:
+            self.daily[a.name] = await daily_left(db, a)
+        day = self.daily[a.name]
+        if day is not None:
+            if day <= 0:
+                return False
+            self.daily[a.name] = day - 1
+        if a.name in self.own:
+            self.own[a.name] -= 1
+        else:
+            self.common -= 1
+        return True
+
+
+async def auto_due(db: AsyncSession, account_ids: Optional[Iterable[tuple[str, int]]] = None) -> None:
+    """Réponses des règles « Auto » : à l'arrivée d'un commentaire (webhook, `account_ids` : paires (plateforme, id))
+    et à chaque tour de la tâche planifiée (repli si le webhook n'arrive pas)."""
+    only = set(account_ids) if account_ids is not None else None
     rules = (await db.execute(select(CmKeywordRule).where(CmKeywordRule.auto.is_(True)).order_by(CmKeywordRule.id))).scalars().all()
-    budget = SENDS_PER_TICK
+    budget = Budget()
     for r in rules:
-        if budget <= 0:
+        if budget.left() <= 0:
             return
-        for c, acc, vals, _msg in (await scan(db, r, limit=budget)).ok:
-            if account_ids is not None and acc.id not in account_ids:
+        for c, acc, vals, _text in (await scan(db, r, limit=budget.left())).ok:
+            if only is not None and (c.platform, acc.id) not in only:
                 continue
-            if not can_auto_send(acc):
+            a = platforms.get(c.platform)
+            if not can_auto_send(c.platform, acc, "private_reply" if comment_channels(a, r)[0] else "reply"):
+                continue
+            if not await budget.take(db, a):
                 continue
             await send_one(db, r, c, acc, vals)
-            budget -= 1
 
 
-def can_auto_send(acc: InstagramAccount) -> bool:
-    """La règle peut envoyer elle-même la réponse privée : par l'API (permission « messages »), ou par la routine quand
-    c'est elle qui remonte les commentaires de ce compte (compte « routine », ou Instagram officiel sans la permission
-    de lire les commentaires : inbox.effective_caps le confie alors à la routine, comme inbox.act). Un compte dont cm lit
-    lui-même les commentaires sans pouvoir écrire en privé n'a pas forcément de routine : rien n'est tenté (l'envoi
-    unique n'est pas consommé), la personne reste dans la liste à contacter à la main."""
-    caps = inbox.capabilities("instagram", acc)
-    if caps.get("private_reply"):
+def can_auto_send(platform: str, acc, kind: str = "private_reply") -> bool:
+    """La règle peut faire elle-même l'action `kind` (private_reply | reply) : par l'API (permission accordée), ou par
+    la routine quand c'est elle qui remonte les commentaires de ce compte (compte « routine », ou compte officiel sans
+    la permission de lire les commentaires : inbox.effective_caps le confie alors à la routine, comme inbox.act). Un
+    compte dont cm lit lui-même les commentaires sans pouvoir faire l'action n'a pas forcément de routine : rien n'est
+    tenté (l'envoi unique n'est pas consommé), la personne reste dans la liste à contacter à la main."""
+    caps = inbox.capabilities(platform, acc)
+    if caps.get(kind):
         return True
-    return not caps.get("read") and bool(inbox.effective_caps("instagram", acc, "private_reply").get("private_reply"))
+    return not caps.get("read") and bool(inbox.effective_caps(platform, acc, kind).get(kind))
 
 
-async def auto_accounts(db: AsyncSession) -> set[int]:
-    """Comptes Instagram concernés par une règle « Auto » : leurs commentaires sont relus plus souvent."""
-    out: set[int] = set()
+async def auto_accounts(db: AsyncSession) -> set[tuple[str, int]]:
+    """Comptes visés par une règle « Auto » sur les commentaires : relus plus souvent."""
+    out: set[tuple[str, int]] = set()
     for r in (await db.execute(select(CmKeywordRule).where(CmKeywordRule.auto.is_(True)))).scalars().all():
-        out |= {a.id for a in await rule_accounts(db, r)}
+        if "comment" in triggers_of(r):
+            out |= {(a.name, acc.id) for a, acc in await rule_targets(db, r) if "comment" in a.keyword_triggers}
     return out
 
 
 # État d'une règle pour une page de commentaires (GET /inbox/comments → keyword) : la routine sait, sans recopier les
 # règles d'éligibilité de cm, si un commentaire va recevoir le message de la règle (et ne doit donc pas y répondre).
 STATE_RANK = {"queued": 0, "sent": 1, "failed": 2, "will_send": 3, "missing_reference": 4, "reply_never": 5,
-              "already_sent": 6, "message_too_long": 7, "manual": 8}
+              "already_sent": 6, "message_too_long": 7, "manual": 8, "no_public_reply": 9}
 
 
 def _rank(state: str) -> int:
@@ -912,20 +1019,21 @@ def _rank(state: str) -> int:
 
 
 async def states(db: AsyncSession, comments: list[CmComment]) -> dict[int, dict]:
-    """{commentaire: {rule_id, state}} pour les commentaires Instagram concernés par une règle de leur tiroir.
+    """{commentaire: {rule_id, state}} pour les commentaires concernés par une règle de leur tiroir.
     state : will_send (règle « Auto », partira au prochain tour) | manual (règle sans « Auto ») |
-    missing_reference:<clé> | reply_never | already_sent | queued (en file pour la routine) | sent | failed:<erreur>.
-    Plusieurs règles : la plus parlante (envoi existant d'abord)."""
-    ig = [c for c in comments or [] if c.platform == "instagram"]
+    missing_reference:<clé> | reply_never | already_sent | message_too_long | no_public_reply (rien ne partira) |
+    queued (en file pour la routine) | sent | failed:<erreur>. Plusieurs règles : la plus parlante (envoi existant d'abord)."""
+    mine_all = [c for c in comments or []
+                if (a := platforms.find(c.platform)) is not None and "comment" in a.keyword_triggers]
     out: dict[int, dict] = {}
-    if not ig:
+    if not mine_all:
         return out
-    ids = [c.id for c in ig]
+    ids = [c.id for c in mine_all]
     sends: dict[tuple, CmKeywordSend] = {}
     for x in (await db.execute(select(CmKeywordSend).where(CmKeywordSend.comment_id.in_(ids)))).scalars().all():
         sends[(x.rule_id, x.comment_id)] = x
     drawers: dict[tuple, list[CmComment]] = {}
-    for c in ig:
+    for c in mine_all:
         drawers.setdefault((c.owner_user_id, None) if c.owner_user_id is not None else (None, c.organization_id), []).append(c)
 
     def put(cid: int, rid: int, state: str) -> None:
@@ -935,8 +1043,11 @@ async def states(db: AsyncSession, comments: list[CmComment]) -> dict[int, dict]
     for (owner, org), group in drawers.items():
         cond = CmKeywordRule.owner_user_id == owner if owner is not None else CmKeywordRule.organization_id == org
         for r in (await db.execute(select(CmKeywordRule).where(cond).order_by(CmKeywordRule.id))).scalars().all():
-            aimed = {a.id for a in await rule_accounts(db, r)}
-            mine = [c for c in group if c.account_id in aimed]
+            if "comment" not in triggers_of(r):
+                continue
+            targets = await rule_targets(db, r)
+            aimed = {(a.name, acc.id) for a, acc in targets}
+            mine = [c for c in group if (c.platform, c.account_id) in aimed]
             if not mine:
                 continue
             rest = []
@@ -952,9 +1063,126 @@ async def states(db: AsyncSession, comments: list[CmComment]) -> dict[int, dict]
                     put(c.id, r.id, "sent")
             if not rest:
                 continue
-            res = await scan(db, r, comment_ids=rest)
+            res = await scan(db, r, comment_ids=rest, targets=targets)
             for c, _a, _v, _m in res.ok:
                 put(c.id, r.id, "will_send" if r.auto else "manual")
             for c, why in res.skipped:
                 put(c.id, r.id, why)
+    return out
+
+
+def dm_usable(messages: Optional[list[str]]) -> bool:
+    """Une variante sans {pseudo} ni référence : un message privé reçu ne donne ni le pseudo ni la publication."""
+    return any(v and not refs_svc.placeholders([v]) for v in messages or [])
+
+
+def dm_text(r: CmKeywordRule) -> tuple[Optional[str], Optional[str]]:
+    """Le pseudo n'est pas connu dans un message privé, et aucune publication n'y donne de référence : les variantes
+    qui les citent sont écartées."""
+    variants = [v for v in r.messages or [] if v]
+    if not variants:
+        return None, "no_message"
+    keep = [v for v in variants if "pseudo" not in refs_svc.placeholders([v])]
+    text = pick(keep, None, {}, DM_MAX)
+    if text is not None:
+        return text, None
+    if not keep:
+        return None, "missing_reference:pseudo"
+    miss = missing_refs(keep, {})
+    return None, f"missing_reference:{miss[0]}" if miss else "message_too_long"
+
+
+async def _dm_quota(db: AsyncSession, a, drawer_key: str) -> bool:
+    from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
+    left = await daily_left(db, a)
+    if left is not None and left <= 0:
+        return False
+    return await actions.reply_limiter.check(drawer_key)
+
+
+async def _aims(db: AsyncSession, r: CmKeywordRule, platform: str, acc_id: int) -> bool:
+    """Le compte (déjà chargé, actif) est coché ou dans un groupe de la règle, sans charger ses autres comptes."""
+    if f"{platform}:{acc_id}" in (r.accounts or []):
+        return True
+    gids = [int(g) for g in (r.groups or []) if str(g).isdigit()]
+    return bool(gids) and bool(await db.scalar(
+        select(CmGroupAccount.group_id).join(CmGroup, CmGroup.id == CmGroupAccount.group_id)
+        .where(CmGroupAccount.group_id.in_(gids), CmGroupAccount.platform == platform,
+               CmGroupAccount.account_id == acc_id, _drawer(r).where(CmGroup)).limit(1)))
+
+
+async def _reply_dm(db: AsyncSession, a, rule_id: int, drawer_key: str, acc, sender_id: str, text: str,
+                    mid: Optional[str], at: Optional[datetime]) -> str:
+    author = str(sender_id)[:150]
+    if await db.scalar(select(CmKeywordSend.id).where(
+            CmKeywordSend.rule_id == rule_id, CmKeywordSend.platform == a.name, CmKeywordSend.account_id == acc.id,
+            CmKeywordSend.author_key == author, CmKeywordSend.scope_key == "", CmKeywordSend.trigger == "dm")):
+        return "already_sent"
+    # Refus avant tout appel à la plateforme : rien n'est noté, la personne aura sa réponse à son prochain message.
+    if not a.dm_window_open(at):
+        return "failed:dm_window_closed"
+    if not await _dm_quota(db, a, drawer_key):
+        return "failed:quota"
+    send = CmKeywordSend(rule_id=rule_id, comment_id=None, platform=a.name, account_id=acc.id, author_key=author,
+                         author=None, scope_key="", trigger="dm", sent_at=utcnow())
+    db.add(send)
+    try:
+        await db.commit()
+    except IntegrityError:                          # même message traité en parallèle
+        await db.rollback()
+        await _reload(db, acc)
+        return "already_sent"
+    err = None
+    try:
+        await a.dm_reply(db, acc, sender_id, text, at)
+    except HTTPException as e:
+        d = e.detail
+        err = str((d.get("code") or d.get("message")) if isinstance(d, dict) else d)[:500]
+    except Exception as e:
+        from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
+        err = actions.platform_error(e)[1]
+    if err is not None:
+        logger.info("cm : mot-clé %s, réponse au message %s non envoyée (%s)", rule_id, mid, err)
+        send.error = err
+        await db.commit()
+    return "sent" if err is None else f"failed:{err}"
+
+
+async def on_dm_events(db: AsyncSession, platform: str, events: list[tuple]) -> None:
+    """Webhook : (compte, expéditeur, texte, mid, heure) par message reçu ; un échec n'arrête pas les suivants."""
+    model = platforms.get(platform).model
+    for acc_id, sender_id, text, mid, at in events:
+        try:
+            acc = await db.get(model, acc_id)       # relu : un rollback précédent a expiré les comptes chargés
+            if acc is not None:
+                await on_dm(db, platform, acc, sender_id, text, mid, at)
+        except Exception as exc:  # noqa: BLE001
+            with contextlib.suppress(Exception):
+                await db.rollback()
+            logger.warning("cm : réponse par mot-clé à un message reçu impossible (%s %s) : %s", platform, acc_id,
+                           type(exc).__name__)
+
+
+async def on_dm(db: AsyncSession, platform: str, acc, sender_id: Optional[str], text: Optional[str],
+                mid: Optional[str], at: Optional[datetime]) -> dict[int, str]:
+    """Règles « Auto » à déclencheur "dm" qui visent ce compte : une réponse par personne et par règle. Les textes ne
+    sont jamais gardés ni journalisés. Pas de community.keyword.sent : son sujet est un commentaire."""
+    a = platforms.find(platform)
+    if a is None or "dm" not in a.keyword_triggers or not sender_id or not (text or "").strip():
+        return {}
+    if getattr(acc, "revoked_at", None) is not None:
+        return {}
+    caps = inbox.capabilities(platform, acc)
+    if caps.get("source") != "api" or not caps.get("messages"):
+        return {}
+    drawer = Tenant(acc.organization_id, acc.owner_user_id, None)
+    rules = (await db.execute(select(CmKeywordRule).where(drawer.where(CmKeywordRule), CmKeywordRule.auto.is_(True))
+                              .order_by(CmKeywordRule.id))).scalars().all()
+    todo = [r for r in rules if "dm" in triggers_of(r) and matches_rule(text, r) and await _aims(db, r, platform, acc.id)]
+    # Lu avant tout envoi : un rollback (envoi en parallèle) expirerait les règles.
+    plan = [(r.id, _drawer(r).key, *dm_text(r)) for r in todo]
+    out: dict[int, str] = {}
+    for rule_id, drawer_key, reply, why in plan:
+        out[rule_id] = why if reply is None else await _reply_dm(db, a, rule_id, drawer_key, acc, sender_id, reply,
+                                                                 mid, at)
     return out

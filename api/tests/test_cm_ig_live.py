@@ -2,6 +2,8 @@
 import hashlib
 import hmac
 import json
+import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -10,11 +12,13 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import IG_MODE_ROUTINE, InstagramAccount
+from src.models.cm import IG_MODE_ROUTINE, CmKeywordRule, InstagramAccount
 from src.models.cm_events import CmEvent
 from src.models.user import Organization
+from src.services import cm_inbox_actions as actions
 from src.services import cm_push, ig_live
 from src.services import instagram_service as ig
+from src.services.rate_limit import RateLimiter
 
 from test_cm import IG_ID, _ig_api, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _user
@@ -407,3 +411,99 @@ def test_missing_scopes_offer_reconnect(monkeypatch):
     assert ig.missing_scopes(SimpleNamespace(mode="routine", scopes="")) == []
     monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", "")
     assert "Meta" in inbox.capabilities("instagram", old)["notice"]
+
+
+def _dm_from(sender: str, mid: str, **msg) -> bytes:
+    return json.dumps({"object": "instagram", "entry": [{"id": IG_ID, "messaging": [
+        {"sender": {"id": sender}, "recipient": {"id": IG_ID}, "timestamp": 1796558400123,
+         "message": {"mid": mid, "text": "mon numéro privé BETA", **msg}}]}]}).encode()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_dm_calls_keywords(pg_session, cmenv, live, monkeypatch):
+    """Message reçu → `on_dm` avec le compte, l'expéditeur, le texte, le mid et l'heure Meta ; écho et message du
+    compte lui-même → aucun appel."""
+    _same_session(monkeypatch, pg_session)
+
+    async def push(events):
+        return None
+    monkeypatch.setattr(cm_push, "direct_messages", push)
+    calls = []
+
+    async def on_dm(db, platform, acc, sender_id, text, mid, at):
+        calls.append((platform, acc.id, sender_id, text, mid, at))
+        return {}
+    monkeypatch.setattr(ig_live.cm_keywords, "on_dm", on_dm)
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.ig_app_user_id = APP_SCOPED_ID
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await _post_dm(c, _dm_from("55", "mid-1"))
+        await _post_dm(c, _dm_from("55", "mid-2", is_echo=True))
+        await _post_dm(c, _dm_from(APP_SCOPED_ID, "mid-3"))
+    assert calls == [("instagram", acc.id, "55", "mon numéro privé BETA", "mid-1", datetime(2026, 12, 6, 12, 0, 0, 123000))]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_dm_keyword_failure_keeps_event(pg_session, cmenv, live, monkeypatch, caplog):
+    """`on_dm` qui lève : webhook 200, événement enregistré, journal sans le texte."""
+    _same_session(monkeypatch, pg_session)
+
+    async def push(events):
+        return None
+    monkeypatch.setattr(cm_push, "direct_messages", push)
+
+    async def broken(*a, **kw):
+        raise RuntimeError("base indisponible")
+    monkeypatch.setattr(ig_live.cm_keywords, "on_dm", broken)
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    with caplog.at_level("INFO"):
+        async with Client(pg_session) as c:
+            await _post_dm(c, _dm_from("55", "mid-err"))
+    assert "RuntimeError" in caplog.text and "mon numéro privé" not in caplog.text
+    assert [e.data["mid"] for e in await _dm_rows(pg_session)] == ["mid-err"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_dm_keyword_reply_once_text_never_kept(pg_session, cmenv, live, monkeypatch, caplog):
+    """Règle « Auto » sur les messages privés : réponse envoyée une fois (message rejoué : pas de second envoi) ; texte
+    reçu absent de l'événement et des journaux."""
+    _same_session(monkeypatch, pg_session)
+    monkeypatch.setattr(actions, "reply_limiter", RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 300, 3600))
+
+    async def push(events):
+        return None
+    monkeypatch.setattr(cm_push, "direct_messages", push)
+    sent = []
+
+    async def token(*a):
+        return "jeton"
+
+    async def send(tok, me, recipient, text_):
+        sent.append((me, recipient, text_))
+        return "mid-out"
+    monkeypatch.setattr(ig, "valid_token", token)
+    monkeypatch.setattr(ig, "send_message", send)
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    pg_session.add(CmKeywordRule(owner_user_id=u.id, accounts=[f"instagram:{acc.id}"], created_by_user_id=u.id,
+                                 words=["BETA"], messages=["Le lien"], auto=True, triggers=["dm"]))
+    await pg_session.commit()
+    body = json.dumps({"object": "instagram", "entry": [{"id": IG_ID, "messaging": [
+        {"sender": {"id": "55"}, "recipient": {"id": IG_ID}, "timestamp": int(time.time() * 1000),
+         "message": {"mid": "mid-kw", "text": "mon numéro privé BETA"}}]}]}).encode()
+    with caplog.at_level("DEBUG"):
+        async with Client(pg_session) as c:
+            await _post_dm(c, body)
+            await _post_dm(c, body)
+    assert sent == [(IG_ID, "55", "Le lien")]
+    assert "mon numéro privé" not in caplog.text
+    rows = await _dm_rows(pg_session)
+    assert len(rows) == 1 and "mon numéro privé" not in json.dumps(rows[0].data)

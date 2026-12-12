@@ -61,11 +61,13 @@ from src.models.cm import (
 )
 from src.services import instagram_service as ig
 from src.services.platforms import options as opt
-from src.services.platforms.base import Fail, PlatformAdapter, Retry, _bool, _cover_ms, _slugify, _with_hashtags, bad
+from src.services.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, Retry, _bool,
+                                        _cover_ms, _slugify, _with_hashtags, bad)
 
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).
 _stats_logger = logging.getLogger("src.services.cm_service")
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
+_keywords_logger = logging.getLogger("cm.keywords")
 
 # Options d'un Reel (anciens cm_service.IG_USERNAME / IG_MENTION, ré-exportés là-bas).
 IG_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
@@ -286,7 +288,10 @@ class Adapter(PlatformAdapter):
     supports_dm = True
     dm_read_receipts = True
     dm_pending_code = "messages_ig"
-    supports_keywords = True
+    pushes_dm = True
+    private_reply_window = META_PRIVATE_REPLY_WINDOW
+    dm_reply_window = META_DM_WINDOW
+    keyword_sends_per_tick = 30      # Instagram n'aime pas les rafales de messages privés
     supports_dm_by_id = True
     supports_media_comment = True
     match_by_username = True
@@ -805,6 +810,28 @@ class Adapter(PlatformAdapter):
             return await _post_dm(token, acc, recipient_id, text, attachment)
         except ig.InstagramError as e:
             raise send_error(e)
+
+    async def dm_reply(self, db, acc, sender_id: str, text: str, received_at: Optional[datetime]) -> str:
+        if not self.dm_window_open(received_at):
+            raise window_closed()
+        return await self.dm_send_raw(db, acc, sender_id, text)
+
+    async def dm_first_contact(self, db, acc, author_id: Optional[str]) -> Optional[bool]:
+        from src.services import cm_inbox
+        if not author_id or getattr(acc, "mode", None) != IG_MODE_API \
+                or not cm_inbox.capabilities(self.name, acc).get("messages"):
+            return None
+        try:
+            convs = await ig.conversation_with(await ig.valid_token(db, acc), acc.ig_user_id, author_id)
+        except Exception as e:                          # réseau, permission… : on ne sait pas
+            _keywords_logger.info("cm : conversation avec %s non lue (%s)", author_id, type(e).__name__)
+            return None
+        me = own_ids(acc)
+        for cv in convs:
+            for m in ((cv.get("messages") or {}).get("data") or []):
+                if str((m.get("from") or {}).get("id")) not in me:
+                    return False                        # la personne a déjà écrit au compte : conversation acceptée
+        return True
 
     # ---- Routine : messages par id de la personne, commentaire d'appel (docs/CM_ROUTINES.md) ----------------
     async def routine_token(self, db, acc) -> str:
