@@ -214,7 +214,6 @@ EN = {
     "Date de naissance invalide.": "Invalid date of birth.",
     "La date de naissance ne se modifie pas ici : contactez-nous en cas d'erreur.":
         "Date of birth can't be changed here. Contact us if it's wrong.",
-    "Réservé à l'administration.": "Admins only.",
     "Réponse non reconnue": "Unrecognized response",
     "Réponse vide": "Empty response",
     "Formulaire indisponible": "Form unavailable",
