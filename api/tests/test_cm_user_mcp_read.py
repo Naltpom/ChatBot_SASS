@@ -403,6 +403,14 @@ async def test_community_tools_match_their_routes(world, env, monkeypatch):
             + (await route(c, toto, "/api/cm/inbox/keyword-rules", org_id=titi_drawer)).json()
         assert ids(rules["rules"]) == ids(app_rules) and len(app_rules) == 2
         assert [(r["owner"], r["mine"]) for r in rules["rules"]] == [("toto", True), ("titi", False)]
+        app_targets = [{**(await route(c, toto, "/api/cm/inbox/keyword-targets")).json(), "owner": "toto", "mine": True},
+                       {**(await route(c, toto, "/api/cm/inbox/keyword-targets", org_id=titi_drawer)).json(),
+                        "owner": "titi", "mine": False}]
+        assert rules["targets"] == app_targets
+        mine = rules["targets"][0]
+        assert f"threads:{w['mine'].id}" in mine["accounts"]
+        assert mine["platforms"]["threads"] == {"triggers": ["comment"], "replies": {"comment": ["public"]}}
+        assert mine["platforms"]["instagram"]["triggers"] == ["comment", "dm"]
 
 
 @pytest.mark.real_db

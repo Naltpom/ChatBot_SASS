@@ -18,6 +18,7 @@ CONVERSATIONS = ("GET", "/api/cm/inbox/conversations")
 CONVERSATION = ("GET", "/api/cm/inbox/conversations/{conversation_id}")
 FLAGS = ("GET", "/api/cm/flags")
 KEYWORD_RULES = ("GET", "/api/cm/inbox/keyword-rules")
+KEYWORD_TARGETS = ("GET", "/api/cm/inbox/keyword-targets")
 
 COMMENT_FIELDS = ("id", "platform", "account_name", "author", "text", "like_count", "published_at", "status",
                   "reply_text", "replied_at", "private_replied_at", "pending", "error", "agent", "parent_id",
@@ -129,9 +130,14 @@ async def community_list_flags(account: Account = None,
 
 
 @tool(app="community", level="read", description=(
-    "Règles de mots-clés (réponses automatiques) de chaque tiroir : mots, étiquettes déclencheuses, messages privés et "
-    "réponses publiques, comptes et groupes visés, envoi automatique, envois réussis ou en échec."))
+    "Règles de mots-clés (réponses automatiques) de chaque tiroir : mots, étiquettes et déclencheurs (`triggers`), "
+    "messages privés et réponses publiques, comptes et groupes visés, envoi automatique, envois réussis ou en échec. "
+    "`targets` : par tiroir, les comptes (« plateforme:id ») et groupes qu'une règle peut viser, et par plateforme "
+    "ses déclencheurs et ses canaux de réponse (`replies` : dm = `messages`, public = `public_replies`)."))
 async def community_list_keyword_rules() -> dict:
     async def fetch(d):
         return (await bridge(*KEYWORD_RULES, allow=[KEYWORD_RULES], params=params(org_id=d.org_id))).data or []
-    return {"rules": await in_all_drawers(fetch)}
+
+    async def fetch_targets(d):
+        return [(await bridge(*KEYWORD_TARGETS, allow=[KEYWORD_TARGETS], params=params(org_id=d.org_id))).data or {}]
+    return {"rules": await in_all_drawers(fetch), "targets": await in_all_drawers(fetch_targets)}
