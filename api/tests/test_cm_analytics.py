@@ -13,9 +13,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
-from src.routers import cm as cm_router
 from src.routers import cm_analytics as route
 from src.services import cm_analytics as ca
+from src.services import cm_deps
 
 SECRETS = {"POSTHOG_PERSONAL_API_KEY": "phx_SECRET_posthog_123456", "CLARITY_EXPORT_TOKEN": "clarity_SECRET_987654",
            "GOOGLE_API_KEY": "AIza_SECRET_google_555"}
@@ -389,7 +389,7 @@ async def test_jeton_de_service(api):
         etat["db"] = FakeDB(Obj(id=3, is_superadmin=True, is_active=True))
         r = await client.get("/api/cm/admin/analytics?jours=7", headers=ok)
         assert r.status_code == 200 and r.json() == {"jours": 7}
-    assert cm_router._bearer is route.cm_router._bearer
+    assert route.cm_deps.bearer is cm_deps.bearer
 
 
 @pytest.mark.asyncio

@@ -28,11 +28,11 @@ from src.core.database import get_db
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import User
 from src.routers import cm_team
-from src.routers.cm import capture_clients, get_cm_user
-from src.routers.tiktok import _tenant_of
 from src.services import cm_access, cm_clients, cm_share, platforms
 from src.services import cm_service as cm
 from src.services.platforms import PlatformName
+from src.services.cm_deps import capture_clients, get_cm_user
+from src.services.cm_tenant import tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

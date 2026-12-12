@@ -24,12 +24,12 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupShare, CmProfile, CmTransfer
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
-from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access, cm_clients, cm_share, platforms
 from src.services import cm_service as cm
 from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import capture_clients, get_cm_user
+from src.services.cm_tenant import Tenant, tenant as _tenant
 
 router = APIRouter(prefix="/api/cm", tags=["cm-team"], dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
