@@ -6,7 +6,7 @@ Source : page d'accueil de cm.chapote.fr (cm/src/pages/Accueil.tsx et cm/src/lan
 
 Chapote CM · planning de publication.
 
-Programme-le une fois, il part à l'heure sur tous tes réseaux et ton podcast.
+Programme-le une fois pour tous tes réseaux et ton podcast.
 
 - Connexion officielle à chaque réseau, sans tes mots de passe.
 - Tes fichiers hébergés en France.
@@ -50,7 +50,7 @@ Chapote CM héberge le flux RSS de ton émission : une vidéo ou un son programm
 Vidéo, image, carrousel, story, sondage, fil de posts… Chaque réseau reçoit ceux qu'il accepte, et un type qu'aucun de tes comptes ne reçoit est grisé. La liste : https://cm.chapote.fr/types-de-publication.
 
 ### Ton assistant IA
-Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. L'accès s'ouvre compte par compte. Le connecteur : https://cm.chapote.fr/connecteur-mcp.
+Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. Inclus pour les comptes de la bêta. Le connecteur : https://cm.chapote.fr/connecteur-mcp.
 
 ## Créé par quelqu'un qui avait le même problème.
 
@@ -66,7 +66,7 @@ Donner ton avis à Nathan : https://cm.chapote.fr/avis.
 Rien pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
 
 ### Quels réseaux puis-je utiliser aujourd'hui ?
-Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Instagram, Threads et Facebook : tes publications partent à l'heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l'instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.
+Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Instagram, Threads et Facebook : pendant la bêta, tes publications partent à l'heure choisie une fois ton compte ajouté comme testeur de l'app Meta de Chapote ; l'ouverture à tous attend la validation de Meta. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l'instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.
 
 ### Mes comptes sont-ils en sécurité ?
 Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.

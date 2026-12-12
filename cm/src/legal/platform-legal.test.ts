@@ -5,8 +5,9 @@ import { PLATFORM_IDS } from '../core/platforms.ts'
 import { META } from '../core/fonctionnalites.ts'
 import EN from '../i18n/en/legal-plateformes.ts'
 import {
-  accessNotice, headingId, isLegalPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug, splitAfterSection,
+  accessNotice, headingId, isLegalPath, legalEnPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug, splitAfterSection,
 } from './platform-legal.ts'
+import { publicEntries } from '../public-pages.ts'
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const texts = PLATFORM_LEGAL.flatMap(p => {
@@ -37,10 +38,11 @@ test('une page par plateforme du registre, dans son ordre, puis Twitch', () => {
   assert.deepEqual(PLATFORM_LEGAL.map(p => p.network), [...PLATFORM_IDS, 'twitch'])
 })
 
-test('chaque page est dans le sitemap', () => {
-  const sitemap = read('../../public/sitemap.xml')
+test('chaque page est dans le plan du site, en français et en anglais', () => {
+  const paths = publicEntries([]).map(e => e.path)
   for (const p of PLATFORM_LEGAL) {
-    assert.ok(sitemap.includes(`<loc>https://cm.chapote.fr${legalPath(p.slug)}</loc>`), p.slug)
+    assert.ok(paths.includes(legalPath(p.slug)), p.slug)
+    assert.ok(paths.includes(legalEnPath(p.network)), p.slug)
   }
 })
 
@@ -149,6 +151,7 @@ test('adresses : toute page sous /legal/ est publique, le reste non', () => {
   assert.equal(legalPath('instagram-confidentialite'), '/legal/instagram-confidentialite')
   assert.equal(isLegalPath('/legal/instagram-confidentialite'), true)
   assert.equal(isLegalPath('/legal/inconnue'), true)
+  assert.equal(isLegalPath('/en/legal/tiktok-privacy'), true)
   assert.equal(isLegalPath('/legalite'), false)
   assert.equal(isLegalPath('/privacy'), false)
 })

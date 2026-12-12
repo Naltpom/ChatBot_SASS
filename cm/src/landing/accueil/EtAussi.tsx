@@ -4,6 +4,7 @@ import { Glyph } from '../../components/Glyph'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { KIND_GLYPHS, POST_KIND_ORDER, kindLabel } from '../../core/post-kinds.ts'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 import './et-aussi.css'
 
 /** Plateformes d'écoute qui relèvent le flux d'une émission (noms propres, jamais traduits). */
@@ -15,7 +16,7 @@ function Carte({ titre, visuel, lien, children }: { titre: string; visuel: React
       {visuel}
       <h3>{titre}</h3>
       <p>{children}</p>
-      {lien && <Link to={lien.to} className="tr-lien">{lien.texte}&nbsp;→</Link>}
+      {lien && <Link to={localPath(lien.to)} className="tr-lien">{lien.texte}&nbsp;→</Link>}
     </li>
   )
 }
@@ -64,7 +65,7 @@ export default function EtAussi() {
           </Carte>
           <Carte titre={t('Ton assistant IA')} visuel={<Conversation />}
                  lien={{ to: '/connecteur-mcp', texte: t('Découvrir le connecteur') }}>
-            {t('Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. L’accès s’ouvre compte par compte.')}
+            {t('Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. Inclus pour les comptes de la bêta.')}
           </Carte>
         </ul>
       </div>

@@ -24,7 +24,9 @@ test('tutoiement', () => {
 test('la réponse sur les réseaux décrit la vue bêta de plateformes-logic', () => {
   const answer = FAQ.find(([q]) => q.startsWith('Quels réseaux'))?.[1] ?? ''
   for (const p of PLATFORM_IDS) assert.ok(answer.includes(platformDef(p).label), p)
-  assert.doesNotMatch(answer, /bientôt|validation|audit|dès que/i)
+  assert.doesNotMatch(answer, /bientôt|audit|dès que/i)
+  // Vue bêta de Meta : seulement pour les comptes ajoutés comme testeurs de l'app ; l'ouverture à tous reste à venir.
+  assert.match(answer, /Instagram, Threads et Facebook : pendant la bêta, [^.]*testeur de l’app Meta[^.]*validation de Meta\./)
   assert.deepEqual(betaNetworkStates().map(s => [s.platform, s.access]), [
     ['tiktok', 'limite'], ['youtube', 'oui'], ['instagram', 'oui'], ['threads', 'oui'], ['facebook', 'oui'],
     ['podcast', 'oui'], ['linkedin', 'limite'],

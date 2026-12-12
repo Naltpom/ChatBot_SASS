@@ -9,12 +9,12 @@ const EN: Record<string, string> = {
   'Écarté': 'Ruled out',
 
   // --- Page publique et liens
-  'Notre vision : les réseaux qui arrivent sur Chapote CM': 'Our vision: the networks coming to Chapote CM',
+  'Notre vision : les réseaux qui arrivent sur Chapote CM': 'Roadmap: the social networks coming next to Chapote CM',
   'Notre vision': 'Our vision',
   'Vision': 'Vision',
   'Les réseaux qui arrivent': 'The networks coming next',
-  'Chapote CM publie aujourd’hui sur TikTok, YouTube, Instagram, Threads et Facebook. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.':
-    'Chapote CM publishes to TikTok, YouTube, Instagram, Threads and Facebook today. Here are the networks we want to add next: our order of priority, with no promised dates. It may change with your feedback and the platforms’ approvals.',
+  'Chapote CM publie aujourd’hui sur YouTube, LinkedIn et en podcast, sur TikTok en brouillon ou en privé pendant l’audit de TikTok, et sur Instagram, Threads et Facebook en bêta Meta. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.':
+    'Chapote CM publishes today to YouTube, LinkedIn and podcasts, to TikTok as drafts or private posts during TikTok’s audit, and to Instagram, Threads and Facebook in Meta beta. Here are the networks we want to add next: our order of priority, with no promised dates. It may change with your feedback and the platforms’ approvals.',
   'Notre ordre : d’abord l’audience et ce que les créateurs attendent, puis la facilité d’accès à l’API de chaque réseau.':
     'Our order: audience and what creators expect come first, then how easy it is to access each network’s API.',
   'Ce qui est déjà disponible, réseau par réseau': 'What is already available, network by network',

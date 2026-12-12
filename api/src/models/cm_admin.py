@@ -30,7 +30,8 @@ légaux et acceptations, « Quoi de neuf ».
   Sans ligne : publication programmée active.
 - `CmFeatureDefaultMcp`, `CmUserFeatureMcp` : réglage global et exceptions d'une fonctionnalité pour le canal « mcp »
   (MCP utilisateur), à part du canal de l'app ; sans ligne, le canal mcp suit l'état de l'app (services/cm_features.py).
-- `CmMcpAccess` : interrupteur « MCP disponible » d'une personne, posé par un admin de cm ; sans ligne : éteint.
+- `CmMcpAccess` : interrupteur « MCP disponible » d'une personne, allumé à l'activation de son compte cm s'il n'a pas de
+  ligne, réglé ensuite par un admin de cm ; sans ligne : éteint.
 - `CmMcpSettings` : interrupteur global du MCP utilisateur (une seule ligne, `id` = 1), posé par un admin de cm ;
   sans ligne : éteint. Lu par services/cm_ai_connections.py.
 - `CmQuota` : nombre de publications permises par 24 h glissantes sur chaque compte cible, pour une plateforme et

@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout, { LoadError } from './components/Layout'
@@ -8,7 +8,7 @@ import { BrandMark, Skeleton } from './components/ui'
 import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
-import { t } from './i18n'
+import { followPath, showLang, t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
@@ -16,7 +16,9 @@ import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
-import { isLegalPath, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
+import { isLegalPath, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
+import { EN_PAGES, frAddress, queryLang } from './public-pages'
+import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from './guides/guides'
 import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
@@ -79,6 +81,8 @@ const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
+const Guide = lazyPage(() => import('./pages/Guide'))
+const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
 const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
@@ -134,8 +138,11 @@ const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
-const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
-/** Pages qui posent leur propre titre, avec les pages légales, /promo et `/` pour un visiteur. */
+/** Page française d'une adresse anglaise du registre (public-pages.ts), sinon l'adresse elle-même. */
+const basePath = (pathname: string) => frAddress(pathname) ?? pathname
+const isPublic = (pathname: string) => PUBLIC.includes(basePath(pathname)) || isLegalPath(pathname) || isGuidePath(pathname)
+/** Pages qui posent leur propre titre (et leur version anglaise), avec les pages légales, les guides, /promo et `/` pour
+ *  un visiteur. */
 const OWN_TITLE = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp',
   POST_KINDS_PAGE])
 const HINT = 'cm.session'
@@ -233,7 +240,11 @@ type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
 function Shell() {
   const { me, ready, launch, launchStatus, sessionError, refresh } = useSession()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  // Avant le rendu des pages : une page à version anglaise s'affiche dans la langue de son adresse.
+  const fromQuery = queryLang(pathname, search)
+  followPath(pathname, fromQuery)
+  useLayoutEffect(showLang, [pathname, fromQuery])
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
     ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist'
@@ -241,8 +252,9 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || OWN_TITLE.has(pathname) || pathname.startsWith('/promo') || isLegalPath(pathname)) return
-    document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
+    const base = basePath(pathname)
+    if ((base === '/' && !me) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
+    document.title = `${TITLES[base] ? t(TITLES[base]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
   // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
@@ -301,10 +313,21 @@ function publicRoutes() {
       <Route path="/terms" element={page(<Legal doc="terms" />)} />
       <Route path="/mentions-legales" element={page(<MentionsLegales />)} />
       <Route path={PLATFORM_LEGAL_ROUTE} element={page(<PlatformLegal />)} />
+      <Route path={EN_PAGES.privacy} element={page(<Legal doc="privacy" />)} />
+      <Route path={EN_PAGES.terms} element={page(<Legal doc="terms" />)} />
+      <Route path={PLATFORM_LEGAL_EN_ROUTE} element={page(<PlatformLegal route="en" />)} />
+      {GUIDE_KINDS.flatMap(kind => (['fr', 'en'] as const).flatMap(lang => [
+        <Route key={`${kind}-${lang}`} path={sectionPath(kind, lang)} element={page(<GuidesIndex kind={kind} lang={lang} />)} />,
+        <Route key={`${kind}-${lang}-page`} path={guideRoute(kind, lang)} element={page(<Guide kind={kind} lang={lang} />)} />,
+      ]))}
       <Route path="/fonctionnalites" element={page(<Fonctionnalites />)} />
       <Route path="/vision" element={page(<Vision />)} />
       <Route path="/connecteur-mcp" element={page(<ConnecteurMcp />)} />
       <Route path={POST_KINDS_PAGE} element={page(<TypesPublication />)} />
+      <Route path={EN_PAGES.features} element={page(<Fonctionnalites />)} />
+      <Route path={EN_PAGES.vision} element={page(<Vision />)} />
+      <Route path={EN_PAGES.mcp} element={page(<ConnecteurMcp />)} />
+      <Route path={EN_PAGES.postKinds} element={page(<TypesPublication />)} />
       <Route path="/test-accueil" element={<Navigate to="/" replace />} />
       <Route path="/confirmer-email" element={page(<ConfirmEmail />)} />
     </>
@@ -343,7 +366,9 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
       <Routes>
         {publicRoutes()}
         <Route path="/politique-ia" element={<AiPolicy />} />
+        <Route path={EN_PAGES.aiPolicy} element={<AiPolicy />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
+        {mode === 'waitlist' && <Route path={EN_PAGES.feedback} element={<Contact />} />}
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
         {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
         <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
@@ -359,6 +384,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Routes>
         {publicRoutes()}
         <Route path="/" element={<Accueil />} />
+        <Route path={EN_PAGES.home} element={<Accueil />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
@@ -366,7 +392,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
+        <Route path={EN_PAGES.aiPolicy} element={<AiPolicy />} />
         <Route path="/avis" element={<Contact />} />
+        <Route path={EN_PAGES.feedback} element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
       </Routes>
       </Suspense>
@@ -380,6 +408,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       {publicRoutes()}
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
+      <Route path={EN_PAGES.aiPolicy} element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
+      {/* Accueil anglais d'une personne connectée : l'app, comme sur `/`, dans la langue de son réglage. */}
+      <Route path={EN_PAGES.home} element={<Navigate to="/" replace />} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
@@ -458,6 +489,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
+        <Route path={EN_PAGES.feedback} element={<Navigate to="/reglages/aide?avis=1" replace />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
         <Route path="/twitch/callback" element={<TwitchCallback />} />
