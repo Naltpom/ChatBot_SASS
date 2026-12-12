@@ -840,6 +840,3 @@ async def cancel_pending_of_source(db: AsyncSession, source_id: int) -> None:
     await db.execute(update(CmTarget).where(CmTarget.post_id.in_(post_ids), CmTarget.status.in_(T_EDITABLE))
                      .values(status=T_CANCELLED, updated_at=utcnow()))
 
-
-def post_ready_without_media(post: CmPost) -> bool:
-    return post.status == POST_READY and post.asset_id is not None and not post.media_path

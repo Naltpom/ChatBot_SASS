@@ -311,7 +311,7 @@
     "src/services/cm_features.py -> src.services.cm_launch": 1,
     "src/services/cm_features.py -> src.services.memberships": 3,
     "src/services/cm_flags.py -> src.services.cm_features": 1,
-    "src/services/cm_flags.py -> src.services.cm_inbox": 2,
+    "src/services/cm_flags.py -> src.services.cm_inbox": 1,
     "src/services/cm_inbox.py -> sqlalchemy": 1,
     "src/services/cm_inbox.py -> src.core.config": 1,
     "src/services/cm_inbox.py -> src.models.cm": 1,

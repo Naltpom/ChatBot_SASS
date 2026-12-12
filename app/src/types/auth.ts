@@ -1,7 +1,7 @@
 // Contrat de types partagé pour l'authentification / multi-tenant — fidèle aux
 // clés JSON réelles renvoyées par l'API. Source de vérité :
-//   - api/src/models/user.py     (UserOut, OrgOut, BOT_PERMS, TokenOut, UserRegister)
-//   - api/src/routers/auth.py    (login/register/dev-login -> TokenOut ; me -> UserOut)
+//   - api/src/models/user.py     (UserOut, OrgOut, BOT_PERMS, UserRegister)
+//   - api/src/routers/auth.py    (login/register/dev-login et me -> UserOut)
 //   - app/src/AuthContext.tsx    (formes Org/User/RegisterPayload déjà utilisées)
 //
 // Ces types ne modifient aucun comportement : ils décrivent la forme exacte des
@@ -38,8 +38,7 @@ export interface Org {
 }
 
 // ============================================================================
-// User (UserOut) — forme renvoyée par GET /api/auth/me et imbriquée dans
-// TokenOut.user (login/register/dev-login).
+// User (UserOut) — forme renvoyée par GET /api/auth/me et par login/register/dev-login.
 // ============================================================================
 
 export interface User {

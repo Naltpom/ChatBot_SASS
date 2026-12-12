@@ -715,20 +715,10 @@ def service_reply(c: CmComment) -> bool:
         and act.get("type") in ("reply", "private_reply")
 
 
-def block_service_reply(c: CmComment) -> None:
-    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
-    automatisation ou un assistant du MCP utilisateur n'est jamais livrée (GET /routine/actions ne la rend plus ;
-    erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Le « Traité MCP » posé à la
-    demande de l'agent est retiré (rien n'est parti). Ne valide pas."""
-    from src.services import cm_inbox
-    cm_inbox.unmark_queued_agent(c)
-    c.pending_action = None
-    c.action_error = "reply_blocked_by_flag"
-
-
 async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
-    """block_service_reply, et pour une règle de mot-clé, l'envoi noté en échec (historique, état « failed ») :
-    services/cm_inbox.cancel_queued. Ne valide pas."""
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
+    automatisation ou un assistant du MCP utilisateur n'est jamais livrée (services/cm_inbox.cancel_queued : envoi
+    noté en échec, erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Ne valide pas."""
     from src.services import cm_inbox
     await cm_inbox.cancel_queued(db, c, "reply_blocked_by_flag")
 

@@ -282,17 +282,6 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 
-class BillingGroupingUpdate(BaseModel):
-    """Payload de mutation du format de facture (spec §4.2)."""
-    grouping: str = Field(pattern="^(per_bot|total|per_org)$")
-
-
-class TokenOut(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: UserOut
-
-
 class UserApp(Base):
     """Adhésion d'un compte Chapote à une app (chapote, cm, music, emails) : un compte = une identité commune ;
     chaque app a ses membres, leur état et leur rôle (services/memberships.py). Première et dernière utilisation."""

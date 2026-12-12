@@ -1196,7 +1196,7 @@ async def routine_actions(org_id: Optional[int] = Query(None), db: AsyncSession 
         stmt = stmt.where(CmComment.account_id.in_([a for p, a in allowed if p == "instagram"] or [-1]))
     rows = (await db.execute(stmt.order_by(CmComment.updated_at).limit(100))).all()
     # Réponse demandée par le jeton de service sur un commentaire passé depuis en « never » (étiquette posée ou
-    # étiquette passée en « never ») : annulée, jamais livrée (services/cm_flags.block_service_reply).
+    # étiquette passée en « never ») : annulée, jamais livrée (services/cm_flags.block_queued_reply).
     gates: dict = {}
     blocked = set()
     for c, _a in rows:

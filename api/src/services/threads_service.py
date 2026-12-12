@@ -260,12 +260,6 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
     return str(body["id"])
 
 
-async def create_video_container(token: str, user_id: str, video_url: str, text: str,
-                                 reply_control: Optional[str] = None, topic_tag: Optional[str] = None) -> str:
-    return await create_container(token, user_id, media_type="VIDEO", video_url=video_url, text=text or "",
-                                  reply_control=reply_control, topic_tag=topic_tag)
-
-
 async def publishing_quota(token: str, user_id: str) -> Optional[tuple[int, int]]:
     """(publications des dernières 24 h, limite) ; None si Threads ne répond pas clairement."""
     body = await _request("GET", _graph(f"/{user_id}/threads_publishing_limit"), token=token,
