@@ -139,7 +139,6 @@ async def test_analyze_without_gemini_uses_rules_and_needs_admin(pg_session, cme
 @pytest.mark.asyncio
 async def test_library_cover_downloaded_with_video(pg_session, cmenv, drive, tiktok):
     from test_cm_library import SUB
-    from src.models.cm import CmPost
     from src.services import cm_library as lib
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)

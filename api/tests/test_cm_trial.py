@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from src.models.cm import CmPost, CmTarget
+from src.models.cm import CmPost
 from src.services import cm_jobs
 
 from test_cm import _ig_api, _ig_routine, _publish, _send, cmenv, meta  # noqa: F401  (fixtures)

@@ -1028,7 +1028,6 @@ async def unread(off: Optional[str] = Query(None, max_length=4000), org_id: Opti
 async def messages_seen(account_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     """Onglet Messages ouvert : les notifications de messages privés (de ce compte) passent en lues."""
-    from sqlalchemy import update
     from src.models.cm_notifications import CmNotification
     rows = (await db.execute(select(CmNotification).where(
         CmNotification.user_id == user.id, CmNotification.kind == "messages", CmNotification.read_at.is_(None)))).scalars().all()

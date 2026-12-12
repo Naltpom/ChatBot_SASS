@@ -448,7 +448,7 @@ async def test_instagram_new_kinds_refused_for_routine_and_trials(pg_session, cm
 @pytest.mark.asyncio
 async def test_service_token_creates_story_and_webp_rules(pg_session, cmenv, igenv, metaenv):
     u = await _user(pg_session, "a@t.dev")         # personne du jeton de service (CM_SERVICE_USER_EMAIL)
-    acc = await _ig_api(pg_session, u)
+    await _ig_api(pg_session, u)
     th_acc = await _threads_acc(pg_session, u)
     await pg_session.commit()
     async with Client(pg_session) as c:

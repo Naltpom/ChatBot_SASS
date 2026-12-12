@@ -43,7 +43,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.security import _encode
-from src.core.time import utcnow
 from src.models.cm import (
     T_FINAL,
     CmComment,

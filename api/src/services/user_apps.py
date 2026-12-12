@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.time import utcnow
 from src.models.user import User, UserApp
 
 APPS = ("chapote", "music", "cm", "emails")

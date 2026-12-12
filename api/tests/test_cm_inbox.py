@@ -365,7 +365,7 @@ async def test_inbox_videos_grouped_latest_first(pg_session, cmenv):
         got = (await h.get(f"/api/cm/inbox/comments?media={vids[1]['media']}")).json()
         assert sorted(x["external_id"] for x in got) == ["x1", "x2"]
         # Média d'un compte hors du périmètre : rien.
-        assert (await h.get(f"/api/cm/inbox/comments?media=instagram:999999:m1")).json() == []
+        assert (await h.get("/api/cm/inbox/comments?media=instagram:999999:m1")).json() == []
 
 
 @pytest.mark.real_db

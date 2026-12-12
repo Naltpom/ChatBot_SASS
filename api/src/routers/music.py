@@ -1279,7 +1279,6 @@ async def subscribe(body: SubscribeIn, request: Request, db: AsyncSession = Depe
             or_(MusicSubscription.trial_end.is_not(None), MusicSubscription.trial_requested.is_(True))))).first()
         if had_one or not user.email_verified:
             trial_days = 0
-    promo = promos[0] if promos else None
     price = _plan_prices(st)[body.plan]
     sub = MusicSubscription(user_id=user.id, email=user.email, status="incomplete", weekly_cents=price, plan=body.plan,
                             promo_code="+".join(p.code for p in promos) or None, track_code=body.track, consent_at=utcnow(),

@@ -10,7 +10,6 @@ APRÈS dans le nouveau (jamais de décalage de fuseau local).
 """
 from datetime import datetime
 
-import pytest
 
 from src.services import quota_service as qs
 from src.services import usage_service as us

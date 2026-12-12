@@ -279,7 +279,6 @@ def test_share_measured_on_taken_area():
     """La part du visage se mesure sur la zone réellement prise (src réduite au rapport de dst) : un visage de 1,5 % de
     l'image entière mais de 9 % de la bande étroite prise au centre est recalé ; un nez dans src mais hors de la bande
     prise ne l'est pas."""
-    from src.protocut import montage
     full = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
     narrow = {"x": 0.0, "y": 0.0, "w": 0.5, "h": 1.0}
     centred = [0.45, 0.30, 0.10, 0.15, 0.50, 0.38]

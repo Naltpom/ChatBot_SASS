@@ -146,7 +146,7 @@ def browser_label(user_agent: Optional[str]) -> str:
 async def _accounts(db: AsyncSession, user: User) -> list:
     """Comptes que la personne voit (tous ses espaces), sur les plateformes que le client sait afficher :
     [(plateforme, compte)]."""
-    from src.services import cm_access, memberships
+    from src.services import cm_access
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
     for adapter in platforms.ALL:

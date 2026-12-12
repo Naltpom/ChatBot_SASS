@@ -181,7 +181,7 @@ async def test_robot_and_link_folder(pg_session, cmenv, drive, monkeypatch):
         assert clip["caption"] == "Clair de lune au piano 🎹 #piano #debussy" and clip["caption_from"] == "txt"
         assert clip["title"] == "clip-42" and clip["duration_sec"] == 30.0 and clip["folder"] is None
         assert by["long.mov"]["folder"] == "Studio"
-        assert (await h.get(f"/api/cm/assets?q=debussy")).json()[0]["id"] == clip["id"]
+        assert (await h.get("/api/cm/assets?q=debussy")).json()[0]["id"] == clip["id"]
         thumb = await h.get(clip["thumbnail"])
         assert thumb.status_code == 200 and thumb.headers["content-type"] == "image/png"
 

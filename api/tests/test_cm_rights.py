@@ -16,7 +16,7 @@ from jose import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import CmGroup, CmTarget
+from src.models.cm import CmTarget
 from src.models.tiktok import TikTokAccount
 
 from test_cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)

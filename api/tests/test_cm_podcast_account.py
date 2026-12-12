@@ -379,7 +379,7 @@ async def test_show_erased_before_encoding_recreates_no_folder(env, pg_engine, t
 async def test_show_erased_during_failed_encoding_commits_nothing(env, pg_engine, tmp_path, monkeypatch):
     db, started, _launched = env
     owner = await _user(db, "owner@t.dev")
-    show = await _show(owner)
+    await _show(owner)
     t = await _target(db, (await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast()]))["id"])
     await cm_jobs.dispatch_target(db, t.id)
     ep = (await _episodes(db))[-1]

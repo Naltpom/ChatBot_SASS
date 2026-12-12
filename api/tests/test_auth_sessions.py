@@ -154,7 +154,7 @@ async def test_new_login_in_same_browser_closes_its_previous_session(db_app, mai
 @pytest.mark.asyncio
 async def test_revoke_one_then_all_others_including_phones(db_app, mails):
     db = db_app
-    user = await _seed_user(db, email="multi@test.dev")
+    await _seed_user(db, email="multi@test.dev")
     async with _browser(CHROME_WIN, "10.0.0.1") as a, _browser(FIREFOX_MAC, "10.0.0.2") as b, \
             _browser(SAFARI_IPHONE, "10.0.0.3") as c, _browser("okhttp/4.12.0", "10.0.0.4", "cm-mobile") as phone:
         for x in (a, b, c):
@@ -201,7 +201,7 @@ def dev_id(listed: list[dict]) -> int:
 @pytest.mark.asyncio
 async def test_mobile_revocation_refuses_its_session_token_at_once(db_app, mails):
     db = db_app
-    user = await _seed_user(db, email="phone@test.dev")
+    await _seed_user(db, email="phone@test.dev")
     async with _browser() as a, _browser("okhttp/4.12.0", "10.0.0.4", "cm-mobile") as phone:
         await _login(a, "phone@test.dev")
         dev = (await a.post("/api/cm/mobile/devices", json={"name": "Galaxy"})).json()

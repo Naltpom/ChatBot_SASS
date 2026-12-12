@@ -1,7 +1,6 @@
 """cm.chapote.fr : cas limites relevés en revue — périmètre des membres limités (vidéo, couverture, ajout de
 cibles), règles de POST /posts/{id}/targets, archivage (réseau coupé, annulation, destination qui change,
 conte sans partie, vidéo gardée tant qu'elle n'est pas archivée)."""
-import json
 from datetime import timedelta
 
 import pytest
