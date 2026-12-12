@@ -667,3 +667,24 @@ async def test_turnstile_page_without_usable_key(monkeypatch):
     assert r.status_code == 200 and 'data-sitekey=""' in r.text and "Vérification anti-robot" in r.text
     js = await _turnstile_get("/api/cm/mobile/turnstile.js")
     assert "if (!key) { send({ type: 'no-key' }); return; }" in js.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mobile_limiters_ignore_forged_forwarded_for(pg_session, cmenv, monkeypatch):
+    from src.routers import cm_mobile
+    monkeypatch.setattr(settings, "CM_PROXY_KEY", "proxy-key-for-tests")
+    seen: list[str] = []
+
+    async def check(key):
+        seen.append(key)
+        return True
+
+    monkeypatch.setattr(cm_mobile.refresh_limiter, "check", check)
+    async with Client(pg_session) as c:
+        for ip in ("1.1.1.1", "2.2.2.2"):
+            await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": "x"}, headers={"X-Forwarded-For": ip})
+        await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": "x"},
+                          headers={"X-Cm-Proxy-Key": "proxy-key-for-tests", "X-Cm-Client-IP": "3.3.3.3"})
+    assert seen[0] == seen[1] and seen[0] not in ("1.1.1.1", "2.2.2.2")
+    assert seen[2] == "3.3.3.3"

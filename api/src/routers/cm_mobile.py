@@ -90,11 +90,6 @@ def _s256(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
 
 
-def _client_ip(request: Request) -> str:
-    return (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
-        request.client.host if request.client else "?")
-
-
 def _session_token(user_id: int, device_id: int, mfa: bool = False) -> str:
     """Session d'une heure du téléphone. `mfa` : seulement après une re-vérification (POST /step-up) ; le
     renouvellement suivant (/refresh) rend une session sans `mfa`, l'administration redemande alors le facteur."""
@@ -333,7 +328,7 @@ class TokenIn(BaseModel):
 
 @router.post("/token")
 async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_db)):
-    if not await token_limiter.check(_client_ip(request)):
+    if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     invalid = HTTPException(status.HTTP_400_BAD_REQUEST, "Code de connexion invalide ou expiré : recommencez.")
     try:
@@ -361,7 +356,7 @@ class PendingIn(BaseModel):
 @router.post("/token/pending")
 async def token_pending(body: PendingIn, request: Request, db: AsyncSession = Depends(get_db)):
     """Après « Autoriser », si le retour automatique dans l'app n'a pas marché : 404 tant que rien n'est autorisé."""
-    if not await token_limiter.check(_client_ip(request)):
+    if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     code = await _pending_take(_s256(body.verifier))
     if not code:
@@ -390,7 +385,7 @@ class RefreshIn(BaseModel):
 
 @router.post("/refresh")
 async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(get_db)):
-    if not await refresh_limiter.check(_client_ip(request)):
+    if not await refresh_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     dev = await _device(db, body.refresh_token)
     user = await db.get(User, dev.user_id)
