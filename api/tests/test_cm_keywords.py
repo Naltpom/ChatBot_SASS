@@ -256,14 +256,16 @@ async def test_shared_access_sees_and_edits_keywords_with_permission(pg_session,
         assert (await t.delete(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}")).status_code == 403
         assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r2['id']}?org_id={org}", json={"auto": False})).status_code == 404
         assert (await t.get(f"/api/cm/inbox/keyword?rule_id={r2['id']}&org_id={org}")).status_code == 404
-        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [], "groups": []}
+        got = (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json()
+        assert {k: got[k] for k in ("accounts", "groups")} == {"accounts": [], "groups": []}
         assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "accounts": [f"instagram:{pro.id}"]})).status_code == 403
         # Toto lui donne la permission « mots-clés » : Tata modifie le mot-clé de @pro et en crée sur @pro ou le groupe.
         r = await c.as_(toto).patch("/api/cm/sharing/people/tata@t.dev", json={"role": "editor", "group_ids": [gid], "keywords": True})
         assert r.status_code == 200, r.text
         assert next(g for g in r.json()["groups"] if g["group_id"] == gid)["keywords"] is True
         t = c.as_(tata)
-        assert (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json() == {"accounts": [f"instagram:{pro.id}"], "groups": [gid]}
+        got = (await t.get(f"/api/cm/inbox/keyword-targets?org_id={org}")).json()
+        assert {k: got[k] for k in ("accounts", "groups")} == {"accounts": [f"instagram:{pro.id}"], "groups": [gid]}
         assert (await t.get(f"/api/cm/inbox/keyword-rules?org_id={org}")).json()[0]["can_edit"] is True
         assert (await t.patch(f"/api/cm/inbox/keyword-rules/{r1['id']}?org_id={org}", json={"auto": False})).json()["auto"] is False
         assert (await t.post(f"/api/cm/inbox/keyword-rules?org_id={org}", json={**base, "groups": [gid]})).status_code == 201

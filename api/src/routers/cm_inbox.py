@@ -18,7 +18,8 @@ contacter les gens à la main quand l'API ne le permet pas.
   GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
   GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends ;
                                               GET …/{id}/preview (ce qui partirait maintenant, et pourquoi pas le reste)
-  GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage)
+  GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage),
+                                              et `platforms` : déclencheurs et canaux de réponse par plateforme
   GET  /api/cm/inbox/conversations?platform=instagram|facebook&account_id=   messages privés (API, Messenger)
   GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text | attachment: {type, url}}
   GET  /api/cm/inbox/dm/lookup?platform=instagram&account_id=&user_id=   conversation avec une personne (routine)
@@ -538,7 +539,8 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
             people[k]["count"] += 1
             continue
         caps = inbox.capabilities(c.platform, await inbox.account_of(db, c.platform, c.account_id)) if _has_inbox(c.platform) else {}
-        within = c.published_at is not None and (utcnow() - c.published_at).days < inbox.PRIVATE_REPLY_DAYS
+        window = getattr(platforms.find(c.platform), "private_reply_window", None)
+        within = window is not None and c.published_at is not None and utcnow() - c.published_at < window
         people[k] = {**inbox.comment_out(c, names), "count": 1,
                      "can_private_reply": bool(caps.get("private_reply")) and within and not c.private_replied_at}
         if r is not None:
@@ -562,7 +564,8 @@ class RuleIn(BaseModel):
     match: Literal["word", "exact"] = "word"
     flags: list[str] = Field(default_factory=list, max_length=20)          # étiquettes qui déclenchent aussi la règle
     per_post: bool = False                                                  # une fois par personne ET par publication
-    messages: list[str] = Field(min_length=1, max_length=kw.MAX_VARIANTS)      # variantes, une tirée au hasard
+    triggers: list[str] = Field(default_factory=lambda: ["comment"], max_length=len(kw.TRIGGERS))
+    messages: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)   # variantes, une tirée au hasard
     public_replies: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)
     public_replies_new: list[str] = Field(default_factory=list, max_length=kw.MAX_VARIANTS)   # premier contact
     accounts: list[str] = Field(default_factory=list, max_length=200)      # comptes cochés
@@ -575,7 +578,8 @@ class RulePatch(BaseModel):
     match: Optional[Literal["word", "exact"]] = None
     flags: Optional[list[str]] = Field(None, max_length=20)
     per_post: Optional[bool] = None
-    messages: Optional[list[str]] = Field(None, min_length=1, max_length=kw.MAX_VARIANTS)
+    triggers: Optional[list[str]] = Field(None, max_length=len(kw.TRIGGERS))
+    messages: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     public_replies: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     public_replies_new: Optional[list[str]] = Field(None, max_length=kw.MAX_VARIANTS)
     accounts: Optional[list[str]] = Field(None, max_length=200)
@@ -590,13 +594,11 @@ def _has_inbox(platform: str) -> bool:
 
 
 def _supports_keywords(platform: str) -> bool:
-    """Mots-clés (réponses automatiques) : Instagram seulement (`supports_keywords`)."""
     a = platforms.find(platform)
-    return a is not None and a.supports_keywords
+    return a is not None and bool(a.keyword_triggers)
 
 
 def _kw_key(acc) -> tuple:
-    """(plateforme, id) d'un compte visé par une règle (cm_keywords.rule_accounts : comptes Instagram)."""
     return platforms.by_model(type(acc)).name, acc.id
 
 
@@ -650,13 +652,13 @@ NO_KEYWORDS = ("Vous n'avez pas la permission de modifier les mots-clés de ces 
 
 
 async def _rule_accounts(db: AsyncSession, tenant: Tenant, keys: list[str]) -> list[str]:
-    """Comptes Instagram cochés : de l'espace, et que je peux modifier."""
+    """Comptes cochés : de l'espace, sur une plateforme à mots-clés, et que je peux modifier."""
     accounts, _ = await _tenant_index(db, tenant)
     known = {f"{p}:{a.id}": (p, a.id) for p, a in accounts if _supports_keywords(p)}
     out = []
     for k in dict.fromkeys(str(x) for x in keys or []):
         if k not in known:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte inconnu pour ce mot-clé (Instagram seulement).")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Compte inconnu, ou sans réponse par mot-clé.")
         if not cm_access.can_keywords(tenant, *known[k]):
             raise HTTPException(status.HTTP_403_FORBIDDEN, NO_KEYWORDS)
         out.append(k)
@@ -686,10 +688,49 @@ def _check_target(r: CmKeywordRule) -> None:
 
 
 def _check_messages(items: list[str]) -> list[str]:
-    out = kw.clean_variants(items, 1000)
-    if not out:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez le message privé.")
-    return out
+    return kw.clean_variants(items, 1000)
+
+
+def _check_triggers(items: list[str]) -> list[str]:
+    chosen = {str(x) for x in items or []}
+    if chosen - set(kw.TRIGGERS) or not chosen:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {
+            "code": "unknown_trigger", "message": "Choisissez ce qui déclenche le mot-clé : commentaires, messages privés reçus."})
+    return [t for t in kw.TRIGGERS if t in chosen]
+
+
+# Canaux des adaptateurs (services/platforms/base.keyword_replies) → champs de la règle qui les remplissent.
+_CHANNEL = {"private_reply": "dm", "reply": "public", "dm": "dm"}
+_CHANNELS = ("dm", "public")
+_NO_TRIGGER = {"comment": "Aucun des comptes choisis ne permet de répondre aux commentaires par mot-clé.",
+               "dm": "Aucun des comptes choisis ne permet de répondre aux messages privés reçus."}
+
+
+def _channels(a, trigger: str) -> list[str]:
+    got = {_CHANNEL[c] for c in a.keyword_replies.get(trigger, ()) if c in _CHANNEL}
+    return [c for c in _CHANNELS if c in got]
+
+
+def _platform_caps(a) -> dict:
+    return {"triggers": list(a.keyword_triggers), "replies": {t: _channels(a, t) for t in a.keyword_triggers}}
+
+
+async def _check_texts(db: AsyncSession, r: CmKeywordRule) -> None:
+    """Au moins un texte, et chaque déclencheur servi par un compte visé qui peut envoyer l'un des textes écrits."""
+    filled = {"dm": bool(r.messages), "public": bool(r.public_replies)}
+    if not any(filled.values()):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez le message privé ou la réponse publique.")
+    adapters = {a.name: a for a, _acc in await kw.rule_targets(db, r)}.values()
+    for t in kw.triggers_of(r):
+        served = [a for a in adapters if t in a.keyword_triggers]
+        if not served:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "unsupported_trigger", "trigger": t,
+                                                              "message": _NO_TRIGGER[t]})
+        if not any(filled[c] for a in served for c in _channels(a, t)):
+            missing = "public" if all(_channels(a, t) == ["public"] for a in served) else "dm"
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, {
+                "code": f"{missing}_missing", "trigger": t,
+                "message": "Écrivez la réponse publique." if missing == "public" else "Écrivez le message privé."})
 
 
 def _check_words(words: list[str]) -> list[str]:
@@ -737,13 +778,15 @@ async def list_rules(org_id: Optional[int] = Query(None), db: AsyncSession = Dep
 
 @router.get("/inbox/keyword-targets")
 async def keyword_targets(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Ce que je peux viser dans un mot-clé de cet espace : comptes Instagram et groupes (permission « mots-clés »)."""
+    """Ce que je peux viser dans un mot-clé de cet espace : comptes et groupes (permission « mots-clés »), et par
+    plateforme à mots-clés ses déclencheurs et ses canaux de réponse (dm : `messages`, public : `public_replies`)."""
     from src.models.cm import CmGroup
     tenant = await _tenant(db, user, org_id)
     accounts, _ = await _tenant_index(db, tenant)
     groups = (await db.execute(select(CmGroup.id).where(tenant.where(CmGroup)))).scalars().all()
     return {"accounts": [f"{p}:{a.id}" for p, a in accounts if _supports_keywords(p) and cm_access.can_keywords(tenant, p, a.id)],
-            "groups": [g for g in groups if cm_access.group_allowed(tenant, g) and cm_access.can_keywords_group(tenant, g)]}
+            "groups": [g for g in groups if cm_access.group_allowed(tenant, g) and cm_access.can_keywords_group(tenant, g)],
+            "platforms": {a.name: _platform_caps(a) for a in kw.keyword_adapters()}}
 
 
 @router.post("/inbox/keyword-rules", status_code=201)
@@ -756,13 +799,14 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{kw.MAX_RULES} mots-clés au plus.")
     r = CmKeywordRule(organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
                       words=_check_words(body.words), match=body.match, flags=await _check_flags(db, tenant, body.flags),
-                      per_post=body.per_post, messages=_check_messages(body.messages),
+                      per_post=body.per_post, triggers=_check_triggers(body.triggers), messages=_check_messages(body.messages),
                       public_replies=kw.clean_variants(body.public_replies, 300),
                       public_replies_new=kw.clean_variants(body.public_replies_new, 300),
                       accounts=await _rule_accounts(db, tenant, body.accounts), groups=await _rule_groups(db, tenant, body.groups),
                       auto=body.auto, created_by_user_id=user.id)
     _check_trigger(r)
     _check_target(r)
+    await _check_texts(db, r)
     await _check_references(db, tenant, r)
     db.add(r)
     await db.commit()
@@ -782,6 +826,8 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.flags = await _check_flags(db, tenant, body.flags)
     if body.per_post is not None:
         r.per_post = body.per_post
+    if body.triggers is not None:
+        r.triggers = _check_triggers(body.triggers)
     if body.messages is not None:
         r.messages = _check_messages(body.messages)
     if body.public_replies is not None:
@@ -794,6 +840,9 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
         r.groups = await _rule_groups(db, tenant, body.groups)
     _check_trigger(r)
     _check_target(r)
+    if any(x is not None for x in (body.triggers, body.messages, body.public_replies, body.accounts, body.groups)):
+        # Seulement quand ce qui la rend possible change : une règle dont un compte a été déconnecté se coupe encore.
+        await _check_texts(db, r)
     if body.messages is not None or body.public_replies is not None or body.public_replies_new is not None:
         # Seulement quand les messages changent : une règle d'avant les références dont un message cite un {mot}
         # inconnu se coupe (« Auto ») ou change de mots sans qu'on doive d'abord corriger ce message.

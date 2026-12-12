@@ -995,7 +995,9 @@ sont jamais arrivés dans la boîte : cm ne relisait que les 15 vidéos des 30 d
   concerne. `state` : `will_send` (règle Auto : le message partira au prochain tour — ne pas répondre à sa place) |
   `queued` (en file pour la routine) | `sent` | `failed:<erreur>` | `missing_reference:<clé>` (la publication n'a pas
   encore cette référence : la règle enverra dès qu'elle sera posée, dans les 7 jours) | `reply_never` | `already_sent`
-  (déjà envoyé à cette personne, pour cette publication si la règle est par publication) | `manual` (règle sans Auto).
+  (déjà envoyé à cette personne, pour cette publication si la règle est par publication) | `manual` (règle sans Auto) |
+  `no_public_reply` (la plateforme du commentaire n'accepte que la réponse publique et la règle n'en a pas : rien ne
+  part, rien n'est noté).
 
 **Deux statuts (02/12/2026)** : `status` = « Traité interface », changé SEULEMENT par une personne (site, app) ou par
 cm lui-même (règle de mot-clé → `contacted`, puis `replied` si elle répond aussi en public ; automatisation de
@@ -1116,9 +1118,28 @@ serveur : avec le jeton, toute pose est `source: "ai"`, `client: "routine"`, quo
    règle envoie elle-même.
 
 **Mots-clés pour une routine** (`/inbox/keyword-rules`, jeton accepté, mêmes droits qu'une personne) : `{words, match:
-word|exact, flags: [clés d'étiquettes], per_post, messages, public_replies?, public_replies_new?, accounts, groups,
-auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référence inconnue → `400 unknown_reference`) ;
+word|exact, flags: [clés d'étiquettes], per_post, triggers?, messages?, public_replies?, public_replies_new?, accounts,
+groups, auto}` ; messages avec `{pseudo}` et les références (§3 bis ; référence inconnue → `400 unknown_reference`) ;
 `GET /inbox/keyword-rules/{id}/preview` → `{will_send, skipped}` avant d'activer `auto`.
+- `accounts` : « plateforme:id » d'une plateforme à mots-clés (sinon 400). `GET /inbox/keyword-targets` → `{accounts,
+  groups, platforms}` : comptes et groupes que je peux viser, et par plateforme à mots-clés
+  `{triggers: ["comment", "dm"?], replies: {comment: [...], dm: [...]}}`, canaux dans l'ordre `dm` (texte de
+  `messages`), `public` (texte de `public_replies`). Exemples : `instagram` →
+  `{triggers: ["comment", "dm"], replies: {comment: ["dm", "public"], dm: ["dm"]}}` ; `youtube` →
+  `{triggers: ["comment"], replies: {comment: ["public"]}}`. Une plateforme absente de `platforms` n'a pas de mot-clé.
+- `triggers` : `comment` (commentaire qui contient le mot) et/ou `dm` (message privé reçu qui le contient, règle « Auto »
+  seulement, réponse en message privé dans la fenêtre de la plateforme) ; défaut `["comment"]`. Chaque déclencheur doit
+  être offert par au moins un compte visé (`400 {code: "unsupported_trigger", trigger}`) ; déclencheur inconnu ou liste
+  vide : `400 {code: "unknown_trigger"}`. Un PATCH sans `triggers` garde ceux de la règle.
+- `messages` facultatif : au moins un message privé ou une réponse publique (400 sinon), et pour chaque déclencheur un
+  texte qu'un compte visé peut envoyer (`400 {code: "public_missing" | "dm_missing", trigger}` : règle sur YouTube seul
+  sans réponse publique, déclencheur `dm` sans message privé). Commentaire : message privé si la plateforme et la règle
+  le permettent, puis réponse publique si la règle en a une ; sinon réponse publique seule ; ni l'un ni l'autre : état
+  `no_public_reply`.
+- Message privé reçu sur un compte dont la plateforme émet `community.dm.received` (docs/CM_CHAIN.md) : une
+  automatisation de Chain Maker sur cet événement (« Réponse automatique aux messages privés ») et une règle de mot-clé
+  « Auto » avec `dm` répondent chacune au même message, la personne reçoit alors deux messages privés. Garder l'une ou
+  l'autre pour un même compte.
 
 Porte : fonctionnalité « flags » fermée pour le propriétaire du tiroir (Administration → Utilisateurs) → `403 {"code":
 "feature_off"}` sur les routes d'étiquettes (la porte teste le propriétaire du tiroir, jamais la personne du jeton) ;
