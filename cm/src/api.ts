@@ -14,6 +14,7 @@ import {
 } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
+import type { KeywordTargets, KeywordTrigger } from './core/keyword-targets.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { hideUnavailableKinds } from './core/post-kinds-prefs.ts'
 import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
@@ -884,9 +885,12 @@ export interface KeywordRule {
   per_post?: boolean
   /** Références citées par ses messages ({url_music}…). */
   references?: string[]
+  /** Absent : les commentaires seulement (core/keyword-targets.ts → ruleTriggers). */
+  triggers?: string[]
 }
-export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
-  & { match?: KeywordMatch; flags?: string[]; per_post?: boolean }
+/** `messages` facultatif : une règle peut ne répondre qu'en public ; `triggers` absent d'une modification : gardés. */
+export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
+  & { match?: KeywordMatch; flags?: string[]; per_post?: boolean; messages?: string[]; triggers?: KeywordTrigger[] }
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null
   /** true : jamais écrit avant (message dans ses « demandes de messages ») ; null : inconnu */
   first_contact: boolean | null
@@ -905,8 +909,8 @@ export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => se
 export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
-/** Comptes et groupes que je peux viser (permission « mots-clés » du partage). */
-export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
+/** Comptes et groupes que je peux viser (permission « mots-clés » du partage), capacités par réseau. */
+export const getKeywordTargets = (org: number | null) => call<KeywordTargets>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 
 // Références des publications (docs/CM.md « Références ») : une clé du tiroir, une valeur par publication.
