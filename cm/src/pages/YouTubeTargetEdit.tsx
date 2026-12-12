@@ -4,7 +4,7 @@
 // YouTube ne laisse plus changer figés.
 // Décisions : youtube-target-logic.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
-import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post } from '../api'
+import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post, type Target } from '../api'
 import {
   formatChoices, fromApi, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
@@ -19,6 +19,7 @@ import { captionsProblems, isLongUpload, type YouTubeOpts } from '../composer/yo
 import { fmtDateTime, toLocalInput } from '../format'
 import { t } from '../i18n'
 import { useSession } from '../session'
+import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import { editProblems, frozenOpts, initialOpts, targetActions, targetPatch, targetState, withoutFrozen } from './youtube-target-logic'
 
 type TargetItem = Extract<CalendarItem, { kind: 'target' }>
@@ -32,10 +33,12 @@ interface Props {
   /** Texte commun de la publication (description par défaut). */
   common: string
   editing: boolean; onEditing: (on: boolean) => void; onChanged: () => void
+  /** Lignes du report sur les autres plateformes, après l'enregistrement. */
+  onApplied: (lines: string[]) => void
 }
 
-export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onChanged }: Props) {
-  if (editing) return <TargetForm item={item} common={common} duration={post?.duration_sec} onDone={() => { onEditing(false); onChanged() }} onCancel={() => onEditing(false)} />
+export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onChanged, onApplied }: Props) {
+  if (editing) return <TargetForm item={item} common={common} duration={post?.duration_sec} targets={post?.targets} onDone={lines => { onEditing(false); onApplied(lines); onChanged() }} onCancel={() => onEditing(false)} />
   return <TargetPanel item={item} post={post} onEdit={() => onEditing(true)} onChanged={onChanged} />
 }
 
@@ -164,8 +167,9 @@ function Captions({ targetId, captions, busy, act }: { targetId: number; caption
   )
 }
 
-function TargetForm({ item, common, duration, onDone, onCancel }: {
-  item: TargetItem; common: string; duration: number | null | undefined; onDone: () => void; onCancel: () => void
+function TargetForm({ item, common, duration, targets, onDone, onCancel }: {
+  item: TargetItem; common: string; duration: number | null | undefined; targets: readonly Target[] | undefined
+  onDone: (applied: string[]) => void; onCancel: () => void
 }) {
   const { config } = useSession()
   const s = targetState(item)
@@ -178,11 +182,15 @@ function TargetForm({ item, common, duration, onDone, onCancel }: {
   const formatFrozen = !onlineEditable('format', s.released, s.uploaded)
   const set = (p: Partial<YouTubeOpts>) => setO(v => ({ ...v, ...withoutFrozen(p, frozen) }))
   const problems = editProblems(o, when, config)
+  const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     const body = targetPatch({ initial: initial.opts, edited: o, initialWhen: initial.when, when, released: s.released, uploaded: s.uploaded })
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
-    try { await patchTarget(item.id, body); onDone() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try {
+      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
+      onDone(apply.summary(r.others))
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <div className="col" style={{ gap: 10 }}>
@@ -192,6 +200,7 @@ function TargetForm({ item, common, duration, onDone, onCancel }: {
       <TextFields o={o} set={set} busy={busy} common={common} title={item.title} released={s.released} name={`yt-kids-${item.id}`} />
       <YouTubeStudioFields o={o} set={set} busy={busy} playlistsOn={config?.features?.youtube_playlists === true} captionsOn={false}
                            frozen={{ notify: frozen.includes('notify'), firstComment: frozen.includes('firstComment') }} />
+      <ApplyOthers state={apply} busy={busy} />
       {problems.length > 0 && <Msg kind="err">{t(problems[0])}</Msg>}
       {err && <Msg kind="err">{err}</Msg>}
       <div className="row-nw" style={{ gap: 8 }}>
