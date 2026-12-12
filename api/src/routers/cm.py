@@ -3616,8 +3616,9 @@ async def _save_edit(db: AsyncSession, e: _TargetEdit) -> None:
 async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPost, common: dict,
                        ids: list[int], access: dict) -> tuple[list[_TargetEdit], list[dict]]:
     """Changements communs d'une cible (texte, titre, miniature, heure : cm_posts.common_changes) reportés sur les
-    cibles `ids` du même post, toutes vérifiées avant d'écrire : un refus nomme la plateforme. Une cible partie, ou
-    sans champ à recevoir, est laissée et rendue avec sa raison ; une cible publiée garde son heure."""
+    cibles `ids` du même post, toutes vérifiées avant d'écrire : un contenu refusé (400) arrête tout et nomme la
+    plateforme. Une cible partie, refusée pour une autre raison (droits, plateforme) ou que rien ne change est laissée
+    et rendue avec sa raison ; une cible publiée garde son heure."""
     rows = (await db.execute(select(CmTarget).where(CmTarget.id.in_(ids), CmTarget.post_id == post.id)
                              .with_for_update())).scalars().all()
     found = {o.id: o for o in rows if cm_access.account_allowed(tenant, o.platform, o.account_id)}
@@ -3634,9 +3635,16 @@ async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPos
             report.append({"id": o.id, "platform": o.platform, "applied": False, "note": reason})
             continue
         try:
-            edits.append(await _target_edit(db, user, tenant, o, post, patch or None, when, access))
-        except HTTPException as e:
-            raise HTTPException(e.status_code, f"{adapter.label} : {e.detail}")
+            e = await _target_edit(db, user, tenant, o, post, patch or None, when, access)
+        except HTTPException as err:
+            if err.status_code == status.HTTP_400_BAD_REQUEST:
+                raise HTTPException(err.status_code, f"{adapter.label} : {err.detail}")
+            report.append({"id": o.id, "platform": o.platform, "applied": False, "note": str(err.detail)})
+            continue
+        if not e.changes:
+            report.append({"id": o.id, "platform": o.platform, "applied": False, "note": NOTHING_TO_APPLY})
+            continue
+        edits.append(e)
         note = TIME_KEPT if online and "scheduled_at" in common else None
         report.append({"id": o.id, "platform": o.platform, "applied": True, "note": note})
     return edits, report
@@ -3662,12 +3670,14 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     edits, report = [source], None
     ids = [i for i in dict.fromkeys(body.others or []) if i != t.id]
     if ids:
-        common = cm_posts.common_changes(source.adapter, source.changes)
+        common = cm_posts.common_changes(source.adapter, source.changes, body.options)
+        if source.when is None:                          # heure gardée par la cible : rien à reporter
+            common.pop("scheduled_at", None)
         more, report = await _other_edits(db, user, tenant, post, common, ids, access)
         edits += more
-        if common.get("text") is not None:
+        if more and common.get("text") is not None:
             post.caption = str(common["text"])
-        if common.get("title"):
+        if more and common.get("title"):
             post.title = str(common["title"])[:200]
     for e in edits:
         await _save_edit(db, e)

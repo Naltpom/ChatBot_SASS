@@ -18,8 +18,9 @@ export interface ApplyOthersState {
 
 export function useApplyOthers(sourceId: number, targets: readonly Target[] | null | undefined): ApplyOthersState {
   const choices = useMemo(() => otherChoices(sourceId, targets ?? []), [sourceId, targets])
-  const [on, setOn] = useState(false)
-  const [picked, setPicked] = useState(() => initialPicked(choices))
+  const [on, turn] = useState(false)
+  const [picked, setPicked] = useState<number[]>([])
+  const setOn = (v: boolean) => { if (v) setPicked(initialPicked(choices)); turn(v) }
   const save = async (body: PatchBody) => {
     const r = await patchTarget(sourceId, { ...body, others: othersToSend(on, picked) })
     return r.others ? appliedSummary(r.others, choices, t) : []

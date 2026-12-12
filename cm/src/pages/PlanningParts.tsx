@@ -463,7 +463,10 @@ export function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post
 function EditInline({ item, targets, onDone, onCancel }: {
   item: Extract<CalendarItem, { kind: 'target' }>; targets: readonly Target[]; onDone: (applied: string[]) => void; onCancel: () => void
 }) {
-  const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
+  // Heure envoyée seulement si elle change : le champ n'a pas les secondes, qui compteraient sinon comme un changement
+  // (reporté aux autres plateformes avec « Appliquer aussi »).
+  const [start] = useState(() => toLocalInput(new Date(item.scheduled_at)))
+  const [when, setWhen] = useState(start)
   // Texte modifiable (clé `editKey` du registre commun) ; libellé, champ et texte figé : registre du site.
   const key = isPlatform(item.platform) ? platformDef(item.platform).editKey : 'title'
   const edit = cmPlatform(item.platform)?.sheet.edit
@@ -474,7 +477,7 @@ function EditInline({ item, targets, onDone, onCancel }: {
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     setBusy(true); setErr('')
-    try { onDone(await apply.save({ scheduled_at: new Date(when).toISOString(), ...(editText ? { options: { [key]: text } } : {}) })) }
+    try { onDone(await apply.save({ ...(when !== start ? { scheduled_at: new Date(when).toISOString() } : {}), ...(editText ? { options: { [key]: text } } : {}) })) }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (

@@ -23,7 +23,8 @@ interface Props {
 export function ThreadsKindEdit({ item, kind, targets, onDone, onCancel }: Props) {
   const { config } = useSession()
   const limits = threadsKindLimits(config)
-  const [when, setWhen] = useState(toLocalInput(new Date(item.scheduled_at)))
+  const [start] = useState(() => toLocalInput(new Date(item.scheduled_at)))
+  const [when, setWhen] = useState(start)
   const [text, setText] = useState(String(item.options.text ?? ''))
   const [value, setValue] = useState(() => threadsKindFromOptions(item.options, limits))
   const [err, setErr] = useState('')
@@ -32,7 +33,8 @@ export function ThreadsKindEdit({ item, kind, targets, onDone, onCancel }: Props
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     setBusy(true); setErr('')
-    try { onDone(await apply.save(threadsKindPatch(kind, new Date(when).toISOString(), text, value))) }
+    const { scheduled_at, options } = threadsKindPatch(kind, new Date(when).toISOString(), text, value)
+    try { onDone(await apply.save(when !== start ? { scheduled_at, options } : { options })) }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (

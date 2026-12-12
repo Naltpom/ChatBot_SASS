@@ -283,12 +283,18 @@ def _common_keys(adapter) -> dict[str, Optional[str]]:
     return {"text": adapter.text_option, "title": adapter.title_option, "thumb_ms": adapter.thumbnail_option}
 
 
-def common_changes(adapter, changes: dict) -> dict:
+def common_changes(adapter, changes: dict, typed: Optional[dict] = None) -> dict:
     """Changements d'une cible reportables aux autres cibles de son post (PATCH /targets/{id} `others`), nommés par
     leur sens : `text` (texte principal), `title` (titre propre), `thumb_ms` (instant de la miniature),
-    `scheduled_at`. `changes` : celles de `target_changes`."""
+    `scheduled_at`. `changes` : celles de `target_changes` ; `typed` : options reçues, dont le texte saisi passe
+    avant le texte normalisé (les hashtags propres à la plateforme de la cible n'en sont pas)."""
     keys = {**_common_keys(adapter), "scheduled_at": "scheduled_at"}
-    return {field: changes[key] for field, key in keys.items() if key and key in changes}
+    out = {field: changes[key] for field, key in keys.items() if key and key in changes}
+    for field in ("text", "title"):
+        key = keys[field]
+        if field in out and isinstance((typed or {}).get(key), str):
+            out[field] = typed[key]
+    return out
 
 
 def common_patch(adapter, common: dict) -> dict:

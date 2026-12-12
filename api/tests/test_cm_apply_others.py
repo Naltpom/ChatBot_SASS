@@ -178,3 +178,50 @@ async def test_target_of_another_post_is_refused(pg_session, cmenv, tiktok, goog
         mine = r2.json()["targets"][0]["id"]
         r = await h.patch(f"/api/cm/targets/{mine}", json={"options": {"caption": "X"}, "others": [other]})
         assert r.status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_typed_text_is_applied_without_the_source_hashtags(pg_session, cmenv, tiktok, google):
+    u, targets = await _three(pg_session)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        post_id, r = await _publish(h, targets, mp4_bytes(20_000))
+        t = _by_platform(r)
+        r = await h.patch(f"/api/cm/targets/{t['instagram']['id']}",
+                          json={"options": {"caption": "Nocturne", "hashtags": ["reels"]},
+                                "others": [t["tiktok"]["id"]]})
+        assert r.status_code == 200, r.text
+        assert r.json()["options"]["caption"] == "Nocturne\n\n#reels"
+        tt = await pg_session.get(CmTarget, t["tiktok"]["id"])
+        post = await pg_session.get(CmPost, post_id)
+        await pg_session.refresh(tt)
+        await pg_session.refresh(post)
+        assert tt.options["title"] == "Nocturne" and post.caption == "Nocturne"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_target_refused_by_its_platform_or_unchanged_is_left(pg_session, cmenv, tiktok, google):
+    u, targets = await _three(pg_session)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        post_id, r = await _publish(h, targets, mp4_bytes(20_000))
+        t = _by_platform(r)
+        yt_t = await pg_session.get(CmTarget, t["youtube"]["id"])
+        yt_t.status = "PUBLISHED"                         # lien saisi à la main : pas envoyée par cm
+        tt = await pg_session.get(CmTarget, t["tiktok"]["id"])
+        tt.options = {**tt.options, "title": "Même texte"}
+        await pg_session.commit()
+
+        r = await h.patch(f"/api/cm/targets/{t['instagram']['id']}",
+                          json={"options": {"caption": "Même texte"}, "others": [tt.id, yt_t.id]})
+        assert r.status_code == 200, r.text
+        assert [(x["platform"], x["applied"], x["note"]) for x in r.json()["others"]] == [
+            ("tiktok", False, "Rien à reporter sur cette plateforme."),
+            ("youtube", False, "Cette publication est déjà partie : elle ne peut plus être modifiée."),
+        ]
+        assert r.json()["options"]["caption"] == "Même texte"
+        post = await pg_session.get(CmPost, post_id)
+        await pg_session.refresh(post)
+        assert post.caption == "Debussy au piano #piano"         # aucune autre plateforme n'a changé
