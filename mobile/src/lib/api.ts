@@ -15,10 +15,10 @@ export { ApiError, type Page }
 import type { AccountStatus, GroupColor, MediaRemoved, Platform, RetentionDays, StorageInfo } from '../core/types.ts'
 import type { AppliedOther } from '../core/apply-others.ts'
 import { withRotationBody, withRotationConsent, type RotationQuestion } from '../core/storage.ts'
-import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
+import { type CommentAgent } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
 import type { LongUploads, YouTubeFeatures } from '../core/youtube.ts'
-import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
+import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, type PlatformWith, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
@@ -35,8 +35,6 @@ export type { AccountStatus, GroupColor, Platform }
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
 /** Nom affiché (jamais traduit). */
 export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_IDS.map(p => [p, platformDef(p).label])) as Record<Platform, string>
-/** Plateformes connectées par les routes /api/cm/<plateforme>/… (Instagram, Threads, Pages Facebook, LinkedIn). */
-export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
 /** Nature d'une publication : vidéo (toutes), image et texte (Threads, Facebook, LinkedIn), carrousel (Threads, LinkedIn). */
 export type { PostKind }
 export const POST_KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']
@@ -269,10 +267,6 @@ export const leaveWaitlist = () => call<LaunchMe>('/api/cm/launch/me', { method:
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
-export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential })
-export const totpLogin = (challenge: string, code: string, recovery = false) =>
-  send<Me>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
-export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
 /** « Supprimer mon compte » : mot de passe d'un compte à mot de passe, rien pour Google ou Apple. Erreur : ApiError, à
  *  lire par `deletionErrorOutcome` de core/account-deletion.ts. */
@@ -488,12 +482,10 @@ export interface Asset {
 export type AssetState = 'all' | 'new' | 'used'
 // Drive d'archivage des publications de l'outil (connexion Google « drive.file »)
 export type DriveArchive = { oauth_enabled: boolean; connected: boolean; email: string | null; error: string | null; folder_url: string | null; folder_name: string }
-export const getDriveArchive = (org: number | null) => call<DriveArchive>(`/api/cm/drive/archive${q(org)}`)
 export const startDriveOAuth = (org: number | null, name?: string) =>
   send<{ authorize_url: string }>('POST', '/api/cm/drive/oauth/start', name ? { org_id: org, name } : { org_id: org })
 export const exchangeDriveOAuth = (code: string, state: string) =>
   send<DriveArchive & { org_id: number | null }>('POST', '/api/cm/drive/oauth/exchange', { code, state })
-export const disconnectDriveArchive = (org: number | null) => send<DriveArchive>('DELETE', `/api/cm/drive/archive${q(org)}`)
 export const getRobot = () => call<{ enabled: boolean; email: string | null }>('/api/cm/library/robot')
 export const getSources = (org: number | null) => call<Source[]>(`/api/cm/sources${q(org)}`)
 export const addSource = (org: number | null, url: string, group_id: number | null) =>
@@ -515,7 +507,6 @@ export const patchAsset = (org: number | null, id: number, body: { title?: strin
   send<Asset>('PATCH', `/api/cm/assets/${id}${q(org)}`, body)
 export interface Identities { account_email: string; identities: { id: number; email: string; created_at: string }[] }
 export const getIdentities = () => call<Identities>('/api/cm/google-identities')
-export const addIdentity = (credential: string) => send<Identities>('POST', '/api/cm/google-identities', { credential })
 export const removeIdentity = (id: number) => send<Identities>('DELETE', `/api/cm/google-identities/${id}`)
 
 // Transferts de comptes
@@ -574,7 +565,6 @@ export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
-export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 // Réponses automatiques par mot-clé (comme cm/src/api.ts) : variantes tirées au hasard, une fois par personne ;
 // comptes et groupes visés toujours choisis ; can_edit = permission « mots-clés » sur tout ce qu'elle vise.
@@ -602,16 +592,11 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
-export const getRefSlots = (org: number | null, query: RefSlotsQuery) => call<RefSlots>(refSlotsPath({ ...query, org_id: org }))
-/** Une liste vide n'est pas envoyée : le serveur la refuse (422). */
-export const putRefValues = async (org: number | null, items: RefValueItem[]): Promise<RefValueResult[]> =>
-  items.length ? send<RefValueResult[]>('PUT', REF_VALUES_PATH, { org_id: org, items }) : []
 /** Messages privés : Instagram (par défaut) ou Messenger d'une Page Facebook (capacité `dm` du registre partagé). */
 export type DmPlatform = PlatformWith<'dm'>
 /** Messages d'Instagram par défaut : valeur par défaut du paramètre `platform` de l'API des messages, pas une règle
  *  d'affichage (même valeur dans cm/src/api.ts). */
 export const DM_DEFAULT: DmPlatform = 'instagram'
-export const DM_PLATFORMS = platformsWhere(d => d.dm) as DmPlatform[]
 export const isDmPlatform = (p: Platform): p is DmPlatform => isPlatformWith(p, 'dm')
 export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
   call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { platform, account_id: accountId })}`)

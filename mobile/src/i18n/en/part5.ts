@@ -79,8 +79,6 @@ const EN: Record<string, string> = {
   "aujourd'hui": 'today',
   'demain': 'tomorrow',
   'hier': 'yesterday',
-  'Bonjour': 'Good morning',
-  'Bonsoir': 'Good evening',
   'à l’instant': 'just now',
   'il y a {n} min': '{n} min ago',
   'il y a {n} h': '{n} h ago',

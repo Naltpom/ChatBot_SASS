@@ -8,10 +8,7 @@ import { webClient } from './version'
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, MediaRemoved, Platform, RetentionDays, StorageInfo, StorageState } from './core/types.ts'
 import { withRotationBody, withRotationConsent, type RotationQuestion } from './core/storage.ts'
-import {
-  oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, platformsWhere, type PlatformWith,
-  type PostKind,
-} from './core/platforms.ts'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, type PlatformWith, type PostKind } from './core/platforms.ts'
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import type { KeywordTargets, KeywordTrigger } from './core/keyword-targets.ts'
@@ -646,8 +643,6 @@ export const putCaptions = (targetId: number, language: string, file: File) =>
 export const deleteCaptions = (targetId: number, language: string) => send<Target>('DELETE', targetCaptionsPath(targetId, language))
 
 // Connexion des comptes
-/** Plateformes connectées par /api/cm/{plateforme}/... (Meta et LinkedIn ; les autres : /api/{plateforme}/...) : registre commun. */
-export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
 export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
   (track('compte_connexion_debut', { plateforme: platform }), send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }
     : { org_id: org, app: 'cm', ...(opts.commentsTest ? { comments_test: true } : {}) }))
@@ -669,8 +664,6 @@ export const exchangeFacebook = (code: string, state: string) =>
   send<{ selection: string; pages: FacebookPageChoice[]; missing_scopes: string[] }>('POST', '/api/cm/facebook/oauth/exchange', { code, state })
 export const connectFacebookPages = (selection: string, page_ids: string[]) =>
   connectTracked('facebook', send<{ accounts: Account[]; refused: FacebookRefused[]; org_id: number | null }>('POST', '/api/cm/facebook/pages/connect', { selection, page_ids }))
-export const addRoutineAccount = (org: number | null, username: string) =>
-  send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
   const d = platformDef(a.platform).disconnect
   return send<{ ok: boolean; warning: string | null }>('DELETE', `${d.path(a.id)}${d.withOrg ? q(org) : ''}`)
@@ -735,7 +728,6 @@ export interface Asset {
 export type AssetState = 'all' | 'new' | 'used'
 // Drive d'archivage des publications de l'outil (connexion Google « drive.file »)
 export type DriveArchive = { oauth_enabled: boolean; connected: boolean; email: string | null; error: string | null; folder_url: string | null; folder_name: string }
-export const getDriveArchive = (org: number | null) => call<DriveArchive>(`/api/cm/drive/archive${q(org)}`)
 export const startDriveOAuth = (org: number | null, name?: string) =>
   send<{ authorize_url: string }>('POST', '/api/cm/drive/oauth/start', { org_id: org, ...(name ? { name } : {}) })
 /** Un stockage Google Drive : `state` et `used_bytes` sont ceux de ce Drive. */
@@ -758,10 +750,6 @@ export const startTwitchOAuth = () => send<{ authorize_url: string }>('POST', tw
 export const exchangeTwitchOAuth = (code: string, state: string) => send<TwitchExchange>('POST', twitchOAuthPath('exchange'), { code, state })
 export const getTwitchAccounts = () => call<TwitchAccounts>(twitchAccountsPath())
 export const disconnectTwitch = (id: number) => send<{ ok: boolean }>('DELETE', twitchAccountsPath(id))
-export const disconnectDriveArchive = (org: number | null) => send<DriveArchive>('DELETE', `/api/cm/drive/archive${q(org)}`)
-export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
-export const putStorage = (org: number | null, body: { quota_gb: number | null; retention: Retention; delete_after_days?: number | null }) =>
-  send<Storage>('PUT', `/api/cm/drive/storage${q(org)}`, body)
 export const getRobot = () => call<{ enabled: boolean; email: string | null }>('/api/cm/library/robot')
 export const getSources = (org: number | null) => call<Source[]>(`/api/cm/sources${q(org)}`)
 export const addSource = (org: number | null, url: string, group_id: number | null) =>
@@ -871,7 +859,6 @@ export const syncInbox = (org: number | null) => send<{ comments: number; notice
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
     .then(r => { track('commentaire_action', { action }); if (action === 'reply' || action === 'private-reply') track('commentaire_repondu', { prive: action === 'private-reply' }); return r })
-export const getKeyword = (s: ScopeArg, word: string) => call<Comment[]>(`/api/cm/inbox/keyword${q(s, { word })}`)
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 // Réponses automatiques par mot-clé : variantes tirées au hasard, une fois par personne ; comptes et groupes visés toujours choisis.
 /** `word` : le mot n'importe où dans le commentaire (mot entier) ; `exact` : le commentaire n'est que ce mot (sans

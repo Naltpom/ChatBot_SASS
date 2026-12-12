@@ -47,9 +47,6 @@ export const confirmCommentFlag = (org: number | null, id: number, key: string) 
 /** Par commentaire : ses étiquettes posées (comme le champ `flags` d'un commentaire), ou l'erreur (`not_found`,
  *  `forbidden`, `own_comment`, `unknown_flag:<clé>`, `feature_off`, `rate_limited`). */
 export type FlagBatchResult = { id: number; ok: true; flags: CommentFlag[] } | { id: number; ok: false; error: string }
-/** 200 commentaires au plus ; rejouable sans effet de bord. */
-export const setCommentFlagsBatch = (org: number | null, items: { id: number; flags: FlagSet[]; none?: boolean }[]) =>
-  send<FlagBatchResult[]>('POST', `/api/cm/inbox/comments/flags/batch${scopeQuery(org)}`, { items })
 
 // ---- Résumé (compteur de la vue « Trier », propositions en attente, valeurs les plus demandées)
 export interface FlagSummary {

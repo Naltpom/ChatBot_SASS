@@ -132,8 +132,6 @@ const EN: Record<string, string> = {
   'Obligatoire quand on demande d’accepter.': 'Required when asking to accept.',
   'Origine': 'Original',
   'Page introuvable': 'Page not found',
-  'Par défaut (non)': 'Default (no)',
-  'Par défaut (oui)': 'Default (yes)',
   'Personne': 'Person',
   'Personne ici': 'Nobody here',
   'Pour chaque plateforme : publication programmée par cm, ou à publier à la main par chaque personne. Vaut pour tous les utilisateurs.': 'For each platform: scheduled publishing by cm, or published by hand by each person. Applies to all users.',

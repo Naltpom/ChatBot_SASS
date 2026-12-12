@@ -31,7 +31,6 @@ export function getAppearance(): Appearance {
     return { palette: isPalette(old) ? old : 'warm', theme: 'system', language: 'system', rev: -1 }
   } catch { return { palette: 'warm', theme: 'system', language: 'system', rev: -1 } }
 }
-export const getPalette = (): Palette => getAppearance().palette
 
 function save(a: Appearance) {
   try { localStorage.setItem(KEY, JSON.stringify(a)); localStorage.setItem(OLD_KEY, a.palette) } catch { /* stockage indisponible */ }
@@ -53,8 +52,6 @@ export function applyAppearance(a: Pick<Appearance, 'palette' | 'theme'>) {
   } else { const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (link) link.href = '/favicon.svg' }
   window.dispatchEvent(new CustomEvent('cm-appearance'))
 }
-/** Compatibilité : ancien appel au démarrage. */
-export const applyPalette = (p: Palette) => applyAppearance({ palette: p, theme: getAppearance().theme })
 
 const call = async (init?: RequestInit): Promise<AccountPrefs> => {
   const r = await fetch('/api/cm/profile', { credentials: 'same-origin', ...init,
@@ -98,4 +95,3 @@ export async function setAppearance(change: Partial<Pick<Appearance, 'palette' |
   }
   if (change.language) applyLang(resolve(change.language))
 }
-export const setPalette = (p: Palette) => setAppearance({ palette: p })
