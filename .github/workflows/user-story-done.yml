@@ -1,0 +1,43 @@
+name: user-story-done
+
+# Au merge d'une PR dans master, chaque « User story cm <id> » de sa description passe en done dans cm.
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  done:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: User stories citées → done
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          CM_SERVICE_TOKEN: ${{ secrets.CM_SERVICE_TOKEN }}
+          CM_API_URL: https://cm.chapote.fr/api/cm
+        run: |
+          ids=$(printf '%s' "$BODY" | grep -oiE 'user story cm #?[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
+          if [ -z "$ids" ]; then echo "Aucune user story citée."; exit 0; fi
+          if [ -z "$CM_SERVICE_TOKEN" ]; then
+            echo "::warning::Secret CM_SERVICE_TOKEN absent : user stories $ids à passer en done à la main."
+            exit 0
+          fi
+          for id in $ids; do
+            code=$(curl -s -o /tmp/reponse -w '%{http_code}' -X PATCH "$CM_API_URL/routine/user-stories/$id" \
+              -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+              -d '{"status":"done"}')
+            if [ "$code" = "200" ]; then
+              echo "User story $id → done"
+              jq -n --arg b "Livrée : PR mergée $PR_URL" '{body: $b}' | curl -s -o /dev/null -X POST \
+                "$CM_API_URL/routine/user-stories/$id/comments" \
+                -H "Authorization: Bearer $CM_SERVICE_TOKEN" -H 'Content-Type: application/json' --data-binary @- || true
+            else
+              echo "::warning::User story $id : HTTP $code"
+              head -c 300 /tmp/reponse; echo
+            fi
+          done
