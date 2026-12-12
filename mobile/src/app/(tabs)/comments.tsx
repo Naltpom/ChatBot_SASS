@@ -2,7 +2,7 @@
 // groupe ou compte). Comme cm/src/pages/Comments.tsx, une vue par onglet de Community :
 // - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
 //   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
-// - Mots‑clés : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
+// - Mots‑clés : réponses automatiques par mot-clé (features/keywords/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
 //   message reçu).
@@ -22,14 +22,14 @@ import {
 import { List } from '../../ui/list'
 import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
-import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from '../../features/insights/CommentCard'
+import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from '../../features/inbox/CommentCard'
 import { errText, openApp, useListState, usePages } from '../../features/insights/hooks'
 import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
 import { useChanged } from '../../lib/hooks'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
-import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
+import { RuleCard, RuleSheet, useAddRule } from '../../features/keywords/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
 import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../core/keyword-targets.ts'
 
