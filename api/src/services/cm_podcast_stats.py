@@ -156,13 +156,3 @@ async def summary(db: AsyncSession, show_id: int, days: int, now: Optional[datet
     return {"days": series, "episodes": episodes, "clients": clients,
             "total": sum(e["total"] for e in episodes.values()), "period": sum(per_day.values())}
 
-
-async def episode_days(db: AsyncSession, episode_id: int, days: int, now: Optional[datetime] = None) -> list[dict]:
-    now = now or utcnow()
-    first = now.date() - timedelta(days=days - 1)
-    per_day = dict((await db.execute(
-        select(CmPodcastDownload.day, func.count()).where(CmPodcastDownload.episode_id == episode_id,
-                                                          CmPodcastDownload.day >= first)
-        .group_by(CmPodcastDownload.day))).all())
-    return [{"day": (first + timedelta(days=i)).isoformat(), "downloads": per_day.get(first + timedelta(days=i), 0)}
-            for i in range(days)]

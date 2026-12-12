@@ -79,11 +79,6 @@ async def owner_allowed(db: AsyncSession, owner_id: Optional[int], platform: str
     return owner is None or await allowed(db, owner, platform, cache, channel=cm_features.APP)
 
 
-async def access_map(db: AsyncSession, user, cache: Optional[dict] = None) -> dict[str, bool]:
-    """{réseau: ouvert ?} pour la personne, Twitch compris."""
-    return {name: await allowed(db, user, name, cache) for name in names()}
-
-
 def access_from_states(states: Mapping[str, dict]) -> dict[str, bool]:
     """Même chose à partir des états d'une personne (`cm_features.states_for`)."""
     return {name: bool(states[key]["on"]) for name, key in cm_features.PLATFORM_FEATURES.items()}

@@ -4,7 +4,6 @@ Facturation MODULAIRE (spec §2.4). Le billing est actif dès que les DEUX clés
 sont posées (`billing_enabled()` = secret + webhook) ; les price IDs vivent
 dans `billing_products`.
 
-Catalogue piloté en base : `price_id_for_code(code, db)` / `code_for_price(...)`.
 Le Customer Stripe est attaché au User.
 
 MOCK_BILLING (spec §2.3) : quand `settings.MOCK_BILLING` est vrai, ce service
@@ -33,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import is_metered_code
-from src.models.billing import BillingProduct, BillingSubscription
+from src.models.billing import BillingSubscription
 from src.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -65,30 +64,6 @@ def metering_enabled() -> bool:
     invariant D0). BILLING_METERING_ENABLED est True par défaut (feature mise en
     place), mais inoffensif tant que le billing est OFF."""
     return billing_enabled() and settings.BILLING_METERING_ENABLED
-
-
-async def price_id_for_code(code: str, db: AsyncSession) -> Optional[str]:
-    """Price ID Stripe d'un code catalogue (lookup `billing_products`).
-
-    None si code inconnu, produit inactif ou price non seedé
-    (`seed_billing_catalog.py` pose stripe_price_id)."""
-    row = (await db.execute(
-        select(BillingProduct).where(
-            BillingProduct.code == code,
-            BillingProduct.is_active.is_(True),
-        )
-    )).scalar_one_or_none()
-    return row.stripe_price_id if row else None
-
-
-async def code_for_price(price_id: str, db: AsyncSession) -> Optional[str]:
-    """Inverse de price_id_for_code (sync webhook subscription.updated).
-
-    None si le price n'est dans aucun `billing_products`."""
-    row = (await db.execute(
-        select(BillingProduct).where(BillingProduct.stripe_price_id == price_id)
-    )).scalar_one_or_none()
-    return row.code if row else None
 
 
 async def _stripe_request(method: str, path: str,
@@ -493,35 +468,6 @@ async def create_portal_session(customer_id: str) -> str:
     data = await _stripe_request("POST", "/billing_portal/sessions", data={
         "customer": customer_id,
         "return_url": f"{settings.APP_URL}/app/billing",
-    })
-    return data["url"]
-
-
-async def create_update_portal_session(customer_id: str, subscription_id: str,
-                                       price_id: str) -> str:
-    """Portail EPINGLE sur le changement vers `price_id` (flow
-    subscription_update_confirm) : le client ne peut pas y choisir un autre
-    price que celui deja valide par les garde-fous de l'appelant.
-
-    `price_id` est résolu par l'appelant via `price_id_for_code(code, db)`
-    (catalogue en base). MOCK_BILLING ⇒ URL locale."""
-    if settings.MOCK_BILLING:
-        return f"{settings.APP_URL}/app/billing?portal=mock"
-    if not price_id:
-        raise StripeError("Price Stripe manquant pour le changement d'abonnement")
-    # L'item de l'abonnement (si_...) est requis par le flow de confirmation
-    sub = await _stripe_request("GET", f"/subscriptions/{subscription_id}")
-    items = (sub.get("items") or {}).get("data") or []
-    if not items:
-        raise StripeError("Abonnement Stripe sans item")
-    data = await _stripe_request("POST", "/billing_portal/sessions", data={
-        "customer": customer_id,
-        "return_url": f"{settings.APP_URL}/app/billing",
-        "flow_data[type]": "subscription_update_confirm",
-        "flow_data[subscription_update_confirm][subscription]": subscription_id,
-        "flow_data[subscription_update_confirm][items][0][id]": items[0]["id"],
-        "flow_data[subscription_update_confirm][items][0][price]": price_id,
-        "flow_data[subscription_update_confirm][items][0][quantity]": "1",
     })
     return data["url"]
 

@@ -13,7 +13,6 @@ Tout le modèle billing vit ICI (décision D3) :
 Conventions repo : utcnow() (src/core/time), DateTime SANS timezone,
 server_default=text(...) pour les colonnes NOT NULL, JSON pour les collections.
 """
-from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
@@ -117,18 +116,6 @@ class BotStatusHistory(Base):
     reason = Column(String, nullable=True)
     stripe_event_id = Column(String, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
-
-
-class BotStatusHistoryOut(BaseModel):
-    bot_id: int
-    old_status: str | None = None
-    new_status: str
-    actor_kind: str
-    actor_user_id: int | None = None
-    reason: str | None = None
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class BillingSubscription(Base):
@@ -250,46 +237,6 @@ class BillingProductOut(BaseModel):
     is_active: bool = True
 
     model_config = ConfigDict(from_attributes=True)
-
-
-class BotEntitlementOut(BaseModel):
-    bot_id: int
-    modules: list[str] = Field(default_factory=list)
-    ai_monthly_quota: int | None = None    # None = illimité
-    overage_mode: str = "block"            # block | meter
-    overage_cap: int | None = None         # plafond dépassement IA (NULL = défaut 1000)
-    status: str = "active"                 # active | trialing | past_due | canceled | inactive
-    trial_end: datetime | None = None      # fin de l'essai 7 j (null hors essai)
-    source: str = "free"                   # stripe | staff | free
-    max_kb_sources: int | None = None
-    max_actions: int | None = None
-    max_mcp_servers: int | None = None
-    stripe_subscription_id: str | None = None
-    synced_at: datetime | None = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class BillingSubscriptionOut(BaseModel):
-    stripe_subscription_id: str
-    grouping: str                          # total | per_bot | per_org
-    scope_kind: str                        # user_all | bot | org | user_personal
-    scope_bot_id: int | None = None
-    scope_org_id: int | None = None
-    status: str = "active"
-    current_period_start: datetime | None = None
-    current_period_end: datetime | None = None
-    cancel_at_period_end: bool = False
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class BotUsageOut(BaseModel):
-    bot_id: int
-    period: str                            # "YYYY-MM" UTC
-    usage_ai_replies: int = 0              # conso durable (source = Message)
-    quota_ai_replies: int | None = None    # None = illimité (BYOK / pas de quota)
-    reported_overage: int = 0
 
 
 # --- Lien bot <-> site WordPress (plugin back-office) ----------------------
