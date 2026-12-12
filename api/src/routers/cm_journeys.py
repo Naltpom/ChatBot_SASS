@@ -32,7 +32,6 @@ from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
 from src.services import cm_clients
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
@@ -44,6 +43,8 @@ from src.services.cm_launch import gate as cm_launch_gate
 from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
+from src.services.cm_deps import capture_clients, get_cm_user
+from src.services.cm_tenant import tenant as _tenant
 
 router = APIRouter(prefix="/api/cm/journeys", tags=["cm-journeys"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -73,7 +74,6 @@ async def _prov(db: AsyncSession, user: User, *, live: bool = True, lock: bool =
 
 
 async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
-    from src.routers.tiktok import _tenant
 
     tenant = await _tenant(db, user, None)
     accounts = await cm.tenant_accounts(db, tenant)
@@ -244,7 +244,6 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
     """Comptes choisis et heure : mêmes règles que toute publication (services/cm_posts._plan_targets, puis la vérification
     du format de submit), plus l'heure minimale du parcours. Lance le temps laissé pour finaliser."""
     from src.routers import cm as cm_router
-    from src.routers.tiktok import _tenant
 
     # Ligne verrouillée jusqu'au premier commit : deux « Planifier » simultanés passent l'un après l'autre (au
     # parcours « discussion », le second trouve la publication de test déjà posée : une seule).

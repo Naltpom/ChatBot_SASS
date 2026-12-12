@@ -4,7 +4,7 @@ personne, et obtient la réponse que cette personne aurait avec sa session (mêm
 - `bind(app)` au démarrage : l'app FastAPI appelée par httpx `ASGITransport`, sans réseau.
 - `call(user, method, path, allow=…)` : la route doit figurer dans la liste blanche `allow` de l'outil, couples
   (méthode, motif) où `{nom}` vaut un segment de chemin ; tout autre chemin est refusé sans appel.
-- Pendant l'appel, `PRINCIPAL` (id de la personne, lu en premier par routers/cm.get_cm_user) et le canal « mcp » de
+- Pendant l'appel, `PRINCIPAL` (id de la personne, lu en premier par services/cm_deps.get_cm_user) et le canal « mcp » de
   `cm_features.CHANNEL` sont posés dans un contexte copié, propre à la requête : le contexte de l'appelant n'est
   jamais modifié, même sur une exception. Une requête externe ne peut pas les poser : aucun en-tête ne les lit.
 - La requête pontée ne porte ni cookie ni `Authorization` : la personne agit comme une session, jamais comme le jeton

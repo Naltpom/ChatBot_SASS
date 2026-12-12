@@ -15,14 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, _latest_stats, _tenant, _tenant_index, get_cm_user
+from src.routers.cm import _latest_stats, _tenant
 from src.services import cm_access
 from src.services import cm_exports
 from src.services import cm_service as cm
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import capture_account_scope, get_cm_user, tenant_index
 
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 import_limiter = RateLimiter("rl:cmexport:", 30, 3600)
 
@@ -57,7 +58,7 @@ async def funnel(org_id: Optional[int] = Query(None), group_id: Optional[int] = 
                  db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Entonnoir des comptes TikTok du périmètre, sur les jours importés de la période."""
     tenant = await _tenant(db, user, org_id)
-    accounts, names = await _tenant_index(db, tenant, group_id)
+    accounts, names = await tenant_index(db, tenant, group_id)
     since = utcnow().date() - timedelta(days=days - 1)
     out = await cm_exports.funnel(db, [(p, a.id) for p, a in accounts], since)
     for a in out["accounts"]:

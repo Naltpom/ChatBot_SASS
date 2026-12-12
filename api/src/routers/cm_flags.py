@@ -27,9 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.cm import CmComment, CmFlag
-from src.routers.cm import _capture_account_scope, _tenant_index, get_cm_actor
 from src.routers.cm_inbox import _with_videos
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_flags as fl
 from src.services import cm_inbox as inbox
@@ -37,9 +35,11 @@ from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import capture_account_scope, get_cm_actor, tenant_index
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.flags")
-router = APIRouter(prefix="/api/cm", tags=["cm-flags"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-flags"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 # Lot de la routine : 600 commentaires / 10 min par tiroir (un événement par commentaire).
 batch_limiter = RateLimiter("rl:cmflags:", 600, 600)
 
@@ -394,6 +394,6 @@ async def flags_summary(org_id: Optional[int] = Query(None), group_id: Optional[
     user, _ = actor
     tenant = await _tenant(db, user, org_id)
     await fl.require_feature(db, tenant)
-    accounts, _names = await _tenant_index(db, tenant, group_id)
+    accounts, _names = await tenant_index(db, tenant, group_id)
     return await fl.summary(db, tenant, accounts, days)
 

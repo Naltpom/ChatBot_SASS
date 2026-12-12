@@ -29,10 +29,10 @@ from src.i18n import browser_lang, tr, trf
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_mobile import CmGroupInviteLink
 from src.models.user import User
-from src.routers.cm import get_cm_user
 from src.routers import cm_team
 from src.services import cm_access, cm_share
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-invite-links"], dependencies=[Depends(cm_launch_gate)])
 

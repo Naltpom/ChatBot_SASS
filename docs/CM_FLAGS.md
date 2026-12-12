@@ -193,7 +193,7 @@ Index uniques partiels par tiroir et par (tiroir, plateforme, compte). Effacé a
 
 ## 3. API du lot 1
 
-Toutes les routes : `cm_launch_gate`, `_capture_account_scope`, puis la porte de la fonction (§6). Erreurs en français, comme
+Toutes les routes : `cm_launch_gate`, `capture_account_scope` (services/cm_deps.py), puis la porte de la fonction (§6). Erreurs en français, comme
 le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 
 ### Catalogue
