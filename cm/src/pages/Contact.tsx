@@ -7,6 +7,7 @@ import { ApiError, getContactConfig, sendContact } from '../api'
 import { Msg } from '../components/ui'
 import AuthLayout from './auth/AuthLayout'
 import { getLang, t } from '../i18n'
+import { localPath } from '../public-links'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const TURNSTILE_JS = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
@@ -83,13 +84,13 @@ export default function Contact() {
       {state === 'done' ? (
         <div className="col" style={{ gap: 14 }}>
           <Msg kind="ok">{t('Merci ! Ton message est bien parti. Tu auras une réponse à l’adresse indiquée.')}</Msg>
-          <Link to="/" className="btn btn-ghost btn-block">{t('Retour à l’accueil')}</Link>
+          <Link to={localPath('/')} className="btn btn-ghost btn-block">{t('Retour à l’accueil')}</Link>
         </div>
       ) : cfg && !cfg.enabled ? (
         <div className="col" style={{ gap: 14 }}>
           <Msg kind="info">{t('Pour donner ton avis, connecte-toi ou crée un compte gratuit.')}</Msg>
-          <Link to="/connexion?suite=%2Favis" className="btn btn-primary btn-block">{t('Se connecter')}</Link>
-          <Link to="/inscription?suite=%2Favis" className="btn btn-ghost btn-block">{t('Créer un compte')}</Link>
+          <Link to={localPath('/connexion?suite=%2Favis')} className="btn btn-primary btn-block">{t('Se connecter')}</Link>
+          <Link to={localPath('/inscription?suite=%2Favis')} className="btn btn-ghost btn-block">{t('Créer un compte')}</Link>
         </div>
       ) : (
         <form className="col" style={{ gap: 16 }} onSubmit={submit} noValidate>
@@ -113,13 +114,13 @@ export default function Contact() {
             <input id="c-website" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
           </div>
           {needCaptcha && <div ref={box} className="captcha" />}
-          {captchaErr && <Msg kind="err">{t('La vérification anti-robot ne s’est pas chargée. Recharge la page, ou')} <Link to="/connexion?suite=%2Favis">{t('connecte-toi')}</Link> {t('pour donner ton avis.')}</Msg>}
+          {captchaErr && <Msg kind="err">{t('La vérification anti-robot ne s’est pas chargée. Recharge la page, ou')} <Link to={localPath('/connexion?suite=%2Favis')}>{t('connecte-toi')}</Link> {t('pour donner ton avis.')}</Msg>}
           {err && <Msg kind="err">{err}</Msg>}
           <button className="btn btn-primary btn-lg btn-block" disabled={state === 'busy' || !cfg}>
             {state === 'busy' ? <><span className="spin" aria-hidden="true" />{t('Envoi…')}</> : t('Envoyer mon avis')}
           </button>
           <p className="muted small" style={{ textAlign: 'center' }}>
-            {t('Tu as un compte ?')} <Link to="/connexion?suite=%2Favis" style={{ fontWeight: 600 }}>{t('Connecte-toi')}</Link> {t('pour envoyer ton avis depuis l’app.')}
+            {t('Tu as un compte ?')} <Link to={localPath('/connexion?suite=%2Favis')} style={{ fontWeight: 600 }}>{t('Connecte-toi')}</Link> {t('pour envoyer ton avis depuis l’app.')}
           </p>
         </form>
       )}

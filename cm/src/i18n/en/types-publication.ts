@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : page publique « Types de publication »
 // (pages/TypesPublication.tsx) et liens vers la page. Phrases des règles : post-kinds.ts.
 const EN: Record<string, string> = {
-  'Types de publication de Chapote CM : formats, durées et tailles par réseau': 'Chapote CM post types: formats, lengths and sizes by network',
+  'Types de publication de Chapote CM : formats, durées et tailles par réseau': 'Social media post specs: formats, lengths, sizes · Chapote CM',
   'Types de publication': 'Post types',
   'Ce que vous pouvez publier, réseau par réseau': 'What you can publish, network by network',
   'Vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts, document : pour chaque type, les réseaux qui l’acceptent et leurs conditions (formats, durée, taille, nombre d’éléments). Ce sont les règles que Chapote CM vérifie avant d’envoyer une publication.':

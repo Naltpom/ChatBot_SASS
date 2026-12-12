@@ -329,11 +329,13 @@ async def access_for(db: AsyncSession, user) -> str:
     return OK if await invited(db, user) else WAITLIST
 
 
-async def grant(db: AsyncSession, user, value: Optional[str]) -> None:
+async def grant(db: AsyncSession, user, value: Optional[str], by_id: Optional[int] = None) -> None:
     """Accès à cm donné ou retiré par un admin (« beta », « actif », ou None) : adhésion cm (active ou liste
-    d'attente) et libellé `users.cm_access`, écrits ensemble. Pas de commit."""
+    d'attente) et libellé `users.cm_access`, écrits ensemble ; un accès donné allume « MCP disponible » s'il n'a
+    jamais été réglé. `by_id` : l'admin, None pour un parcours. Pas de commit."""
     user.cm_access = value
-    await memberships.set_membership(db, user, "cm", status=memberships.ACTIVE if value in GRANTED else memberships.WAITLIST)
+    state = memberships.ACTIVE if value in GRANTED else memberships.WAITLIST
+    await memberships.set_membership(db, user, "cm", status=state, by_id=by_id)
 
 
 async def _session_user(request: Request, db: AsyncSession):

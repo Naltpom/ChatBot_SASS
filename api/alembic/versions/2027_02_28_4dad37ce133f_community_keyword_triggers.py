@@ -1,8 +1,8 @@
 """community : déclencheurs des mots-clés (cm_keyword_rules.triggers, cm_keyword_sends.trigger)
 
 Revision ID: 4dad37ce133f
-Revises: 872c7fbc5cab
-Create Date: 2027-02-25 10:00:00.000000
+Revises: c7231fbb51bd
+Create Date: 2027-02-28 10:00:00.000000
 
 Une règle se déclenche sur un commentaire ("comment") et, si la plateforme le permet, sur un message privé reçu
 ("dm"). Les règles existantes valent ["comment"]. Un envoi est unique par personne, règle et déclencheur.
@@ -14,7 +14,7 @@ from alembic import op
 
 
 revision: str = '4dad37ce133f'
-down_revision: Union[str, None] = '872c7fbc5cab'
+down_revision: Union[str, None] = 'c7231fbb51bd'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

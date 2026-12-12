@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import LegalFooter from '../components/LegalFooter'
 import { getAiPublic, type AiPublic } from '../api'
 import { BrandMark } from '../components/ui'
 import policy from '../legal/ai-policy.md?raw'
 import policyEn from '../legal/ai-policy.en.md?raw'
 import { getLang, t } from '../i18n'
+import { localPath } from '../public-links'
 
 // Paragraphe propre au prestataire (vérifié pour Anthropic ; à compléter avant d'en changer).
 const DETAILS: Record<string, string> = {
@@ -30,13 +32,14 @@ export default function AiPolicy() {
     .replace('{min_age}', String(info?.min_age ?? 15))
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
-      <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0' }}>
-        <Link to="/" className="row-nw" style={{ gap: 8, color: 'var(--text)', fontWeight: 700 }} aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
+      <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Link to={localPath('/')} className="row-nw" style={{ gap: 8, color: 'var(--text)', fontWeight: 700 }} aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
+        <LangSwitch style={{ marginInlineStart: 'auto' }} />
       </header>
       <main className="legal" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
         {info && !info.enabled
           ? <><h1>{t('Politique IA')}</h1><p>{t('L’assistant sur vos données n’est pas encore proposé.')}</p></>
-          : <ReactMarkdown components={{ a: ({ href, children }) => href?.startsWith('/') ? <Link to={href}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{md}</ReactMarkdown>}
+          : <ReactMarkdown components={{ a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{md}</ReactMarkdown>}
       </main>
       <LegalFooter />
     </div>

@@ -262,14 +262,15 @@ async def set_user_app(user_id: int, app: Literal["chapote", "cm", "music", "ema
     if app == "cm" and body.status is not None:
         from src.services import cm_launch
         if body.status == memberships.ACTIVE:
-            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta")
+            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta",
+                                  user.id)
         else:
             target.cm_access = None
-            await memberships.set_membership(db, target, app, status=body.status)
+            await memberships.set_membership(db, target, app, status=body.status, by_id=user.id)
     elif body.status is not None:
-        await memberships.set_membership(db, target, app, status=body.status)
+        await memberships.set_membership(db, target, app, status=body.status, by_id=user.id)
     if body.role is not None:
-        await memberships.set_membership(db, target, app, role=body.role)
+        await memberships.set_membership(db, target, app, role=body.role, by_id=user.id)
     await db.commit()
     await db.refresh(target)
     apps = await _apps_by_user(db, [target.id])

@@ -704,12 +704,13 @@ async def set_user_membership(user_id: int, body: MembershipIn, db: AsyncSession
         raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas vous retirer vous-même l'administration.")
     if body.status is not None:
         if body.status == memberships.ACTIVE:
-            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta")
+            await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta",
+                                  user.id)
         else:
             target.cm_access = None
-            await memberships.set_membership(db, target, "cm", status=body.status)
+            await memberships.set_membership(db, target, "cm", status=body.status, by_id=user.id)
     if body.role is not None:
-        await memberships.set_membership(db, target, "cm", role=body.role)
+        await memberships.set_membership(db, target, "cm", role=body.role, by_id=user.id)
     await db.commit()
     await db.refresh(target)
     await memberships.load(db, target, refresh=True)

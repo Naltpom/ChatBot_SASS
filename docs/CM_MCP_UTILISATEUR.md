@@ -533,8 +533,11 @@ Routes de `api/src/routers/cm_admin.py`, admins de cm seulement (sinon 403) :
   : interrupteur global (jamais réglé : `{"enabled": false, "note": null, "set_by_id": null, "updated_at": null}`).
 - `PUT /api/cm/admin/mcp {"enabled": bool, "note"?: str}` (note de 300 caractères au plus ; absente ou vide :
   effacée) → même forme. Allumer en production avec un `CM_URL` qui n'est pas en https : 409, rien n'est écrit.
-- `PUT /api/cm/admin/users/{id}/mcp {enabled}` : interrupteur « MCP disponible » de la personne (éteint sans
-  réglage) ; rend le profil.
+- `PUT /api/cm/admin/users/{id}/mcp {enabled}` : interrupteur « MCP disponible » de la personne ; rend le profil.
+  Éteint sans réglage ; l'activation du compte cm (adhésion qui passe à « active » : accès donné depuis /admin/beta,
+  adhésion réglée dans l'administration, parcours, première connexion d'une personne invitée ou quand cm est ouvert à
+  tous) l'allume s'il n'a jamais été réglé, avec l'admin qui active comme auteur (aucun auteur sans admin). Un
+  interrupteur éteint par un admin le reste après une réactivation.
 - `?channel=mcp` sur `PUT /api/cm/admin/features/{key} {default}` (réglage global mcp ; rend la fonctionnalité vue du
   canal mcp : `default`, `users_on`, `users_off`) et sur `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}`
   (exception mcp ; rend la ligne). Sans `channel` ou `channel=app` : canal de l'app, seul à mettre en pause les
@@ -566,9 +569,9 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
    https://cm.chapote.fr/mcp` → 503 tant que l'interrupteur global est coupé.
 3. Allumer l'interrupteur global (`PUT /api/cm/admin/mcp {"enabled": true}`), sans redémarrage ; 5 s plus tard,
    `curl -si -X POST https://cm.chapote.fr/mcp` → 401 avec `WWW-Authenticate`.
-4. Allumer « MCP disponible » pour une personne (`PUT /api/cm/admin/users/{id}/mcp {"enabled": true}`), ajouter le
-   connecteur dans Claude, passer le consentement (Chrome : vérifier le retour après « Autoriser »), appeler
-   `my_access`.
+4. Vérifier que « MCP disponible » est allumé pour la personne (allumé à l'activation de son compte ; sinon
+   `PUT /api/cm/admin/users/{id}/mcp {"enabled": true}`), ajouter le connecteur dans Claude, passer le consentement
+   (Chrome : vérifier le retour après « Autoriser »), appeler `my_access`.
 
 ## Révocation
 

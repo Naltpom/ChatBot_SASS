@@ -8,6 +8,7 @@
 // unique partagée avec /admin/fonctionnalites) : aucun état n'est écrit ici.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { PLATFORM_LABEL } from '../api'
 import { useSession } from '../session'
@@ -17,7 +18,9 @@ import {
   type VuePublique,
 } from '../core/fonctionnalites.ts'
 import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
+import { sectionPath } from '../guides/guides'
 import { getLang, t } from '../i18n'
+import { localPath } from '../public-links'
 import '../landing.css'
 import '../fonctionnalites.css'
 
@@ -58,12 +61,13 @@ export default function Fonctionnalites() {
       <a className="lp-skip" href="#contenu">{t('Aller au contenu')}</a>
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
-          <Link to="/" className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
+          <Link to={localPath('/')} className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
           <nav className="lp-nav fx-nav" aria-label={t('Sections')}>
-            <Link to="/fonctionnalites" aria-current="page">{t('Fonctionnalités')}</Link>
-            <Link to="/vision">{t('Vision')}</Link>
+            <Link to={localPath('/fonctionnalites')} aria-current="page">{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')}>{t('Vision')}</Link>
           </nav>
-          <Link to="/connexion" className="lp-login">{t('Se connecter')}</Link>
+          <Link to={localPath('/connexion')} className="lp-login">{t('Se connecter')}</Link>
+          <LangSwitch />
         </div>
       </header>
 
@@ -157,6 +161,7 @@ export default function Fonctionnalites() {
                   </div>
                 </div>
               ))}
+              <p className="fx-col-foot"><Link to={sectionPath('alternative', getLang())}>{t('Comparatifs détaillés, outil par outil')} →</Link></p>
             </div>
             <div className="fx-col fx-col-behind">
               <h3>{t('Ce que d’autres font et pas encore Chapote CM')}</h3>
@@ -169,7 +174,7 @@ export default function Fonctionnalites() {
                   <Pastille a={affichage(statutCm(c, vue))} />
                 </div>
               ))}
-              <p className="fx-col-foot"><Link to="/vision">{t('Les réseaux qui arrivent : notre ordre de priorité')} →</Link></p>
+              <p className="fx-col-foot"><Link to={localPath('/vision')}>{t('Les réseaux qui arrivent : notre ordre de priorité')} →</Link></p>
             </div>
           </div>
         </section>
@@ -180,18 +185,20 @@ export default function Fonctionnalites() {
               <h2 id="fx-fin">{t('Une vidéo, tous vos comptes, un seul planning')}</h2>
               <p>{t('Vos vidéos rangées dans votre Google Drive, vos chiffres au même endroit. Et vos retours décident de ce qui arrive ensuite.')}</p>
             </div>
-            <Link to="/inscription" className="lp-cta">{cta}</Link>
+            <Link to={localPath('/inscription')} className="lp-cta">{cta}</Link>
           </div>
           <p className="fx-sources">{t('Sources : documentation des API de TikTok, YouTube, Instagram, Threads et Facebook ; consoles développeur des plateformes ; pages publiques des outils cités, lues le {date}. Mise à jour : {date}.', { date })}</p>
           <nav className="fx-foot" aria-label={t('Légal')}>
-            <Link to="/">{t('Accueil')}</Link>
-            <Link to="/vision">{t('Notre vision')}</Link>
-            <Link to="/connecteur-mcp">{t('Connecteur MCP pour assistants IA')}</Link>
-            <Link to={POST_KINDS_PAGE}>{t('Types de publication et règles par réseau')}</Link>
-            <Link to="/avis">{t('Donner mon avis')}</Link>
-            <Link to="/privacy">{t('Confidentialité')}</Link>
-            <Link to="/terms">{t('Conditions d’utilisation')}</Link>
-            <Link to="/mentions-legales">{t('Mentions légales')}</Link>
+            <LangSwitch />
+            <Link to={localPath('/')}>{t('Accueil')}</Link>
+            <Link to={localPath('/vision')}>{t('Notre vision')}</Link>
+            <Link to={localPath('/connecteur-mcp')}>{t('Connecteur MCP pour assistants IA')}</Link>
+            <Link to={localPath(POST_KINDS_PAGE)}>{t('Types de publication et règles par réseau')}</Link>
+            <Link to={sectionPath('guide', getLang())}>{t('Guides')}</Link>
+            <Link to={localPath('/avis')}>{t('Donner mon avis')}</Link>
+            <Link to={localPath('/privacy')}>{t('Confidentialité')}</Link>
+            <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link>
+            <Link to={localPath('/mentions-legales')}>{t('Mentions légales')}</Link>
           </nav>
         </section>
       </main>

@@ -14,6 +14,10 @@ Format du tree_json (exportable/importable en fichier) :
   }
 }
 
+`starts` (facultatif) donne un départ par audience : {"guest": "<noeud>"} pour
+les visiteurs non connectés. `start` reste le départ par défaut (membres, et
+toute audience sans départ propre).
+
 `next: "__ai__"` est un noeud special : la conversation bascule en mode IA
 (texte libre). Les reponses tree n'appellent aucun provider IA (zero cout).
 """
@@ -38,6 +42,10 @@ NODE_TYPE_TO_MODULE = {"handoff": MODULE_INBOX, "lead": MODULE_ACTIONS}
 # le `message` du noeud sert de texte d'intro — aucun champ supplementaire).
 NODE_TYPES = ("message", "appointment", "lead", "handoff")
 LEAD_FIELDS = ("email", "phone", "name", "message")
+TERMINAL_TYPES = ("handoff", "lead", "appointment")
+
+# Audiences qui peuvent avoir leur propre départ dans `starts`.
+AUDIENCES = ("guest",)
 
 
 class TreeError(ValueError):
@@ -76,6 +84,18 @@ def validate_tree(tree: dict[str, Any]) -> None:
     # Un depart sans option = widget mort en mode tree
     if not nodes[start].get("options"):
         raise TreeError("Le nœud de départ doit proposer au moins un choix")
+    starts = tree.get("starts")
+    if starts is None:
+        return
+    if not isinstance(starts, dict):
+        raise TreeError("'starts' doit être un objet {audience: nœud de départ}")
+    for audience, node_id in starts.items():
+        if audience not in AUDIENCES:
+            raise TreeError(f"Audience inconnue '{audience}' dans 'starts' (audiences possibles : {', '.join(AUDIENCES)})")
+        if not isinstance(node_id, str) or node_id not in nodes:
+            raise TreeError(f"Le départ de l'audience '{audience}' pointe vers un nœud inconnu '{node_id}'")
+        if not nodes[node_id].get("options"):
+            raise TreeError(f"Le départ de l'audience '{audience}' (nœud '{node_id}') doit proposer au moins un choix")
 
 
 def normalize_tree(tree: dict[str, Any]) -> dict[str, Any]:
@@ -120,24 +140,51 @@ def normalize_tree(tree: dict[str, Any]) -> dict[str, Any]:
     return work
 
 
-def get_node(tree: dict[str, Any], node_id: Optional[str] = None) -> tuple[str, dict[str, Any]]:
-    """Retourne (node_id, node). Sans node_id -> noeud de depart.
+def _audience_starts(tree: dict[str, Any]) -> dict[str, str]:
+    """Départs d'audience utilisables : audience connue et noeud existant."""
+    nodes = tree.get("nodes")
+    starts = tree.get("starts")
+    if not isinstance(nodes, dict) or not isinstance(starts, dict):
+        return {}
+    return {a: n for a, n in starts.items()
+            if a in AUDIENCES and isinstance(n, str) and n in nodes}
 
-    Noeud inconnu (arbre modifie en cours de session) -> retombe sur le depart
-    plutot que de casser la conversation.
+
+def _entry_nodes(tree: dict[str, Any]) -> set[str]:
+    """Noeuds de départ : `start` et chaque départ d'audience utilisable."""
+    return {tree.get("start", "root"), *_audience_starts(tree).values()}
+
+
+def start_node(tree: dict[str, Any], audience: Any = None) -> str:
+    """Départ servi à une audience : son départ dans `starts` s'il existe,
+    sinon `start` (audience absente, inconnue ou sans départ propre)."""
+    if isinstance(audience, str):
+        own = _audience_starts(tree).get(audience)
+        if own is not None:
+            return own
+    return tree.get("start", "root")
+
+
+def get_node(tree: dict[str, Any], node_id: Optional[str] = None,
+             audience: Any = None) -> tuple[str, dict[str, Any]]:
+    """Retourne (node_id, node). Sans node_id -> départ de l'audience.
+
+    Noeud inconnu (arbre modifie en cours de session, ou `__root__` du bouton
+    menu) -> retombe sur le départ de l'audience plutot que de casser la
+    conversation.
     """
     nodes = tree.get("nodes", {})
-    start = tree.get("start", "root")
+    start = start_node(tree, audience)
     if node_id and node_id in nodes:
         rid, node = node_id, nodes[node_id]
     else:
         rid, node = start, nodes.get(start, {"message": "Bonjour !", "options": []})
-    # Le noeud de DEPART est toujours un menu d'entree : on neutralise un type
+    # Un noeud de DEPART est toujours un menu d'entree : on neutralise un type
     # TERMINAL (handoff/lead/appointment) qui declencherait une action des
     # l'ouverture du chat (ex. arbre genere par IA ayant halluciné
     # "type":"handoff" sur la racine -> mise en relation conseiller immediate).
     # Read-only : on sert une copie nettoyee, la donnee stockee n'est pas touchee.
-    if rid == start and isinstance(node, dict) and node.get("type") in ("handoff", "lead", "appointment"):
+    if rid in _entry_nodes(tree) and isinstance(node, dict) and node.get("type") in TERMINAL_TYPES:
         node = {k: v for k, v in node.items() if k not in ("type", "url", "fields")}
     return rid, node
 
@@ -194,6 +241,28 @@ def required_modules_for_tree(tree: dict[str, Any]) -> set[str]:
     return required
 
 
+def _entry_of_nodes(nodes: dict[str, Any], entries: set[str], start: str) -> dict[str, str]:
+    """Départ de chaque noeud : l'entrée unique depuis laquelle il est atteint, sans
+    traverser une autre entrée. Atteint depuis plusieurs entrées ou depuis aucune : `start`.
+    Une option rebranchée d'un sous-arbre visiteur revient ainsi au menu visiteur."""
+    reached_by: dict[str, set[str]] = {}
+    for entry in entries:
+        queue = [entry]
+        seen: set[str] = set()
+        while queue:
+            cur = queue.pop()
+            if cur in seen or cur not in nodes:
+                continue
+            seen.add(cur)
+            reached_by.setdefault(cur, set()).add(entry)
+            node = nodes[cur]
+            for opt in (node.get("options") or []) if isinstance(node, dict) else []:
+                nxt = opt.get("next") if isinstance(opt, dict) else None
+                if nxt in nodes and nxt not in entries and nxt not in seen:
+                    queue.append(nxt)
+    return {nid: next(iter(by)) if len(by) == 1 else start for nid, by in reached_by.items()}
+
+
 def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str, Any], list[str]]:
     """Cœur de l'élagage (retourne (arbre, removed_node_ids)). Voir
     prune_tree_for_modules. Idempotent et NON mutant (copie profonde)."""
@@ -209,13 +278,15 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
         return copy.deepcopy(DEFAULT_TREE), []
 
     ai_kept = MODULE_AI in kept_modules
+    entries = _entry_nodes(work)
 
-    # 1. Noeuds à retirer = module dérivé hors `kept`. JAMAIS le start : on
-    #    neutralise seulement son type terminal (il reste un menu d'accueil).
+    # 1. Noeuds à retirer = module dérivé hors `kept`. JAMAIS un départ (start
+    #    ou départ d'audience) : on neutralise seulement son type terminal (il
+    #    reste un menu d'accueil).
     removed: set[str] = set()
     for nid, node in nodes.items():
-        if nid == start:
-            if isinstance(node, dict) and node.get("type") in ("handoff", "lead", "appointment"):
+        if nid in entries:
+            if isinstance(node, dict) and node.get("type") in TERMINAL_TYPES:
                 for k in ("type", "url", "fields"):
                     node.pop(k, None)
             continue
@@ -226,10 +297,12 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
         nodes.pop(nid, None)
 
     # 2. Rebranche toute option vers un noeud supprimé/inexistant OU vers `__ai__`
-    #    (si IA non gardée) -> retour au start. Déduplique (label, next).
-    for node in nodes.values():
+    #    (si IA non gardée) -> retour au départ de son entrée. Déduplique (label, next).
+    home = _entry_of_nodes(nodes, entries, start)
+    for nid, node in nodes.items():
         if not isinstance(node, dict) or not isinstance(node.get("options"), list):
             continue
+        back = home.get(nid, start)
         new_opts: list[dict] = []
         seen: set[tuple] = set()
         for opt in node["options"]:
@@ -238,9 +311,9 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
             nxt = opt.get("next")
             if nxt == AI_NODE:
                 if not ai_kept:
-                    nxt = start
+                    nxt = back
             elif nxt not in nodes:
-                nxt = start
+                nxt = back
             key = (opt.get("label"), nxt)
             if key in seen:
                 continue
@@ -248,9 +321,9 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
             new_opts.append({**opt, "next": nxt})
         node["options"] = new_opts
 
-    # 3. BFS depuis le start : retire les noeuds devenus orphelins.
+    # 3. BFS depuis les départs : retire les noeuds devenus orphelins.
     reachable: set[str] = set()
-    queue = [start]
+    queue = list(entries)
     while queue:
         cur = queue.pop()
         if cur in reachable or cur not in nodes:
@@ -277,7 +350,8 @@ def prune_tree_for_modules(tree: dict[str, Any], kept_modules: set[str]) -> dict
     """Copie élaguée de l'arbre, ne conservant que les noeuds dont le module
     dérivé appartient à `kept_modules` (le SOCLE — lead/appointment, menus — est
     toujours conservé). Les options pointant vers un noeud supprimé ou vers
-    `__ai__` (IA exclue) sont rebranchées vers le start ; les orphelins sont
+    `__ai__` (IA exclue) sont rebranchées vers le départ de leur entrée (celui de
+    l'audience si le noeud n'est atteint que depuis son départ, sinon `start`) ; les orphelins sont
     retirés. Idempotent, NON mutant. Un résultat invalide retombe sur
     Bot.DEFAULT_TREE (jamais de widget mort)."""
     pruned, _removed = _prune_tree(tree, set(kept_modules))

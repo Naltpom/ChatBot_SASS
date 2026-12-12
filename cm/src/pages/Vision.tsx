@@ -7,10 +7,12 @@
 // l'API dès qu'elle répond. API injoignable : le repli reste affiché.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { getVision } from '../api/admin'
 import { VISION_STATUT_LABEL, texteVision, visionDepart, type LigneVision, type VisionPublique, type VisionStatut } from '../core/vision.ts'
 import { getLang, t } from '../i18n'
+import { localPath } from '../public-links'
 import '../landing.css'
 import '../fonctionnalites.css'
 import '../vision.css'
@@ -70,12 +72,13 @@ export default function Vision() {
       <a className="lp-skip" href="#contenu">{t('Aller au contenu')}</a>
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
-          <Link to="/" className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
+          <Link to={localPath('/')} className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
           <nav className="lp-nav fx-nav" aria-label={t('Sections')}>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/vision" aria-current="page">{t('Vision')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')} aria-current="page">{t('Vision')}</Link>
           </nav>
-          <Link to="/connexion" className="lp-login">{t('Se connecter')}</Link>
+          <Link to={localPath('/connexion')} className="lp-login">{t('Se connecter')}</Link>
+          <LangSwitch />
         </div>
       </header>
 
@@ -85,11 +88,11 @@ export default function Vision() {
             <div className="fx-hero-text">
               <p className="fx-kicker">{t('Notre vision')}</p>
               <h1 id="vx-titre">{t('Les réseaux qui arrivent')}</h1>
-              <p className="fx-lead">{t('Chapote CM publie aujourd’hui sur TikTok, YouTube, Instagram, Threads et Facebook. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.')}</p>
+              <p className="fx-lead">{t('Chapote CM publie aujourd’hui sur YouTube, LinkedIn et en podcast, sur TikTok en brouillon ou en privé pendant l’audit de TikTok, et sur Instagram, Threads et Facebook en bêta Meta. Voici les réseaux que nous voulons ajouter ensuite : notre ordre de priorité, sans date promise. Il peut changer avec vos retours et les validations des plateformes.')}</p>
             </div>
             <div className="fx-hero-side">
               <p className="fx-view-note">{t('Notre ordre : d’abord l’audience et ce que les créateurs attendent, puis la facilité d’accès à l’API de chaque réseau.')}</p>
-              <Link to="/fonctionnalites" className="vx-link">{t('Ce qui est déjà disponible, réseau par réseau')} →</Link>
+              <Link to={localPath('/fonctionnalites')} className="vx-link">{t('Ce qui est déjà disponible, réseau par réseau')} →</Link>
             </div>
           </div>
         </section>
@@ -110,18 +113,19 @@ export default function Vision() {
               <h2 id="vx-fin">{t('Un réseau vous manque ?')}</h2>
               <p>{t('Dites-le-nous : vos retours décident de l’ordre de cette liste.')}</p>
             </div>
-            <Link to="/avis" className="lp-cta">{t('Donner mon avis')}</Link>
+            <Link to={localPath('/avis')} className="lp-cta">{t('Donner mon avis')}</Link>
           </div>
           <p className="fx-sources">{date
             ? t('Audiences : ordres de grandeur publics. « Chez les autres outils » : relevé de 11 outils de programmation, détaillé sur la page Fonctionnalités. Mise à jour : {date}.', { date })
             : t('Audiences : ordres de grandeur publics. « Chez les autres outils » : relevé de 11 outils de programmation, détaillé sur la page Fonctionnalités.')}</p>
           <nav className="fx-foot" aria-label={t('Légal')}>
-            <Link to="/">{t('Accueil')}</Link>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/avis">{t('Donner mon avis')}</Link>
-            <Link to="/privacy">{t('Confidentialité')}</Link>
-            <Link to="/terms">{t('Conditions d’utilisation')}</Link>
-            <Link to="/mentions-legales">{t('Mentions légales')}</Link>
+            <LangSwitch />
+            <Link to={localPath('/')}>{t('Accueil')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/avis')}>{t('Donner mon avis')}</Link>
+            <Link to={localPath('/privacy')}>{t('Confidentialité')}</Link>
+            <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link>
+            <Link to={localPath('/mentions-legales')}>{t('Mentions légales')}</Link>
           </nav>
         </section>
       </main>

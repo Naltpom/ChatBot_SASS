@@ -27,7 +27,7 @@ from src.models.cm import (
     CmTransfer,
     InstagramAccount,
 )
-from src.models.cm_admin import CmUserFeature
+from src.models.cm_admin import CmMcpAccess, CmUserFeature
 from src.models.cm_journey import CmProvisional
 from src.models.cm_launch import CmWaitlist
 from src.models.cm_mobile import CmBiometricKey, CmFeedback
@@ -36,7 +36,7 @@ from src.models.music import MusicOrder, MusicSubscription
 from src.models.oauth import OAuthRedirectDomain, OAuthToken
 from src.models.user import Invitation, Membership, Organization, User, UserApp, WebAuthnCredential
 from src.models.signup_signal import SignupSignal
-from src.services import account_deletion, account_purge, cm_jobs, cm_waitlist_purge, email_service
+from src.services import account_deletion, account_purge, cm_jobs, cm_waitlist_purge, email_service, memberships
 from src.services.crypto import encrypt_secret
 
 EMAIL = "attente@test.dev"
@@ -237,6 +237,11 @@ async def _mcp_client(db, user):
                                  access_expires_at=utcnow() + timedelta(hours=1)))
 
 
+async def _mcp_off_by_admin(db, user):
+    admin = await make_user(db, "admin@test.dev")
+    await _add(db, CmMcpAccess(user_id=user.id, enabled=False, set_by_id=admin.id, updated_at=utcnow()))
+
+
 async def _instagram(db, user, *, owner: bool):
     other = None if owner else await make_user(db, "omar@test.dev")
     await _add(db, InstagramAccount(owner_user_id=user.id if owner else other.id, connected_by_user_id=user.id,
@@ -305,6 +310,7 @@ EXCLUSIONS = {
         user_id=u.id, client_id="chapote_wp", refresh_token_hash="h-1", expires_at=utcnow() + timedelta(days=30))),
     "extension_wordpress_domaine": lambda db, u, mp: _add(db, OAuthRedirectDomain(user_id=u.id, domain="site.test")),
     "client_mcp": lambda db, u, mp: _mcp_client(db, u),
+    "mcp_eteint_par_un_admin": lambda db, u, mp: _mcp_off_by_admin(db, u),
     "empreinte_de_l_app": lambda db, u, mp: _add(db, CmBiometricKey(user_id=u.id, secret_hash="0" * 64)),
 }
 
@@ -660,7 +666,7 @@ async def test_remove_closes_a_waiting_only_account_then_housekeeping_purges_it(
 REMOVE_EXCLUSIONS = ["equipe_possedee", "membre_d_une_equipe", "compte_reseau_cm", "compte_reseau_connecte_ailleurs",
                      "publication_cm", "commande_music", "abonnement_music", "acces_beta_donne",
                      "acces_donne_puis_retire", "equipe_du_env", "admin_de_cm", "superadmin", "autre_adhesion",
-                     "compte_desactive", "suppression_deja_demandee", "cm_ouvert"]
+                     "compte_desactive", "suppression_deja_demandee", "cm_ouvert", "mcp_eteint_par_un_admin"]
 
 
 @pytest.mark.real_db
@@ -681,3 +687,47 @@ async def test_remove_refuses_an_account_with_anything_else(pg_session, remote, 
     assert await _closed_at(db, user_id) == before
     assert await count(db, CmWaitlist, CmWaitlist.user_id == user_id) == 1
     assert out == [] and sent == []
+
+
+# ------------------------------------------------------ « MCP disponible » ---
+
+
+async def _activated_then_back_on_waitlist(db, user) -> None:
+    """Adhésion à cm activée par un admin hors de /admin/beta (`invited_at` reste nul), ce qui allume « MCP
+    disponible » d'office, puis remise en liste d'attente."""
+    admin = await make_user(db, "admin@test.dev")
+    await memberships.set_membership(db, user, "cm", status="active", by_id=admin.id)
+    await db.commit()
+    await memberships.set_membership(db, user, "cm", status="waitlist", by_id=admin.id)
+    await db.commit()
+    mcp = await db.get(CmMcpAccess, user.id)
+    assert mcp is not None and mcp.enabled is True
+    assert (await db.get(CmWaitlist, user.id)).invited_at is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mcp_switched_on_by_an_activation_does_not_keep_the_account_from_the_purge(pg_session, remote, mails,
+                                                                                         files):
+    db = pg_session
+    u = await waiting_user(db)
+    user_id = u.id
+    await _activated_then_back_on_waitlist(db, u)
+
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)
+    assert await count(db, CmMcpAccess, CmMcpAccess.user_id == user_id) == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mcp_switched_on_by_an_activation_does_not_keep_the_account_from_remove(pg_session, remote, mails,
+                                                                                      files):
+    db = pg_session
+    u = await _sso_or_email(db, "google")
+    user_id = u.id
+    await _activated_then_back_on_waitlist(db, u)
+
+    assert await cm_waitlist_purge.remove(db, user_id) is True
+    assert await account_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)

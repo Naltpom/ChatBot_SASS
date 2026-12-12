@@ -3,18 +3,21 @@
 // avec la démo de l'app qui se joue toute seule.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../../components/LangSwitch'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
 import ReseauxBandeau from '../../landing/ReseauxBandeau'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-main">
         <div className="auth-top">
-          <Brand to="/" />
-          <Link to="/" className="small muted">← {t('Accueil')}</Link>
+          <Brand to={localPath('/')} />
+          <LangSwitch className="small" style={{ marginInlineStart: 'auto' }} />
+          <Link to={localPath('/')} className="small muted">← {t('Accueil')}</Link>
         </div>
         <div className="auth-form">{children}</div>
         <p className="tiny muted" style={{ textAlign: 'center' }}>

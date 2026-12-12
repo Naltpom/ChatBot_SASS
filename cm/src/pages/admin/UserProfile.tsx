@@ -3,7 +3,8 @@
 // (UserStorage.tsx). Onglet dans l'adresse (`?onglet=`) ; panneaux montés et cachés,
 // un brouillon survit au changement d'onglet. Le retour (liste des personnes ou quotas, filtres compris) vient de
 // l'état de la navigation.
-// « MCP disponible » (éteint par défaut) : allumé, les onglets Apps et Réseaux montrent le réglage MCP de chaque ligne.
+// « MCP disponible » (allumé à l'activation du compte, sauf si un admin l'a éteint) : allumé, les onglets Apps et Réseaux
+// montrent le réglage MCP de chaque ligne.
 // API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership et …/mcp (api/src/routers/cm_admin.py) ;
 // accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'

@@ -51,6 +51,13 @@ jobs:
             "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
             "cd /home/ubuntu/apps/ChatBot_SASS && ./deploy.sh '$DEPLOY_BRANCH'"
 
+      # Bing et les autres moteurs IndexNow apprennent tout de suite les pages modifiées ; un échec ne touche pas au
+      # déploiement, le plan du site reste lu à son rythme.
+      - name: Signaler les pages modifiées de cm.chapote.fr (IndexNow)
+        if: github.ref_name == 'master'
+        continue-on-error: true
+        run: python3 .github/scripts/indexnow.py --jours 3
+
       - name: Résumé
         if: steps.version.outputs.version != ''
         env:

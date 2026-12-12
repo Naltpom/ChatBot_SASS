@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Mes comptes</title>
-<meta name="description" content="Contes d'automne, Kiwi Signal, Ghost Hands et Easy Neuron : Instagram, TikTok et YouTube.">
+<meta name="description" content="Chapote CM, Contes d'automne, Kiwi Signal, Ghost Hands et Easy Neuron : Instagram, TikTok, YouTube, Threads et Facebook.">
 <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<!-- Page de partage des comptes de Nathan. Liens https « universels » : sur téléphone, Instagram, TikTok et YouTube
-     les ouvrent dans leur app si elle est installée, sinon dans le navigateur. Pas de script (CSP du site : script-src 'self'). -->
+<!-- Page de partage des comptes de Nathan. Liens https « universels » : sur téléphone, chaque réseau les ouvre dans
+     son app si elle est installée, sinon dans le navigateur. Pas de script (CSP du site : script-src 'self'). -->
 <style>
   :root {
     --bg: #f6f3ee; --card: #ffffff; --ink: #1b1a1f; --muted: #6d6a75; --line: #e7e2da;
@@ -41,11 +41,11 @@
   .tete img { width: 60px; height: 60px; border-radius: 50%; flex: none; object-fit: cover; }
   h2 { font-size: 1.1rem; margin: 0; }
   .tete p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
-  .liens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .liens { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
   .liens a {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-    min-height: 68px; padding: 10px 4px; border-radius: 14px;
-    background: var(--btn); color: var(--ink); text-decoration: none; font-size: .82rem; font-weight: 600;
+    min-height: 68px; padding: 10px 2px; border-radius: 14px;
+    background: var(--btn); color: var(--ink); text-decoration: none; font-size: .7rem; font-weight: 600;
     -webkit-tap-highlight-color: transparent; transition: background .15s, transform .1s;
   }
   .liens a:hover { background: var(--btn-hover); }
@@ -55,8 +55,13 @@
   .ig svg { color: #e1306c; }
   .tt svg { color: var(--ink); }
   .yt svg { color: #ff0033; }
+  .th svg { color: var(--ink); }
+  .fb svg { color: #0866ff; }
+  .x svg { color: var(--ink); }
+  .li svg { color: #0a66c2; }
   footer { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 22px; }
   @media (max-width: 360px) {
+    .liens { grid-template-columns: repeat(3, 1fr); }
     .liens a { font-size: .74rem; min-height: 62px; }
   }
 </style>
@@ -66,12 +71,30 @@
   <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.4" cy="6.6" r="1.3" fill="currentColor"/></symbol>
   <symbol id="i-tt" viewBox="0 0 24 24"><path fill="currentColor" d="M16.6 3c.3 2.3 1.8 3.9 4.1 4.1v3.2c-1.5.1-2.9-.4-4.1-1.2v6.3c0 3.3-2.6 5.7-5.8 5.6-3-.1-5.4-2.6-5.3-5.7.1-3.2 2.9-5.7 6.2-5.3v3.3c-1.5-.4-3 .6-3.1 2.1-.1 1.4 1 2.5 2.4 2.5 1.4 0 2.4-1 2.4-2.5V3h3.2z"/></symbol>
   <symbol id="i-yt" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor"/><path d="M10 9v6l5.2-3z" fill="#fff"/></symbol>
+  <symbol id="i-th" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16.2 11.3c-.4-2.4-2-3.6-4.2-3.6-2.5 0-4.1 1.7-4.1 4.3s1.6 4.3 4 4.3c2.3 0 3.6-1.4 3.6-3.4 0-2.3-2.1-3.1-4.4-2.6-1.7.4-2.4 1.5-2.2 2.6.2 1.1 1.3 1.7 2.6 1.6 2.6-.2 3.7-2.6 3.3-6.2M18.9 6.3C17.4 4.2 15 3 12 3 6.9 3 3.5 6.7 3.5 12s3.4 9 8.5 9c3.2 0 5.6-1.3 7-3.6"/></symbol>
+  <symbol id="i-fb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path fill="#fff" d="M13.4 21.9v-7h2.3l.4-2.8h-2.7v-1.8c0-.8.3-1.4 1.4-1.4h1.4V6.4c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5v2.3H8.5v2.8h2.3v7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="currentColor" d="M17.5 3h3.1l-6.8 7.8L21.8 21h-6.3l-4.9-6.4L5 21H1.9l7.3-8.3L1.5 3h6.4l4.4 5.9L17.5 3zm-1.1 16.2h1.7L7 4.7H5.2l11.2 14.5z"/></symbol>
+  <symbol id="i-li" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor"/><path fill="#fff" d="M6.4 9.6h2.5V18H6.4zM7.6 5.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM10.6 9.6h2.4v1.2c.4-.7 1.3-1.4 2.6-1.4 2.6 0 3.1 1.7 3.1 3.9V18h-2.5v-4.1c0-1 0-2.2-1.4-2.2s-1.6 1.1-1.6 2.2V18h-2.6z"/></symbol>
 </svg>
 <main>
   <header>
     <h1>Mes comptes</h1>
     <p>Touche un logo : l'app s'ouvre directement.</p>
   </header>
+
+  <section class="compte">
+    <div class="tete">
+      <img src="/logo-800.png" alt="" width="60" height="60">
+      <div><h2>Chapote CM</h2><p>Programme ton contenu une fois pour tous tes réseaux</p></div>
+    </div>
+    <div class="liens">
+      <a class="ig" href="https://www.instagram.com/chapote.cm/"><svg><use href="#i-ig"/></svg>Instagram</a>
+      <a class="tt" href="https://www.tiktok.com/@chapote.cm"><svg><use href="#i-tt"/></svg>TikTok</a>
+      <a class="yt" href="https://www.youtube.com/@chapotecm"><svg><use href="#i-yt"/></svg>YouTube</a>
+      <a class="x" href="https://x.com/chapotecm"><svg><use href="#i-x"/></svg>X</a>
+      <a class="li" href="https://www.linkedin.com/company/chapote"><svg><use href="#i-li"/></svg>LinkedIn</a>
+    </div>
+  </section>
 
   <section class="compte">
     <div class="tete">
@@ -82,6 +105,8 @@
       <a class="ig" href="https://www.instagram.com/contes.d_automne/"><svg><use href="#i-ig"/></svg>Instagram</a>
       <a class="tt" href="https://www.tiktok.com/@contes.d.automne"><svg><use href="#i-tt"/></svg>TikTok</a>
       <a class="yt" href="https://www.youtube.com/@contes.d.automne"><svg><use href="#i-yt"/></svg>YouTube</a>
+      <a class="th" href="https://www.threads.com/@contes.d_automne"><svg><use href="#i-th"/></svg>Threads</a>
+      <a class="fb" href="https://www.facebook.com/1533273793199621"><svg><use href="#i-fb"/></svg>Facebook</a>
     </div>
   </section>
 
@@ -94,6 +119,8 @@
       <a class="ig" href="https://www.instagram.com/kiwi.signal/"><svg><use href="#i-ig"/></svg>Instagram</a>
       <a class="tt" href="https://www.tiktok.com/@kiwi.signal"><svg><use href="#i-tt"/></svg>TikTok</a>
       <a class="yt" href="https://www.youtube.com/@kiwi.signal"><svg><use href="#i-yt"/></svg>YouTube</a>
+      <a class="th" href="https://www.threads.com/@kiwi.signal"><svg><use href="#i-th"/></svg>Threads</a>
+      <a class="fb" href="https://www.facebook.com/1444225855448049"><svg><use href="#i-fb"/></svg>Facebook</a>
     </div>
   </section>
 
@@ -106,6 +133,8 @@
       <a class="ig" href="https://www.instagram.com/ghosthands.music/"><svg><use href="#i-ig"/></svg>Instagram</a>
       <a class="tt" href="https://www.tiktok.com/@ghosthands.music"><svg><use href="#i-tt"/></svg>TikTok</a>
       <a class="yt" href="https://www.youtube.com/@ghosthandsmusic"><svg><use href="#i-yt"/></svg>YouTube</a>
+      <a class="th" href="https://www.threads.com/@ghosthands.music"><svg><use href="#i-th"/></svg>Threads</a>
+      <a class="fb" href="https://www.facebook.com/1478014868728501"><svg><use href="#i-fb"/></svg>Facebook</a>
     </div>
   </section>
 
@@ -118,6 +147,8 @@
       <a class="ig" href="https://www.instagram.com/easy.neuron/"><svg><use href="#i-ig"/></svg>Instagram</a>
       <a class="tt" href="https://www.tiktok.com/@easy.neuron"><svg><use href="#i-tt"/></svg>TikTok</a>
       <a class="yt" href="https://www.youtube.com/@easy.neuron"><svg><use href="#i-yt"/></svg>YouTube</a>
+      <a class="th" href="https://www.threads.com/@easy.neuron"><svg><use href="#i-th"/></svg>Threads</a>
+      <a class="fb" href="https://www.facebook.com/1514997005023654"><svg><use href="#i-fb"/></svg>Facebook</a>
     </div>
   </section>
 

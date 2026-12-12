@@ -64,15 +64,14 @@ user story, le contrat dans `docs/`.
 
 ## User story
 
-Chaque développement a sa user story dans cm, déplacée `idea → planned → in_progress → done`. Un agent la tient par
-`cd <racine du dépôt claude-cloud> && python3 scripts/cm_us.py …` (jeton `CM_SERVICE_TOKEN`). Si ce dépôt ou le jeton
-manque : étape user story `BLOQUÉ`, texte prêt à coller rendu à l'orchestrateur, qui prévient Nathan ; jamais présentée
-comme faite. Son numéro va dans la PR et les commits, jamais dans le code.
+Une feature (M ou L, skill `livraison`) a sa user story dans cm : skill `us` une fois le plan validé, `in_progress`,
+puis `done` posé au merge par l'Action `user-story-done` (ligne `User story cm <id>` dans la PR). Une petite correction
+(S) n'en a pas besoin. Son numéro va dans la PR et les commits, jamais dans le code. Si le dépôt claude-cloud ou le
+jeton `CM_SERVICE_TOKEN` manque : texte prêt à coller rendu à Nathan, jamais présenté comme fait.
 
-## Chaîne d'agents
+## Process
 
-Agents de `.claude/agents/` : `cadrage` (périmètre, critères et lots), `dev` (un lot, puis ses corrections), `review`
-(relecture de la branche entière), `qa` (lancement réel à l'écran, facultatif). L'orchestrateur suit le skill
-`livraison` (`.claude/skills/livraison/SKILL.md`) : cadrage (sauf petite correction) → dev par lot, commité après ses
-contrôles → une review de la branche → corrections par dev, trois tours au plus → CI `ci-ok` verte → livraison par
-l'orchestrateur. Les tests ciblés tournent en local, la suite complète dans la CI.
+Skill `livraison` : taille S/M/L → plan validé (M, L) → code et tests dans la session → `/simplify` et `/code-review`
+(avec `docs/REVIEW.md`) → PR → CI `ci-ok` verte → livraison avec l'accord de Nathan. La session code elle-même ; un
+sous-agent seulement pour chercher large ou relire avec un œil neuf. Le hook `.claude/hooks/apres-edition.mjs` lint
+chaque fichier édité de `cm/` et `mobile/` et refuse les commentaires interdits et l'édition des copies générées.

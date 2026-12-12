@@ -2,6 +2,11 @@
 // d'une personne (les mêmes sur tous ses appareils). Contrats : api/src/routers/cm_notifications.py.
 import { call, type Platform } from '../api'
 import type { NotifLink, NotifState } from '../core/notifications'
+import { settingLang } from '../i18n'
+
+/** Langue que l'API enregistre pour les notifications et les e-mails : celle du réglage (« Automatique » comprise),
+ *  jamais celle qu'impose l'adresse d'une page publique anglaise. */
+const settingHeaders = () => ({ 'X-Chapote-Lang': settingLang() })
 
 // ---- Cloche
 /** `kind` : ligne de la cloche (stable, lu par les apps déjà installées) ; le type exact est dans `data.pref`. */
@@ -17,17 +22,16 @@ export interface Notif {
   data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; type?: string; pref?: string
     links?: Pick<NotifLink, 'label' | 'url'>[] }
 }
-export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
+export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications', { headers: settingHeaders() })
 /** Sans `ids` : toutes. */
 export const readNotifications = (ids?: number[]) =>
   call<{ ok: boolean; unread: number }>('/api/cm/notifications/read', { method: 'POST', body: JSON.stringify(ids ? { ids } : {}) })
 
 // ---- Notifications du navigateur (Web Push)
 export const getWebPushKey = () => call<{ key: string | null }>('/api/cm/web-push/key')
-/** Enregistre ce navigateur ; `id` : sa ligne dans les réglages, `receive` : « Recevoir ici ». La langue affichée
- *  (« Automatique » comprise) part avec l'en-tête X-Chapote-Lang de chaque appel. */
+/** Enregistre ce navigateur ; `id` : sa ligne dans les réglages, `receive` : « Recevoir ici ». */
 export const putWebPush = (subscription: PushSubscriptionJSON) =>
-  call<{ enabled: boolean; id: number; receive: boolean }>('/api/cm/web-push', { method: 'PUT', body: JSON.stringify({ subscription }) })
+  call<{ enabled: boolean; id: number; receive: boolean }>('/api/cm/web-push', { method: 'PUT', body: JSON.stringify({ subscription }), headers: settingHeaders() })
 export const deleteWebPush = (endpoint: string) =>
   call<unknown>(`/api/cm/web-push?endpoint=${encodeURIComponent(endpoint)}`, { method: 'DELETE' })
 

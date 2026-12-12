@@ -5,12 +5,14 @@
 // api/tests/test_cm_user_mcp_tools_list.py.
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { aiSettingsWebPath } from '../core/ai-settings.ts'
 import { APPS } from '../core/apps.ts'
 import { AGENT_PUBLISH, AGENT_PUBLISH_STEPS, LEVEL_TEXT } from '../core/mcp-access.ts'
 import { mcpToolSections, mcpToolsOf, type McpTool } from '../core/mcp-tools.ts'
 import { t } from '../i18n'
+import { localPath } from '../public-links'
 import { CONNECTOR_URL, SECURITY_POINTS, assistantGuides, type AssistantGuide } from './connecteur-mcp-logic'
 import '../landing.css'
 import '../fonctionnalites.css'
@@ -102,12 +104,13 @@ export default function ConnecteurMcp() {
       <a className="lp-skip" href="#contenu">{t('Aller au contenu')}</a>
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
-          <Link to="/" className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
+          <Link to={localPath('/')} className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
           <nav className="lp-nav fx-nav" aria-label={t('Sections')}>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/vision">{t('Vision')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')}>{t('Vision')}</Link>
           </nav>
-          <Link to="/connexion" className="lp-login">{t('Se connecter')}</Link>
+          <Link to={localPath('/connexion')} className="lp-login">{t('Se connecter')}</Link>
+          <LangSwitch />
         </div>
       </header>
 
@@ -129,7 +132,7 @@ export default function ConnecteurMcp() {
 
         <section className="fx-wrap fx-block" aria-labelledby="mcp-avant">
           <h2 id="mcp-avant">{t('Avant de commencer')}</h2>
-          <p className="fx-sub">{t('L’accès MCP s’ouvre compte par compte. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, ou si elle indique que le MCP n’est pas disponible, il n’est pas encore ouvert pour votre compte. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.')}</p>
+          <p className="fx-sub">{t('Le connecteur MCP est inclus pour les comptes de la bêta. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, écrivez à l’équipe depuis « Donner mon avis », en bas de cette page. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.')}</p>
           <Link to={SETTINGS} className="vx-link">{t('Ouvrir Réglages → IA & MCP')} →</Link>
         </section>
 
@@ -165,13 +168,14 @@ export default function ConnecteurMcp() {
             <Link to={SETTINGS} className="lp-cta">{t('Ouvrir mes réglages IA & MCP')}</Link>
           </div>
           <nav className="fx-foot" aria-label={t('Légal')}>
-            <Link to="/">{t('Accueil')}</Link>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/vision">{t('Notre vision')}</Link>
-            <Link to="/avis">{t('Donner mon avis')}</Link>
-            <Link to="/privacy">{t('Confidentialité')}</Link>
-            <Link to="/terms">{t('Conditions d’utilisation')}</Link>
-            <Link to="/mentions-legales">{t('Mentions légales')}</Link>
+            <LangSwitch />
+            <Link to={localPath('/')}>{t('Accueil')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')}>{t('Notre vision')}</Link>
+            <Link to={localPath('/avis')}>{t('Donner mon avis')}</Link>
+            <Link to={localPath('/privacy')}>{t('Confidentialité')}</Link>
+            <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link>
+            <Link to={localPath('/mentions-legales')}>{t('Mentions légales')}</Link>
           </nav>
         </section>
       </main>

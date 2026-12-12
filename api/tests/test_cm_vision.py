@@ -1,7 +1,7 @@
 """« Notre vision » (user story 62) : la feuille de route des réseaux, lue par tout le monde (GET /api/cm/vision : lignes
 publiques seulement, sans les champs internes) et modifiée seulement par l'administration (admin de cm en session,
-ou jeton de service d'un compte superadmin, comme /api/cm/admin/analytics). Données de départ de la migration =
-contenu de repli de la page (shared/cm-core/vision.ts). Vraie base jetable."""
+ou jeton de service d'un compte superadmin, comme /api/cm/admin/analytics). Lignes publiques laissées par les
+migrations = contenu de repli de la page (shared/cm-core/vision.ts). Vraie base jetable."""
 import importlib.util
 import json
 import sys
@@ -25,14 +25,18 @@ SERVICE = "svc-vision-token"
 PUBLIC = "/api/cm/vision"
 ADMIN = "/api/cm/admin/vision"
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "api/alembic/versions/2027_01_21_c1a0de5e5540_cm_vision.py"
+VERSIONS = ROOT / "api/alembic/versions"
+MIGRATION = VERSIONS / "2027_01_21_c1a0de5e5540_cm_vision.py"
+# Migrations qui changent l'état de lignes de départ (DONE : réseau → état rendu par le retour arrière ;
+# OPEN_STATUSES).
+STATUS_MIGRATIONS = (VERSIONS / "2027_02_27_c7231fbb51bd_cm_vision_podcasts_linkedin_done.py",)
 FALLBACK_TS = ROOT / "shared/cm-core/vision.ts"
 INTERNAL = {"effort", "story_ref", "note", "public", "position", "created_at", "updated_by"}
 
 
-def _seed() -> list[dict]:
-    """SEED de la migration, sans exécuter alembic (op n'est pas lu à l'import)."""
-    spec = importlib.util.spec_from_file_location("cm_vision_migration", MIGRATION)
+def _migration(path: Path):
+    """Module d'une migration, sans exécuter alembic (op n'est pas lu à l'import)."""
+    spec = importlib.util.spec_from_file_location(f"cm_vision_{path.stem}", path)
     mod = importlib.util.module_from_spec(spec)
     real = sys.modules.get("alembic")
     sys.modules["alembic"] = types.SimpleNamespace(op=None)
@@ -43,7 +47,22 @@ def _seed() -> list[dict]:
             sys.modules["alembic"] = real
         else:
             sys.modules.pop("alembic", None)
-    return mod.SEED
+    return mod
+
+
+def _seed() -> list[dict]:
+    return _migration(MIGRATION).SEED
+
+
+def _after_migrations() -> list[dict]:
+    """Lignes de départ telles que les laissent toutes les migrations d'état, sur une base qui n'a rien modifié."""
+    rows = [dict(r) for r in _seed()]
+    for path in STATUS_MIGRATIONS:
+        mig = _migration(path)
+        for r in rows:
+            if r["network"] in mig.DONE and r["status"] in mig.OPEN_STATUSES:
+                r["status"] = "done"
+    return rows
 
 
 def _fallback() -> list[dict]:
@@ -104,19 +123,81 @@ async def _seed_db(db) -> None:
 # --------------------------------------------------------------------------
 
 def test_seed_follows_the_roadmap_and_matches_the_page_fallback():
-    seed = _seed()
+    seed = _after_migrations()
     hidden = [r for r in seed if not r["public"]]
     assert {r["network"] for r in hidden} == {"Chine", "Plateformes pour adultes", "WhatsApp"}
     assert all(r["status"] == "dropped" for r in hidden)
     assert all(r["status"] in cm_vision.STATUSES for r in seed)
     assert [r["network"] for r in seed[:3]] == ["Podcasts", "Pinterest", "LinkedIn"]
-    # Contenu de repli = version publique des lignes de départ, mêmes textes, même ordre.
+    assert {r["network"]: r["status"] for r in seed if r["network"] in ("Podcasts", "LinkedIn")} == \
+        {"Podcasts": "done", "LinkedIn": "done"}
+    # Contenu de repli = version publique des lignes après les migrations, mêmes textes, même ordre.
     keys = ("status",) + cm_vision.PUBLIC_TEXTS
     public = [{k: r[k] for k in keys} for r in seed if r["public"]]
     fallback = _fallback()
     assert [{k: r[k] for k in keys} for r in fallback] == public
     assert [r["rank"] for r in fallback] == list(range(1, len(public) + 1))
     assert all(not (INTERNAL & set(r)) for r in fallback)
+
+
+def test_status_migrations_go_back_to_the_seed_state():
+    seed = {r["network"]: r["status"] for r in _seed()}
+    for path in STATUS_MIGRATIONS:
+        mig = _migration(path)
+        assert {n: seed[n] for n in mig.DONE} == mig.DONE
+        assert set(mig.OPEN_STATUSES) < set(cm_vision.STATUSES) and "dropped" not in mig.OPEN_STATUSES
+
+
+async def _statuses(db) -> dict[str, tuple[str, str | None]]:
+    rows = await db.execute(select(CmVisionEntry.network, CmVisionEntry.status, CmVisionEntry.detail))
+    return {n: (s, d) for n, s, d in rows.all()}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_status_migration_keeps_admin_edits_and_is_replayable(env):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    db = env
+    await _seed_db(db)
+    linkedin = (await db.execute(select(CmVisionEntry).where(CmVisionEntry.network == "LinkedIn"))).scalar_one()
+    linkedin.detail = "Profils personnels"
+    linkedin.updated_by_id, linkedin.updated_via = (await _user(db, "boss@t.dev")).id, "human"
+    pinterest = (await db.execute(select(CmVisionEntry).where(CmVisionEntry.network == "Pinterest"))).scalar_one()
+    pinterest.status = "dropped"
+    await db.commit()
+    before = await _statuses(db)
+    path = STATUS_MIGRATIONS[0]
+    spec = importlib.util.spec_from_file_location(f"m_{path.stem}", path)
+    mig = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mig)
+
+    def run(conn, step):
+        with Operations.context(MigrationContext.configure(conn)):
+            getattr(mig, step)()
+
+    conn = await db.connection()
+    await conn.run_sync(run, "upgrade")
+    await conn.run_sync(run, "upgrade")
+    await db.commit()
+    after = await _statuses(db)
+    assert after["Podcasts"][0] == "done"
+    assert after["LinkedIn"] == ("done", "Profils personnels")
+    authors = (await db.execute(select(CmVisionEntry.updated_by_id, CmVisionEntry.updated_via)
+                                .where(CmVisionEntry.network.in_(list(mig.DONE))))).all()
+    assert authors == [(None, None)] * len(mig.DONE)
+    assert {n: v for n, v in after.items() if n not in mig.DONE} == {n: v for n, v in before.items() if n not in mig.DONE}
+
+    await db.execute(CmVisionEntry.__table__.update().where(CmVisionEntry.network == "Podcasts").values(status="in_progress"))
+    await db.commit()
+    conn = await db.connection()
+    await conn.run_sync(run, "downgrade")
+    await db.commit()
+    back = await _statuses(db)
+    assert back["Podcasts"][0] == "in_progress"
+    assert back["LinkedIn"] == ("idea", "Profils personnels")
+    assert back["Pinterest"][0] == "dropped"
 
 
 # --------------------------------------------------------------------------
