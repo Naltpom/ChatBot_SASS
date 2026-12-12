@@ -366,7 +366,7 @@ const EN: Record<string, string> = {
   'Effacer mes conversations avec l’assistant': 'Erase my conversations with the assistant',
   'Lire la politique IA': 'Read the AI policy',
 
-  // État d'un compte (pages/Dashboard.tsx)
+  // État d'un compte (components/ReconnectDialog.tsx)
   'À reconnecter': 'Reconnect needed',
   'Routine': 'Routine',
   'Relevé en échec': 'Sync failed',

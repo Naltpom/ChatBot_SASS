@@ -6,7 +6,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import { connectChoices } from './accounts-logic'
+import { connectChoices } from '../accounts-logic'
 import { getIdentity, putIdentity, type Identity } from '../api/parcours'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'

@@ -48,7 +48,6 @@ from src.models.youtube import (
     YouTubeAccount,
     YouTubePost,
 )
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services import cm_access
@@ -56,6 +55,7 @@ from src.services import cm_oauth
 from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +219,7 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
 
-    def test_allowed() -> None:          # après la limite de tentatives, comme avant
+    def test_allowed() -> None:          # après la limite de tentatives
         if body.comments_test and not user.is_superadmin:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
 

@@ -19,8 +19,8 @@ import { showDialog } from '../../ui/dialog'
 import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
-import { errText } from './hooks'
-import { ruleName, ruleWebOnly } from './logic'
+import { errText } from '../insights/hooks'
+import { ruleName, ruleWebOnly } from '../insights/logic'
 
 type G = Group & { org_id: number | null }
 

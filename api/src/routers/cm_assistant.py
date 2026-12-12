@@ -24,11 +24,11 @@ from src.core.security import get_current_user
 from src.models.cm_assistant import CmAccountAiPermission
 from src.models.conversation import Conversation
 from src.models.user import User
-from src.routers.cm import capture_clients
 from src.services import cm_assistant as ca
 from src.services import cm_clients
 from src.services import platforms
 from src.services.platforms import PlatformName
+from src.services.cm_deps import capture_clients
 
 router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
