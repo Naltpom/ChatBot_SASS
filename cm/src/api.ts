@@ -15,6 +15,7 @@ import {
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import type { KeywordTargets, KeywordTrigger } from './core/keyword-targets.ts'
+import type { AppliedOther } from './core/apply-others.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { hideUnavailableKinds } from './core/post-kinds-prefs.ts'
 import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
@@ -91,6 +92,8 @@ export interface Target {
   scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
   url: string | null; fail_reason: string | null; error_message: string | null; notice: string | null
   published_at: string | null; can_edit: boolean; can_retry: boolean; can_cancel?: boolean; is_draft?: boolean
+  /** PATCH /targets/{id} accepté (pas encore partie, ou publiée sur une plateforme modifiable en ligne). */
+  can_modify?: boolean
   /** À publier à la main : publication programmée coupée pour la plateforme (Administration → Diffusion). */
   is_manual?: boolean
 }
@@ -553,8 +556,9 @@ export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id
  *  `deleted` : plus rien n'est à venir, le fichier est effacé. */
 export const deletePost = (id: number, onlyTargets?: readonly number[]) =>
   send<{ ok: boolean; deleted?: boolean }>('DELETE', `/api/cm/posts/${id}${onlyTargets ? `?only_targets=${onlyTargets.join(',')}` : ''}`)
-export const patchTarget = (id: number, body: { scheduled_at?: string; options?: Record<string, unknown> }) =>
-  send<Target>('PATCH', `/api/cm/targets/${id}`, body)
+/** `others` : autres cibles du même post qui reçoivent les mêmes changements (texte, titre, miniature, heure). */
+export const patchTarget = (id: number, body: { scheduled_at?: string; options?: Record<string, unknown>; others?: number[] }) =>
+  send<Target & { others?: AppliedOther[] }>('PATCH', `/api/cm/targets/${id}`, body)
 export const publishNow = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/publish-now`)
 export const cancelTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/cancel`)
 /** Supprimer une publication en ligne : retirée du calendrier seulement (elle reste en ligne chez la plateforme). */

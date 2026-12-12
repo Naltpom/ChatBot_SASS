@@ -95,6 +95,7 @@ async def _content(t, post, token: str, author: str) -> Optional[dict]:
 
 class Adapter(PlatformAdapter):
     name = "linkedin"
+    text_option = "text"
     label = "LinkedIn"
     account_label = "Profil LinkedIn"
     access_label = "Ce profil LinkedIn"

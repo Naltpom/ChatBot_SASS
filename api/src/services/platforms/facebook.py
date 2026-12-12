@@ -100,6 +100,8 @@ async def _publish_facebook_now(db, t, post, acc: FacebookPage) -> None:
 
 class Adapter(PlatformAdapter):
     name = "facebook"
+    text_option = "description"
+    title_option = "title"
     label = "Facebook"
     account_label = "Page Facebook"
     access_label = "Cette Page Facebook"

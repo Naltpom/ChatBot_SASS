@@ -222,6 +222,11 @@ class PlatformAdapter(ABC):
     # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
     thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
+    # Options du texte principal et du titre propre (None : pas de titre à part), reportées d'une cible aux autres
+    # du même post par PATCH /targets/{id} `others` (cm_posts.common_changes) ; miroir de `textKey` de
+    # shared/cm-core/platforms.ts.
+    text_option: ClassVar[str] = "caption"
+    title_option: ClassVar[Optional[str]] = None
     meta_user_attr: ClassVar[Optional[str]] = None    # colonne de l'id utilisateur Meta des rappels (Threads, Facebook)
     deletion_subject: ClassVar[Optional[str]] = None  # page de statut de suppression Meta (« profil Threads »…)
     # Boîte de réception : rang dans cm_inbox.INBOX_MODELS (None : pas de boîte, TikTok). L'ordre de cm_inbox

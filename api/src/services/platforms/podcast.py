@@ -68,6 +68,8 @@ async def check_audio_file(path: str) -> tuple[Optional[str], Optional[float], O
 
 class Adapter(PlatformAdapter):
     name = "podcast"
+    text_option = "description"
+    title_option = "title"
     label = "Podcast"
     account_label = "Émission"
     access_label = "Cette émission"

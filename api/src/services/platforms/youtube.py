@@ -62,6 +62,8 @@ _SELF: Any = object()     # sync_video_comments : `as_platform` absent -> self.n
 
 class Adapter(PlatformAdapter):
     name = "youtube"
+    text_option = "description"
+    title_option = "title"
     label = "YouTube"
     account_label = "Chaîne YouTube"
     access_label = "Cette chaîne YouTube"

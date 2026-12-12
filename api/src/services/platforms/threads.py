@@ -147,6 +147,7 @@ async def _thread_incomplete(db, t, post, published: int, reason: str) -> None:
 
 class Adapter(PlatformAdapter):
     name = "threads"
+    text_option = "text"
     label = "Threads"
     account_label = "Profil Threads"
     access_label = "Ce profil Threads"
