@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Account } from '../api'
+import type { Account } from './api'
 import {
   addChoices, applyFilter, bulkTargets, canReconnectAccount, chipPlatforms, connectChoices, connectEnabled, connectsByForm, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection,

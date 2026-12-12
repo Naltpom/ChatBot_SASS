@@ -3,7 +3,7 @@
 // « Connecter » envoie la sélection (valable 15 minutes, une fois) ; les Pages refusées sont rendues à l'appelant.
 import { useState } from 'react'
 import { ApiError, connectFacebookPages, type Account, type FacebookPageChoice, type FacebookRefused } from '../api'
-import { initialSelection, pickedIds, refusedLines } from '../pages/facebook-logic'
+import { initialSelection, pickedIds, refusedLines } from '../facebook-logic'
 import { Avatar, Msg } from './ui'
 import { t } from '../i18n'
 
