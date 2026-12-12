@@ -31,6 +31,7 @@ import { useEditOpen } from './editing'
 import { isOAuth } from '../../lib/platforms'
 import { showDialog } from '../../ui/dialog'
 import { YouTubeTargetEdit } from './YouTubeTargetEdit'
+import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 
 /** Demande une confirmation (bouton `ok` / « Non », ou `cancel` s'il est donné, déjà traduit). */
 export const confirm = (title: string, message: string, ok: string, destructive = false, cancel?: string) =>
@@ -73,6 +74,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const paused = item.kind === 'target' ? pausedRights(item, item.post_kind) : null
   const handPublishable = isOAuth(item.platform)
   const [editing, setEditing] = useState(false)
+  const [applied, setApplied] = useState<string[]>([])
+  const startEdit = (on: boolean) => { if (on) setApplied([]); setEditing(on) }
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
   useEditOpen(editOpen(open, editing, linkEdit))
@@ -161,17 +164,20 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </Row>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
+          {applied.length > 0 && !editing ? <Msg kind="ok">{applied.join('\n')}</Msg> : null}
           {youtube ? <YouTubeTargetEdit item={youtube} targets={targets} duration={duration} video={!kind || kind === 'video'} canEdit={canEdit}
-            editing={editing && youtubeEdit} onEdit={setEditing} busy={busy} act={act} onChanged={onChanged} /> : null}
-          {item.kind === 'target' && editing && !youtubeEdit ? <EditInline item={item} kind={kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
+            editing={editing && youtubeEdit} onEdit={startEdit} onApplied={setApplied} busy={busy} act={act} onChanged={onChanged} /> : null}
+          {item.kind === 'target' && editing && !youtubeEdit
+            ? <EditInline item={item} kind={kind} targets={targets} onDone={lines => { setApplied(lines); setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />
+            : null}
           {item.kind === 'target' && !editing && handPublishable && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}
           {item.kind === 'target' && canEdit && !editing && !inbox ? (
             <Row gap={8} wrap>
-              {item.status === 'SCHEDULED' ? <Button small icon="clock" title={t('Changer l’heure ou le texte')} disabled={busy} onPress={() => setEditing(true)} /> : null}
+              {item.status === 'SCHEDULED' ? <Button small icon="clock" title={t('Changer l’heure ou le texte')} disabled={busy} onPress={() => startEdit(true)} /> : null}
               {targetEditMode(item) === 'draft' && (editableText(item) || threadsKindEditOf(item, kind))
-                ? <Button small icon="edit" title={t('Modifier')} disabled={busy} onPress={() => setEditing(true)} /> : null}
+                ? <Button small icon="edit" title={t('Modifier')} disabled={busy} onPress={() => startEdit(true)} /> : null}
               {item.status === 'SCHEDULED' ? (
                 <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy || !!removed}
                   onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
@@ -287,7 +293,9 @@ function LinkEdit({ target, busy, act, onDone, video = true }: { target: Target;
 // Hors du composant : react-hooks/purity refuse Date.now() dans son corps.
 const isPast = (d: Date) => d.getTime() < Date.now() - 60000
 
-function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?: string | null; onDone: () => void; onCancel: () => void }) {
+function EditInline({ item, kind, targets, onDone, onCancel }: {
+  item: TargetItem; kind?: string | null; targets: readonly Target[]; onDone: (applied: string[]) => void; onCancel: () => void
+}) {
   const { config } = useSession()
   const draft = targetEditMode(item) === 'draft'
   const [when, setWhen] = useState(() => new Date(item.scheduled_at))
@@ -300,14 +308,17 @@ function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?:
   const problems = tkind ? threadsKindProblemTexts(tkind, text, threads, limits, num) : []
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     if (!draft && isPast(when)) { setErr(t("L'heure choisie est déjà passée.")); return }
     if (problems.length) return
     const at = draft ? null : when
     const body = tkind ? threadsKindPatch(tkind, at, text, threads) : targetTextPatch(at, edit, text)
     setBusy(true); setErr('')
-    try { await patchTarget(item.id, body); onDone() }
-    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try {
+      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
+      onDone(apply.summary(r.others))
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>
@@ -318,6 +329,7 @@ function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?:
             : `${text.length.toLocaleString(locale())} / ${edit.max.toLocaleString(locale())}`} />
       ) : null}
       {tkind ? <ThreadsKindFields kind={tkind} value={threads} onChange={setThreads} limits={limits} busy={busy} shared={false} /> : null}
+      <ApplyOthers state={apply} busy={busy} />
       {problems.length ? <Msg kind="err">{problems.map(p => t(p)).join(' ')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Row gap={8}>

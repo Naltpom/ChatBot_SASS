@@ -22,6 +22,7 @@ import { openLink } from './media'
 import { YouTubeFormatField } from './Panels'
 import { Check, Choice, DateTimeField } from './ui'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
+import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, studioFieldsShown, timeProblem, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView, type YouTubeTargetView,
 } from './youtube-target-logic'
@@ -29,18 +30,20 @@ import {
 type Ask = { title: string; message: string; ok: string; destructive?: boolean }
 type Act = (fn: () => Promise<unknown>, ask?: Ask) => Promise<void>
 
-export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, editing, onEdit, busy, act, onChanged }: {
+export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, editing, onEdit, onApplied, busy, act, onChanged }: {
   item: Target; targets: Target[]; duration: number | null | undefined; video: boolean; canEdit: boolean
   /** Saisie ouverte (tenue par la carte, qui retient la fiche tant qu'elle l'est). */
   editing: boolean; onEdit: (v: boolean) => void
+  /** Lignes du report sur les autres plateformes, après l'enregistrement. */
+  onApplied: (lines: string[]) => void
   busy: boolean; act: Act; onChanged: () => void
 }) {
   const { config } = useSession()
   const view = youtubeTargetView(item, { targets, duration, config, canEdit, video })
   const choice = formatChoices(duration, config)
   if (editing) {
-    return <EditForm item={item} view={view} choice={choice}
-      onDone={() => { onEdit(false); onChanged() }} onCancel={() => onEdit(false)} />
+    return <EditForm item={item} view={view} choice={choice} targets={targets}
+      onDone={lines => { onEdit(false); onApplied(lines); onChanged() }} onCancel={() => onEdit(false)} />
   }
   return (
     <View style={{ gap: space.md }}>
@@ -174,8 +177,9 @@ function Actions({ item, view, busy, act, onEdit }: { item: Target; view: YouTub
   )
 }
 
-function EditForm({ item, view, choice, onDone, onCancel }: {
-  item: Target; view: YouTubeTargetView; choice: YouTubeFormatChoice; onDone: () => void; onCancel: () => void
+function EditForm({ item, view, choice, targets, onDone, onCancel }: {
+  item: Target; view: YouTubeTargetView; choice: YouTubeFormatChoice; targets: readonly Target[]
+  onDone: (applied: string[]) => void; onCancel: () => void
 }) {
   const { config } = useSession()
   const [from] = useState(() => new Date(item.scheduled_at))
@@ -186,20 +190,24 @@ function EditForm({ item, view, choice, onDone, onCancel }: {
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<YouTubeOpts>) => setO(x => ({ ...x, ...p }))
   const problems = youtubeEditProblems(o, when, config)
+  const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     const late = view.released ? null : timeProblem(from, when, Date.now())
     if (late) { setErr(t(late)); return }
     const body = youtubeTargetPatch(start, o, { released: view.released, uploaded: view.uploaded, from, when })
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
-    try { await patchTarget(item.id, body); onDone() }
-    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try {
+      const r = await patchTarget(item.id, apply.others ? { ...body, others: apply.others } : body)
+      onDone(apply.summary(r.others))
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>
       {view.released ? null : <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} />}
       <MainFields o={o} set={set} busy={busy} released={view.released} uploaded={view.uploaded} choice={choice} />
       <YouTubeStudioFields o={o} busy={busy} set={set} {...studioFieldsShown(config, view.released)} />
+      <ApplyOthers state={apply} busy={busy} />
       {problems.length ? <Msg kind="err">{problems.map(p => t(p)).join(' ')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Row gap={8}>
