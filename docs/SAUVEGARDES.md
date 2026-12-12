@@ -1,7 +1,7 @@
 # Sauvegardes de la base
 
 Copie de la base Postgres de production chaque nuit dans un bucket S3, hors du serveur. Code : `api/scripts/db_backup/`
-(service compose `db-backup`, image `api/Dockerfile.backup`) ; surveillance : `api/src/services/db_backups.py`.
+(service compose `db-backup`, image `api/Dockerfile.db-backup`) ; surveillance : `api/src/services/db_backups.py`.
 
 ## Où sont les copies
 
