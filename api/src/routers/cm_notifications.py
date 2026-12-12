@@ -35,12 +35,12 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
 from src.services import cm_notif_catalog as catalog
 from src.services import auth_sessions, cm_clients, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 from src.services import cm_access, cm_features, memberships
+from src.services.cm_deps import capture_clients, get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

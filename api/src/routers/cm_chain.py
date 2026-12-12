@@ -19,9 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.i18n import lang_of
 from src.models.user import User
-from src.routers.cm import _bearer, get_cm_user, get_routine_user
 from src.services import cm_chain, cm_chain_trial
 from src.services.cm_launch import gate as cm_launch_gate
+from src.services.cm_deps import bearer, get_cm_user, get_routine_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
 MOBILE_APP = "cm-mobile"
@@ -43,7 +43,7 @@ class EnabledIn(BaseModel):
 
 
 def _via(request: Request) -> str:
-    if _bearer(request) is not None:
+    if bearer(request) is not None:
         return "routine"
     return "app" if (request.headers.get("x-chapote-app") or "").strip().lower() == MOBILE_APP else "site"
 
@@ -115,7 +115,7 @@ async def update_rule(rule_id: int, body: RulePatch, request: Request, org_id: O
 @router.delete("/chain/rules/{rule_id}")
 async def delete_rule(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     await cm_chain.delete_rule(db, await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found), rule_id)
     return {"ok": True}
 
@@ -123,7 +123,7 @@ async def delete_rule(rule_id: int, request: Request, org_id: Optional[int] = Qu
 @router.post("/chain/rules/{rule_id}/enabled")
 async def set_enabled(rule_id: int, body: EnabledIn, request: Request, org_id: Optional[int] = Query(None),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.set_enabled(db, user, tenant, rule_id, body.enabled))
 
@@ -131,7 +131,7 @@ async def set_enabled(rule_id: int, body: EnabledIn, request: Request, org_id: O
 @router.post("/chain/rules/{rule_id}/reactivate")
 async def reactivate(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return cm_chain.rule_out(await cm_chain.reactivate(db, user, tenant, rule_id))
 
@@ -139,7 +139,7 @@ async def reactivate(rule_id: int, request: Request, org_id: Optional[int] = Que
 @router.post("/chain/rules/{rule_id}/trial")
 async def trial(rule_id: int, request: Request, org_id: Optional[int] = Query(None),
                 db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     tenant = await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
     return await cm_chain_trial.trial(db, user, tenant, rule_id)
 

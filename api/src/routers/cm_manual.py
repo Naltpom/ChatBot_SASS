@@ -21,16 +21,14 @@ from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
-from src.routers.cm import (
-    PublishedIn, _capture_account_scope, _get_target, _target_out, _tenant_index, get_cm_user,
-    resolve_tiktok_link,
-)
+from src.routers.cm import PublishedIn, _get_target, _target_out, resolve_tiktok_link
 from src.services import cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
 from src.services import platforms
+from src.services.cm_deps import capture_account_scope, get_cm_user, tenant_index
 
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX, T_MANUAL)   # MANUAL : à publier à la main (cm_diffusion)
 
@@ -74,7 +72,7 @@ async def published_by_hand(target_id: int, body: PublishedIn = PublishedIn(), d
     t.fail_reason = t.error_message = None
     await cm_jobs._record_published(db, t, post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -127,5 +125,5 @@ async def fix_link(target_id: int, body: LinkIn, db: AsyncSession = Depends(get_
         await db.flush()
         await cm_jobs._record_published(db, t, post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)

@@ -25,7 +25,6 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.models.cm import LINKEDIN_AUTHOR_PERSON
 from src.models.user import User
-from src.routers.cm import _capture_account_scope
 from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_oauth
@@ -34,11 +33,12 @@ from src.services import linkedin_service as li
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import capture_account_scope
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/cm/linkedin", tags=["cm-linkedin"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 STATE_TTL_SECONDS = 600
 state_store = SingleUseTokens("rl:linkedinstate:", STATE_TTL_SECONDS)

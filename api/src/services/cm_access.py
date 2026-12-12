@@ -484,7 +484,7 @@ async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: i
 
 from contextvars import ContextVar  # noqa: E402
 
-# Périmètre demandé par la requête en cours (`?scope=` des routes cm, posé par routers/cm._capture_account_scope).
+# Périmètre demandé par la requête en cours (`?scope=` des routes cm, posé par services/cm_deps.capture_account_scope).
 SCOPE: ContextVar = ContextVar("cm_scope", default=None)
 
 
