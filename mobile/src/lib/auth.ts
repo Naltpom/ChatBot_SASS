@@ -11,7 +11,7 @@ import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
 import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
-import { appReturnUrl, base64url, parseReturn } from './session-logic'
+import { appReturnUrl, base64url, normalizePair, pairCodeAsked, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 import { appleSignIn, type AppleModule } from './apple'
 import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/sso.ts'
@@ -44,8 +44,12 @@ function deviceContext(): SignupContext {
   return signupContext('mobile', { tz, langs })
 }
 
-/** Navigateur intégré → page « Autoriser » de l'API → retour dans l'app avec un code (PKCE). */
-export async function loginWithBrowser(): Promise<Me | null> {
+/** Connexion par le navigateur qui attend le code affiché par la page (retour automatique raté). */
+export const PAIR_NEEDED = 'pair' as const
+
+/** Navigateur intégré → page « Autoriser » de l'API → retour dans l'app avec un code (PKCE). Retour raté :
+ *  PAIR_NEEDED une fois la page autorisée, à finir par finishBrowserLogin avec le code qu'elle affiche. */
+export async function loginWithBrowser(): Promise<Me | typeof PAIR_NEEDED | null> {
   const verifier = base64url(Crypto.getRandomBytes(48))
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new TextEncoder().encode(verifier))
   const challenge = base64url(new Uint8Array(digest))
@@ -65,19 +69,19 @@ export async function loginWithBrowser(): Promise<Me | null> {
       return store(await callPublic<DeviceOut>('/api/cm/mobile/token', { code: back.code, verifier, ...deviceInfo() }))
     }
   }
-  // Retour automatique raté (Expo Go…) ou page fermée à la main : l'app reprend la connexion elle-même.
+  // Retour automatique raté (Expo Go…) ou page fermée à la main : une fois la page autorisée, l'app demande le
+  // code qu'elle affiche.
   return pickUp(verifier, 4)
 }
 
 const PENDING_KEY = 'cm.pending-login'
 
-async function pickUp(verifier: string, tries: number): Promise<Me | null> {
+async function pickUp(verifier: string, tries: number): Promise<Me | typeof PAIR_NEEDED | null> {
   for (let i = 0; i < tries; i++) {
     try {
-      const out = await callPublic<DeviceOut>('/api/cm/mobile/token/pending', { verifier, ...deviceInfo() })
-      await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => {})
-      return store(out)
+      await callPublic<DeviceOut>('/api/cm/mobile/token/pending', { verifier })
     } catch (e) {
+      if (pairCodeAsked(e)) return PAIR_NEEDED
       if (errorInfo(e).status !== 404) throw e
     }
     if (i < tries - 1) await new Promise(r => setTimeout(r, 1000))
@@ -85,8 +89,19 @@ async function pickUp(verifier: string, tries: number): Promise<Me | null> {
   return null
 }
 
-/** À l'ouverture de l'écran de connexion : finit une connexion commencée il y a moins de 3 minutes. */
-export async function resumeBrowserLogin(): Promise<Me | null> {
+/** Fin de la connexion par le navigateur avec le code de liaison affiché par la page. */
+export async function finishBrowserLogin(pair: string): Promise<Me> {
+  const raw = await SecureStore.getItemAsync(PENDING_KEY).catch(() => null)
+  const verifier = raw ? (JSON.parse(raw) as { verifier: string }).verifier : null
+  if (!verifier) throw new Error(t('Connexion expirée : recommencez.'))
+  const out = await callPublic<DeviceOut>('/api/cm/mobile/token/pending', { verifier, pair: normalizePair(pair), ...deviceInfo() })
+  await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => {})
+  return store(out)
+}
+
+/** À l'ouverture de l'écran de connexion : une connexion commencée il y a moins de 3 minutes et autorisée sur la page
+ *  attend son code (PAIR_NEEDED). */
+export async function resumeBrowserLogin(): Promise<Me | typeof PAIR_NEEDED | null> {
   const raw = await SecureStore.getItemAsync(PENDING_KEY).catch(() => null)
   if (!raw) return null
   try {
