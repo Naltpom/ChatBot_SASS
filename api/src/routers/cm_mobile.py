@@ -48,7 +48,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -335,7 +335,7 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
     invalid = HTTPException(status.HTTP_400_BAD_REQUEST, "Code de connexion invalide ou expiré : recommencez.")
     try:
         claims = jwt.decode(body.code, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise invalid
     if claims.get("scope") != CODE_SCOPE or not claims.get("jti"):
         raise invalid
@@ -614,7 +614,7 @@ async def web_session(request: Request, t: str = "", db: AsyncSession = Depends(
                     400, lang=lang)
     try:
         claims = jwt.decode(t, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return invalid
     nxt = str(claims.get("next") or "")
     if claims.get("scope") != WEB_SCOPE or not claims.get("jti") or not _web_next_ok(nxt):

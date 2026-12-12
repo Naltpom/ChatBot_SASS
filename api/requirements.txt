@@ -1,32 +1,32 @@
-fastapi>=0.109.0
+fastapi==0.168.0
 # uvicorn >= 0.31.1 et httpx >= 0.27.1 : exigés par le SDK MCP (emails.chapote.fr).
 uvicorn[standard]==0.34.0
 sqlalchemy[asyncio]==2.0.25
 asyncpg==0.29.0
-pydantic>=2.7.4
-pydantic-settings>=2.1.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
 python-dotenv==1.2.2
 httpx==0.28.1
-python-multipart==0.0.18
-python-jose[cryptography]==3.4.0
+python-multipart==0.0.34
+PyJWT[crypto]==2.15.1
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 email-validator==2.1.0
-cryptography>=42.0.0
+cryptography==51.0.1
 # Notifications du navigateur (Web Push : signature VAPID, chiffrement aes128gcm) sur cm.chapote.fr.
 pywebpush==2.0.3
 python-dateutil==2.8.2
-redis>=5.0.0
+redis==8.2.0
 alembic==1.13.1
-fastembed>=0.4
-pypdf>=4.0
-beautifulsoup4>=4.12
+fastembed==0.9.1
+pypdf==7.3.1
+beautifulsoup4==4.15.0
 # 2FA : TOTP (authenticator) + WebAuthn (passkeys)
 pyotp==2.9.0
 webauthn==2.5.2
 # Boutique de partitions : aperçus des pages (le rendu PDF est fait par
 # pdftoppm, paquet poppler-utils installé dans le Dockerfile).
-pillow>=10.0
+pillow==13.0.0
 # Statistiques cm.chapote.fr : lecture des exports TikTok Studio (.xlsx).
 openpyxl==3.1.5
 # Relevé d'inscription : géolocalisation IP (base MMDB, services/geoip.py) et pays de chaque fuseau horaire (zone.tab,
@@ -39,11 +39,12 @@ mcp>=1.20,<2
 # Tests : épinglés (reproductibilité du harness). Config asyncio dans pytest.ini.
 # Embarqués dans l'image (surcoût négligeable, ~5 Mo) : choix assumé pour garder
 # le conteneur de dev prêt à lancer pytest sans installation à la volée.
-pytest==8.4.2
+pytest==9.2.0
 pytest-asyncio==1.4.0
 # Proto Cut (cm.chapote.fr/admin/proto-cut, src/protocut/) : téléchargement (yt-dlp + deno, son moteur JavaScript
 # pour YouTube), transcription Whisper sur processeur, recadrage sur les visages (OpenCV 4 : ses détecteurs de Haar
 # sont inclus), SDK Anthropic (clé posée dans les réglages de la page).
+# yt-dlp et deno restent ouverts : YouTube change souvent et seule la dernière version de yt-dlp suit.
 yt-dlp[default]>=2026.11.23
 deno>=2.5
 faster-whisper>=1.2,<2

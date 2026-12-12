@@ -12,7 +12,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
@@ -89,7 +89,7 @@ async def test_group_admin_is_admin_of_its_group_only(pg_session, cmenv, tiktok)
         # tiroir de Sophie hors groupe est refusé au retour.
         r = await c.as_(karim).post("/api/tiktok/oauth/start", json={"org_id": org, "app": "cm"})
         assert r.status_code == 200, r.text
-        claims = jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+        claims = jwt.decode(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0], options={"verify_signature": False})
         assert claims["org"] is None and claims["grp"] is None
         tiktok.open_id = "karim-hors-groupe"
         r = await c.as_(karim).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(karim.id, org, app="cm")})

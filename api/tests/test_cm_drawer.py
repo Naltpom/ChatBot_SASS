@@ -18,7 +18,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
@@ -559,7 +559,7 @@ async def test_group_description_in_sharing_outputs(pg_session, cmenv, tiktok):
 
 def _claims(r) -> dict:
     assert r.status_code == 200, r.text
-    return jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+    return jwt.decode(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0], options={"verify_signature": False})
 
 
 @pytest.mark.real_db
@@ -607,7 +607,7 @@ async def test_connect_in_someone_elses_group(pg_session, cmenv, tiktok, google,
 
         # Threads.
         state = parse_qs(urlparse((await h.post("/api/cm/threads/oauth/start", json={"group_id": g["id"]})).json()["authorize_url"]).query)["state"][0]
-        assert jwt.get_unverified_claims(state)["org"] == drawer
+        assert jwt.decode(state, options={"verify_signature": False})["org"] == drawer
         r = await h.post("/api/cm/threads/oauth/exchange", json={"code": "AQ1", "state": state})
         assert r.status_code == 200, r.text
         assert r.json()["org_id"] == drawer

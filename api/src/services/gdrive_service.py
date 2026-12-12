@@ -26,7 +26,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 import httpx
-from jose import jwt
+import jwt
 
 from src.core.config import settings
 
