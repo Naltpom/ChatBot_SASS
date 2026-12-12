@@ -16,8 +16,9 @@ Un compte n'est purgé que si tout est vrai (`eligible_sql`, puis `still_waiting
   commande ou abonnement music (par compte ou par adresse), abonnement chapote.fr, client Stripe, compte réseau cm
   (possédé ou connecté) ou transfert en attente vers son adresse, publication cm, groupe, Google Drive relié, compte
   provisoire de parcours, clé d'accès (passkey) ou empreinte de l'app, double authentification, identité Apple ou
-  Google reliée, avis envoyé depuis l'app, exception de fonctionnalité (app ou mcp) ou « MCP disponible » posés par
-  un admin, extension WordPress ou client MCP reliés.
+  Google reliée, avis envoyé depuis l'app, exception de fonctionnalité (app ou mcp) posée par un admin, « MCP
+  disponible » éteint par un admin (l'activation d'un compte l'allume d'office : une ligne allumée ne compte pas),
+  extension WordPress ou client MCP reliés.
 
 Chaque compte retenu est fermé comme par « Supprimer mon compte » (`account_deletion.close_account`, sans e-mail),
 relu (un accès donné ou une confirmation pendant la fermeture le rouvre), puis purgé tout de suite par
@@ -92,7 +93,7 @@ def _activity_sql(apple: bool = True) -> list[ColumnElement[bool]]:
         MusicSubscription.user_id, BillingSubscription.user_id, CmPost.owner_user_id, CmPost.user_id,
         CmGroup.owner_user_id, CmDriveLink.owner_user_id, CmDriveLink.connected_by_user_id, CmProvisional.user_id,
         WebAuthnCredential.user_id, CmGoogleIdentity.user_id, CmFeedback.user_id,
-        CmUserFeature.user_id, CmUserFeatureMcp.user_id, CmMcpAccess.user_id, OAuthToken.user_id,
+        CmUserFeature.user_id, CmUserFeatureMcp.user_id, OAuthToken.user_id,
         OAuthRedirectDomain.user_id, McpOAuthToken.user_id, CmBiometricKey.user_id,
     ]
     if apple:
@@ -108,6 +109,8 @@ def _activity_sql(apple: bool = True) -> list[ColumnElement[bool]]:
         *[exists().where(column == uid) for column in by_user],
         *[exists().where(_same_email(column)) for column in (MusicOrder.email, MusicSubscription.email,
                                                               Invitation.email)],
+        # L'activation allume « MCP disponible » d'office : seule une ligne éteinte, posée par un admin, compte.
+        exists().where(CmMcpAccess.user_id == uid, CmMcpAccess.enabled.is_(False)),
         exists().where(CmGroupShare.user_id == uid, share),
         exists().where(_same_email(CmGroupShare.email), share),
         exists().where(_same_email(CmTransfer.to_email), CmTransfer.status == "pending"),

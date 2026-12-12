@@ -2,8 +2,9 @@
 // Pas sur les pages légales : elles doivent rester lisibles avant de choisir, et /privacy#cookies porte le même choix.
 // Pas sur un retour de connexion (la page repart aussitôt) ni en maintenance.
 import { isLegalPath, LEGAL_ROOT } from './legal/platform-legal.ts'
+import { EN_PAGES } from './public-pages.ts'
 
-const LEGAL_PAGES = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/politique-ia'])
+const LEGAL_PAGES = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/politique-ia', EN_PAGES.privacy, EN_PAGES.terms, EN_PAGES.aiPolicy])
 
 /** Vrai si la fenêtre d'accord a sa place sur cette adresse. */
 export function consentWindowAllowed(pathname: string, maintenance: boolean): boolean {

@@ -124,6 +124,9 @@
 .fx .lp-top-row { gap: 6px; }
 .fx .lp-brand { gap: 8px; font-size: 15px; }
 .fx .lp-login { padding: 0 12px; font-size: 14px; }
+/* Lien vers l'autre langue : dans l'en-tête quand la ligne a la place, toujours dans le pied de page. */
+.fx .lp-top .lang-switch { display: none; }
+@media (width >= 640px) { .fx .lp-top .lang-switch { display: inline-flex; } }
 @media (width > 420px) {
   .fx .lp-top-row { gap: 10px; }
   .fx .lp-brand { gap: 10px; font-size: 17px; }

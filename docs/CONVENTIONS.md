@@ -148,7 +148,7 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 
 ## Git
 
-- Une branche par user story ; PR ouverte quand Nathan la demande.
+- Une branche par sujet (par user story pour une feature) ; PR ouverte quand Nathan la demande.
 - **Jamais de réécriture d'historique** : pas de `rebase`, `push --force`, `commit --amend` d'un commit poussé, squash
   local, `filter-branch`, `reset` d'un commit poussé. On intègre `master` par merge.
 - Conflit sur `cm/eslint-suppressions.json` ou `mobile/eslint-suppressions.json` au merge de `master` : garder la
@@ -165,8 +165,8 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
   de [BONNES-PRATIQUES §8.5](BONNES-PRATIQUES.md#85-fichier-déplacé), sans autre modification (`git diff -M --stat` :
   renommages ≥ 90 %), puis un commit de nettoyage (découpage et correction du code extrait :
   [BONNES-PRATIQUES §8.5 bis](BONNES-PRATIQUES.md#85-bis-code-extrait-vers-un-autre-fichier)).
-- Chaque développement a sa user story dans cm (`/admin/user-stories`) ; la PR et ses commits la citent dans leur
-  description, pas dans le code.
+- Chaque feature (M ou L) a sa user story dans cm (`/admin/user-stories`, skill `us`) ; la PR et ses commits la citent
+  dans leur description, pas dans le code. Une petite correction (S) peut s'en passer.
 
 ## Commentaires
 
@@ -192,6 +192,8 @@ qui fait contrat → `docs/`.
 À partir de l'étape 0, `shared/tools/check-arch.mjs` signalera dans les lignes ajoutées d'une PR les commentaires qui contiennent une date
 (`\d{1,2}/\d{1,2}/20\d\d`, `20\d\d-\d\d`), `Nathan`, `US #`, `PR-`, « avant », « depuis le », « désormais », « ancien »,
 « remplacé ».
+Le hook `.claude/hooks/apres-edition.mjs` signale déjà à l'édition les dates, noms, numéros d'US ou de PR et les
+marques d'historique les plus nettes.
 
 ### Exemples tirés du code
 

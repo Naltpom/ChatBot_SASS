@@ -961,6 +961,9 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .pcard-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
 .pdl { grid-template-columns: 120px minmax(0, 1fr); }
 
+/* Lien vers l'autre langue des pages publiques (components/LangSwitch.tsx). */
+.lang-switch { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; white-space: nowrap; }
+
 /* Pages légales (/privacy, /terms) */
 .legal h1 { font-size: 26px; line-height: 1.25; margin: 16px 0 8px; }
 .legal h2 { font-size: 18px; margin: 28px 0 8px; }

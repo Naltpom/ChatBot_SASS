@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "fr.chapote.cm/chapote-cm",
+  "title": "Chapote CM",
+  "description": "Schedule and publish social posts, read analytics and handle comments in your Chapote CM account.",
+  "version": "1.0.0",
+  "websiteUrl": "https://cm.chapote.fr/connecteur-mcp",
+  "icons": [
+    {
+      "src": "https://cm.chapote.fr/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://cm.chapote.fr/mcp"
+    }
+  ]
+}

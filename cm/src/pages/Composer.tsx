@@ -38,7 +38,7 @@ import { ThreadsKindFields } from './ThreadsKindFields'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
-import { LOCALE } from '../compose'
+import { dateLocale } from '../compose'
 import { t } from '../i18n'
 import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platforms'
 import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
@@ -651,7 +651,7 @@ export default function Composer() {
                 <textarea className="textarea" value={caption} disabled={busy} onChange={e => setCaption(e.target.value)} maxLength={2200}
                           rows={captionOpen ? Math.min(30, caption.split('\n').length + Math.ceil(caption.length / 60)) : 4}
                           placeholder={kind === 'text' ? t('Le texte de la publication, avec vos #hashtags') : t('Le texte sous la vidéo, avec vos #hashtags')} />
-                <span className="field-hint">{t('{count} / 2 200 · {n} hashtag(s)', { count: caption.length.toLocaleString(LOCALE), n: (caption.match(/#/g) || []).length })}</span>
+                <span className="field-hint">{t('{count} / 2 200 · {n} hashtag(s)', { count: caption.length.toLocaleString(dateLocale()), n: (caption.match(/#/g) || []).length })}</span>
               </label>}
             </section>
           )}

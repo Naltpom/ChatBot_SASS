@@ -5,7 +5,7 @@
 // Une copie locale applique le tout avant le premier affichage. `rev` = numéro des préférences sur le compte :
 // au chargement, si le compte a un autre numéro, on reprend sa couleur et sa langue ; sinon rien ne change.
 // Appliquée sur <html data-palette data-theme> ; l'icône d'onglet suit la couleur.
-import { applyLang, getLang, resolve } from './i18n'
+import { applyLang, resolve, settingLang } from './i18n'
 import { accountChange, fadeAppearance, firstSync, fromAccount, isLang, type AccountPrefs, type Appearance, type Palette, type ThemePref } from './appearance-logic'
 export type { Appearance, Palette, ThemePref }
 
@@ -58,7 +58,7 @@ export const applyPalette = (p: Palette) => applyAppearance({ palette: p, theme:
 
 const call = async (init?: RequestInit): Promise<AccountPrefs> => {
   const r = await fetch('/api/cm/profile', { credentials: 'same-origin', ...init,
-    headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang() } })
+    headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': settingLang() } })
   if (!r.ok) throw new Error(String(r.status))
   return r.json()
 }

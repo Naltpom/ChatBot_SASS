@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { CONSENT_CLASS, consentWindowAllowed, otherModalOpen } from './consent-logic.ts'
 
 test('fenêtre d\'accord : pages légales sans fenêtre, préfixe /legal/ compris', () => {
-  for (const p of ['/privacy', '/terms', '/cgv', '/mentions-legales', '/politique-ia', '/privacy/', '/legal', '/legal/x', '/legal/cgu/2']) {
+  for (const p of ['/privacy', '/terms', '/cgv', '/mentions-legales', '/politique-ia', '/privacy/', '/legal', '/legal/x', '/legal/cgu/2',
+    '/en/privacy', '/en/terms', '/en/ai-policy', '/en/legal/tiktok-privacy']) {
     assert.equal(consentWindowAllowed(p, false), false, p)
   }
 })

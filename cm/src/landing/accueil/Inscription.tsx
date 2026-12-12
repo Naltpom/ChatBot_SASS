@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Icon } from '../../components/ui'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 import { useSession } from '../../session'
 
 /** Bêta privée (CM_APP_AVAILABLE=false, lu à l'ouverture de la page) : l'inscription réserve une place sur la liste.
@@ -14,11 +15,11 @@ export function useBeta(): boolean {
 export default function Inscription({ compact = false }: { compact?: boolean }) {
   const beta = useBeta()
   if (compact) {
-    return <Link to="/inscription" className="tr-cta tr-cta-compact">{beta ? t('Rejoindre la bêta') : t('Essayer gratuitement')}</Link>
+    return <Link to={localPath('/inscription')} className="tr-cta tr-cta-compact">{beta ? t('Rejoindre la bêta') : t('Essayer gratuitement')}</Link>
   }
   return (
     <span className="tr-inscription">
-      <Link to="/inscription" className="tr-cta">
+      <Link to={localPath('/inscription')} className="tr-cta">
         {beta ? t('Rejoindre la bêta privée') : t('Créer mon compte gratuit')}
         <Icon name="right" size={20} />
       </Link>

@@ -3,8 +3,8 @@
 // Les données vivent en base (API : GET /api/cm/vision, administration /api/cm/admin/vision, api/src/services/cm_vision.py).
 // Ce module donne leurs types, les libellés des états, le déplacement d'une ligne (administration) et le CONTENU DE
 // REPLI de la page publique /vision : les lignes publiques de départ, affichées au pré-rendu du build (qui ne peut
-// pas appeler l'API) et tant que l'API n'a pas répondu. Elles doivent rester identiques à celles que pose la
-// migration api/alembic/versions/2027_01_21_c1a0de5e5540_cm_vision.py (api/tests/test_cm_vision.py le vérifie).
+// pas appeler l'API) et tant que l'API n'a pas répondu. Elles doivent rester identiques aux lignes publiques laissées
+// par les migrations de la table cm_vision_entries (api/tests/test_cm_vision.py le vérifie).
 // Les textes des lignes sont des données (français et anglais) : jamais passés à la fonction de traduction.
 
 /** États d'un réseau : idée → prévu → en cours → fait, ou écarté. */
@@ -48,16 +48,16 @@ export function deplacer(ids: readonly number[], id: number, cible: { delta: num
   return out
 }
 
-/** Date des données de départ (docs/RESEAUX_FEUILLE_DE_ROUTE.md). */
-export const VISION_DEPART_DATE = '2026-12-04'
+/** Date de mise à jour affichée avec le contenu de repli. */
+export const VISION_DEPART_DATE = '2026-12-11'
 
 /** Lignes publiques de départ (contenu de repli de /vision). Le bloc entre les deux marqueurs est du JSON, une ligne
  *  par réseau, lu tel quel par api/tests/test_cm_vision.py. */
 export const VISION_DEPART: readonly LigneVision[] = [
   // VISION_DEPART:debut
-  {"id": -1, "rank": 1, "status": "planned", "network": "Podcasts", "network_en": "Podcasts", "detail": "Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music : un seul flux RSS pour tous", "detail_en": "Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music: one RSS feed for all", "audience": "Spotify : environ 700 millions d’auditeurs", "audience_en": "Spotify: about 700 million listeners", "competitors": "Repurpose.io seulement (par Libsyn ou Captivate)", "competitors_en": "Only Repurpose.io (through Libsyn or Captivate)", "api_access": "Aucun audit : un flux RSS hébergé par Chapote CM, inscrit une fois à la main sur chaque plateforme", "api_access_en": "No review: an RSS feed hosted by Chapote CM, submitted once by hand to each platform", "updated_at": null},
+  {"id": -1, "rank": 1, "status": "done", "network": "Podcasts", "network_en": "Podcasts", "detail": "Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music : un seul flux RSS pour tous", "detail_en": "Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music: one RSS feed for all", "audience": "Spotify : environ 700 millions d’auditeurs", "audience_en": "Spotify: about 700 million listeners", "competitors": "Repurpose.io seulement (par Libsyn ou Captivate)", "competitors_en": "Only Repurpose.io (through Libsyn or Captivate)", "api_access": "Aucun audit : un flux RSS hébergé par Chapote CM, inscrit une fois à la main sur chaque plateforme", "api_access_en": "No review: an RSS feed hosted by Chapote CM, submitted once by hand to each platform", "updated_at": null},
   {"id": -2, "rank": 2, "status": "planned", "network": "Pinterest", "network_en": "Pinterest", "detail": null, "detail_en": null, "audience": "Environ 550 millions d’utilisateurs", "audience_en": "About 550 million users", "competitors": "9 outils sur 11", "competitors_en": "9 tools out of 11", "api_access": "API v5 gratuite, application à faire valider par Pinterest", "api_access_en": "Free API v5, app to be approved by Pinterest", "updated_at": null},
-  {"id": -3, "rank": 3, "status": "idea", "network": "LinkedIn", "network_en": "LinkedIn", "detail": "Pages et profils", "detail_en": "Pages and profiles", "audience": "Environ 1 milliard de membres", "audience_en": "About 1 billion members", "competitors": "11 outils sur 11", "competitors_en": "11 tools out of 11", "api_access": "API gratuite, mais l’accès « Community Management » s’obtient sur dossier", "api_access_en": "Free API, but “Community Management” access is granted on application", "updated_at": null},
+  {"id": -3, "rank": 3, "status": "done", "network": "LinkedIn", "network_en": "LinkedIn", "detail": "Pages et profils", "detail_en": "Pages and profiles", "audience": "Environ 1 milliard de membres", "audience_en": "About 1 billion members", "competitors": "11 outils sur 11", "competitors_en": "11 tools out of 11", "api_access": "API gratuite, mais l’accès « Community Management » s’obtient sur dossier", "api_access_en": "Free API, but “Community Management” access is granted on application", "updated_at": null},
   {"id": -4, "rank": 4, "status": "idea", "network": "X", "network_en": "X", "detail": null, "detail_en": null, "audience": "Environ 550 millions d’utilisateurs", "audience_en": "About 550 million users", "competitors": "9 outils sur 11, souvent en option payante", "competitors_en": "9 tools out of 11, often as a paid add-on", "api_access": "API payante dès qu’on publie", "api_access_en": "Paid API as soon as you post", "updated_at": null},
   {"id": -5, "rank": 5, "status": "idea", "network": "Snapchat", "network_en": "Snapchat", "detail": "Spotlight et Stories", "detail_en": "Spotlight and Stories", "audience": "Environ 900 millions d’utilisateurs", "audience_en": "About 900 million users", "competitors": "Later, Vista Social et Repurpose.io", "competitors_en": "Later, Vista Social and Repurpose.io", "api_access": "API de publication réservée aux partenaires de Snap", "api_access_en": "Publishing API reserved for Snap partners", "updated_at": null},
   {"id": -6, "rank": 6, "status": "planned", "network": "Telegram", "network_en": "Telegram", "detail": "Chaînes", "detail_en": "Channels", "audience": "Environ 1 milliard d’utilisateurs", "audience_en": "About 1 billion users", "competitors": "Publer", "competitors_en": "Publer", "api_access": "Bot API gratuite : le bot de Chapote CM devient administrateur de la chaîne", "api_access_en": "Free Bot API: the Chapote CM bot becomes an admin of the channel", "updated_at": null},

@@ -1,7 +1,7 @@
 // Jour et heure en 5 cases sur une ligne, dans l'ordre de la langue, avec la date en toutes lettres au-dessus
 // (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
 import { useState } from 'react'
-import { dateOrder, fromParts, LOCALE, longDate } from '../compose'
+import { dateLocale, dateOrder, fromParts, longDate } from '../compose'
 import { partsOf, type DatePart } from '../core/dates.ts'
 import { t } from '../i18n'
 import { useChanged } from '../hooks'
@@ -9,7 +9,7 @@ import { useChanged } from '../hooks'
 type Part = DatePart
 const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
 
-export function DateParts({ value, onChange, disabled, label, locale = LOCALE }: {
+export function DateParts({ value, onChange, disabled, label, locale = dateLocale() }: {
   value: Date; onChange: (d: Date) => void; disabled?: boolean; label?: string; locale?: string
 }) {
   const [txt, setTxt] = useState(() => partsOf(value))

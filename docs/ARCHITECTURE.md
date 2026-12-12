@@ -230,7 +230,7 @@ et au besoin `jobs.py`, `models.py`.
 - `api/tests/test_architecture.py` (pytest) : service → routeur, import dans une fonction, app → autre app.
 - Les deux lisent une baseline. Un écart corrigé retire sa ligne ; une ligne ajoutée fait échouer la CI.
 
-Jusque-là, ces règles se vérifient à la relecture (agent `review`).
+Jusque-là, ces règles se vérifient à la relecture (`docs/REVIEW.md`).
 
 ## 4. Registre des apps
 

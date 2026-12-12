@@ -31,7 +31,9 @@ Canal « mcp » (MCP utilisateur, `has(..., channel="mcp")`), réglé à part (`
 3. réglage global mcp (source « default ») ;
 4. sinon ouverte, comme dans l'app (source « app »).
 Le MCP d'une personne ne sert que si son interrupteur « MCP disponible » est allumé (`cm_mcp_access`, `mcp_enabled`) :
-éteint sans ligne. Sans canal donné, `has` lit `CHANNEL` : « mcp » le temps d'un appel du pont du MCP utilisateur
+éteint sans ligne. L'activation d'un compte cm l'allume s'il n'a jamais été réglé (`enable_mcp_on_activation`) ; un
+admin l'éteint ou le rallume à la main (`set_mcp_access`), et une activation suivante ne rallume jamais un interrupteur
+éteint. Sans canal donné, `has` lit `CHANNEL` : « mcp » le temps d'un appel du pont du MCP utilisateur
 (services/cm_user_mcp_bridge.py), « app » partout ailleurs.
 """
 from __future__ import annotations
@@ -40,6 +42,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Collection, Iterable, Literal, Mapping, Optional
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core import request_context
@@ -482,6 +485,14 @@ async def mcp_access(db: AsyncSession, user_id: int) -> dict:
         return {"enabled": False, "set_by_id": None, "updated_at": None}
     return {"enabled": bool(row.enabled), "set_by_id": row.set_by_id,
             "updated_at": row.updated_at.isoformat() + "Z" if row.updated_at else None}
+
+
+async def enable_mcp_on_activation(db: AsyncSession, user_id: int, by_id: Optional[int]) -> None:
+    """Compte cm activé : « MCP disponible » allumé s'il n'a pas de ligne ; une ligne existante, éteinte par un admin
+    comprise, reste telle quelle (deux activations simultanées n'en écrivent qu'une). `by_id` : l'admin qui active,
+    None pour une activation sans admin (connexion, parcours). Pas de commit."""
+    await db.execute(pg_insert(CmMcpAccess).values(user_id=user_id, enabled=True, set_by_id=by_id, updated_at=utcnow())
+                     .on_conflict_do_nothing(index_elements=[CmMcpAccess.user_id]))
 
 
 async def set_mcp_access(db: AsyncSession, user_id: int, enabled: bool, by_id: Optional[int]) -> None:

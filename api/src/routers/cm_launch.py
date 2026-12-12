@@ -703,13 +703,13 @@ def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
 
 @router.post("/admin/{user_id}/access")
 async def admin_access(user_id: int, body: AccessIn, db: AsyncSession = Depends(get_db),
-                       _: User = Depends(require_cm_admin)):
+                       admin: User = Depends(require_cm_admin)):
     u = await db.get(User, user_id)
     if u is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     e = await db.get(CmWaitlist, user_id)
     before = u.cm_access
-    await launch.grant(db, u, body.access)
+    await launch.grant(db, u, body.access, admin.id)
     if e is not None and body.access and before not in launch.GRANTED:
         e.invited_at = utcnow()
     await db.commit()

@@ -371,7 +371,7 @@ export const TRANSVERSES: readonly Transverse[] = [
     aujourdhui: v('bientot', ['dev']), finalisation: v('oui', ['dev']) },
   // Podcasts : un flux RSS par émission servi par cm, inscrit une fois sur chaque plateforme.
   { id: 'podcasts', label: 'Podcasts : un flux RSS pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music', ticket: 57, ...OUI },
-  { id: 'assistant', label: 'Assistant IA relié à vos comptes (MCP)', note: 'Développé, pas encore ouvert', ...PAS_PREVU },
+  { id: 'assistant', label: 'Assistant IA relié à vos comptes (MCP)', note: 'Inclus pour les comptes de la bêta', ...OUI },
 ]
 
 /** Libellés publics d'une attente. */
@@ -519,9 +519,6 @@ export const COMPARATIF: readonly Comparaison[] = [
   { id: 'lien_bio', sens: 'retard', titre: 'Lien en bio',
     preuve: 'Inclus chez Buffer, Publer et Repurpose.io ; dans une offre payante chez Metricool, Later, Hootsuite, Agorapulse et Vista Social.',
     cm: [{ transverse: 'lien_bio' }], sources: [S.BU10, S.PU1, S.RP1, S.MC1, S.HO1] },
-  { id: 'assistant', sens: 'retard', titre: 'Assistant IA ou connexion MCP',
-    preuve: 'Inclus chez Metricool et Buffer ; dans une offre payante chez Hootsuite, Planable, Iconosquare, Publer et Vista Social.',
-    cm: [{ transverse: 'assistant' }], sources: [S.MC1, S.BU1, S.HO1, S.IC1, S.PU1] },
 
   { id: 'socle', sens: 'socle', titre: 'Programmer des vidéos TikTok, lire les statistiques Instagram, TikTok et Facebook',
     preuve: 'Prouvé chez les 11 outils relevés : le minimum attendu.',
