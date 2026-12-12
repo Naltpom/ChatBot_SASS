@@ -29,7 +29,7 @@ import { t } from '../i18n'
 import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,
-} from './accounts-logic'
+} from '../accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
 import type { ManagedGroup } from '../api/partage'

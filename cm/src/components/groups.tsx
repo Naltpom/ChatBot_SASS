@@ -23,7 +23,7 @@ import { SearchBox } from './list'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from './ui'
 import { confirmDialog } from './confirm'
-import { connectChoices } from '../pages/accounts-logic'
+import { connectChoices } from '../accounts-logic'
 import { GroupAvatar } from './GroupAvatar'
 import {
   avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_AVATAR_TYPES, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
