@@ -120,7 +120,7 @@ async def _incoming(db: AsyncSession, user: User, transfer_id: int) -> CmTransfe
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Transfert introuvable")
     if t.status != "pending" or t.expires_at <= utcnow():
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce transfert n'est plus en attente.")
-    # Le transfert vise une adresse : sans l'avoir prouvée, quiconque l'inscrit avant la personne visée
+    # Le transfert vise une adresse : sans l'avoir prouvée, quiconque l'inscrit à la place de la personne visée
     # recevrait le compte, ou pourrait refuser à sa place.
     if not user.email_verified:
         raise HTTPException(status.HTTP_403_FORBIDDEN, TRANSFER_NEEDS_VERIFICATION)
