@@ -89,6 +89,7 @@ from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
 from src.routers.cm_auth import _bearer, _service_user
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
+from src.services.media_cmd import media_cmd
 from src.services import apple_oauth
 from src.services import cm_access
 from src.services import cm_account_data
@@ -3288,8 +3289,8 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
     try:
         async with cm_post_store.ffmpeg_input(post.media_path) as source:
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", source, "-frames:v", "1", "-q:v", "3",
-                out, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                *media_cmd("ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", source, "-frames:v", "1",
+                           "-q:v", "3", out), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
             await asyncio.wait_for(proc.wait(), 60)
     except (OSError, asyncio.TimeoutError):
         return None

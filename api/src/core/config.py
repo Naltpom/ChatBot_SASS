@@ -621,6 +621,8 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY/ENCRYPTION_KEY doivent être définies en production "
                 "(secret JWT par défaut ou clé de chiffrement absente)"
             )
+        if len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY doit faire au moins 32 caractères en production")
         # Stripe / facturation modulaire (spec §6.1, corrige A3/F4). Sortie du
         # « tout-ou-rien 5 vars » : billing_enabled() = SECRET && WEBHOOK. On
         # garde des garde-fous ciblés contre les configs semi-actives.
