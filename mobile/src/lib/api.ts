@@ -27,6 +27,7 @@ import type { PublicConfig } from '../core/sso.ts'
 import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
 import type { AccountDeleted } from '../core/account-deletion.ts'
 import { publishableAccounts, type NetworkFeatures, type PostRight } from '../core/networks.ts'
+import type { KeywordTargets, KeywordTrigger } from '../core/keyword-targets.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -581,11 +582,15 @@ export interface KeywordRule {
    *  déclenchent aussi la règle (mots alors facultatifs) ; une fois par personne et par publication ; clés de
    *  références citées par les messages ({url_music}). L'app ne les modifie pas (règle en lecture seule, ruleWebOnly). */
   match?: 'word' | 'exact'; flags?: string[]; per_post?: boolean; references?: string[]
+  /** Ce qui déclenche la règle (absent : les commentaires seulement, ../core/keyword-targets.ts → ruleTriggers). */
+  triggers?: string[]
 }
-export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'messages' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
+/** `messages` facultatif : une règle peut ne répondre qu'en public ; `triggers` absent d'une modification : gardés. */
+export type KeywordRuleIn = Pick<KeywordRule, 'words' | 'public_replies' | 'public_replies_new' | 'auto' | 'accounts' | 'groups'>
+  & { messages?: string[]; triggers?: KeywordTrigger[] }
 export interface KeywordSend { id: number; author: string | null; comment_id: number | null; comment: string | null; account: string; sent_at: string; error: string | null; first_contact: boolean | null }
 export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
-export const getKeywordTargets = (org: number | null) => call<{ accounts: string[]; groups: number[] }>(`/api/cm/inbox/keyword-targets${q(org)}`)
+export const getKeywordTargets = (org: number | null) => call<KeywordTargets>(`/api/cm/inbox/keyword-targets${q(org)}`)
 export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)
 export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
   send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
