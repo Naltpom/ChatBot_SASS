@@ -10,7 +10,7 @@ export const PAGE_HEADS: Record<string, { title: string; description: string }> 
   '/': {
     // Même titre que l'onglet ouvert par Accueil.tsx : le résultat de recherche annonce la page qu'on trouve.
     title: 'Chapote CM · Programme ton contenu sur tous tes réseaux',
-    description: 'Programme tes contenus sur tous tes réseaux : YouTube, LinkedIn, podcast, TikTok en brouillon, Instagram, Threads et Facebook en bêta Meta. Gratuit en bêta.',
+    description: 'Programme tes contenus une fois pour tous tes réseaux : YouTube, Instagram, TikTok, Threads, Facebook, LinkedIn et podcast. Gratuit pendant la bêta.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
@@ -18,7 +18,7 @@ export const PAGE_HEADS: Record<string, { title: string; description: string }> 
   },
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
-    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier tes contenus : sur YouTube, LinkedIn et en podcast aujourd’hui, sur TikTok en brouillon ou en privé pendant son audit, sur Instagram, Threads et Facebook dès la validation de Meta.',
+    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier tes contenus : sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et en podcast.',
   },
   '/mentions-legales': {
     title: 'Mentions légales · Chapote CM',
@@ -58,13 +58,13 @@ export const HOME_CATEGORY = 'Planificateur de réseaux sociaux'
 // États des réseaux recopiés de la vue bêta de src/landing/plateformes-logic.ts : à changer avec elle, sinon les
 // moteurs lisent une promesse que la page ne fait plus.
 export const HOME_FEATURES: readonly string[] = [
-  'Planification et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote) ; sur Instagram, Threads et Facebook pendant la bêta, pour les comptes ajoutés comme testeurs de l’app Meta de Chapote, l’ouverture à tous attendant la validation de Meta',
-  'TikTok : la vidéo arrive dans l’app TikTok, en brouillon ou publiée en privé, et tu valides la publication',
+  'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant), TikTok et en podcast (flux RSS hébergé par Chapote)',
+  'TikTok : vidéos envoyées vers ton compte TikTok',
   'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
   'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',
   'Planning de la semaine avec le statut de chaque publication sur chaque réseau',
-  'Statistiques réunies (vues, abonnés, engagement) : YouTube, Instagram, Threads, Facebook (bêta Meta) et écoutes du podcast',
-  'Commentaires de YouTube, Instagram, Threads et Facebook (bêta Meta) réunis dans une seule liste, avec réponse et étiquettes',
+  'Statistiques réunies (vues, abonnés, engagement) : YouTube, Instagram, Threads, Facebook et écoutes du podcast',
+  'Commentaires de YouTube, Instagram, Threads et Facebook réunis dans une seule liste, avec réponse et étiquettes',
   'Brouillons : rien ne part tant que tu ne les as pas programmés',
   'Stockage des fichiers inclus, hébergé en France (OVHcloud)',
   'Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule)',
