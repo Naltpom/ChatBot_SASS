@@ -1,6 +1,6 @@
 # Free Metricool alternative: an honest comparison with Chapote CM
 
-If you are looking for a free Metricool alternative to schedule videos on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta, with no 20-posts-a-month cap. Metricool stays ahead on the number of networks (X, Pinterest, Bluesky, Google Business, LinkedIn) and on competitor analysis. Here are the facts on both sides, with their sources.
+If you are looking for a free Metricool alternative to schedule videos on Instagram, Threads, Facebook, YouTube, TikTok, LinkedIn and as a podcast, Chapote CM is free during its private beta, with no 20-posts-a-month cap. Metricool stays ahead on the number of networks (X, Pinterest, Bluesky, Google Business, LinkedIn) and on competitor analysis. Here are the facts on both sides, with their sources.
 
 ## What Metricool offers for free
 
@@ -24,8 +24,8 @@ Chapote CM is built and hosted in France by Chapote. It is in private beta: you 
 What works today, network by network (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
 - **YouTube**: Shorts and videos published at the time you choose ([Shorts guide](/en/guides/schedule-youtube-shorts)).
-- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members. Opening to everyone is waiting on Meta's review.
-- **TikTok**: until TikTok's audit is passed, your video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself ([TikTok guide](/en/guides/schedule-tiktok-videos)).
+- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose.
+- **TikTok**: your video goes to your TikTok account, with your account's settings (who can watch, comments, Duets, Stitches) ([TikTok guide](/en/guides/schedule-tiktok-videos)).
 - **LinkedIn**: posting to your personal profile (text, photos, videos, PDFs), with no analytics for now. Company Pages are not supported.
 - **Podcast**: Chapote CM hosts your show's RSS feed, which you submit to Spotify, Apple Podcasts, Deezer, Amazon Music or YouTube Music ([podcast guide](/en/guides/schedule-podcast-episodes)).
 
@@ -33,16 +33,16 @@ You upload a video once and it goes out to several networks and several accounts
 
 ## Comparison table
 
-Facts checked on December 11, 2026 on the pages linked, unless stated otherwise. "Meta beta": available to beta accounts; opening to everyone is waiting on Meta's review.
+Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 
 | | Metricool | Chapote CM |
 | --- | --- | --- |
 | Entry price | Starter from $20/month billed annually, $25 billed monthly, 5 brands, excl. VAT ([pricing](https://metricool.com/pricing/)) | Free during the private beta; no price announced |
 | Free plan | 1 brand, 20 posts/month, no LinkedIn or X ([pricing](https://metricool.com/pricing/)) | Everything is free during the beta, via a waitlist; quotas may apply account by account ([terms](/terms)) |
-| Networks | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | YouTube, TikTok (draft or private), personal LinkedIn profile, podcast; Instagram, Threads, Facebook (Meta beta) |
+| Networks | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | Instagram, Threads, Facebook, YouTube, TikTok, personal LinkedIn profile, podcast |
 | File storage | No file quota stated on the pricing page | 20 GB per workspace by default, with OVHcloud in France |
-| Comments | Inbox for Instagram, Facebook and Google Business on Free ([pricing, French page](https://metricool.com/fr/nos-tarifs/)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
-| Analytics | 30 days on Free, 5 competitors ([pricing](https://metricool.com/pricing/)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
+| Comments | Inbox for Instagram, Facebook and Google Business on Free ([pricing, French page](https://metricool.com/fr/nos-tarifs/)) | One inbox for YouTube, Instagram, Threads and Facebook; not TikTok |
+| Analytics | 30 days on Free, 5 competitors ([pricing](https://metricool.com/pricing/)) | YouTube (public figures), Instagram, Threads, Facebook; not TikTok yet; not LinkedIn |
 | Hosting and data transfers | Metricool Software S.L., Madrid, Spain; data on servers in the European Union ([privacy](https://metricool.com/fr/politique-de-confidentialite/)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
 | AI connector | Metricool MCP included, Free plan too ([pricing](https://metricool.com/pricing/)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
 
@@ -51,7 +51,6 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 Feature comparison checked on December 4, 2026 on Metricool's public pages:
 
 - **More networks.** LinkedIn (on paid plans), X, Pinterest, Bluesky and Google Business are supported; Chapote CM handles none of them, apart from personal LinkedIn profiles.
-- **Direct TikTok publishing.** Metricool publishes the video to TikTok; with Chapote CM it arrives as a draft or a private post until TikTok's audit is passed.
 - **TikTok photo carousels** of up to 35 images ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)): Chapote CM does not offer them yet.
 - **Longer Threads threads**: up to 80 posts with Metricool ([Threads help](https://help.metricool.com/fr/programmer-et-publier-sur-threads-pj8pq)), versus a first post and 10 follow-ups with Chapote CM.
 - **Scheduled first comment** on Instagram: Chapote CM only offers it on YouTube today.
@@ -62,8 +61,8 @@ Feature comparison checked on December 4, 2026 on Metricool's public pages:
 
 - **No 20-posts-a-month cap** during the beta (quotas may apply account by account), and several accounts per network.
 - **Podcasts**: a hosted RSS feed for your show; podcasts are not in Metricool's list of networks ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)).
-- **Keyword auto-reply**: an Instagram comment containing your keyword gets a private message (for Meta beta members). At Metricool this is the Flows module, on a paid plan ([Flows](https://metricool.com/flows/), checked on December 4, 2026).
-- **Threads polls**: Chapote CM publishes them for Meta beta members; no public Metricool page showed them as of December 4, 2026.
+- **Keyword auto-reply**: an Instagram comment containing your keyword gets a private message. At Metricool this is the Flows module, on a paid plan ([Flows](https://metricool.com/flows/), checked on December 4, 2026).
+- **Threads polls**: Chapote CM publishes them; no public Metricool page showed them as of December 4, 2026.
 - **Team sharing** included, with roles per group of accounts.
 
 Every format Chapote CM handles is listed on [/types-de-publication](/types-de-publication). To post to several networks at once, read the [cross-posting guide](/en/guides/cross-post-tiktok-reels-shorts).
@@ -73,7 +72,6 @@ Every format Chapote CM handles is listed on [/types-de-publication](/types-de-p
 Metricool remains the better choice if:
 
 - you post to X, Pinterest, Bluesky or Google Business;
-- you need your TikTok videos to go public without going through the app, today;
 - you want to track competitors in the same tool;
 - you manage several brands under one subscription (5 on Starter);
 - you can't wait for a spot in a beta.
@@ -81,7 +79,7 @@ Metricool remains the better choice if:
 ## Switching from Metricool to Chapote CM
 
 1. [Sign up](/inscription) and wait for your access to open.
-2. Connect your YouTube, TikTok and LinkedIn accounts and, if you are in the Meta beta, Instagram, Threads and Facebook, through each network's official login page.
+2. Connect your Instagram, Threads, Facebook, YouTube, TikTok and LinkedIn accounts through each network's official login page.
 3. Reschedule your upcoming posts in Chapote CM's planner.
 4. Keep Metricool for any network Chapote CM doesn't handle.
 
@@ -109,9 +107,9 @@ They don't target the same budget. Metricool has a Free plan and starts at $20 a
 
 Yes, during the private beta, via a waitlist. No price has been announced for later; if a subscription comes, beta testers will keep some leeway.
 
-### Does Chapote CM publish directly to TikTok?
+### Does Chapote CM work with TikTok?
 
-Not publicly yet: until TikTok's audit is passed, the video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself.
+Yes, TikTok is one of Chapote CM's networks: you connect your account through TikTok's official login page, set up your video with its TikTok settings, and it goes to your TikTok account. TikTok photo carousels aren't offered yet.
 
 ### Can Chapote CM replace Metricool for LinkedIn?
 

@@ -1,6 +1,6 @@
 # Social media MCP server: schedule posts from ChatGPT or Claude
 
-A social media MCP server lets an AI assistant like Claude, ChatGPT or Mistral use your scheduling tool for you: create and schedule posts, read analytics, reply to comments. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram" (Instagram: Meta beta), and the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It acts with your permissions, never more.
+A social media MCP server lets an AI assistant like Claude, ChatGPT or Mistral use your scheduling tool for you: create and schedule posts, read analytics, reply to comments. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram", and the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It acts with your permissions, never more.
 
 ## How it works
 
@@ -14,12 +14,12 @@ The server's tools span two apps: Content Manager (calendar, posts, analytics) a
 
 | What you ask | What the assistant does | Tools |
 |---|---|---|
-| "Schedule this video for tomorrow at 6 pm on YouTube and Instagram" | Finds your accounts, creates the post, validates and schedules it (Instagram: Meta beta) | `content_list_accounts`, `content_create_media_post`, `content_submit_post` |
+| "Schedule this video for tomorrow at 6 pm on YouTube and Instagram" | Finds your accounts, creates the post, validates and schedules it | `content_list_accounts`, `content_create_media_post`, `content_submit_post` |
 | "What's going out this week?" | Reads the calendar for that period | `content_calendar` |
 | "Move Thursday's post to 7 pm and shorten the caption" | Edits time and text on a post that hasn't gone out | `content_update_target` |
 | "Yesterday's video failed on one network, retry it" | Reads the post, then retries the failed target | `content_get_post`, `content_retry_target` |
 | "Which videos did best this month?" | Reads the dashboard, published videos and their numbers | `content_overview`, `content_list_videos`, `content_stats` |
-| "Write a Threads poll for tomorrow at noon" | Creates a text post, poll or thread and schedules it (Threads: Meta beta) | `content_create_post` |
+| "Write a Threads poll for tomorrow at noon" | Creates a text post, poll or thread and schedules it | `content_create_post` |
 | "Show me comments to handle and draft replies" | Reads comments, then replies, hides or marks them as read | `community_list_comments`, `community_reply`, `community_hide` |
 | "When someone comments GUIDE, reply automatically" | Creates a keyword rule | `community_create_keyword_rule` |
 
@@ -42,8 +42,8 @@ One thing to know: **from a chat app (claude.ai, ChatGPT, Le Chat), the video ha
 The assistant can never do more than the app, so it inherits the app's limits:
 
 - **YouTube**: Shorts and videos go out at the scheduled time.
-- **Instagram, Threads, Facebook**: posts go out at the scheduled time for beta accounts. Opening them to every account is waiting on Meta's review.
-- **TikTok**: while TikTok's audit is in progress, your video lands in your TikTok app as a draft or posted privately, and you finish publishing it yourself. Details: [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos).
+- **Instagram, Threads, Facebook**: posts go out at the scheduled time.
+- **TikTok**: your video goes to your TikTok account, with the settings chosen for that account. Details: [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos).
 - **LinkedIn**: posts go to your personal profile.
 - **Podcasts**: episodes are scheduled in the app, not through the assistant. See [how to schedule podcast episodes](/en/guides/schedule-podcast-episodes).
 
@@ -109,7 +109,7 @@ Yes. According to their pages checked on December 11, 2026, Buffer and Metricool
 
 ### Can ChatGPT post to Instagram?
 
-Yes, if ChatGPT is connected to a scheduling tool through an MCP server. With Chapote CM, ChatGPT creates and schedules the post, and Chapote CM publishes it with your connected Instagram account; opening Instagram to every account is still waiting on Meta's review.
+Yes, if ChatGPT is connected to a scheduling tool through an MCP server. With Chapote CM, ChatGPT creates and schedules the post, and Chapote CM publishes it with your connected Instagram account.
 
 ### Can the assistant publish without asking me?
 

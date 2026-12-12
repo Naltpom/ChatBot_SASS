@@ -1,6 +1,6 @@
 # Programmer une vidéo TikTok : sur PC avec l'outil de TikTok, ou avec Chapote CM
 
-Pour programmer une vidéo TikTok, tu peux utiliser l'outil intégré de TikTok : sur ordinateur, tu importes la vidéo, tu actives la programmation et tu choisis une date entre 15 minutes et 10 jours plus tard. Si tu veux programmer plus loin, sur plusieurs comptes ou en même temps sur YouTube et d'autres réseaux, un outil comme Chapote CM prend le relais. Attention : tant que l'audit de TikTok n'est pas passé, la vidéo envoyée par Chapote CM arrive dans ton app TikTok en brouillon ou en privé, et c'est toi qui valides la publication.
+Pour programmer une vidéo TikTok, tu peux utiliser l'outil intégré de TikTok : sur ordinateur, tu importes la vidéo, tu actives la programmation et tu choisis une date entre 15 minutes et 10 jours plus tard. Si tu veux programmer plus loin, sur plusieurs comptes ou en même temps sur YouTube et d'autres réseaux, un outil comme Chapote CM prend le relais.
 
 ## Le programmateur intégré de TikTok
 
@@ -39,24 +39,20 @@ Le programmateur natif suffit si tu publies sur un seul compte TikTok et seuleme
 
 Chapote CM est un outil de programmation gratuit pendant la bêta. Pour une vidéo TikTok, il apporte :
 
-- **une seule publication pour plusieurs réseaux** : la même vidéo part sur TikTok, YouTube (Short ou vidéo) et, selon l'état de la validation de Meta, Instagram, Threads ou Facebook ;
+- **une seule publication pour plusieurs réseaux** : la même vidéo part sur TikTok, YouTube (Short ou vidéo), Instagram, Threads et Facebook ;
 - **plusieurs comptes TikTok** dans la même publication, la vidéo n'étant envoyée qu'une fois à Chapote CM ;
 - **jusqu'à 6 mois d'avance**, et un planning de la semaine qui montre le statut de chaque publication sur chaque réseau ;
 - **une légende par réseau** : tu écris un texte commun, puis tu le changes pour TikTok si besoin (2 200 caractères au plus) ;
 - **les réglages de TikTok** relus sur ton compte à chaque choix : qui peut voir la vidéo (sans valeur choisie d'avance, comme TikTok le demande), commentaires, duos, collages, divulgation de contenu commercial, contenu généré par IA ;
-- **la publication côté serveur** : à l'heure prévue, Chapote CM envoie la vidéo, même ordinateur éteint.
+- **l'envoi côté serveur** : la vidéo part vers ton compte TikTok depuis les serveurs de Chapote CM, même ordinateur éteint.
 
 Les formats acceptés pour TikTok sont MP4, MOV et WebM ; le fichier envoyé à Chapote CM pèse 1 Go au plus. La durée maximale dépend de ton compte : souvent 3 minutes, 10 minutes au plus. Le détail est sur la page [types de publication](/types-de-publication).
 
-## Ce que Chapote CM ne fait pas encore sur TikTok
+## TikTok dans Chapote CM
 
-C'est le point important avant de t'organiser. Pour publier directement et en public, une application doit passer un audit de TikTok. Celui de « Chapote Publisher » est en cours, sans date promise. D'ici là :
+TikTok fait partie des réseaux de Chapote CM, aux côtés de YouTube, Instagram, Threads, Facebook, LinkedIn et du podcast. Tu connectes ton compte par la page de connexion officielle de TikTok, tu prépares la vidéo avec les réglages de ton compte, et la vidéo part vers ton compte TikTok.
 
-- en **brouillon**, la vidéo arrive dans la boîte de réception de ton app TikTok à l'heure prévue. Chapote CM te donne la légende à copier, et tu publies depuis l'app ;
-- en **publication directe**, TikTok n'accepte que la visibilité « Moi uniquement » : la vidéo est publiée en privé, et tu la rends publique depuis l'app ;
-- une vidéo programmée par une **automatisation** part toujours en brouillon, comme l'exigent les règles de partage de TikTok.
-
-La cloche de Chapote CM t'indique les vidéos qui attendent dans TikTok. Autres limites actuelles : les statistiques TikTok arriveront après la revue de TikTok, les commentaires TikTok ne sont pas accessibles aux applications comme Chapote CM, et le carrousel photo TikTok n'est pas encore proposé. L'état à jour, fonction par fonction, est sur la page [fonctionnalités](/fonctionnalites).
+Quelques fonctions ne sont pas encore proposées : les statistiques TikTok ne s'affichent pas encore dans Chapote CM, les commentaires TikTok ne sont pas accessibles aux applications comme Chapote CM, et le carrousel photo TikTok n'est pas encore proposé. L'état à jour, fonction par fonction, est sur la page [fonctionnalités](/fonctionnalites).
 
 ## Programmer une vidéo TikTok avec Chapote CM
 
@@ -66,32 +62,30 @@ La cloche de Chapote CM t'indique les vidéos qui attendent dans TikTok. Autres 
 4. Ajoute ta vidéo, puis remplis le titre et la légende commune.
 5. Coche ton ou tes comptes TikTok, et les autres réseaux si tu veux publier la même vidéo ailleurs.
 6. Dans **Quand**, choisis la date et l'heure. Tu peux garder le même jour et la même heure pour tous les comptes, ou les changer compte par compte.
-7. Dans **Régler chaque compte**, choisis le mode (publication directe ou brouillon), qui peut voir la vidéo, les interactions et, si besoin, la divulgation commerciale.
+7. Dans **Régler chaque compte**, choisis qui peut voir la vidéo, les interactions et, si besoin, la divulgation commerciale.
 8. Valide. La publication apparaît dans ton planning avec son statut.
-9. À l'heure prévue, ouvre TikTok pour terminer le brouillon ou rendre la vidéo publique, puis clique sur « Publié dans l’app » dans Chapote CM.
 
 ## TikTok seul ou Chapote CM : lequel choisir ?
 
-| Besoin | Programmateur de TikTok | Chapote CM aujourd'hui |
+| Besoin | Programmateur de TikTok | Chapote CM |
 | --- | --- | --- |
 | Prix | Gratuit | Gratuit pendant la bêta |
 | Avance maximale | 10 jours | 6 mois |
 | Modifier après coup | Non, il faut supprimer et réimporter | Oui, avant l'envoi |
 | Plusieurs comptes TikTok | Un par un | Dans la même publication |
-| Autres réseaux | Non | YouTube ; Instagram, Threads, Facebook (bêta Meta) |
-| Publication publique automatique | Oui | Pas encore : brouillon ou privé jusqu'à l'audit de TikTok |
+| Autres réseaux | Non | YouTube, Instagram, Threads, Facebook |
 
-Si tu ne publies que sur TikTok, l'outil de TikTok fait très bien le travail et publie en public tout seul. Si tu publies la même vidéo sur plusieurs réseaux, regarde aussi [comment publier sur TikTok, Reels et Shorts en même temps](/guides/publier-video-tiktok-reels-shorts) et [comment programmer un Short YouTube](/guides/programmer-short-youtube). Pour comparer avec d'autres outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).
+Si tu ne publies que sur un compte TikTok, à moins de 10 jours d'avance, l'outil de TikTok fait très bien le travail. Si tu publies la même vidéo sur plusieurs réseaux, regarde aussi [comment publier sur TikTok, Reels et Shorts en même temps](/guides/publier-video-tiktok-reels-shorts) et [comment programmer un Short YouTube](/guides/programmer-short-youtube). Pour comparer avec d'autres outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).
 
 ## Questions fréquentes
 
 ### Comment programmer une vidéo TikTok sur son téléphone ?
 
-D'après TikTok, son planificateur se trouve sur la page d'import web, donc sur ordinateur ; si ton app affiche l'option, tu peux t'en servir. Avec Chapote CM, tu programmes depuis le site, dans un navigateur, et la vidéo arrive ensuite dans ton app TikTok.
+D'après TikTok, son planificateur se trouve sur la page d'import web, donc sur ordinateur ; si ton app affiche l'option, tu peux t'en servir. Avec Chapote CM, tu programmes depuis le site, dans un navigateur, et la vidéo part ensuite vers ton compte TikTok.
 
 ### Comment automatiser la publication sur TikTok ?
 
-Avec un outil relié à TikTok par son API officielle, qui envoie la vidéo à l'heure prévue, même ordinateur éteint. Chez Chapote CM, tant que l'audit de TikTok n'est pas passé, la vidéo arrive en brouillon ou en privé, et c'est toi qui la rends publique.
+Avec le programmateur de TikTok, ou avec un outil relié à TikTok par son API officielle. Avec Chapote CM, tu prépares la vidéo, sa date et ses réglages TikTok depuis le site, et la vidéo part vers ton compte TikTok depuis nos serveurs, même ordinateur éteint.
 
 ### Les vidéos TikTok programmées font-elles moins de vues ?
 
@@ -104,10 +98,6 @@ Avec l'outil de TikTok, de 15 minutes à 10 jours selon l'article de TikTok qui 
 ### Faut-il un compte professionnel pour programmer sur TikTok ?
 
 TikTok réserve son planificateur aux créateurs et aux comptes Entreprise, sans seuil d'abonnés mentionné. Pour Chapote CM, il suffit de connecter ton compte TikTok par la page de connexion officielle.
-
-### Pourquoi ma vidéo arrive-t-elle en brouillon ou en privé avec Chapote CM ?
-
-TikTok n'autorise la publication directe et publique qu'aux applications qui ont passé son audit. Tant que celui de Chapote CM est en cours, la vidéo arrive en brouillon ou en privé, et tu la publies depuis l'app TikTok.
 
 ### Peut-on modifier un TikTok programmé ?
 

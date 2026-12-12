@@ -1,6 +1,6 @@
 # How to schedule a TikTok: on desktop with TikTok's scheduler, or with Chapote CM
 
-To schedule a TikTok, use TikTok's free built-in scheduler on desktop: upload the video at tiktok.com, turn on scheduling, and pick a time between 15 minutes and 10 days out. If you want to plan further ahead, post from several accounts, or send the same video to YouTube and other networks, a scheduling tool like Chapote CM takes over. One catch: until TikTok's audit is approved, a video sent by Chapote CM lands in your TikTok app as a draft or as a private post, and you finish publishing it yourself.
+To schedule a TikTok, use TikTok's free built-in scheduler on desktop: upload the video at tiktok.com, turn on scheduling, and pick a time between 15 minutes and 10 days out. If you want to plan further ahead, post from several accounts, or send the same video to YouTube and other networks, a scheduling tool like Chapote CM takes over.
 
 ## TikTok's built-in scheduler
 
@@ -39,24 +39,20 @@ The native scheduler is fine if you post to one TikTok account and only to TikTo
 
 Chapote CM is a social media scheduler that is free during its beta. For TikTok videos, it gives you:
 
-- **one post for several networks**: the same video goes to TikTok, YouTube (as a Short or a regular video) and, depending on Meta's review, Instagram, Threads or Facebook;
+- **one post for several networks**: the same video goes to TikTok, YouTube (as a Short or a regular video), Instagram, Threads and Facebook;
 - **several TikTok accounts** in the same post, with the video uploaded to Chapote CM only once;
 - **up to 6 months ahead**, with a weekly calendar that shows each post's status on each network;
 - **a caption per network**: write one shared caption, then change the TikTok one if you need to (2,200 characters max);
 - **TikTok's own settings**, read from your account every time: who can watch (with no default picked for you, as TikTok requires), comments, Duets, Stitches, commercial content disclosure, AI-generated content label;
-- **server-side publishing**: at the scheduled time, Chapote CM sends the video, even with your computer off.
+- **server-side sending**: the video goes to your TikTok account from Chapote CM's servers, even with your computer off.
 
 TikTok videos can be MP4, MOV or WebM, and a file sent to Chapote CM can be up to 1 GB. The maximum length depends on your account: often 3 minutes, 10 minutes at most. Full details are on the [post types](/types-de-publication) page.
 
-## What Chapote CM can't do on TikTok yet
+## TikTok in Chapote CM
 
-Read this before you plan around it. To post publicly and directly, an app has to pass a TikTok audit. The audit for "Chapote Publisher" is in progress, with no promised date. Until then:
+TikTok is one of Chapote CM's networks, alongside YouTube, Instagram, Threads, Facebook, LinkedIn and podcasts. You connect your account through TikTok's official login page, set up the video with your account's settings, and the video goes to your TikTok account.
 
-- as a **draft**, the video lands in your TikTok app's inbox at the scheduled time. Chapote CM gives you the caption to copy, and you publish from the app;
-- as a **direct post**, TikTok only allows the "Only me" visibility: the video goes live as private, and you make it public from the app;
-- a video scheduled by an **automation** always goes out as a draft, as TikTok's content sharing rules require.
-
-The notification bell in Chapote CM shows which videos are waiting in TikTok. Other current limits: TikTok analytics will come after TikTok's review, TikTok comments aren't available to apps like Chapote CM, and TikTok photo carousels aren't offered yet. The up-to-date status, feature by feature, is on the [features](/fonctionnalites) page.
+A few features aren't offered yet: TikTok analytics don't show in Chapote CM yet, TikTok comments aren't available to apps like Chapote CM, and TikTok photo carousels aren't offered yet. The up-to-date status, feature by feature, is on the [features](/fonctionnalites) page.
 
 ## How to schedule a TikTok video with Chapote CM
 
@@ -66,22 +62,20 @@ The notification bell in Chapote CM shows which videos are waiting in TikTok. Ot
 4. Add your video, then fill in the title and the shared caption.
 5. Select one or more TikTok accounts, plus other networks if you want to post the same video elsewhere.
 6. Under **When**, pick the date and time. Keep the same time for every account, or set one per account.
-7. Under **Set up each account**, choose the mode (direct post or draft), who can watch, interactions and, if needed, commercial disclosure.
+7. Under **Set up each account**, choose who can watch, interactions and, if needed, commercial disclosure.
 8. Confirm. The post shows up in your calendar with its status.
-9. At the scheduled time, open TikTok to finish the draft or make the video public, then click "Posted in the app" in Chapote CM.
 
 ## TikTok's scheduler or Chapote CM?
 
-| What you need | TikTok's scheduler | Chapote CM today |
+| What you need | TikTok's scheduler | Chapote CM |
 | --- | --- | --- |
 | Price | Free | Free during the beta |
 | How far ahead | 10 days | 6 months |
 | Edit after scheduling | No, delete and re-upload | Yes, until it's sent |
 | Several TikTok accounts | One at a time | In the same post |
-| Other networks | No | YouTube; Instagram, Threads, Facebook (Meta beta) |
-| Public post with no extra step | Yes | Not yet: draft or private until TikTok's audit |
+| Other networks | No | YouTube, Instagram, Threads, Facebook |
 
-If you only post on TikTok, TikTok's scheduler does the job and publishes publicly on its own. If the same video also goes elsewhere, see [how to cross-post one video to TikTok, Reels and Shorts](/en/guides/cross-post-tiktok-reels-shorts) and [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts). Comparing tools? Read [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).
+If you only post to one TikTok account, less than 10 days ahead, TikTok's scheduler does the job. If the same video also goes elsewhere, see [how to cross-post one video to TikTok, Reels and Shorts](/en/guides/cross-post-tiktok-reels-shorts) and [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts). Comparing tools? Read [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).
 
 ## Frequently asked questions
 
@@ -99,15 +93,11 @@ TikTok's announcement mentions no follower minimum: it lists creators and Busine
 
 ### Can I schedule a TikTok on my phone?
 
-TikTok documents its scheduler on the web upload page, so on a computer. With Chapote CM, you schedule from the website in a browser, and at the scheduled time the video lands in your TikTok app.
+TikTok documents its scheduler on the web upload page, so on a computer. With Chapote CM, you schedule from the website in a browser, and the video then goes to your TikTok account.
 
 ### How far in advance can you schedule a TikTok?
 
 With TikTok's scheduler, from 15 minutes to 10 days, according to TikTok's announcement of the feature. With Chapote CM, up to 6 months ahead.
-
-### Why does my video arrive as a draft or private post with Chapote CM?
-
-TikTok only lets apps that passed its audit post directly and publicly. While Chapote CM's audit is in progress, the video arrives as a draft or a private post, and you publish it from the TikTok app.
 
 ### Can you edit a scheduled TikTok?
 

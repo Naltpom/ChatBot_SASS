@@ -1,14 +1,14 @@
 # Chapote CM
 
-> Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast une seule fois pour tous ses comptes : il part à l'heure choisie sur YouTube, LinkedIn et en podcast, arrive en brouillon ou en privé sur TikTok, et part sur Instagram, Threads et Facebook pendant la bêta pour les comptes testeurs de l'app Meta de Chapote. Planning, statistiques et commentaires sont réunis, le stockage des fichiers est inclus, et l'équipe partage les comptes. Édité par Chapote (https://chapote.fr).
+> Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast une seule fois pour tous ses comptes : il part à l'heure choisie sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et en podcast. Planning, statistiques et commentaires sont réunis, le stockage des fichiers est inclus, et l'équipe partage les comptes. Édité par Chapote (https://chapote.fr).
 
 ## Réseaux
 
 - **YouTube** : vidéos et Shorts publiés à l'heure choisie.
-- **Instagram, Threads et Facebook** : pendant la bêta, publications parties à l'heure choisie une fois le compte ajouté comme testeur de l'app Meta de Chapote ; l'ouverture à tous attend la validation de Meta.
+- **Instagram, Threads et Facebook** : publications parties à l'heure choisie.
 - **Podcast** : Chapote héberge le flux RSS de l'émission ; une vidéo ou un son programmé devient un épisode, relevé ensuite par Spotify, Apple Podcasts ou Deezer.
 - **LinkedIn** : publication sur le profil personnel, sans statistiques pour l'instant.
-- **TikTok** : tant que l'audit de TikTok est en cours, la vidéo arrive dans l'app TikTok, en brouillon ou publiée en privé, et l'utilisateur valide la publication.
+- **TikTok** : la vidéo part vers le compte TikTok.
 
 ## Ce que fait Chapote CM
 

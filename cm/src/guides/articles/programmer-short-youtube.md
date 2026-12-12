@@ -77,7 +77,7 @@ Le détail à jour est sur la page [fonctionnalités](/fonctionnalites), et les 
 | Programmer un Short | Oui | Oui |
 | Programmer une vidéo longue | Oui | Oui (15 min, ou 12 h si la chaîne est vérifiée) |
 | Plusieurs chaînes en une fois | Non | Oui |
-| TikTok, Instagram et autres | Non | Oui : TikTok en brouillon ou en privé pour l'instant ; Instagram, Threads, Facebook (bêta Meta) |
+| TikTok, Instagram et autres | Non | Oui : Instagram, Threads, Facebook, TikTok |
 | Restriction d'âge, Première | Oui | Non, à régler dans YouTube Studio |
 
 Si ta vidéo verticale part aussi sur TikTok et Instagram, lis [comment publier la même vidéo sur TikTok, Reels et Shorts](/guides/publier-video-tiktok-reels-shorts), puis [comment programmer une vidéo TikTok](/guides/programmer-video-tiktok) et [un Reel Instagram](/guides/programmer-reel-instagram). Pour comparer avec d'autres outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).

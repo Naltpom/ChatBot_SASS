@@ -39,7 +39,7 @@ As of our December 4, 2026 review, none of the 11 tools we compared showed **Thr
 
 ## Schedule Threads posts with Chapote CM
 
-Chapote CM is free during its beta. For Threads, as for Instagram and Facebook, publishing is **available to beta accounts; general availability is waiting on Meta's app review**. You connect through Meta's official login page, so Chapote CM never sees your password.
+Chapote CM is free during its beta. It schedules Threads just like Instagram and Facebook. You connect through Meta's official login page, so Chapote CM never sees your password.
 
 ### Formats Chapote CM schedules on Threads
 
@@ -80,11 +80,11 @@ Once a post is live, Chapote CM pulls its **analytics** (views, likes, replies, 
 | What you need | Threads scheduler | Chapote CM |
 | --- | --- | --- |
 | Price | Free | Free during the beta |
-| Scheduled polls, long text, threads | Not documented by Threads | Yes (Meta beta) |
+| Scheduled polls, long text, threads | Not documented by Threads | Yes |
 | Several profiles | One at a time | In the same planner |
-| Other platforms | No | YouTube, TikTok, LinkedIn, podcast; Instagram, Facebook (Meta beta) |
-| Analytics and replies | In the app | In one place (Meta beta) |
-| Access | All profiles | Beta accounts, everyone after Meta's app review |
+| Other platforms | No | Instagram, Facebook, YouTube, TikTok, LinkedIn, podcast |
+| Analytics and replies | In the app | In one place |
+| Access | All profiles | Private beta, via a waitlist |
 
 If you post one thought a day on one profile, Threads does the job well. If Threads is part of a bigger plan, see [how to schedule Instagram Reels](/en/guides/schedule-instagram-reels) and [how to schedule LinkedIn posts](/en/guides/schedule-linkedin-posts). To compare tools: [Chapote CM vs. Metricool](/en/alternatives/metricool) and [vs. Buffer](/en/alternatives/buffer).
 
@@ -108,7 +108,7 @@ With Chapote CM, yes: a first post plus 1 to 10 replies, published in a row at t
 
 ### Can you schedule a Threads poll?
 
-Chapote CM schedules Threads polls, a question with 2 to 4 choices, for beta accounts. General availability is waiting on Meta's app review.
+Yes, with Chapote CM: a question with 2 to 4 choices, published at the scheduled time.
 
 ### Is there a free tool to schedule Threads posts?
 

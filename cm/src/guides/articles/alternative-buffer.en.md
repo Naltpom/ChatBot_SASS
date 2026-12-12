@@ -1,6 +1,6 @@
 # Buffer alternative: a free option, compared honestly with Chapote CM
 
-If you are looking for a free Buffer alternative to schedule videos and posts on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta and its price doesn't grow with the number of accounts you connect. Buffer supports more networks and opens right away, with no waitlist. Here are the facts on both sides, with their sources.
+If you are looking for a free Buffer alternative to schedule videos and posts on Instagram, Threads, Facebook, YouTube, TikTok, LinkedIn and as a podcast, Chapote CM is free during its private beta and its price doesn't grow with the number of accounts you connect. Buffer supports more networks and opens right away, with no waitlist. Here are the facts on both sides, with their sources.
 
 ## What Buffer offers for free
 
@@ -26,8 +26,8 @@ Chapote CM is built and hosted in France by Chapote. It is in private beta: you 
 What works today (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
 - **YouTube**: Shorts and videos published at the time you choose ([Shorts guide](/en/guides/schedule-youtube-shorts)).
-- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose for beta members ([Reels guide](/en/guides/schedule-instagram-reels), [Threads guide](/en/guides/schedule-threads-posts)). Opening to everyone is waiting on Meta's review.
-- **TikTok**: until TikTok's audit is passed, your video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself ([TikTok guide](/en/guides/schedule-tiktok-videos)).
+- **Instagram, Threads, Facebook**: Reels, photos, carousels, stories, text posts, polls and Threads threads go out at the time you choose ([Reels guide](/en/guides/schedule-instagram-reels), [Threads guide](/en/guides/schedule-threads-posts)).
+- **TikTok**: your video goes to your TikTok account, with your account's settings (who can watch, comments, Duets, Stitches) ([TikTok guide](/en/guides/schedule-tiktok-videos)).
 - **LinkedIn**: posting to your personal profile, with no analytics for now; no Company Pages ([LinkedIn guide](/en/guides/schedule-linkedin-posts)).
 - **Podcast**: a hosted RSS feed for your show, to submit to Spotify, Apple Podcasts, Deezer, Amazon Music or YouTube Music.
 
@@ -35,16 +35,16 @@ During the beta, the price doesn't depend on how many accounts you connect, and 
 
 ## Comparison table
 
-Facts checked on December 11, 2026 on the pages linked, unless stated otherwise. "Meta beta": available to beta accounts; opening to everyone is waiting on Meta's review.
+Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 
 | | Buffer | Chapote CM |
 | --- | --- | --- |
 | Entry price | Essentials: $5 per channel per month, $60 per channel per year billed yearly ([pricing](https://buffer.com/pricing)) | Free during the private beta; no price announced |
 | Free plan | 3 channels, 10 scheduled posts per channel, 1 user ([pricing](https://buffer.com/pricing)) | Everything is free during the beta, via a waitlist; quotas may apply account by account ([terms](/terms)) |
-| Networks | 12: Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([MCP page](https://buffer.com/mcp)) | YouTube, TikTok (draft or private), personal LinkedIn profile, podcast; Instagram, Threads, Facebook (Meta beta) |
+| Networks | 12: Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([MCP page](https://buffer.com/mcp)) | Instagram, Threads, Facebook, YouTube, TikTok, personal LinkedIn profile, podcast |
 | File storage | No file quota stated on the pricing page | 20 GB per workspace by default, with OVHcloud in France |
-| Comments | Community inbox included on Free ([pricing](https://buffer.com/pricing)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
-| Analytics | 30 days of history on Free; reports on paid plans ([pricing](https://buffer.com/pricing)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
+| Comments | Community inbox included on Free ([pricing](https://buffer.com/pricing)) | One inbox for YouTube, Instagram, Threads and Facebook; not TikTok |
+| Analytics | 30 days of history on Free; reports on paid plans ([pricing](https://buffer.com/pricing)) | YouTube (public figures), Instagram, Threads, Facebook; not TikTok yet; not LinkedIn |
 | Hosting and data transfers | US company; transfers to the US under the EU-U.S. Data Privacy Framework or Standard Contractual Clauses ([privacy](https://buffer.com/privacy)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
 | AI connector | MCP included on every plan, Free too ([MCP page](https://buffer.com/mcp)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
 
@@ -53,7 +53,6 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 Feature comparison checked on December 4, 2026 on Buffer's public pages:
 
 - **More networks**: X, Bluesky, Mastodon, Pinterest, Google Business Profile and Substack, which Chapote CM doesn't handle.
-- **Direct TikTok publishing**, while with Chapote CM the video arrives as a draft or a private post until TikTok's audit is passed.
 - **TikTok photo carousels** ([TikTok help](https://support.buffer.com/articles/using-tiktok-with-buffer-oGEroY9Of2)): Chapote CM does not offer them yet.
 - **Longer Threads threads**: up to 25 posts ([Threads help](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)), versus a first post and 10 follow-ups with Chapote CM.
 - **Scheduled first comment** on Instagram; Chapote CM only offers it on YouTube today.
@@ -64,8 +63,8 @@ Feature comparison checked on December 4, 2026 on Buffer's public pages:
 
 - **A price that doesn't follow your account count** during the beta: connect several accounts per network and upload a video once for all of them.
 - **Podcasts**: a hosted RSS feed; podcasts are not among the 12 networks Buffer lists ([MCP page](https://buffer.com/mcp)).
-- **Keyword auto-reply**: an Instagram comment containing your keyword gets a private message (for Meta beta members).
-- **Threads polls** (Meta beta): no public Buffer page showed them as of December 4, 2026.
+- **Keyword auto-reply**: an Instagram comment containing your keyword gets a private message.
+- **Threads polls**: no public Buffer page showed them as of December 4, 2026.
 - **Teamwork** included during the beta, with roles per group of accounts; Buffer's Free plan is limited to one user.
 - **Servers and post files with OVHcloud in France**, if data location matters to you or your clients; the few processors outside the EU are listed in the [privacy policy](/en/privacy).
 
@@ -76,7 +75,6 @@ Every format Chapote CM handles, network by network, is on [/types-de-publicatio
 Buffer remains the better choice if:
 
 - you post to X, Bluesky, Mastodon, Pinterest, Google Business or Substack;
-- you need your TikTok videos to go public without going through the app, today;
 - you only have two or three accounts and 10 scheduled posts per account is enough;
 - you need a link in bio or a first comment on Instagram;
 - you can't wait for a spot in a beta.
@@ -84,7 +82,7 @@ Buffer remains the better choice if:
 ## Switching from Buffer to Chapote CM
 
 1. [Sign up](/inscription) and wait for your access to open.
-2. Connect your accounts through each network's official login page: YouTube, TikTok, LinkedIn and, if you are in the Meta beta, Instagram, Threads and Facebook.
+2. Connect your accounts through each network's official login page: Instagram, Threads, Facebook, YouTube, TikTok and LinkedIn.
 3. Move your Buffer queue into Chapote CM's planner, post by post.
 4. Keep Buffer for the networks Chapote CM doesn't handle.
 
@@ -112,9 +110,9 @@ It depends on your budget and team. Buffer has a free plan, then bills $5 per ch
 
 Yes, during the private beta, via a waitlist. No price has been announced for later; if a subscription comes, beta testers will keep some leeway.
 
-### Does Chapote CM publish directly to TikTok?
+### Does Chapote CM work with TikTok?
 
-Not publicly yet: until TikTok's audit is passed, the video lands in your TikTok app as a draft or is published as private, and you confirm the post yourself.
+Yes, TikTok is one of Chapote CM's networks: you connect your account through TikTok's official login page, set up your video with its TikTok settings, and it goes to your TikTok account. TikTok photo carousels aren't offered yet.
 
 ### Where is Chapote CM's data hosted?
 

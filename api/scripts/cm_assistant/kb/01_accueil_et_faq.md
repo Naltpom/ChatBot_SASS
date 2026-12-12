@@ -66,7 +66,7 @@ Donner ton avis à Nathan : https://cm.chapote.fr/avis.
 Rien pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
 
 ### Quels réseaux puis-je utiliser aujourd'hui ?
-Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Instagram, Threads et Facebook : pendant la bêta, tes publications partent à l'heure choisie une fois ton compte ajouté comme testeur de l'app Meta de Chapote ; l'ouverture à tous attend la validation de Meta. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l'instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.
+Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Instagram, Threads et Facebook : tes publications partent à l'heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l'instant. TikTok : ta vidéo part vers ton compte TikTok. Le détail, réseau par réseau, est sur la page Fonctionnalités.
 
 ### Mes comptes sont-ils en sécurité ?
 Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.
