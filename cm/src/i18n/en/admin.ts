@@ -357,8 +357,6 @@ const EN: Record<string, string> = {
   'Exception': 'Exception',
   'Exceptions': 'Exceptions',
   'Réglage global': 'Global setting',
-  'Par défaut (oui)': 'Default (yes)',
-  'Par défaut (non)': 'Default (no)',
   'Activé': 'On',
   'Désactivé': 'Off',
   'Activé pour tous': 'On for everyone',

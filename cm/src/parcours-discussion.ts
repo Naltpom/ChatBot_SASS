@@ -44,8 +44,6 @@ export interface ServerView {
   status: string | null      // statut de la cible de test (SCHEDULED, PUBLISHED, FAILED…)
 }
 
-/** Questions posées pendant les 3 minutes d'attente, dans l'ordre. */
-export const WAIT_STEPS: Step[] = ['palette', 'theme', 'notif', 'tour']
 const ENDED = new Set(['PUBLISHED', 'FAILED', 'INBOX', 'CANCELLED'])
 
 /** La question en cours. Après la mise en ligne, les petites questions encore sans réponse sont laissées de côté :

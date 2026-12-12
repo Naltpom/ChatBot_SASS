@@ -378,9 +378,6 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
   return { data, error, loading, reload: () => setTick(n => n + 1), setData }
 }
 
-/** Vide le cache (déconnexion). */
-export const clearCache = () => cache.clear()
-
 /** Ce que je peux faire. `canEdit` : publier sur au moins un compte affiché (ou le compte choisi) ;
  *  `canAdmin` : gérer le tiroir où j'agis (le mien : toujours ; celui d'une autre personne : jamais, le serveur
  *  plafonne mon rôle à « Peut publier »). */

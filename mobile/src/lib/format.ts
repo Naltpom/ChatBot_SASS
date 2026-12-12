@@ -27,22 +27,6 @@ export const fmtDuration = (s: number | null | undefined) => {
 }
 export const fmtSize = (b: number) => (b >= 1024 ** 3 ? t('{n} Go', { n: (b / 1024 ** 3).toFixed(1) }) : t('{n} Mo', { n: Math.max(1, Math.round(b / 1024 ** 2)) }))
 
-export function relDay(iso: string): string {
-  const d = new Date(iso), today = new Date()
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
-  const diff = Math.round((start(d) - start(today)) / 86400000)
-  if (diff === 0) return t("aujourd'hui")
-  if (diff === 1) return t('demain')
-  if (diff === -1) return t('hier')
-  return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
-}
-
-/** Valeur d'un <input type="datetime-local"> (heure locale) pour une date. */
-export function toLocalInput(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
 export const STATUS: Record<TargetStatus, { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }> = {
   DRAFT: { label: 'Envoi de la vidéo…', tone: 'muted' },
   SCHEDULED: { label: 'Programmée', tone: 'muted' },
@@ -86,7 +70,6 @@ export function startOfWeek(d: Date): Date {
 }
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-export const greeting = () => { const h = new Date().getHours(); return h < 5 ? t('Bonsoir') : h < 18 ? t('Bonjour') : t('Bonsoir') }
 /** « à l'instant », « il y a 2 h », « hier », puis la date. */
 export const fmtAgo = (iso: string | null | undefined) => {
   if (!iso) return ''

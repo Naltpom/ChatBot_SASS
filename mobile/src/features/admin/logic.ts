@@ -1,10 +1,7 @@
 // Règles d'affichage de l'administration dans l'app (sans React, testées : logic.test.ts). Mêmes règles que le site
 // (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
 import { APPS, APP_IDS } from '../../core/apps.ts'
-import type {
-  AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus,
-  QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort,
-} from '../../lib/api-admin'
+import type { AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureState, MemberRole, MemberStatus, QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort } from '../../lib/api-admin'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'muted' | 'info' | 'purple'
 
@@ -72,11 +69,6 @@ export const choiceOf = (s: Pick<FeatureState, 'override'> | undefined): Choice 
 export const enabledOf = (c: Choice | GlobalChoice): boolean | null => c === 'on' ? true : c === 'off' ? false : null
 export const globalChoiceOf = (f: Pick<AdminFeature, 'default'>): GlobalChoice =>
   f.default == null ? 'auto' : f.default ? 'on' : 'off'
-export function defaultLabel(s: FeatureState | undefined): string {
-  if (!s || s.override != null) return 'Par défaut'
-  return s.on ? 'Par défaut (oui)' : 'Par défaut (non)'
-}
-export const SOURCE_LABEL: Record<FeatureSource, string> = { user: 'Exception', default: 'Réglage global', plan: 'Plan', auto: 'Automatique' }
 
 /** Après un changement d'exception : la ligne telle qu'on peut la deviner en attendant la réponse de l'API. */
 export function withChoice(u: AdminUser, key: string, c: Choice, f?: AdminFeature): AdminUser {

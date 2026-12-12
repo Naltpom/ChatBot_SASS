@@ -4,23 +4,18 @@ import * as Clipboard from 'expo-clipboard'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
-import { openAuthorize,
-  addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchSource, removeIdentity, removeSource,
-  scanSource, startDriveOAuth, type Asset, type DriveArchive, type Identities, type Source,
-} from '../../lib/api'
+import { addSource, getIdentities, getSources, patchSource, removeIdentity, removeSource, scanSource, type Asset, type Identities, type Source } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { API_URL } from '../../lib/http'
 import { useRole, useSession } from '../../lib/session'
 import { Button, Card, Divider, Field, Icon, IconButton, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { BROWSER_HINT } from '../accounts/logic'
 import { assetBadge, recipeSavedNote, sourceLine } from './logic'
 import { RecipeSheet } from './RecipeSheet'
 import { AuthImage, Badge, Fold, Select } from './ui'
 import { showDialog } from '../../ui/dialog'
 import { GroupAvatar } from '../../ui/GroupAvatar'
-import { driveVisible } from '../../core/storage.ts'
 
 const open = (url: string) => Linking.openURL(url).catch(() => WebBrowser.openBrowserAsync(url).catch(() => {}))
 
@@ -192,56 +187,6 @@ export function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: 
           setRecipe(false); onChanged({ ...s, ...n }); setNote(recipeSavedNote(!!n.auto_drafts, proposed))
         }} />
       ) : null}
-    </Card>
-  )
-}
-
-/** Drive d'archivage : où cm range les publications de l'outil (vidéo, légende, couverture, infos.json). Rien pour un
- *  tiroir qui n'a jamais relié de Drive. */
-export function DriveArchiveCard() {
-  const { c } = useTheme()
-  const { org, spaces } = useSession()
-  const [a, setA] = useState<DriveArchive | null>(null)
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [hint, setHint] = useState(false)
-  const load = () => getDriveArchive(org).then(setA).catch(() => {})
-  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand org change
-  if (!a || !driveVisible(spaces.find(s => s.org_id === org)?.storage)) return null
-  const connect = async () => {
-    setErr(''); setBusy(true); setHint(true)
-    try { await openAuthorize((await startDriveOAuth(org)).authorize_url) } catch (e) { setErr((e as Error).message) }
-    finally { setBusy(false); load() }
-  }
-  const off = () => showDialog(t('Déconnecter le Drive d’archivage ?'), t('Les fichiers déjà archivés restent dans votre Drive.'), [
-    { text: t('Annuler'), style: 'cancel' },
-    { text: t('Déconnecter'), style: 'destructive', onPress: async () => { try { setA(await disconnectDriveArchive(org)) } catch (e) { setErr((e as Error).message) } } },
-  ])
-  const folderUrl = a.folder_url
-  return (
-    <Card>
-      <Row gap={space.md}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="layers" size={18} color={c.muted} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Txt bold accessibilityRole="header">{t('Archivage Drive')}</Txt>
-          {a.connected
-            ? <Txt small muted>{a.email ? t('Relié à {email}', { email: a.email }) : t('Relié')} · {a.folder_name}</Txt>
-            : <Txt small muted>{t('Les publications de votre outil (vidéo, légende, couverture, infos.json) sont rangées dans votre Drive.')}</Txt>}
-        </View>
-      </Row>
-      {a.connected ? (
-        <Row gap={space.sm} wrap>
-          {folderUrl ? <Button small icon="external" title={t('Ouvrir le dossier')} onPress={() => open(folderUrl)} /> : null}
-          <Button small kind="ghost" title={t('Déconnecter')} onPress={off} />
-        </Row>
-      ) : a.oauth_enabled ? <Button small kind="primary" title={t('Connecter Google Drive')} loading={busy} onPress={connect} style={{ alignSelf: 'flex-start' }} />
-        : <Txt small muted>{t('Connexion Google Drive pas encore configurée sur Chapote.')}</Txt>}
-      {a.connected ? <Txt small faint>{t('cm ne voit que les fichiers qu’il crée dans ce dossier (droit « drive.file »), rien d’autre de votre Drive.')}</Txt> : null}
-      {hint && !a.connected ? <Txt small muted>{t(BROWSER_HINT)}</Txt> : null}
-      {a.error ? <Msg kind="err">{a.error}</Msg> : null}
-      {err ? <Msg kind="err">{err}</Msg> : null}
     </Card>
   )
 }

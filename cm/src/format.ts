@@ -81,7 +81,6 @@ export function startOfWeek(d: Date): Date {
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-export const greeting = () => { const h = new Date().getHours(); return h < 5 ? t('Bonsoir') : h < 18 ? t('Bonjour') : t('Bonsoir') }
 /** « à l'instant », « il y a 2 h », « hier », puis la date. */
 export const fmtAgo = (iso: string | null | undefined) => {
   if (!iso) return ''
