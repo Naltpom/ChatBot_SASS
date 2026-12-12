@@ -44,8 +44,6 @@ from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import FacebookPage, IgDeletionRequest
 from src.models.user import User
-from src.routers.cm import _capture_account_scope
-from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_debug
@@ -61,10 +59,12 @@ from src.services import threads_service as th
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import capture_account_scope
+from src.services.cm_tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/cm", tags=["cm-meta"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-meta"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 # Rappels Meta (désautorisation, suppression des données, webhook) : appelés par Meta, sans session ni porte de lancement.
 public_router = APIRouter(prefix="/api/cm", tags=["cm-meta-callbacks"])
 

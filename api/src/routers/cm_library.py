@@ -38,8 +38,7 @@ from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmGroup, CmPost, CmProposal, CmSource
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, _same, get_cm_user
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
+from src.routers.cm import _same
 from src.services import cm_access
 from src.services import cm_archive
 from src.services import cm_service as cm
@@ -48,8 +47,10 @@ from src.services import cm_library as lib
 from src.services import gdrive_service as gd
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import ACCOUNT_SCOPE, capture_account_scope, get_cm_user, tenant_index
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
-router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 link_limiter = RateLimiter("rl:cmsrclink:", 30, 3600)
 scan_limiter = RateLimiter("rl:cmsrcscan:", 20, 3600)
@@ -546,10 +547,9 @@ async def _proposal_scope(db: AsyncSession, tenant: Tenant, group_id: Optional[i
     from sqlalchemy import cast
     from sqlalchemy.dialects.postgresql import ARRAY, JSONB
     from sqlalchemy import String as _S, literal
-    from src.routers.cm import _ACCOUNT_SCOPE, _tenant_index
-    if group_id is None and _ACCOUNT_SCOPE.get() is None and not getattr(tenant, "multi", False):
+    if group_id is None and ACCOUNT_SCOPE.get() is None and not getattr(tenant, "multi", False):
         return None
-    accounts, _ = await _tenant_index(db, tenant, group_id)
+    accounts, _ = await tenant_index(db, tenant, group_id)
     keys = [f"{p}:{a.id}" for p, a in accounts] or ["-"]
     return cast(CmProposal.accounts, JSONB).has_any(literal(keys, ARRAY(_S)))
 
