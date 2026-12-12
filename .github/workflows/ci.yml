@@ -202,7 +202,7 @@ jobs:
 
       - name: Image du service de copie de la base
         run: |
-          docker build -f api/Dockerfile.backup -t chatbot-db-backup-ci api
+          docker build -f api/Dockerfile.db-backup -t chatbot-db-backup-ci api
           docker run --rm chatbot-db-backup-ci python3 -m db_backup selftest
 
       - name: Lint Python (ruff, api/ruff.toml)

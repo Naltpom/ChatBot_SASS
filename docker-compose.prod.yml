@@ -292,7 +292,7 @@ services:
   db-backup:
     build:
       context: ./api
-      dockerfile: Dockerfile.backup
+      dockerfile: Dockerfile.db-backup
       args:
         # Même version majeure de Postgres que le serveur copié (sinon refus pg_dump_too_old, alerté).
         DB_BACKUP_PG_IMAGE: ${DB_BACKUP_PG_IMAGE:-pgvector/pgvector:pg15}
