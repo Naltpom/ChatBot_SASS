@@ -67,7 +67,7 @@ from src.services.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WIND
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).
 _stats_logger = logging.getLogger("src.services.cm_service")
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
-_keywords_logger = logging.getLogger("src.services.cm_keywords")
+_keywords_logger = logging.getLogger("cm.keywords")
 
 # Options d'un Reel (anciens cm_service.IG_USERNAME / IG_MENTION, ré-exportés là-bas).
 IG_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
@@ -826,7 +826,7 @@ class Adapter(PlatformAdapter):
         except Exception as e:                          # réseau, permission… : on ne sait pas
             _keywords_logger.info("cm : conversation avec %s non lue (%s)", author_id, type(e).__name__)
             return None
-        me = {str(acc.ig_user_id), str(getattr(acc, "ig_app_user_id", "") or "")}
+        me = own_ids(acc)
         for cv in convs:
             for m in ((cv.get("messages") or {}).get("data") or []):
                 if str((m.get("from") or {}).get("id")) not in me:

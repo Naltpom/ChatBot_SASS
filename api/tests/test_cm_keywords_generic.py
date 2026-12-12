@@ -430,7 +430,7 @@ async def test_on_dm_platform_error_noted_as_failure(pg_session, cmenv, clients,
     async def refused(*a):
         raise ig.InstagramError("x", "refus")
     monkeypatch.setattr(ig, "send_message", refused)
-    assert await kw.on_dm(pg_session, "instagram", igacc, "1", "beta", "m1", utcnow()) == {rule.id: "failed:InstagramError"}
+    assert await kw.on_dm(pg_session, "instagram", igacc, "1", "beta", "m1", utcnow()) == {rule.id: "failed:x"}
 
     async def gone(*a):
         raise ig.ReconnectRequired("jeton refusé")
@@ -468,7 +468,7 @@ async def test_migration_keeps_existing_rules_on_comments(pg_engine):
         await conn.exec_driver_sql(
             f"CREATE TABLE {schema}.cm_keyword_sends (id serial PRIMARY KEY, rule_id int NOT NULL, platform varchar(20) "
             "NOT NULL, account_id int NOT NULL, author_key varchar(150) NOT NULL, scope_key varchar(100) NOT NULL "
-            "DEFAULT '')")
+            "DEFAULT '', sent_at timestamp NOT NULL DEFAULT now())")
         await conn.exec_driver_sql(
             f"CREATE UNIQUE INDEX uq_cm_keyword_sends_person_scope ON {schema}.cm_keyword_sends "
             "(rule_id, platform, account_id, author_key, scope_key)")

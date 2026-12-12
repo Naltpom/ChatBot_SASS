@@ -176,8 +176,6 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread", "document")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
-# Fenêtres de réponse de Meta (Instagram, Facebook) : messages privés (= cm_inbox.DM_WINDOW) et réponse privée à
-# un commentaire (= cm_inbox.PRIVATE_REPLY_DAYS), répétées ici pour ne pas importer cm_inbox.
 META_DM_WINDOW = timedelta(hours=24)
 META_PRIVATE_REPLY_WINDOW = timedelta(days=7)
 
@@ -239,18 +237,11 @@ class PlatformAdapter(ABC):
     supports_dm: ClassVar[bool] = False               # messages privés (Instagram, Facebook)
     dm_read_receipts: ClassVar[bool] = False          # « vu » des messages (Instagram)
     dm_pending_code: ClassVar[Optional[str]] = None   # code PENDING si la permission messages manque
-    # La plateforme prévient de chaque message privé reçu (webhook) : sans cela, pas de mot-clé dans les messages,
-    # cm ne les relit pas.
+    # Webhook de chaque message privé reçu : cm ne relit pas les messages, sans lui pas de mot-clé dans les messages.
     pushes_dm: ClassVar[bool] = False
-    # Délai, après le commentaire, pendant lequel la plateforme accepte une réponse privée (None : pas de réponse
-    # privée).
     private_reply_window: ClassVar[Optional[timedelta]] = None
-    # Délai, après le dernier message de la personne, pendant lequel la plateforme accepte une réponse (None : pas de
-    # réponse aux messages privés).
     dm_reply_window: ClassVar[Optional[timedelta]] = None
-    # Envois par mot-clé au plus par tour du planificateur pour cette plateforme (None : seul le budget commun du tour
-    # s'applique).
-    keyword_sends_per_tick: ClassVar[Optional[int]] = None
+    keyword_sends_per_tick: ClassVar[Optional[int]] = None   # None : budget commun du tour seulement
     supports_dm_by_id: ClassVar[bool] = False         # message privé par id de la personne (Instagram)
     supports_media_comment: ClassVar[bool] = False    # commentaire du compte sous sa publication (Instagram)
     # Identification secondaire d'un compte (Instagram : pseudo pour la routine, id de l'app Instagram) :
@@ -306,41 +297,29 @@ class PlatformAdapter(ABC):
 
     @property
     def supports_comment_reply(self) -> bool:
-        """Réponse publique à un commentaire : `reply_comment` redéfini."""
         return self._overrides("reply_comment")
 
     @property
     def supports_dm_reply(self) -> bool:
-        """Réponse à un message privé reçu : `dm_reply` redéfini."""
         return self._overrides("dm_reply")
 
     @property
     def keyword_triggers(self) -> tuple[str, ...]:
-        """Ce qui déclenche une règle de mot-clé, d'après les méthodes redéfinies : "comment" (boîte de
-        réception et réponse publique ou privée à un commentaire), "dm" (réponse aux messages privés que la
-        plateforme signale)."""
-        out = []
-        if self.has_inbox and (self.supports_comment_reply or self._overrides("private_reply")):
-            out.append("comment")
-        if self.supports_dm_reply and self.pushes_dm:
-            out.append("dm")
-        return tuple(out)
+        return tuple(self.keyword_replies)
 
     @property
     def keyword_replies(self) -> dict[str, tuple[str, ...]]:
-        """Canaux de réponse par déclencheur, dans l'ordre d'essai : message privé d'abord, puis réponse
-        publique."""
+        """Canaux de réponse par déclencheur, dans l'ordre d'essai : "dm" (message privé, ou réponse privée à un
+        commentaire), puis "public" (réponse au commentaire). Vide : pas de mot-clé sur la plateforme."""
         out: dict[str, tuple[str, ...]] = {}
-        for trigger in self.keyword_triggers:
-            if trigger == "comment":
-                out[trigger] = tuple(k for k, m in (("private_reply", "private_reply"), ("reply", "reply_comment"))
-                                     if self._overrides(m))
-            else:
-                out[trigger] = ("dm",)
+        comment = tuple(ch for ch, m in (("dm", "private_reply"), ("public", "reply_comment")) if self._overrides(m))
+        if self.has_inbox and comment:
+            out["comment"] = comment
+        if self.supports_dm_reply and self.pushes_dm:
+            out["dm"] = ("dm",)
         return out
 
     def keyword_daily_max(self) -> Optional[int]:
-        """Envois par mot-clé au plus par 24 h pour cette plateforme (None : pas de plafond propre)."""
         return None
 
     def dm_window_open(self, received_at: Optional[datetime], now: Optional[datetime] = None) -> bool:

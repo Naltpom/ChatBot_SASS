@@ -32,6 +32,7 @@ from src.models.cm import IG_MODE_API, CmComment, CmVideo, InstagramAccount
 from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import platforms
+from src.services.platforms.base import META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ GAP_VIDEOS_PER_PASS = 10
 # laquelle l'appel s'arrête (la suite au prochain appel : `remaining`).
 FULL_VIDEOS_PER_CALL = 25
 FULL_TIME_BUDGET = 40.0
-PRIVATE_REPLY_DAYS = 7
+PRIVATE_REPLY_DAYS = META_PRIVATE_REPLY_WINDOW.days
 # Un commentaire plus vieux que ça, arrivé par un rattrapage, ne déclenche ni notification ni réponse automatique par
 # mot-clé (cm_keywords.scan : commentaires de moins de PRIVATE_REPLY_DAYS jours ; cm_push : même borne).
 FRESH_DAYS = PRIVATE_REPLY_DAYS
@@ -85,7 +86,7 @@ FULL_GAP_ONLY = frozenset({"youtube"})
 # Relecture des vidéos en retard ou complète en cours (_read_videos) : upsert n'ajoute pas les commentaires publiés
 # avant COMMENT_RETENTION.
 _late_read: ContextVar[bool] = ContextVar("cm_inbox_late_read", default=False)
-DM_WINDOW = timedelta(hours=24)
+DM_WINDOW = META_DM_WINDOW
 sync_lock = SingleUseTokens("rl:cminbox:", int(SYNC_EVERY.total_seconds()))
 
 PENDING = {

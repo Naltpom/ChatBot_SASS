@@ -234,7 +234,7 @@ async def _run_jobs(db) -> set:
     await cm_jobs.refresh_instagram_tokens(db)
     await tiktok_jobs.refresh_due_tokens(db)
     await youtube_jobs.check_accounts(db)
-    return set().union(*[{a.id for a in await cm_keywords.rule_accounts(db, r)} for r in (await db.execute(
+    return set().union(*[{acc.id for _a, acc in await cm_keywords.rule_targets(db, r)} for r in (await db.execute(
         select(CmKeywordRule).execution_options(populate_existing=True))).scalars()])
 
 

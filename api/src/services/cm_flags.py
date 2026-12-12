@@ -3,7 +3,7 @@
 
 - Catalogue : étiquettes système (fournies par Chapote, sans tiroir, posées et tenues à jour par
   `ensure_system_flags`) + étiquettes du tiroir, chacune pour tous les comptes ou pour des comptes / groupes (groupes
-  suivis en direct, comme cm_keywords.rule_accounts). Une routine (jeton de service) ne crée pas : elle propose
+  suivis en direct, comme cm_keywords.rule_targets). Une routine (jeton de service) ne crée pas : elle propose
   (`proposed`), dédoublonnée sur le libellé replié ; une étiquette refusée n'est jamais reproposée.
 - Poses : une requête atomique `INSERT … ON CONFLICT (comment_id, flag_id) DO UPDATE … WHERE …` (plusieurs workers,
   routines qui rejouent leurs appels). Humain : (ré)active et confirme. IA : crée, ou met à jour sa propre pose non
@@ -356,7 +356,7 @@ async def put_setting(db: AsyncSession, drawer: tuple, platform: Optional[str], 
 
 async def flag_targets(db: AsyncSession, f: CmFlag) -> Optional[set]:
     """Comptes visés par une étiquette du tiroir : ceux qu'elle coche, plus ceux de ses groupes (lus à chaque fois,
-    comme cm_keywords.rule_accounts). None = tous les comptes (rien de coché ; et les étiquettes système)."""
+    comme cm_keywords.rule_targets). None = tous les comptes (rien de coché ; et les étiquettes système)."""
     keep = {_akey(k) for k in (f.accounts or [])}
     gids = [int(g) for g in (f.groups or []) if str(g).isdigit()]
     if not keep and not gids:

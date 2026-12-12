@@ -131,6 +131,7 @@ async def record_dm_received(events: list[dict]) -> None:
     received_at = received.isoformat()
     ig_ids = {ev["ig_id"] for ev in events}
     acc_ids: list[int] = []
+    replies: list[tuple] = []
     async with AsyncSessionLocal() as db:
         try:
             accs = (await db.execute(select(InstagramAccount).where(
@@ -138,6 +139,13 @@ async def record_dm_received(events: list[dict]) -> None:
                 or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids)))
                 .order_by(InstagramAccount.id))).scalars().all()
             acc_ids = [a.id for a in accs]
+            from src.services.platforms.instagram import own_ids
+            for ev in events:
+                for acc in accs:
+                    own = own_ids(acc)
+                    if ev["ig_id"] in own and ev.get("sender_id") and ev["sender_id"] not in own:
+                        at = datetime.fromisoformat(ev["at"]) if ev.get("at") else received
+                        replies.append((acc.id, ev["sender_id"], ev.get("text"), ev["mid"], at))
             for ev in events:
                 for acc in accs:
                     if ev["ig_id"] not in (acc.ig_user_id, acc.ig_app_user_id):
@@ -153,25 +161,7 @@ async def record_dm_received(events: list[dict]) -> None:
                 await db.rollback()
             logger.warning("Instagram : événements de message reçu non enregistrés (%d messages, comptes %s) : %s",
                            len(events), acc_ids, type(exc).__name__)
-        await _keyword_replies(db, events, acc_ids, received)
-
-
-async def _keyword_replies(db, events: list[dict], acc_ids: list[int], received: datetime) -> None:
-    for ev in events:
-        for acc_id in acc_ids:
-            try:
-                # Relu par son id : un rollback précédent a expiré les comptes chargés.
-                acc = await db.get(InstagramAccount, acc_id)
-                own = (acc.ig_user_id, acc.ig_app_user_id) if acc is not None else ()
-                if ev["ig_id"] not in own or ev.get("sender_id") in own:
-                    continue
-                at = datetime.fromisoformat(ev["at"]) if ev.get("at") else received
-                await cm_keywords.on_dm(db, "instagram", acc, ev.get("sender_id"), ev.get("text"), ev["mid"], at)
-            except Exception as exc:  # noqa: BLE001
-                with contextlib.suppress(Exception):
-                    await db.rollback()
-                logger.warning("Instagram : réponse par mot-clé à un message reçu impossible (compte %s) : %s",
-                               acc_id, type(exc).__name__)
+        await cm_keywords.on_dm_events(db, "instagram", replies)
 
 
 def comment_ids(payload: dict) -> set[str]:

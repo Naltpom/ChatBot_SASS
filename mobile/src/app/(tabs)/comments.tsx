@@ -179,7 +179,6 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const listStyle = useListStyle()
   const { c } = useTheme()
   const { accounts: mine, groups: allGroups } = useSession()
-  // Les réseaux à mots-clés viennent de `targets.platforms`, identiques quel que soit l'espace demandé.
   const [targets, setTargets] = useState<KeywordTargets | null>(null)
   const capable = keywordCapableAccounts(targets, mine)
   // Les mots-clés appartiennent à une personne : celle des comptes (null = moi, -N = la personne N qui me

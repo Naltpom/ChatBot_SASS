@@ -508,7 +508,7 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
     if rule_id is not None:
         r = await _rule(db, tenant, rule_id)
         words = r.words or []
-        aimed = {_kw_key(x) for x in await kw.rule_accounts(db, r)}
+        aimed = await _targets(db, r)
         accounts = [(p, a) for p, a in accounts if (p, a.id) in aimed]
         trigger = kw.sql_trigger(r)
     else:
@@ -539,7 +539,8 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
             people[k]["count"] += 1
             continue
         caps = inbox.capabilities(c.platform, await inbox.account_of(db, c.platform, c.account_id)) if _has_inbox(c.platform) else {}
-        window = getattr(platforms.find(c.platform), "private_reply_window", None)
+        a = platforms.find(c.platform)
+        window = a.private_reply_window if a else None
         within = window is not None and c.published_at is not None and utcnow() - c.published_at < window
         people[k] = {**inbox.comment_out(c, names), "count": 1,
                      "can_private_reply": bool(caps.get("private_reply")) and within and not c.private_replied_at}
@@ -598,17 +599,13 @@ def _supports_keywords(platform: str) -> bool:
     return a is not None and bool(a.keyword_triggers)
 
 
-def _kw_key(acc) -> tuple:
-    return platforms.by_model(type(acc)).name, acc.id
-
-
 def _key(k: str) -> tuple:
     p, _, a = str(k).partition(":")
     return (p, int(a)) if a.isdigit() else (p, -1)
 
 
 async def _targets(db: AsyncSession, r: CmKeywordRule) -> set:
-    return {_kw_key(a) for a in await kw.rule_accounts(db, r)}
+    return {(a.name, acc.id) for a, acc in await kw.rule_targets(db, r)}
 
 
 async def _visible(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> bool:
@@ -687,10 +684,6 @@ def _check_target(r: CmKeywordRule) -> None:
                             "Choisissez les comptes ou les groupes de comptes où ce mot-clé s'applique.")
 
 
-def _check_messages(items: list[str]) -> list[str]:
-    return kw.clean_variants(items, 1000)
-
-
 def _check_triggers(items: list[str]) -> list[str]:
     chosen = {str(x) for x in items or []}
     if chosen - set(kw.TRIGGERS) or not chosen:
@@ -699,20 +692,12 @@ def _check_triggers(items: list[str]) -> list[str]:
     return [t for t in kw.TRIGGERS if t in chosen]
 
 
-# Canaux des adaptateurs (services/platforms/base.keyword_replies) → champs de la règle qui les remplissent.
-_CHANNEL = {"private_reply": "dm", "reply": "public", "dm": "dm"}
-_CHANNELS = ("dm", "public")
 _NO_TRIGGER = {"comment": "Aucun des comptes choisis ne permet de répondre aux commentaires par mot-clé.",
                "dm": "Aucun des comptes choisis ne permet de répondre aux messages privés reçus."}
 
 
-def _channels(a, trigger: str) -> list[str]:
-    got = {_CHANNEL[c] for c in a.keyword_replies.get(trigger, ()) if c in _CHANNEL}
-    return [c for c in _CHANNELS if c in got]
-
-
 def _platform_caps(a) -> dict:
-    return {"triggers": list(a.keyword_triggers), "replies": {t: _channels(a, t) for t in a.keyword_triggers}}
+    return {"triggers": list(a.keyword_triggers), "replies": {t: list(c) for t, c in a.keyword_replies.items()}}
 
 
 async def _check_texts(db: AsyncSession, r: CmKeywordRule) -> None:
@@ -726,8 +711,8 @@ async def _check_texts(db: AsyncSession, r: CmKeywordRule) -> None:
         if not served:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "unsupported_trigger", "trigger": t,
                                                               "message": _NO_TRIGGER[t]})
-        if not any(filled[c] for a in served for c in _channels(a, t)):
-            missing = "public" if all(_channels(a, t) == ["public"] for a in served) else "dm"
+        if not any(filled[c] for a in served for c in a.keyword_replies[t]):
+            missing = "public" if all(a.keyword_replies[t] == ("public",) for a in served) else "dm"
             raise HTTPException(status.HTTP_400_BAD_REQUEST, {
                 "code": f"{missing}_missing", "trigger": t,
                 "message": "Écrivez la réponse publique." if missing == "public" else "Écrivez le message privé."})
@@ -799,7 +784,7 @@ async def create_rule(body: RuleIn, org_id: Optional[int] = Query(None), db: Asy
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{kw.MAX_RULES} mots-clés au plus.")
     r = CmKeywordRule(organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
                       words=_check_words(body.words), match=body.match, flags=await _check_flags(db, tenant, body.flags),
-                      per_post=body.per_post, triggers=_check_triggers(body.triggers), messages=_check_messages(body.messages),
+                      per_post=body.per_post, triggers=_check_triggers(body.triggers), messages=kw.clean_variants(body.messages, 1000),
                       public_replies=kw.clean_variants(body.public_replies, 300),
                       public_replies_new=kw.clean_variants(body.public_replies_new, 300),
                       accounts=await _rule_accounts(db, tenant, body.accounts), groups=await _rule_groups(db, tenant, body.groups),
@@ -829,7 +814,7 @@ async def update_rule(rule_id: int, body: RulePatch, org_id: Optional[int] = Que
     if body.triggers is not None:
         r.triggers = _check_triggers(body.triggers)
     if body.messages is not None:
-        r.messages = _check_messages(body.messages)
+        r.messages = kw.clean_variants(body.messages, 1000)
     if body.public_replies is not None:
         r.public_replies = kw.clean_variants(body.public_replies, 300)
     if body.public_replies_new is not None:

@@ -47,11 +47,11 @@ def test_no_hand_set_keyword_flag():
 
 
 def test_reply_channels_by_platform():
-    meta = {"comment": ("private_reply", "reply"), "dm": ("dm",)}
+    meta = {"comment": ("dm", "public"), "dm": ("dm",)}
     assert platforms.get("instagram").keyword_replies == meta
     assert platforms.get("facebook").keyword_replies == meta
-    assert platforms.get("youtube").keyword_replies == {"comment": ("reply",)}
-    assert platforms.get("threads").keyword_replies == {"comment": ("reply",)}
+    assert platforms.get("youtube").keyword_replies == {"comment": ("public",)}
+    assert platforms.get("threads").keyword_replies == {"comment": ("public",)}
     assert platforms.get("tiktok").keyword_replies == {}
 
 
@@ -64,16 +64,6 @@ def test_reply_windows():
         a = platforms.get(name)
         assert a.dm_reply_window is None and a.private_reply_window is None
 
-
-def test_meta_windows_match_inbox():
-    from src.services import cm_inbox
-    assert base.META_DM_WINDOW == cm_inbox.DM_WINDOW
-    assert base.META_PRIVATE_REPLY_WINDOW == timedelta(days=cm_inbox.PRIVATE_REPLY_DAYS)
-
-
-# --------------------------------------------------------------------------
-# Débits déclarés
-# --------------------------------------------------------------------------
 
 def test_sends_per_tick():
     assert platforms.get("instagram").keyword_sends_per_tick == 30
@@ -149,7 +139,7 @@ def test_fake_with_inbox_and_reply_only():
     a = _ReplyOnly()
     assert a.supports_comment_reply and not a.supports_dm_reply
     assert a.keyword_triggers == ("comment",)
-    assert a.keyword_replies == {"comment": ("reply",)}
+    assert a.keyword_replies == {"comment": ("public",)}
     assert a.keyword_daily_max() is None and a.keyword_sends_per_tick is None
 
 
@@ -164,14 +154,14 @@ def test_fake_private_reply_only():
     a = _PrivateOnly()
     assert not a.supports_comment_reply
     assert a.keyword_triggers == ("comment",)
-    assert a.keyword_replies == {"comment": ("private_reply",)}
+    assert a.keyword_replies == {"comment": ("dm",)}
 
 
 def test_fake_dm_needs_push():
     assert _DmNoPush().supports_dm_reply
     assert _DmNoPush().keyword_triggers == ("comment",)
     assert _DmPush().keyword_triggers == ("comment", "dm")
-    assert _DmPush().keyword_replies == {"comment": ("reply",), "dm": ("dm",)}
+    assert _DmPush().keyword_replies == {"comment": ("public",), "dm": ("dm",)}
 
 
 def test_dm_window_open():

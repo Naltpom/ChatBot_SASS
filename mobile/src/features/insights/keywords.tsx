@@ -9,8 +9,8 @@ import {
   type Account, type Group, type KeywordRule, type KeywordRuleIn, type KeywordSend,
 } from '../../lib/api'
 import {
-  keywordMembers, keywordRuleProblem, keywordTextNeeds, keywordTriggers, ruleTriggers, selectionPlatforms,
-  type KeywordRuleProblem, type KeywordTargets, type KeywordTrigger,
+  keywordErrorText, keywordMembers, keywordProblemText, keywordRuleProblem, keywordTextNeeds, keywordTriggers, ruleTriggers,
+  selectionPlatforms, type KeywordTargets, type KeywordTrigger,
 } from '../../core/keyword-targets.ts'
 import { fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
@@ -26,14 +26,6 @@ type G = Group & { org_id: number | null }
 
 const accountLabel = (a: Account) => `${a.name || a.username || `${a.platform}:${a.id}`} · ${PLATFORM_LABEL[a.platform]}`
 const triggerLabel = (x: KeywordTrigger) => (x === 'dm' ? t('Messages privés reçus') : t('Commentaires'))
-const problemText = (p: KeywordRuleProblem) => ({
-  no_target: t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.'),
-  no_trigger: t('Choisissez ce qui déclenche la réponse.'),
-  dm_missing: t('Écrivez le message privé.'),
-  public_missing: t('Écrivez la réponse publique.'),
-  text_missing: t('Écrivez le message privé ou la réponse publique.'),
-})[p]
-
 /** Faux select : le nombre, et la liste en touchant, sans ouvrir la modification. */
 function Peek({ label, items, empty }: { label: string; items: string[]; empty?: string }) {
   const { c } = useTheme()
@@ -121,7 +113,7 @@ export function RuleSheet({ visible, rule, accounts, groups, targets, onSave, on
       public_replies_new: withDm && withPublic ? clean(publicsNew) : [],
     }
     const problem = keywordRuleProblem(targets, { ...body, triggers: chosen, groups: chosenGroups })
-    if (problem) return setErr(problemText(problem))
+    if (problem) return setErr(keywordProblemText(problem, t))
     setErr(''); setBusy(true)
     try { await onSave(body) } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
@@ -169,7 +161,7 @@ export function RuleSheet({ visible, rule, accounts, groups, targets, onSave, on
           items={publicsNew} onChange={setPublicsNew} max={300} optional />
       ) : null}
       <Choice label={t('Envoyer automatiquement')} checked={auto} onPress={() => setAuto(a => !a)}
-        hint={t('Dès que le commentaire arrive, une seule fois par personne, dans le délai que le réseau autorise. Sinon, vous envoyez vous-même depuis la liste.')} />
+        hint={t('Dès que le commentaire arrive, une seule fois par personne, dans les 7 jours qui suivent le commentaire. Sinon, vous envoyez vous-même depuis la liste.')} />
       {err ? <Msg kind="err">{err}</Msg> : null}
     </Sheet>
   )
@@ -188,7 +180,7 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
       {rows.map(r => (
         <View key={r.id}>
           <Txt small><Txt small bold>@{r.author}</Txt> <Txt size={12} muted>{fmtDateTime(r.sent_at)}</Txt></Txt>
-          {r.error ? <Txt size={12} color={c.danger}>{t('refusé')} : {r.error}</Txt>
+          {r.error ? <Txt size={12} color={c.danger}>{t('refusé')} : {keywordErrorText(r.error, t)}</Txt>
             : <Txt size={12} muted>{t('envoyé')}{r.first_contact === true ? ` · ${t('premier contact (demandes de messages)')}` : r.first_contact === false ? ` · ${t('conversation déjà ouverte')}` : ''}</Txt>}
           {r.comment ? <Txt size={12} muted numberOfLines={1}>« {r.comment} »</Txt> : null}
         </View>

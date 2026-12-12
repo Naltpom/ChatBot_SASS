@@ -1,8 +1,7 @@
 // Onglet Commentaires → Mot-clé : réponses automatiques par mot-clé (API /inbox/keyword-rules).
 // Une règle = des mots (BETA, bêta…), des variantes du message privé et de la réponse publique (une tirée au hasard
 // pour chaque personne), les comptes concernés, et « Auto ». Auto : envoyé dès que le commentaire arrive, une seule fois
-// par personne ; sinon, la liste des personnes à contacter en un clic. Comptes, déclencheurs et textes demandés suivent
-// les capacités que l'API annonce par réseau (core/keyword-targets.ts).
+// par personne ; sinon, la liste des personnes à contacter en un clic.
 // Références (docs/CM.md « Références », fonction `references` de /config) : clés du tiroir ({url_music}…) dont chaque
 // publication a sa valeur (posée dans la fenêtre du Planning) ; citées dans les messages, sans valeur rien ne part.
 // Une règle peut aussi partir sur une étiquette posée (`flags`), une fois par personne ET par publication (`per_post`),
@@ -26,9 +25,9 @@ import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
 import {
-  effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, keywordRuleProblem, keywordTextNeeds,
-  keywordTriggers, platformTriggers, ruleTriggers, selectionPlatforms,
-  type KeywordRuleProblem, type KeywordTargets, type KeywordTrigger,
+  effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordErrorText, keywordGroups, keywordMembers, keywordProblemText,
+  keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers, selectionPlatforms,
+  type KeywordTargets, type KeywordTrigger,
 } from '../core/keyword-targets.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/references.ts'
 import { fmtDateTime } from '../format'
@@ -73,16 +72,6 @@ function errText(e: unknown) {
 
 const platformName = (p: string) => PLATFORM_LABEL[p as Platform] ?? p
 const accountName = (a: Account) => `${a.name || a.username} · ${platformName(a.platform)}`
-
-function problemText(code: KeywordRuleProblem): string {
-  switch (code) {
-    case 'no_target': return t('Choisissez les comptes ou les groupes où ce mot-clé s’applique.')
-    case 'no_trigger': return t('Choisissez ce qui déclenche ce mot-clé : commentaires ou messages privés reçus.')
-    case 'dm_missing': return t('Écrivez le message privé.')
-    case 'public_missing': return t('Écrivez la réponse publique.')
-    case 'text_missing': return t('Écrivez un message privé ou une réponse publique.')
-  }
-}
 
 function groupAccounts(targets: KeywordTargets | null, g: Group) {
   const members = keywordMembers(targets, g)
@@ -207,7 +196,7 @@ function RuleForm({ org, rule, targets, accounts, groups, refKeys, refsReady, fl
       if (list.length > MAX_WORDS) return setErr(t('{n} mots au plus par mot-clé.', { n: MAX_WORDS }))
       const problem = keywordRuleProblem(targets, { accounts: picked, groups: groups.filter(g => pickedGroups.includes(g.id)), triggers: chosen,
                                                     messages: msgs, public_replies: pubs })
-      if (problem) return setErr(problemText(problem))
+      if (problem) return setErr(keywordProblemText(problem, t))
       const unknown = refsOn && refsReady ? unknownRefs(texts, refKeys.map(k => k.key)) : []
       if (unknown.length) return setErr(t('Référence inconnue : {key}. Créez-la dans « Références » ou corrigez le message.', { key: `{${unknown[0]}}` }))
       setErr(''); setBusy(true)
@@ -394,7 +383,7 @@ function History({ org, rule }: { org: number | null; rule: KeywordRule }) {
       {rows.map(r => (
         <li key={r.id} className="small">
           <b>@{r.author}</b> <span className="muted tiny">{fmtDateTime(r.sent_at)}</span>
-          {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {r.error}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
+          {r.error ? <span className="tiny" style={{ color: 'var(--danger)' }}> · {t('refusé')} : {keywordErrorText(r.error, t)}</span> : <span className="tiny muted"> · {t('envoyé')}</span>}
           {!r.error && r.first_contact === true && <span className="tiny muted"> · {t('premier contact (demandes de messages)')}</span>}
           {!r.error && r.first_contact === false && <span className="tiny muted"> · {t('conversation déjà ouverte')}</span>}
           {r.comment && <div className="tiny muted ellipsis">« {r.comment} »</div>}

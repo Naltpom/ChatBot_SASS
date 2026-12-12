@@ -790,7 +790,8 @@ class CmKeywordSend(Base):
     Message privé reçu (trigger "dm") : son texte n'est jamais gardé, comment_id nul, author_key = id de la personne."""
     __tablename__ = "cm_keyword_sends"
     __table_args__ = (Index("uq_cm_keyword_sends_person_scope_trigger", "rule_id", "platform", "account_id",
-                            "author_key", "scope_key", "trigger", unique=True),)
+                            "author_key", "scope_key", "trigger", unique=True),
+                      Index("ix_cm_keyword_sends_platform_sent_at", "platform", "sent_at"))
 
     id = Column(Integer, primary_key=True)
     rule_id = Column(Integer, ForeignKey("cm_keyword_rules.id", ondelete="CASCADE"), nullable=False, index=True)

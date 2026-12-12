@@ -102,9 +102,9 @@ async def test_rules_crud_and_auto_send_once_per_person(pg_session, cmenv, monke
         assert (await h2.patch(f"/api/cm/inbox/keyword-rules/{rule['id']}", json={"auto": False})).status_code == 404
         assert (await h2.get(f"/api/cm/inbox/keyword?rule_id={rule['id']}")).status_code == 404
         h = c.as_(u)
-    await kw.auto_due(pg_session, account_ids={acc.id + 1000})          # webhook d'un autre compte : rien
+    await kw.auto_due(pg_session, account_ids={("instagram", acc.id + 1000)})          # webhook d'un autre compte : rien
     assert sent == []
-    await kw.auto_due(pg_session, account_ids={acc.id})                 # webhook de ce compte : envoi immédiat
+    await kw.auto_due(pg_session, account_ids={("instagram", acc.id)})                 # webhook de ce compte : envoi immédiat
     privates = [x for x in sent if x[0] == "private"]
     assert sorted(x[1] for x in privates) == ["c1", "c3"]
     assert ("private", "c3", "Salut tom ! Le lien : https://cm.chapote.fr") in sent
@@ -167,7 +167,7 @@ async def test_auto_without_messages_permission_goes_to_routine(pg_session, cmen
     await pg_session.refresh(c1)
     assert c1.pending_action["type"] == "private_reply" and c1.pending_action["via"] == f"rule:{rid}"
     assert c1.pending_action["text"] == "lien" and c1.status == "new"
-    assert acc.id in await kw.auto_accounts(pg_session)
+    assert ("instagram", acc.id) in await kw.auto_accounts(pg_session)
 
 
 @pytest.mark.real_db

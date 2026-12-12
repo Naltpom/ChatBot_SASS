@@ -27,11 +27,13 @@ def upgrade() -> None:
     op.drop_index('uq_cm_keyword_sends_person_scope', table_name='cm_keyword_sends')
     op.create_index('uq_cm_keyword_sends_person_scope_trigger', 'cm_keyword_sends',
                     ['rule_id', 'platform', 'account_id', 'author_key', 'scope_key', 'trigger'], unique=True)
+    op.create_index('ix_cm_keyword_sends_platform_sent_at', 'cm_keyword_sends', ['platform', 'sent_at'])
 
 
 def downgrade() -> None:
     # Les envois des messages privés reçus n'ont pas de place dans l'index sans déclencheur.
     op.execute(sa.text("DELETE FROM cm_keyword_sends WHERE \"trigger\" <> 'comment'"))
+    op.drop_index('ix_cm_keyword_sends_platform_sent_at', table_name='cm_keyword_sends')
     op.drop_index('uq_cm_keyword_sends_person_scope_trigger', table_name='cm_keyword_sends')
     op.create_index('uq_cm_keyword_sends_person_scope', 'cm_keyword_sends',
                     ['rule_id', 'platform', 'account_id', 'author_key', 'scope_key'], unique=True)

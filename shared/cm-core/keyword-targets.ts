@@ -1,102 +1,85 @@
-// Réponses par mot-clé : ce que le formulaire d'une règle propose et exige (comptes, déclencheurs, textes), d'après
-// les capacités que l'API annonce par réseau (GET /inbox/keyword-targets → platforms). Aucun réseau n'est nommé ici :
-// un réseau s'ouvre aux mots-clés dès que l'API l'annonce. Codes seulement, les textes sont choisis par l'appelant.
+// Formulaire d'une règle de mot-clé d'après les capacités que l'API annonce par réseau (GET /inbox/keyword-targets) :
+// aucun réseau nommé, un réseau s'ouvre aux mots-clés dès que l'API l'annonce. Textes : clés françaises passées au
+// `t` du projet, listées par KEYWORD_TEXTS.
+import type { Translate } from './planning-actions.ts'
 
-/** Ce qui déclenche une règle : un commentaire, ou un message privé reçu. */
 export type KeywordTrigger = 'comment' | 'dm'
 export const KEYWORD_TRIGGERS: readonly KeywordTrigger[] = ['comment', 'dm']
-/** Règle sans `triggers` (serveur qui ne l'envoie pas) : les commentaires seulement. */
 export const DEFAULT_KEYWORD_TRIGGERS: readonly KeywordTrigger[] = ['comment']
 
-/** Comment la règle répond : message privé (`messages` de la règle) ou réponse publique sous le commentaire
- *  (`public_replies`). */
+/** dm : `messages` de la règle ; public : `public_replies`. */
 export type KeywordChannel = 'dm' | 'public'
 export const KEYWORD_CHANNELS: readonly KeywordChannel[] = ['dm', 'public']
 
-/** Capacités d'un réseau : déclencheurs possibles, et canaux de réponse pour chacun. */
 export interface KeywordPlatform { triggers: string[]; replies: { comment?: string[]; dm?: string[] } }
-/** Réponse de GET /inbox/keyword-targets : comptes (« plateforme:id ») et groupes que je peux viser, capacités par
- *  réseau (absentes d'un serveur qui ne les envoie pas : aucun compte n'est alors proposé). */
+/** `platforms` absent (serveur plus ancien) : aucun compte n'est proposé. */
 export interface KeywordTargets { accounts: string[]; groups: number[]; platforms?: Record<string, KeywordPlatform> }
 
 type Targets = KeywordTargets | null | undefined
 interface AccountRef { platform: string; id: number }
 interface GroupRef { id: number; accounts: readonly AccountRef[] }
 
-/** Besoin d'un texte de la règle : exigé, proposé sans être exigé, ou sans effet pour cette sélection. */
 export type KeywordTextNeed = 'required' | 'optional' | 'unused'
 export interface KeywordTextNeeds {
   channels: Record<KeywordChannel, KeywordTextNeed>
-  /** Ensembles de canaux dont au moins un texte doit être écrit (un réseau qui peut répondre de plusieurs façons). */
   anyOf: KeywordChannel[][]
 }
 
-/** Ce qui manque pour enregistrer : aucun compte ni groupe, aucun déclencheur qui puisse répondre, un texte exigé, ou
- *  aucun texte d'un ensemble `anyOf`. */
 export type KeywordRuleProblem = 'no_target' | 'no_trigger' | 'dm_missing' | 'public_missing' | 'text_missing'
 
 const isTrigger = (t: string): t is KeywordTrigger => (KEYWORD_TRIGGERS as readonly string[]).includes(t)
 const platformOfKey = (key: string) => key.slice(0, Math.max(0, key.lastIndexOf(':')))
 const keyOf = (a: AccountRef) => `${a.platform}:${a.id}`
 
-/** Déclencheurs connus d'un réseau, dans l'ordre de KEYWORD_TRIGGERS ; réseau absent ou inconnu : aucun. */
 export function platformTriggers(targets: Targets, platform: string): KeywordTrigger[] {
   const caps = targets?.platforms?.[platform]
   return caps ? KEYWORD_TRIGGERS.filter(t => caps.triggers.includes(t)) : []
 }
 
-/** Canaux de réponse d'un réseau pour un déclencheur, dans l'ordre de KEYWORD_CHANNELS. */
 export function keywordChannels(targets: Targets, platform: string, trigger: KeywordTrigger): KeywordChannel[] {
   if (!platformTriggers(targets, platform).includes(trigger)) return []
   const list = targets?.platforms?.[platform]?.replies[trigger] ?? []
   return KEYWORD_CHANNELS.filter(c => list.includes(c))
 }
 
-/** Le réseau a-t-il au moins un déclencheur ? */
 export const isKeywordPlatform = (targets: Targets, platform: string): boolean => platformTriggers(targets, platform).length > 0
 
-/** Comptes d'un réseau à mots-clés (lecture des règles, droits non comptés). */
+/** Lecture des règles : droits non comptés. */
 export const keywordCapableAccounts = <A extends AccountRef>(targets: Targets, accounts: readonly A[]): A[] =>
   accounts.filter(a => isKeywordPlatform(targets, a.platform))
 
-/** Comptes à proposer dans le formulaire : réseau à mots-clés et compte que je peux viser. */
 export function keywordAccounts<A extends AccountRef>(targets: Targets, accounts: readonly A[]): A[] {
   const allowed = new Set(targets?.accounts ?? [])
   return keywordCapableAccounts(targets, accounts).filter(a => allowed.has(keyOf(a)))
 }
 
-/** Comptes d'un groupe sur un réseau à mots-clés. */
 export const keywordMembers = <A extends AccountRef>(targets: Targets, g: { accounts: readonly A[] }): A[] =>
   keywordCapableAccounts(targets, g.accounts)
 
-/** Groupes à proposer : groupe que je peux viser et qui a au moins un compte sur un réseau à mots-clés. */
 export function keywordGroups<G extends GroupRef>(targets: Targets, groups: readonly G[]): G[] {
   const allowed = new Set(targets?.groups ?? [])
   return groups.filter(g => allowed.has(g.id) && keywordMembers(targets, g).length > 0)
 }
 
-/** Réseaux à mots-clés d'une sélection (comptes « plateforme:id » et groupes choisis), sans doublon. */
 export function selectionPlatforms(targets: Targets, accountKeys: readonly string[], groups: readonly GroupRef[]): string[] {
   const all = [...accountKeys.map(platformOfKey), ...groups.flatMap(g => g.accounts.map(a => a.platform))]
   return [...new Set(all)].filter(p => isKeywordPlatform(targets, p))
 }
 
-/** Déclencheurs proposables pour ces réseaux : ceux d'au moins un d'entre eux. */
 export function keywordTriggers(targets: Targets, platforms: readonly string[]): KeywordTrigger[] {
   const offered = new Set(platforms.flatMap(p => platformTriggers(targets, p)))
   return KEYWORD_TRIGGERS.filter(t => offered.has(t))
 }
 
-/** Déclencheurs d'une règle lue (absents : DEFAULT_KEYWORD_TRIGGERS ; codes inconnus de ce front écartés). */
+/** Codes inconnus de ce front écartés. */
 export const ruleTriggers = (triggers: readonly string[] | null | undefined): KeywordTrigger[] =>
   (triggers ?? DEFAULT_KEYWORD_TRIGGERS).filter(isTrigger)
 
-/** Déclencheurs choisis encore possibles avec ces réseaux (un compte retiré peut emporter le sien). */
+/** Un compte retiré peut emporter son déclencheur. */
 export const effectiveTriggers = (targets: Targets, platforms: readonly string[], chosen: readonly string[]): KeywordTrigger[] =>
   keywordTriggers(targets, platforms).filter(t => chosen.includes(t))
 
-/** Textes à écrire pour ces réseaux et ces déclencheurs : un canal seul possible pour un réseau est exigé ; plusieurs
- *  canaux possibles demandent au moins l'un d'eux. */
+/** Un canal seul possible pour un réseau est exigé ; plusieurs canaux possibles demandent au moins l'un d'eux. */
 export function keywordTextNeeds(targets: Targets, platforms: readonly string[], triggers: readonly string[]): KeywordTextNeeds {
   const channels: Record<KeywordChannel, KeywordTextNeed> = { dm: 'unused', public: 'unused' }
   const anyOf: KeywordChannel[][] = []
@@ -113,7 +96,6 @@ export function keywordTextNeeds(targets: Targets, platforms: readonly string[],
   return { channels, anyOf }
 }
 
-/** Premier manque d'une règle à enregistrer, ou null. Textes vides ou blancs non comptés ; groupes : ceux choisis. */
 export function keywordRuleProblem(targets: Targets, rule: {
   accounts: readonly string[]; groups: readonly GroupRef[]; triggers: readonly string[]
   messages?: readonly string[]; public_replies?: readonly string[]
@@ -132,3 +114,23 @@ export function keywordRuleProblem(targets: Targets, rule: {
   if (needs.anyOf.some(set => !set.some(c => filled[c]))) return 'text_missing'
   return null
 }
+
+const PROBLEM_TEXT: Record<KeywordRuleProblem, string> = {
+  no_target: 'Choisissez les comptes ou les groupes où ce mot-clé s’applique.',
+  no_trigger: 'Choisissez ce qui déclenche la réponse : commentaires ou messages privés reçus.',
+  dm_missing: 'Écrivez le message privé.',
+  public_missing: 'Écrivez la réponse publique.',
+  text_missing: 'Écrivez le message privé ou la réponse publique.',
+}
+export const keywordProblemText = (code: KeywordRuleProblem, t: Translate): string => t(PROBLEM_TEXT[code])
+
+// Codes d'échec posés par le moteur ; une autre erreur est le message de la plateforme, affiché tel quel.
+const ERROR_TEXT: Record<string, string> = {
+  dm_window_closed: 'délai de réponse de la plateforme dépassé',
+  quota: 'plafond d’envois atteint',
+  reconnect_required: 'compte à reconnecter',
+}
+export const keywordErrorText = (error: string | null | undefined, t: Translate): string =>
+  error && Object.hasOwn(ERROR_TEXT, error) ? t(ERROR_TEXT[error]) : error || t('Erreur')
+
+export const KEYWORD_TEXTS: readonly string[] = [...Object.values(PROBLEM_TEXT), ...Object.values(ERROR_TEXT), 'Erreur']

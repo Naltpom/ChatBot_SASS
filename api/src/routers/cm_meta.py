@@ -22,14 +22,13 @@ Webhook Messenger : GET/POST /facebook/webhook (X-Hub-Signature-256 avec META_AP
 
 Aucun jeton n'est jamais loggé ni renvoyé au navigateur.
 """
-import contextlib
 import hmac
 import json
 import logging
 import re
 import secrets
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
@@ -54,6 +53,7 @@ from src.services import cm_journeys
 from src.services import cm_meta_testers
 from src.services import cm_oauth
 from src.services import cm_service as cm
+from src.services import ig_live
 from src.services import facebook_service as fb
 from src.services import platforms
 from src.services import threads_service as th
@@ -519,11 +519,8 @@ def page_messages(payload: dict) -> list[dict]:
             sender = str((ev.get("sender") or {}).get("id") or "")
             if not page or not sender or sender == page:
                 continue
-            ts = ev.get("timestamp")
-            at = None
-            if isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0:
-                with contextlib.suppress(OverflowError, OSError, ValueError):
-                    at = datetime.fromtimestamp(ts / 1000, timezone.utc).replace(tzinfo=None)
+            iso = ig_live._meta_time(ev.get("timestamp"))
+            at = datetime.fromisoformat(iso) if iso else None
             out.append({"page_id": page, "sender_id": sender, "mid": str(msg["mid"]), "text": msg["text"], "at": at})
     return out
 
@@ -533,29 +530,20 @@ async def _page_dm_keywords(events: list[dict]) -> None:
     from src.services import cm_keywords
     received = utcnow()
     async with AsyncSessionLocal() as db:
-        rows = (await db.execute(select(FacebookPage.id, FacebookPage.page_id).where(
-            FacebookPage.page_id.in_({ev["page_id"] for ev in events}), FacebookPage.revoked_at.is_(None))
-            .order_by(FacebookPage.id))).all()
-        for ev in events:
-            for acc_id, page_id in rows:
-                if page_id != ev["page_id"]:
-                    continue
-                try:
-                    acc = await db.get(FacebookPage, acc_id)
-                    await cm_keywords.on_dm(db, "facebook", acc, ev["sender_id"], ev["text"], ev["mid"],
-                                            ev["at"] or received)
-                except Exception as e:  # noqa: BLE001
-                    with contextlib.suppress(Exception):
-                        await db.rollback()
-                    logger.info("Facebook : réponse par mot-clé à un message de la Page %s impossible (%s)", acc_id,
-                                type(e).__name__)
+        pages: dict[str, list[int]] = {}
+        for acc_id, page_id in (await db.execute(select(FacebookPage.id, FacebookPage.page_id).where(
+                FacebookPage.page_id.in_({ev["page_id"] for ev in events}), FacebookPage.revoked_at.is_(None))
+                .order_by(FacebookPage.id))).all():
+            pages.setdefault(page_id, []).append(acc_id)
+        await cm_keywords.on_dm_events(db, "facebook", [
+            (acc_id, ev["sender_id"], ev["text"], ev["mid"], ev["at"] or received)
+            for ev in events for acc_id in pages.get(ev["page_id"], [])])
 
 
 @public_router.post("/facebook/webhook")
 async def facebook_webhook(request: Request, background: BackgroundTasks):
     """Webhook Meta (Pages) : signature vérifiée ; messages -> signal « du nouveau » (pages ouvertes) et réponses par
     mot-clé, commentaires -> relecture des commentaires de la Page."""
-    from src.services import ig_live
     raw = await request.body()
     if not fb.signature_ok(raw, request.headers.get("x-hub-signature-256")):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Signature invalide")

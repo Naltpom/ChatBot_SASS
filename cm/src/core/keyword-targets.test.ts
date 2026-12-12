@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_IDS } from './platforms.ts'
 import {
-  effectiveTriggers, isKeywordPlatform, keywordAccounts, keywordCapableAccounts, keywordChannels, keywordGroups,
-  keywordMembers, keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers,
+  KEYWORD_TEXTS, effectiveTriggers, isKeywordPlatform, keywordAccounts, keywordCapableAccounts, keywordChannels,
+  keywordErrorText, keywordGroups, keywordMembers, keywordProblemText, keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers,
   selectionPlatforms, type KeywordTargets,
 } from './keyword-targets.ts'
 
@@ -102,4 +102,13 @@ test('ce qui est exigé pour enregistrer : une cible, puis un déclencheur possi
 test('aucun nom de réseau dans le module', () => {
   const src = readFileSync(new URL('./keyword-targets.ts', import.meta.url), 'utf8').toLowerCase()
   for (const p of PLATFORM_IDS) assert.ok(!new RegExp(`\\b${p}\\b`).test(src), p)
+})
+
+test('textes d’erreur : codes du moteur traduits, message de la plateforme tel quel', () => {
+  const t = (k: string) => `«${k}»`
+  assert.equal(keywordErrorText('quota', t), '«plafond d’envois atteint»')
+  assert.equal(keywordErrorText('Message refusé par Meta', t), 'Message refusé par Meta')
+  assert.equal(keywordErrorText('toString', t), 'toString')
+  assert.equal(keywordProblemText('no_target', t), '«Choisissez les comptes ou les groupes où ce mot-clé s’applique.»')
+  assert.ok(KEYWORD_TEXTS.includes('Écrivez la réponse publique.'))
 })

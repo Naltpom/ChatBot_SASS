@@ -244,8 +244,8 @@ def test_keyword_flags_match_methods(adapter):
     assert adapter.keyword_triggers == tuple(t for t, on in (("comment", comment), ("dm", dm)) if on)
     assert tuple(adapter.keyword_replies) == adapter.keyword_triggers
     if comment:
-        assert ("reply" in adapter.keyword_replies["comment"]) == _overrides(adapter, "reply_comment")
-        assert ("private_reply" in adapter.keyword_replies["comment"]) == _overrides(adapter, "private_reply")
+        assert ("public" in adapter.keyword_replies["comment"]) == _overrides(adapter, "reply_comment")
+        assert ("dm" in adapter.keyword_replies["comment"]) == _overrides(adapter, "private_reply")
     if dm:
         assert adapter.keyword_replies["dm"] == ("dm",)
     # Une réponse a sa fenêtre déclarée ; un message privé reçu suppose la messagerie de la boîte.
