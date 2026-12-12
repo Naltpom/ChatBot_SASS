@@ -187,7 +187,7 @@ async def test_push_settings(pg_session, cmenv):
         h = c.as_(a)
         t1 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         t2 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
-        r = await h.get("/api/cm/mobile/push", params={"refresh_token": t1})
+        r = await h.post("/api/cm/mobile/push/read", json={"refresh_token": t1})
         assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True},
                             "device_id": r.json()["device_id"], "receive": True}
         assert (await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": "nimporte"})).status_code == 400
@@ -196,7 +196,9 @@ async def test_push_settings(pg_session, cmenv):
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"published": False}})
         assert r.json()["prefs"] == {"published": False, "failed": True, "draft": True, "comments": False, "storage": True, "messages": True}
         # Réglage de la personne : le même sur son autre téléphone.
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
         assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": "inconnu"})).status_code == 401
         # Réglage par compte : seuls les comptes coupés sont gardés ; une clé inconnue est ignorée.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"instagram:9:messages": False, "x:1:y": False}})
         assert r.json()["prefs"]["instagram:9:messages"] is False and "x:1:y" not in r.json()["prefs"]
@@ -204,7 +206,7 @@ async def test_push_settings(pg_session, cmenv):
         assert "instagram:9:messages" not in r.json()["prefs"]
         # Même téléphone reconnecté : le jeton passe au nouvel appareil.
         await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH})
-        assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t1})).json()["enabled"] is False
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": t1})).json()["enabled"] is False
         # Couper les notifications.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": ""})
         assert r.json()["enabled"] is False

@@ -23,7 +23,9 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    /api/auth/2fa/step-up, rend `{session, expires_in}` avec la marque `mfa` pour une heure.
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
-4. `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
+4. `POST /push/read {refresh_token}` : réglages de notifications de ce téléphone, jeton dans le corps (jamais
+   dans l'adresse, écrite dans les journaux).
+   `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
    téléphone ; `receive` : « Recevoir ici » (le jeton est gardé quand on le coupe : réactivable d'ailleurs).
    `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
    personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
@@ -510,10 +512,20 @@ async def _push_out(db: AsyncSession, dev: CmMobileDevice) -> dict:
             "receive": dev.enabled}
 
 
+class PushReadIn(BaseModel):
+    refresh_token: str = Field(..., max_length=200)
+
+
+@router.post("/push/read")
+async def read_push(body: PushReadIn, db: AsyncSession = Depends(get_db)):
+    return await _push_out(db, await _device(db, body.refresh_token))
+
+
 @router.get("/push")
 async def get_push(refresh_token: str, db: AsyncSession = Depends(get_db)):
-    dev = await _device(db, refresh_token)
-    return await _push_out(db, dev)
+    """Versions de l'app qui lisent leurs réglages avec le jeton dans l'adresse : à retirer quand plus aucun
+    GET /api/cm/mobile/push n'apparaît dans les journaux d'accès."""
+    return await _push_out(db, await _device(db, refresh_token))
 
 
 @router.put("/push")
