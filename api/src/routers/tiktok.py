@@ -56,11 +56,7 @@ from src.services import tiktok_service as tt
 from src.services import cm_access
 from src.services import cm_oauth
 from src.services.cm_tenant import (  # importés d'ici par les autres routeurs
-    NOT_FOUND_SPACE,
     Tenant,
-    drawer as _drawer,
-    team_drawer as _team_drawer,
-    team_tenant as _team_tenant,
     tenant as _tenant,
     tenant_of as _tenant_of,
 )

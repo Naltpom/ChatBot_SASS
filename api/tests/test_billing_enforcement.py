@@ -18,12 +18,11 @@ Couvre :
 import pytest
 from fastapi import HTTPException
 
-from conftest import FakeSession, Obj
+from conftest import Obj
 from src.core.constants import (
     MODULE_AB,
     MODULE_ACTIONS,
     MODULE_AI,
-    MODULE_INBOX,
     MODULE_MCP,
     MODULE_RAG,
 )

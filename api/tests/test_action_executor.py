@@ -39,7 +39,6 @@ vraie persistance (commit + relecture), couverte sur Postgres jetable. Le reste
 import hashlib
 import hmac
 import json
-import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 

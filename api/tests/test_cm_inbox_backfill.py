@@ -24,7 +24,6 @@ from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th
 from src.services import youtube_service as yt
-from src.services.crypto import encrypt_secret
 
 from test_cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _user

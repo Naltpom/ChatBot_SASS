@@ -1,0 +1,9 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["F"]
+
+[lint.per-file-ignores]
+# Les fixtures pytest sont importées puis redéclarées en paramètre de test.
+"tests/**" = ["F811"]

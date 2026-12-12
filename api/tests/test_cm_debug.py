@@ -30,7 +30,6 @@ async def test_reattach_duplicate_reconnection_into_original_row(pg_session, cme
     """Reconnecté par erreur en double chez son propriétaire : la ligne d'origine reprend jetons et planning ; jamais
     la ligne d'une autre personne."""
     from datetime import timedelta
-    from sqlalchemy import select
     from src.core.time import utcnow
     from src.models.cm import CmPost, CmTarget, InstagramAccount
     from src.services.crypto import encrypt_secret

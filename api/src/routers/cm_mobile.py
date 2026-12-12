@@ -735,7 +735,6 @@ async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db), user: User
     if not memberships.is_admin(user, "cm"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     from datetime import timedelta as _td
-    from sqlalchemy import func
     from src.models.cm import CmPost
     weeks = max(1, min(weeks, 26))
     since = utcnow() - _td(weeks=weeks)

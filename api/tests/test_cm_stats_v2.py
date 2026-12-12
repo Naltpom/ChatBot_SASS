@@ -5,7 +5,6 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget, CmVideo

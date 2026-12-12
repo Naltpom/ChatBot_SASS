@@ -205,6 +205,11 @@ jobs:
           docker build -f api/Dockerfile.backup -t chatbot-db-backup-ci api
           docker run --rm chatbot-db-backup-ci python3 -m db_backup selftest
 
+      - name: Lint Python (ruff, api/ruff.toml)
+        if: matrix.shard == 0
+        working-directory: api
+        run: pipx run ruff==0.16.9 check src tests
+
       - name: pytest (vraie base Postgres, real_db forcé)
         working-directory: api
         # `python -m pytest` (et non `pytest`) : ajoute api/ à sys.path

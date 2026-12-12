@@ -47,7 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLED, CmDriveLink, CmPost, CmTarget
+from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys

@@ -28,7 +28,7 @@ from webauthn.helpers.structs import AuthenticatorTransport, PublicKeyCredential
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import get_current_user, require_verified_for_enrolment
+from src.core.security import require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
 from src.routers.twofa import (

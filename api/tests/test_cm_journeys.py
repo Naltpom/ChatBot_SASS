@@ -12,7 +12,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
-from src.models.cm import CmDriveLink, CmPost, CmTarget
+from src.models.cm import CmPost, CmTarget
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.tiktok import TikTokPost
 from src.models.user import User

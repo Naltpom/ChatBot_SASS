@@ -745,7 +745,7 @@ async def test_youtube_stats_sync(pg_session, cmenv, google, monkeypatch):
         return orig(req)
     monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
     u = await _user(pg_session, "a@t.dev")
-    yacc = await _yt_account(pg_session, owner=u)
+    await _yt_account(pg_session, owner=u)
     await pg_session.commit()
     await cm_jobs.sync_due(pg_session)
     stat = (await pg_session.execute(select(CmAccountStat))).scalar_one()

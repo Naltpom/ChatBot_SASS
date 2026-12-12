@@ -12,7 +12,7 @@ test et la finalisation sont les routes communes (routers/cm_journeys.py).
 - `GET  /discussion/comments` : les commentaires reçus sous la publication de test (relus par l'API, limité).
 - `PUT  /discussion/plan-notify {on}` : « Me prévenir » de la future offre de stockage au Go.
 """
-from typing import Literal, Optional, Union
+from typing import Literal, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
