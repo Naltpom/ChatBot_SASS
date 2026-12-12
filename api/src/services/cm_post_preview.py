@@ -44,6 +44,7 @@ from src.models.cm import (
 )
 from src.models.cm_podcast import CmPodcastEpisode
 from src.models.cm_post_preview import CmPostPreview
+from src.services.media_cmd import media_cmd
 from src.services import cm_media_store as store
 from src.services import cm_post_store
 from src.services import cm_service as cm
@@ -182,7 +183,8 @@ async def _frame_of(video: str, ms: int, scratch: list[str]) -> Optional[str]:
         out = _scratch(scratch, "jpg")
         try:
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-v", "error", "-y", "-ss", f"{at / 1000:.3f}", "-i", video, "-frames:v", "1", "-q:v", "3", out,
+                *media_cmd("ffmpeg", "-v", "error", "-y", "-ss", f"{at / 1000:.3f}", "-i", video, "-frames:v", "1",
+                           "-q:v", "3", out),
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         except OSError:
             return None
