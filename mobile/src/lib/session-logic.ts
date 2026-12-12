@@ -31,6 +31,17 @@ export function errorMessage(status: number, body: unknown): { message: string; 
   return { message, data }
 }
 
+/** Liaison par le navigateur autorisée, mais le retour automatique a échoué : l'API attend le code affiché par la
+ *  page (403 `pair_required`), ou en a reçu un faux (`pair_wrong`). */
+export function pairCodeAsked(e: unknown): boolean {
+  if (typeof e !== 'object' || e === null || !('data' in e)) return false
+  const data = e.data
+  return typeof data === 'object' && data !== null && 'code' in data && data.code === 'pair_required'
+}
+
+/** Code de liaison tel que tapé (minuscules, espaces, tiret) → 6 caractères de la page. */
+export const normalizePair = (raw: string): string => raw.replaceAll(/[\s-]/g, '').toUpperCase().slice(0, 6)
+
 /** base64url sans « = » (PKCE). */
 export function base64url(bytes: Uint8Array): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'

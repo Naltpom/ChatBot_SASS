@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { appReturnUrl, base64url, errorInfo, errorMessage, isChallenge, isPreviewBuild, normalizeSel, parseReturn, PREVIEW_APP_ID, selectionDrawer, sessionIsFresh } from './session-logic.ts'
+import { appReturnUrl, base64url, errorInfo, errorMessage, isChallenge, isPreviewBuild, normalizePair, normalizeSel, pairCodeAsked, parseReturn, PREVIEW_APP_ID, selectionDrawer, sessionIsFresh } from './session-logic.ts'
 
 test('base64url matches Node for every padding length', () => {
   for (let n = 0; n < 70; n++) {
@@ -141,4 +141,13 @@ test('lien de retour : schéma de la build installée, production par défaut', 
 test('préversion reconnue par son identifiant natif seulement', () => {
   assert.equal(isPreviewBuild(PREVIEW_APP_ID), true)
   for (const other of [undefined, null, '', 'fr.chapote.cm', 'host.exp.Exponent']) assert.equal(isPreviewBuild(other), false)
+})
+
+test('code de liaison : demandé par l’API, tapé avec espaces ou tiret', () => {
+  assert.equal(pairCodeAsked({ status: 403, data: { code: 'pair_required', message: 'x' } }), true)
+  assert.equal(pairCodeAsked({ status: 403, data: { code: 'pair_wrong', message: 'x' } }), false)
+  assert.equal(pairCodeAsked({ status: 404 }), false)
+  assert.equal(pairCodeAsked(null), false)
+  assert.equal(normalizePair(' k7p-2qx '), 'K7P2QX')
+  assert.equal(normalizePair('abc def ghi'), 'ABCDEF')
 })
