@@ -461,6 +461,9 @@ class Adapter(PlatformAdapter):
         token = await yt.valid_access_token(db, acc)
         await yt.reply_comment(token, c.parent_external_id or c.external_id, text or "")
 
+    def keyword_daily_max(self) -> Optional[int]:
+        return settings.YOUTUBE_KEYWORD_DAILY_REPLIES
+
     async def hide_comment(self, db, acc, c, hidden: bool) -> None:
         """Masquer (cm_inbox.act) : `yt.hold_comment(token, id)` ; réafficher (cm_inbox.unhide) : `hidden=False`."""
         if hidden:

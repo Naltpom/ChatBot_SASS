@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     # uploads per day » : 100 / jour pour tout le projet) ; le quota de 10 000
     # unités ne sert presque qu'aux lectures (constaté dans la console, 24/11/2026).
     YOUTUBE_DAILY_POSTS: int = 50
+    # Réponses par mot-clé aux commentaires YouTube, par 24 h pour toute l'instance : une réponse coûte 50 unités
+    # du quota de 10 000 par jour, partagé par tout le projet Google.
+    YOUTUBE_KEYWORD_DAILY_REPLIES: int = 50
     # cm : publications créées par espace et par 24 h glissantes (garde-fou ; comptées en base).
     CM_DAILY_POSTS: int = 150
     # cm : versions d'un Reel d'essai Instagram (montré d'abord aux non-abonnés), la principale comprise.
