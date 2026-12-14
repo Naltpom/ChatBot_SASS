@@ -5,17 +5,16 @@
 // de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la personne N).
 import { call } from './http'
 import { connexionDebut, connexionEchec } from './analytics'
-import type { CmRole, Group, GroupColor, Platform } from './api'
+import type { CmRole, Platform } from './api'
 import { oauthPath, platformDef } from '../core/platforms.ts'
 import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/types-sharing.ts'
+import type { GiveResult, LinkPreview, ManagedGroup } from '../core/types-sharing.ts'
+export type { GiveResult, LinkPreview, ManagedGroup }
 export type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe }
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 const enc = encodeURIComponent
-
-/** Groupe avec mes droits dessus : `can_share` = admin du groupe, `can_rename` = sa propriétaire. */
-export type ManagedGroup = Group & { org_id: number | null; my_role?: CmRole; can_share?: boolean; can_rename?: boolean }
 
 export const getSharingPeople = () => call<SharePerson[]>('/api/cm/sharing/people')
 export const setPersonRole = (email: string, role: CmRole, group_ids?: number[], keywords?: boolean) =>
@@ -28,10 +27,6 @@ export const getSharedWithMe = () => call<SharedWithMe[]>('/api/cm/sharing/share
 export const leaveShare = (org_id: number, group_id?: number) =>
   send<{ ok: boolean }>('POST', '/api/cm/sharing/leave', group_id != null ? { org_id, group_id } : { org_id })
 
-export interface GiveResult {
-  org_id: number | null; invited: boolean; group: { id: number; name: string; color: GroupColor | null; avatar_url?: string | null }
-  share: { id: number; status: ShareStatus; role: CmRole }
-}
 export const giveAccess = (body: GiveBody) => send<GiveResult>('POST', '/api/cm/sharing/give', body)
 
 export interface Share { id: number; group_id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: ShareStatus; keywords?: boolean }
@@ -42,11 +37,6 @@ export const putShare = (groupId: number, email: string, role: CmRole, keywords?
 export const removeShare = (groupId: number, shareId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${groupId}/shares/${shareId}`)
 export const resendShare = (groupId: number, shareId: number) => send<Share>('POST', `/api/cm/groups/${groupId}/shares/${shareId}/resend`)
 
-export interface LinkPreview {
-  group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string; accounts: number
-  group_avatar_url?: string | null; group_description?: string | null
-  owner: string | null; invited_by: string | null; expires_at: string; already_member?: boolean
-}
 export const previewInviteLink = (token: string) => call<LinkPreview>(`/api/cm/invite-links/${enc(token)}`)
 export const acceptInviteLink = (token: string) =>
   send<{ ok: boolean; group_id: number; group_name: string; org_id: number | null; role: CmRole }>('POST', `/api/cm/invite-links/${enc(token)}/accept`)

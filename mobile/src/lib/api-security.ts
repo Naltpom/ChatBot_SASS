@@ -2,6 +2,8 @@
 // Mêmes routes que le site (api/src/routers/auth.py, twofa.py), servies par chapote.fr (lib/route-logic.ts).
 import { call } from './http'
 import type { SessionRow, TrustedRow } from '../core/types-security.ts'
+import type { TwoFAStatus } from '../core/types-security.ts'
+export type { TwoFAStatus }
 export type { SessionRow, TrustedRow }
 
 const send = <T,>(method: string, path: string, body?: unknown) =>
@@ -13,9 +15,5 @@ export const revokeSession = (s: Pick<SessionRow, 'kind' | 'id'>) => send<{ ok: 
 export const revokeOtherSessions = () => send<{ ok: boolean; signed_out: number }>('POST', '/api/auth/sessions/revoke-others')
 export const revokeTrusted = (id: number) => send<{ ok: boolean }>('DELETE', `/api/auth/trusted-devices/${id}`)
 
-export interface TwoFAStatus {
-  totp_enabled: boolean; passkeys: { id: number; name: string | null; created_at: string | null; last_used_at: string | null }[]
-  recovery_remaining: number; required: boolean; enabled: boolean
-}
 export const get2fa = () => call<TwoFAStatus>('/api/auth/2fa/status')
 export const regenerateCodes = (code: string) => send<{ recovery_codes: string[] }>('POST', '/api/auth/2fa/recovery/regenerate', { code })

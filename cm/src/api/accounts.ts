@@ -1,15 +1,16 @@
 // Appels de la page Comptes et de la fiche compte (refonte « comptes ») : demandes de reprise d'un compte
 // relié ailleurs (api/src/routers/cm_account_requests.py) et droits du propriétaire sur un compte.
-import { call, type Account, type Platform } from '../api.ts'
+import { call, type Account } from '../api.ts'
 import { erasePath, networksAllPath } from '../core/api-paths.ts'
 import { splitNetworks, type TwitchAccountRow } from '../core/networks.ts'
 import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
 import type { ErasePosts, ErasePreview, EraseResult } from '../core/types-accounts.ts'
+import type { AccountRequest, RequestStatus } from '../core/types-accounts.ts'
+import type { ManagedAccount } from '../core/types-accounts.ts'
+export type { ManagedAccount }
+export type { AccountRequest, RequestStatus }
 export type { ErasePosts, ErasePreview, EraseResult }
 
-/** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
- *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
-export type ManagedAccount = Account & { can_manage?: boolean; can_reconnect?: boolean }
 export const canManage = (a: ManagedAccount) => a.can_manage ?? ((a.role || 'admin') === 'admin' && a.mine !== false)
 /** Reconnecter : le serveur dit si la connexion peut être relancée dans l'espace du compte (son administrateur). */
 export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage(a) || a.role === 'admin')
@@ -26,13 +27,6 @@ export const eraseCode = (a: AccRef) =>
 export const eraseAccount = (a: AccRef, body: { posts: ErasePosts; drive: boolean; ticket?: string; code?: string }) =>
   call<EraseResult>(erasePath(a), { method: 'POST', body: JSON.stringify(body) })
 
-export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired'
-export interface AccountRequest {
-  id: number; platform: Platform; account_id: number; account_name: string | null; message: string | null
-  status: RequestStatus; disputed: boolean; can_dispute: boolean; expires_at: string; created_at: string
-  /** Demandes reçues seulement : qui demande le compte. */
-  requester?: { name: string | null; email: string | null }
-}
 export interface AccountRequests { incoming: AccountRequest[]; outgoing: AccountRequest[] }
 
 const send = <T>(method: string, path: string, body?: unknown) =>

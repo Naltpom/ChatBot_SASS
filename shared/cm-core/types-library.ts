@@ -53,3 +53,11 @@ export interface VideoSheet {
   totals: { views: number | null; likes: number | null; comments: number | null; shares: number | null; saves: number | null }
   asset: Asset | null
 }
+
+export interface Proposal {
+  id: number; org_id?: number | null; status: 'open' | 'used' | 'dismissed'; title: string | null; caption: string | null
+  scheduled_at: string | null; when_from: 'path' | 'date' | null
+  accounts: { key: string; name: string | null; platform: Platform }[]; asset: Asset | null; created_at: string
+  /** Réglages par compte (« plateforme:id » → options de cible) ; origine : auto (dossier) ou assistant. */
+  options?: Record<string, Record<string, unknown>>; origin?: 'auto' | 'assistant'
+}

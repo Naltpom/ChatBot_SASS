@@ -1,4 +1,5 @@
 // FICHIER COPIÉ depuis shared/cm-core/types-admin.ts : ne le modifiez pas ici (node shared/sync.mjs).
+import type { McpAccess, McpFeatureState } from './mcp-access.ts'
 import type { Level } from './types-notifications.ts'
 import type { Platform } from './types.ts'
 
@@ -56,4 +57,129 @@ export interface QuotaRule { platform: string; kind: string; max_posts: number |
 export interface QuotaUsage {
   kind: string; used: number; used_kind: number; limit: number | null; source: 'personal' | 'global' | null
   rule: { platform: string; kind: string } | null; personal: number | null; ratio: number | null
+}
+
+/** Version à accepter (bandeau « Nos conditions évoluent »). */
+export type PendingLegal = Omit<LegalDoc, 'content' | 'upcoming'> & { id: number }
+
+export interface AdminDashboard {
+  notifications: { types: number; overridden: number }
+  legal: { kind: LegalKind; title: string; current: number | null; upcoming: number | null; draft: boolean }[]
+  changelog: { published: number; drafts: number; last: string | null }
+  stories: Record<StoryStatus, number>
+  /** Plateformes sans publication programmée (Administration → Diffusion). Absent : API plus ancienne. */
+  diffusion?: { manual: string[] }
+  /** Utilisateurs : inscrits, en liste d'attente, exceptions de fonctionnalités. Absent : API plus ancienne. */
+  users?: { total: number; waitlist: number; overrides: number }
+  /** « Notre vision » : réseaux de la feuille de route, dont ceux affichés sur /vision. Absent : API plus ancienne. */
+  vision?: { total: number; public: number }
+}
+
+export interface LegalVersionRow extends Omit<LegalDoc, 'upcoming'> {
+  id: number; content_en: string | null; summary_en: string | null; notify: boolean
+  audience?: number; accepted?: number
+  emails?: { total: number; sent: number; failed: number; done: boolean }
+}
+
+/** Un changement. `field` : champ modifié (title, story, details, area, status, priority), « comment », ou
+ *  « added »/« removed » pour un fichier. Story supprimée : `story_id` null, `story_ref` garde son numéro. */
+export interface StoryEvent {
+  id: number; story_id: number | null; story_ref: number; story_title: string | null; kind: StoryEventKind
+  field: string | null; old_value: string | null; new_value: string | null; actor: StoryActor; created_at: string
+}
+
+/** Fichier joint ; `url` : lecture réservée aux superadmins (jamais publique). */
+export interface StoryMedia {
+  id: number; story_id: number; comment_id: number | null; filename: string; content_type: string; kind: StoryMediaKind
+  size: number; caption: string | null; uploaded_by: StoryActor; url: string; created_at: string
+}
+
+/** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
+ *  (null = règle automatique `auto`). `kind` : `access` ouvre l'app elle-même. Brique de Chain (`brick.<clé>`) :
+ *  `group` = fournisseur, textes anglais. */
+export interface AdminFeature {
+  key: string; label: string; description: string; auto: string; default: boolean | null
+  users_on: number; users_off: number
+  app?: AppKey; kind?: 'access' | 'feature'
+  group?: string; label_en?: string | null; description_en?: string | null
+}
+
+export type FeatureSource = 'user' | 'default' | 'auto' | 'plan'
+
+export interface AdminUsers {
+  total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
+  /** Briques de Chain réglables comme des fonctionnalités. */
+  bricks?: AdminFeature[]
+  /** Membres, en liste d'attente, personnes avec exception. */
+  counts?: { total: number; waitlist: number; overrides: number }
+}
+
+/** Une app : son accès (null si l'app n'en a pas) et ses fonctionnalités (briques comprises pour Chain). */
+export interface ProfileApp { app: AppKey; access: ProfileFeature | null; features: ProfileFeature[] }
+
+export interface QuotaAccount {
+  platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
+  owner: { id: number; name: string; email: string } | null; personal_rules: boolean
+  kinds: QuotaUsage[]; max_ratio: number | null
+}
+
+export interface QuotaPlatform { platform: Platform; label: string; kinds: string[]; known_limit: KnownLimit | null }
+
+export interface AdminQuotas extends QuotaSettings {
+  accounts: { total: number; offset: number; limit: number; items: QuotaAccount[] }
+}
+
+/** Une version publiée, telle que la lit tout le monde (contenu en Markdown, dans la langue du site). */
+export interface LegalDoc {
+  kind: LegalKind; version: number; title: string; content: string; summary: string | null
+  published_at: string; effective_at: string; in_force: boolean; requires_acceptance: boolean; url: string
+  upcoming: { version: number; effective_at: string; url: string } | null
+}
+
+export type StoryEventKind = 'created' | 'status' | 'edited' | 'priority' | 'comment' | 'media' | 'deleted'
+
+export type StoryMediaKind = 'image' | 'svg' | 'pdf' | 'mermaid' | 'file'
+
+/** App du lanceur à laquelle appartient une fonctionnalité. */
+export type AppKey = 'content' | 'community' | 'clip' | 'chain'
+
+/** Une personne de cm (un compte Chapote, une adhésion par app). `is_superadmin` : admin de CM (plus celui de
+ *  chapote.fr) ; `owner` : propriétaire de la plateforme, admin de chaque app, rien ne se change ; `status` : null
+ *  sans adhésion. `overrides` : exceptions de fonctionnalités plus règles de quota personnelles. */
+export interface AdminUser {
+  id: number; email: string; name: string; avatar_url: string | null; created_at: string; last_login: string | null
+  is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
+  access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
+  owner?: boolean; role?: MemberRole; status?: MemberStatus | null
+  accounts?: { count: number; platforms: string[] }; overrides?: number; mcp_enabled?: boolean
+}
+
+/** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`) ;
+ *  `mcp` : son état au canal mcp (absent : serveur sans canal mcp). */
+export interface ProfileFeature extends FeatureState {
+  key: string; label: string; description: string; kind: 'access' | 'feature'; auto: string; default: boolean | null
+  group?: string; label_en?: string | null; description_en?: string | null; mcp?: McpFeatureState
+}
+
+/** Limite propre à la plateforme : `per` space = par espace, checked_on_send = vérifiée par la plateforme à l'envoi. */
+export interface KnownLimit { max: number | null; per: 'space' | 'checked_on_send' }
+
+export interface QuotaSettings {
+  kinds: string[]; platforms: QuotaPlatform[]; cm_daily_posts: { max: number; per: 'space' }
+  rules: QuotaRule[]; personal_rules: (QuotaRule & { user: { id: number; name: string; email: string } | null })[]
+}
+
+/** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
+export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
+
+export interface AdminLegal {
+  kind: LegalKind; title: string; url: string; current: number | null; upcoming: number | null
+  draft: LegalDraft | null; versions: LegalVersionRow[]
+}
+
+/** Story, ses commentaires, ses fichiers et son historique (chacun du plus ancien au plus récent). */
+export interface UserStoryDetail extends UserStory { comments: StoryComment[]; media: StoryMedia[]; history: StoryEvent[] }
+
+export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; mcp?: McpAccess
 }
