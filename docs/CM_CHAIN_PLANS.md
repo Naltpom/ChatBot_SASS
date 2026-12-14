@@ -32,7 +32,6 @@ Service `cm_plans` ; chaque refus est une `PlanError` (`status`, `code`, `messag
 | `update(db, plan_id, …)` | champs absents gardés, `limits` donné remplace toutes les limites ; 404 `plan_not_found`, 409 `plan_code_taken` |
 | `delete(db, plan_id)` | 404 `plan_not_found` ; 409 `plan_in_use` tant qu'une personne l'a |
 | `assign(db, user_id, plan_id, by_id)` | attribue (remplace le précédent), `None` retire ; 404 `user_not_found` ou `plan_not_found` |
-| `plan_of(db, user, cache)` | plan de la personne (copie : id, code, libellé, briques, limites) ou None |
 | `limit_of(db, user_id, key, cache)` | limite `key` de son plan ; None = sans limite ou sans plan |
 
 Le plan est lu une seule fois par `cache` (dict partagé le temps d'une requête ou d'un passage), le même que celui de

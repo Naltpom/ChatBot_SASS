@@ -779,15 +779,6 @@ _cache: dict[int, tuple[float, dict]] = {}
 _verrous: dict[int, asyncio.Lock] = {}
 
 
-def clear_cache() -> None:
-    """Oublie les résultats gardés (tests)."""
-    _cache.clear()
-    _verrous.clear()
-    _clarity_cache.clear()
-    _clarity_appels.update(jour=None, n=0)
-    _gsc_jeton.clear()
-
-
 session_factory = AsyncSessionLocal
 
 

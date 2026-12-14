@@ -181,13 +181,6 @@ async def assign(db: AsyncSession, user_id: int, plan_id: Optional[int], by_id: 
         raise _not_found() from e
 
 
-async def plan_of(db: AsyncSession, user, cache: Optional[dict] = None) -> Optional[cm_features.UserPlan]:
-    uid = getattr(user, "id", None)
-    if uid is None:
-        return None
-    return await cm_features.user_plan(db, uid, cache)
-
-
 async def limit_of(db: AsyncSession, user_id: int, key: str, cache: Optional[dict] = None) -> Optional[int]:
     if key not in LIMITS:
         raise ValueError(f"cm_plans : limite inconnue {key!r}")

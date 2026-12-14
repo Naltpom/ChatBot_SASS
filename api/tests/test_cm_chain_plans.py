@@ -20,7 +20,7 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm_chain import CmChainRule, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
-from src.services import (cm_bricks, cm_chain, cm_chain_engine, cm_chain_limits, cm_chain_runner, cm_plans, cm_tenant,
+from src.services import (cm_bricks, cm_chain, cm_chain_engine, cm_chain_limits, cm_chain_runner, cm_features, cm_plans, cm_tenant,
                           rate_limit)
 from src.services.bricks import chain as chain_bricks
 
@@ -69,7 +69,7 @@ async def test_sixth_rule_is_refused_then_allowed_again_after_a_deletion(pg_sess
             await cm_chain.create_rule(db, user, tenant, title="6", definition=definition, via=via)
         assert e.value.status_code == 403
         assert e.value.detail["code"] == "plan_limit" and e.value.detail["limit"] == 5 and e.value.detail["message"]
-    plan = await cm_plans.plan_of(db, user)
+    plan = await cm_features.user_plan(db, user.id)
     await cm_plans.update(db, plan.id, limits={"chain_rules": 3})
     assert len(await cm_chain.list_rules(db, tenant)) == 5                   # au-delà du plafond : gardées
     await cm_chain.update_rule(db, user, tenant, rules[0].id, title="renommée")
