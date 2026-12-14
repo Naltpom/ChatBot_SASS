@@ -20,7 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_CANCELLED, CmPost, CmRefKey, CmTarget
 from src.models.user import User
-from src.routers.cm import _account_by_slug, _editable_post, _ref_setter
+from src.services.cm_post_access import _ref_setter
+from src.services.cm_post_access import _editable_post
+from src.services.cm_posts import _account_by_slug
 from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_paging as paging

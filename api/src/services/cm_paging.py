@@ -136,3 +136,31 @@ def like(q: Optional[str]) -> Optional[str]:
 def escape_like(s: str) -> str:
     """Texte pris au pied de la lettre dans un LIKE (avec escape « \\ »)."""
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _decode_cursor(cursor: Optional[str]) -> int:
+    if not cursor:
+        return 0
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
+        kind, _, value = raw.partition(":")
+        if kind != "o":
+            raise ValueError
+        offset = int(value)
+        if offset < 0 or offset > 100_000:
+            raise ValueError
+        return offset
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Curseur de pagination invalide.")
+
+
+def _encode_cursor(offset: int) -> str:
+    return base64.urlsafe_b64encode(f"o:{offset}".encode()).decode().rstrip("=")
+
+
+def _page(response: Response, rows: list, offset: int, limit: int) -> list:
+    """`rows` lus avec limit + 1 : coupe à `limit` et pose X-Next-Cursor s'il en reste."""
+    if len(rows) > limit:
+        response.headers["X-Next-Cursor"] = _encode_cursor(offset + limit)
+        return rows[:limit]
+    return rows

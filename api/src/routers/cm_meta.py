@@ -1,6 +1,6 @@
 """cm.chapote.fr — Threads et Pages Facebook (app Meta « Chapote Publisher ») : connexion, déconnexion, rappels Meta.
 
-Mêmes règles que la connexion Instagram (routers/cm.py) : state signé à usage unique, un compte n'est connecté que
+Mêmes règles que la connexion Instagram (routers/cm_instagram.py) : state signé à usage unique, un compte n'est connecté que
 dans UN espace (cm_access.taken_elsewhere), ligne déconnectée réactivée à la reconnexion (historique, groupes et
 publications à venir repris), propriétaire = la personne qui a connecté (cm_access.set_connector).
 
@@ -71,7 +71,7 @@ public_router = APIRouter(prefix="/api/cm", tags=["cm-meta-callbacks"])
 STATE_TTL_SECONDS = 600
 SELECTION_TTL = timedelta(minutes=15)
 # Plateformes de l'app Meta « Chapote Publisher » servies ici (rappels Meta par personne Meta : `meta_user_attr`) :
-# Threads puis Facebook. Instagram (autre app Meta) est servi par routers/cm.py.
+# Threads puis Facebook. Instagram (autre app Meta) est servi par routers/cm_instagram.py.
 _META = tuple(a for a in platforms.ALL if a.meta_user_attr)
 # Façades (anciens dictionnaires) : {"threads": "threads_oauth", …} et {"threads": "Threads", …}.
 STATE_SCOPE = {a.name: a.oauth_state_scope for a in _META}
@@ -88,7 +88,7 @@ def _require(platform: str) -> None:
     cm_oauth.require_enabled(platforms.get(platform))
 
 
-_meta_http = cm_oauth.meta_http     # façade (même fonction que routers/cm._ig_http)
+_meta_http = cm_oauth.meta_http     # façade (même fonction que routers/cm_instagram._ig_http)
 
 
 class StartIn(BaseModel):

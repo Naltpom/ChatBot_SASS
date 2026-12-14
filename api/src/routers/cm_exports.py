@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.user import User
-from src.routers.cm import _latest_stats, _tenant
+from src.services.cm_account_stats import _latest_stats
+from src.services.cm_tenant import tenant as _tenant
 from src.services import cm_access
 from src.services import cm_exports
 from src.services import cm_service as cm

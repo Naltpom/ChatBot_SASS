@@ -25,7 +25,7 @@ async def require_lecteur_analytics(request: Request, db: AsyncSession = Depends
     given = cm_deps.bearer(request)
     if given is not None:
         user = await cm_deps.service_user(db, given)
-        # Comme les tickets de la routine (routers/cm.py, get_routine_superadmin) : admin de cm, ou le compte de service.
+        # Comme les tickets de la routine (routers/cm_routine_stories.py, get_routine_superadmin) : admin de cm, ou le compte de service.
         if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
         return user

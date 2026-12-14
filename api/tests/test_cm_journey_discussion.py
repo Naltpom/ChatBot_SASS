@@ -390,11 +390,11 @@ async def test_expired_discussion_is_closed_and_its_test_post_refused(pg_session
 async def test_refused_format_leaves_the_test_to_do(pg_session, disc, monkeypatch):
     from fastapi import HTTPException
 
-    from src.routers import cm as cm_router
+    from src.routers import cm_posts as cm_posts_router
 
     async def refuse(post_id, db, user):
         raise HTTPException(400, "Instagram : un Reel dure de 3 s à 15 min.")
-    monkeypatch.setattr(cm_router, "submit_post", refuse)
+    monkeypatch.setattr(cm_posts_router, "submit_post", refuse)
     async with Client(pg_session) as c:
         u, pid, acc = await _ready(c, pg_session)
         assert (await c.http.post("/api/cm/journeys/schedule", json=_target(acc))).status_code == 400

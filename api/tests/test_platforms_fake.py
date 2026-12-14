@@ -218,7 +218,7 @@ async def test_fake_platform_in_accounts_and_planning(pg_session, fake_table, cm
 
 
 def test_has_rights_policy_matches_rights_refused():
-    """`has_rights_policy` (routers/cm.update_post) suit la redéfinition de `rights_refused` (YouTube seul)."""
+    """`has_rights_policy` (routers/cm_posts.update_post) suit la redéfinition de `rights_refused` (YouTube seul)."""
     for a in platforms.ALL:
         assert a.has_rights_policy == (type(a).rights_refused is not base.PlatformAdapter.rights_refused), a.name
     assert [a.name for a in platforms.ALL if a.has_rights_policy] == ["youtube"]

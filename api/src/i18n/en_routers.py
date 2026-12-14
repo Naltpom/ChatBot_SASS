@@ -8,7 +8,7 @@ EN = {
     "Chaîne YouTube": "YouTube channel",
     "Compte Instagram": "Instagram account",
 
-    # ---- routers/cm.py
+    # ---- routeurs cm (routers/cm*.py)
     "Compte invalide.": "Invalid account.",
     "Compte introuvable": "Account not found",
     "Jeton de service cm non configuré": "cm service token not configured",

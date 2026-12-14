@@ -16,7 +16,7 @@ from sqlalchemy import select
 from src.services.crypto import encrypt_secret
 from src.core.time import utcnow
 from src.models.cm import POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmRemovedVideo, CmTarget, CmVideo, ThreadsAccount
-from src.routers import cm as cm_router
+from src.routers import cm_posts as cm_posts_router
 from src.services import cm_service as cm
 from src.services import threads_service as th
 
@@ -93,9 +93,9 @@ async def test_post_removed_by_person_keeps_its_ref(pg_session, cmenv, tiktok):
         h = c.as_(u)
         pid, _ = await _ready_post(h, tk.id, ref="kiwi/2026-12-02")
         assert (await h.delete(f"/api/cm/posts/{pid}")).json()["deleted"] is True
-    tenant = await cm_router._tenant(pg_session, u, None)
+    tenant = await cm_posts_router._tenant(pg_session, u, None)
     with pytest.raises(HTTPException) as e:
-        await cm_router._check_ref_free(pg_session, tenant, "kiwi/2026-12-02")
+        await cm_posts_router._check_ref_free(pg_session, tenant, "kiwi/2026-12-02")
     assert e.value.status_code == 409 and e.value.detail["post_id"] == pid
 
 

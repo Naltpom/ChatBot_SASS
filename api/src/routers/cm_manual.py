@@ -21,7 +21,8 @@ from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
-from src.routers.cm import PublishedIn, _get_target, _target_out, resolve_tiktok_link
+from src.services.cm_post_access import _get_target, _target_out, resolve_tiktok_link
+from src.services.cm_post_schemas import PublishedIn
 from src.services import cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launc
 BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX, T_MANUAL)   # MANUAL : à publier à la main (cm_diffusion)
 
 # Façades de compatibilité (lues par clé) : lien accepté et exemple par plateforme, depuis les adaptateurs
-# (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est routers.cm.TIKTOK_VIDEO_RE).
+# (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est services.cm_post_access.TIKTOK_VIDEO_RE).
 LINKS = {a.name: a.manual_link_re() for a in platforms.ALL if a.manual_link_re() is not None}
 EXAMPLE = {a.name: a.manual_link_example for a in platforms.ALL if a.manual_link_example}
 YT_ID = platforms.youtube.YT_ID
@@ -86,7 +87,7 @@ async def _checked_url(platform: str, raw: Optional[str]) -> Optional[str]:
     if url and rule is not None and not rule.match(url):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Lien non reconnu ({EXAMPLE.get(platform, 'https://…')}).")
     # Littéral gardé (contrat du registre, cm_manual:50) : seul TikTok a des liens courts (vm.tiktok.com/…) à
-    # résoudre, par routers.cm.resolve_tiktok_link.
+    # résoudre, par services.cm_post_access.resolve_tiktok_link.
     if url and platform == "tiktok" and "/video/" not in url:
         url = await resolve_tiktok_link(url) or url
     return url

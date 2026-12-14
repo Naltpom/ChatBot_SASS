@@ -31,6 +31,8 @@ from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_bricks, cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
+from src.routers import cm_accounts, cm_debug, cm_drafts, cm_groups, cm_instagram, cm_post_files, cm_post_uploads
+from src.routers import cm_posts, cm_routine, cm_routine_stories, cm_stats, cm_targets
 from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
 from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
@@ -400,6 +402,18 @@ app.include_router(tiktok_webhook.router)
 app.include_router(admin_tiktok.router)
 app.include_router(youtube.router)
 app.include_router(cm.router)
+app.include_router(cm_accounts.router)
+app.include_router(cm_stats.router)
+app.include_router(cm_groups.router)
+app.include_router(cm_instagram.router)
+app.include_router(cm_debug.router)
+app.include_router(cm_posts.router)
+app.include_router(cm_post_uploads.router)
+app.include_router(cm_post_files.router)
+app.include_router(cm_drafts.router)
+app.include_router(cm_targets.router)
+app.include_router(cm_routine.router)
+app.include_router(cm_routine_stories.router)
 app.include_router(cm_library.router)
 # Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
 app.include_router(cm_flags_router.router)

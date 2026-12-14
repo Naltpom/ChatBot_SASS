@@ -1017,7 +1017,7 @@ async def _drop_target(db: AsyncSession, drawer: tuple, *, account: Optional[str
 
 
 async def drop_group(db: AsyncSession, g: CmGroup) -> None:
-    """Groupe supprimé (routers/cm.delete_group, cm_account_data._drop_group) : il sort des étiquettes de son tiroir.
+    """Groupe supprimé (routers/cm_groups.delete_group, cm_account_data._drop_group) : il sort des étiquettes de son tiroir.
     Ne valide pas."""
     await _drop_target(db, row_drawer(g), group=g.id)
 

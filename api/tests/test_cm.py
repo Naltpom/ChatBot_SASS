@@ -769,9 +769,9 @@ async def test_youtube_stats_sync(pg_session, cmenv, google, monkeypatch):
 async def test_refresh_button_reports_failures_instead_of_500(pg_session, cmenv, google, monkeypatch):
     """Bouton Actualiser : une plateforme en erreur, injoignable ou un jeton refusé donnent un relevé en
     erreur (et « à reconnecter »), jamais un 500 (le rollback expirait le compte relu ensuite)."""
-    from src.routers import cm as cm_router
-    monkeypatch.setattr(cm_router.sync_limiter, "check", lambda *_a, **_k: _true())
-    monkeypatch.setattr(cm_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
+    from src.routers import cm_accounts as cm_accounts_router
+    monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
+    monkeypatch.setattr(cm_accounts_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
     orig = google.handler
     mode = {"v": "quota"}
 
@@ -814,10 +814,10 @@ async def _true():
 async def test_instagram_token_invalidated_by_meta(pg_session, cmenv, meta, monkeypatch):
     """Jeton invalidé par Meta (mot de passe changé…) : « à reconnecter », jeton effacé, et les tâches
     planifiées continuent avec les autres comptes (le rollback d'un compte expirait les suivants)."""
-    from src.routers import cm as cm_router
+    from src.routers import cm_accounts as cm_accounts_router
     from src.services import cm_inbox
-    monkeypatch.setattr(cm_router.sync_limiter, "check", lambda *_a, **_k: _true())
-    monkeypatch.setattr(cm_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
+    monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
+    monkeypatch.setattr(cm_accounts_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
     u = await _user(pg_session, "a@t.dev")
     dead = []
     for i in (1, 2):
@@ -870,8 +870,8 @@ async def test_tiktok_stats_wait_for_tiktok_approval(pg_session, cmenv, tiktok):
 @pytest.mark.asyncio
 async def test_tiktok_refresh_updates_name_and_photo(pg_session, cmenv, tiktok, monkeypatch):
     """Actualiser relit le nom et la photo TikTok, même sans les autorisations de statistiques."""
-    from src.routers import cm as cm_router
-    monkeypatch.setattr(cm_router.sync_limiter, "check", lambda *_a, **_k: _true())
+    from src.routers import cm_accounts as cm_accounts_router
+    monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
     u = await _user(pg_session, "a@t.dev")
     acc = await _tt_account(pg_session, owner=u)
     acc.display_name, acc.avatar_url = "ancien.nom", "https://p16.tiktok/expiree.jpg"

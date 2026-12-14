@@ -211,17 +211,17 @@ class PlatformAdapter(ABC):
     # "tiktok_oauth", "instagram_oauth"… (scope du state signé) ; vide : connexion sans OAuth (podcast : formulaire).
     oauth_state_scope: ClassVar[str] = ""
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
-    pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
+    pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm_post_files.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
     # Chiffres, vidéos et commentaires d'un compte déconnecté effacés au ménage horaire (YouTube : 7 jours au plus
     # après la révocation, règles des API) ; sinon gardés jusqu'à « Supprimer les données ».
     purges_data_on_disconnect: ClassVar[bool] = False
-    # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
+    # services/cm_account_stats.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
     # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
-    thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
+    thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm_post_files._chosen_ms)
     # Options du texte principal et du titre propre (None : pas de titre à part), reportées d'une cible aux autres
     # du même post par PATCH /targets/{id} `others` (cm_posts.common_changes) ; miroir de `textKey` de
     # shared/cm-core/platforms.ts.
@@ -261,7 +261,7 @@ class PlatformAdapter(ABC):
     # Rappels Meta, signature invalide (cm_oauth.signed_user) : 403 pour toutes les plateformes ; aucun adaptateur
     # ne le redéfinit aujourd'hui (point d'extension gardé, lu aussi par test_platforms_registry).
     signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN
-    # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
+    # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm_posts.update_post ne relit
     # le compte d'une cible que pour ces plateformes.
     has_rights_policy: ClassVar[bool] = False
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
@@ -364,7 +364,7 @@ class PlatformAdapter(ABC):
         return None
 
     def embed_url(self, video) -> Optional[str]:
-        """Lecteur intégré d'une vidéo relevée (routers/cm._embed). Défaut = l'ancienne branche « sinon » :
+        """Lecteur intégré d'une vidéo relevée (routers/cm_stats._embed). Défaut = l'ancienne branche « sinon » :
         lien Instagram reconnu dans `video.url` (s'applique aussi à Threads et Facebook, comme aujourd'hui)."""
         m = re.search(r"instagram\.com/(?:reel|reels|p)/([A-Za-z0-9_-]+)", video.url or "")
         return f"https://www.instagram.com/reel/{m.group(1)}/embed" if m else None

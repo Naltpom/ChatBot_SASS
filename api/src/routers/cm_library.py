@@ -1,6 +1,6 @@
 """cm.chapote.fr — bibliothèque : vidéos des dossiers Google Drive partagés avec le robot.
 
-Même authentification et mêmes règles de tenant que routers/cm.py (session ou jeton de la
+Même authentification et mêmes règles de tenant que routers/cm_posts.py (session ou jeton de la
 routine ; `org_id` absent = espace perso ; ressource d'un autre tenant = 404).
 
   GET    /api/cm/library/robot             adresse du robot à qui partager les dossiers
@@ -18,7 +18,7 @@ routine ; `org_id` absent = espace perso ; ressource d'un autre tenant = 404).
   POST   /api/cm/drive/oauth/start     -> adresse Google ; POST /api/cm/drive/oauth/exchange {code, state}
   DELETE /api/cm/drive/archive         déconnecter (les fichiers déjà archivés restent dans le Drive)
 
-Publier une vidéo de la bibliothèque : POST /api/cm/posts avec `asset_id` (routers/cm.py).
+Publier une vidéo de la bibliothèque : POST /api/cm/posts avec `asset_id` (routers/cm_posts.py).
 """
 import uuid
 from datetime import timedelta
@@ -38,7 +38,7 @@ from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmGroup, CmPost, CmProposal, CmSource
 from src.models.user import User
-from src.routers.cm import _same
+from src.services.cm_tenant import _same
 from src.services import cm_access
 from src.services import cm_archive
 from src.services import cm_service as cm
@@ -669,7 +669,7 @@ async def launch_proposal(proposal_id: int, body: LaunchIn, db: AsyncSession = D
     Le lien est signé par le serveur, lié au brouillon et à la personne, et ne vaut plus si le brouillon a changé ;
     la publication passe par exactement les mêmes vérifications qu'une publication faite à la main."""
     import hmac as _hmac
-    from src.routers.cm import PostIn, TargetIn, create_post
+    from src.routers.cm_posts import PostIn, TargetIn, create_post
     from src.services.cm_assistant_drafts import launch_sig
     p = await db.get(CmProposal, proposal_id)
     if p is None:

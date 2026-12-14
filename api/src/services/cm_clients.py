@@ -11,7 +11,7 @@ services/cm_push.py). À retirer quand la version minimale de l'app envoie X-Cha
 États de cible : une app installée qui n'annonce pas `X-Chapote-Statuses: PAUSED` reçoit une cible en pause
 (`PAUSED`) comme annulée (`CANCELLED`, même `fail_reason`), état qu'elle sait afficher (`status_out`).
 
-`capture` est appelé une fois par requête (dépendance routers/cm.capture_clients des routeurs cm) ; les routes
+`capture` est appelé une fois par requête (dépendance services/cm_deps.capture_clients des routeurs cm) ; les routes
 lisent ensuite `hidden()`.
 """
 from __future__ import annotations

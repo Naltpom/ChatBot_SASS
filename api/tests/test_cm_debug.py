@@ -8,7 +8,7 @@ from test_tiktok import Client, _user
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_debug_records_bad_state_and_lists_accounts(pg_session, cmenv, monkeypatch):
-    monkeypatch.setattr("src.routers.cm._require_ig", lambda: None)
+    monkeypatch.setattr("src.routers.cm_instagram._require_ig", lambda: None)
     u = await _user(pg_session, "a@t.dev")
     await _ig_api(pg_session, u)
     await pg_session.commit()

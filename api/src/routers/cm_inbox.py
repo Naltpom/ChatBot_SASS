@@ -45,7 +45,7 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmGroupAccount, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
-from src.routers.cm import _account_filter
+from src.services.cm_account_stats import _account_filter
 from src.services import cm_access
 from src.services import cm_service as cm
 from src.services import cm_flags

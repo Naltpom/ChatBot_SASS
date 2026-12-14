@@ -162,7 +162,7 @@ Deux sortes de tâches lancées par une route pontée :
   pontée ;
 - tâches de réponse de Starlette (`BackgroundTasks`) : elles tournent dans l'appel ponté, donc attendues par l'outil,
   au nom de la personne et au canal mcp. Une route appelable par le pont n'y met rien qui doive tourner pour le
-  serveur : la miniature d'une publication (`_preview_later` de `routers/cm.py`) passe par `spawn_background` quand
+  serveur : la miniature d'une publication (`_preview_later` de `services/cm_post_access.py`) passe par `spawn_background` quand
   une personne pontée est posée.
 
 ## Journal
