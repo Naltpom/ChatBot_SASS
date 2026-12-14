@@ -21,6 +21,7 @@ import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
 import { sectionPath } from '../guides/guides'
 import { getLang, t } from '../i18n'
 import { localPath } from '../public-links'
+import { useAfterHydration } from '../hydration'
 import '../landing.css'
 import '../fonctionnalites.css'
 
@@ -41,7 +42,10 @@ function noteDe(c: Case, x: VueClient): string | undefined {
 export default function Fonctionnalites() {
   const { launchStatus } = useSession()
   const beta = launchStatus ? !launchStatus.available : false
-  const [vue, setVue] = useState<VuePublique>(() => (typeof window !== 'undefined' && window.location.hash === '#finalisation' ? 'finalisation' : 'beta'))
+  const [choix, setVue] = useState<VuePublique | null>(null)
+  // Vue de l'adresse (#finalisation) lue après la reprise du HTML pré-rendu, qui montre la vue « Aujourd'hui ».
+  const deLAdresse = useAfterHydration((): VuePublique => (window.location.hash === '#finalisation' ? 'finalisation' : 'beta'), 'beta')
+  const vue = choix ?? deLAdresse
   useEffect(() => {
     // Même titre que le pré-rendu (scripts/prerender.mjs → META).
     document.title = t('Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook')

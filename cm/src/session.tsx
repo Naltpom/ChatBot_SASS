@@ -6,7 +6,7 @@
 import { ownerName } from './core/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
 import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './securite-logic'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
   logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
@@ -17,6 +17,7 @@ import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
 import { useChanged } from './hooks'
+import { isHydrating } from './hydration'
 
 const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
@@ -334,15 +335,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return ALL
   }, [account, byKey, pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
-  return (
-    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config,
-      configError: configUnavailable(configFailed, config), sessionError: meFailed && !me, spaces, org, groups,
-      picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
-      account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
-      identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll, expectSignOut }}>
-      {children}
-    </Ctx.Provider>
-  )
+  const value: SessionCtx = { me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config,
+    configError: configUnavailable(configFailed, config), sessionError: meFailed && !me, spaces, org, groups,
+    picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
+    account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
+    identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll, expectSignOut }
+  // Page pré-rendue en cours d'hydratation : la session lue arrive à la page en transition, après la reprise du HTML.
+  // Une mise à jour ordinaire ferait redessiner les parties pas encore hydratées (erreur React 421).
+  const hydrating = isHydrating()
+  const deferred = useDeferredValue(hydrating ? value : null)
+  return <Ctx.Provider value={hydrating ? deferred ?? value : value}>{children}</Ctx.Provider>
 }
 
 export function useSession(): SessionCtx {

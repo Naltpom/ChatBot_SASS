@@ -1,6 +1,6 @@
 // Demande de confirmation dans l'application, à la place de window.confirm (jamais de fenêtre du navigateur).
 //   if (!await confirmDialog({ message: t('Supprimer ce brouillon ?'), confirmLabel: t('Supprimer'), danger: true })) return
-// Rendue par <ConfirmHost />, monté une seule fois (main.tsx) ; même feuille que le reste du site (Sheet) :
+// Rendue par <ConfirmHost />, monté une seule fois (shell.tsx) ; même feuille que le reste du site (Sheet) :
 // role="alertdialog", focus sur « Annuler » (le bouton sans risque), Échap et clic à côté annulent, focus rendu
 // au bouton d'origine à la fermeture. Une nouvelle demande pendant qu'une autre est ouverte annule la première.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
