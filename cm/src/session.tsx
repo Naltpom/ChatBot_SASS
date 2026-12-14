@@ -17,6 +17,7 @@ import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
 import { useChanged } from './hooks'
+import { isHydrating } from './hydration'
 
 const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
@@ -341,15 +342,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll, expectSignOut }
   // Page pré-rendue en cours d'hydratation : la session lue arrive à la page en transition, après la reprise du HTML.
   // Une mise à jour ordinaire ferait redessiner les parties pas encore hydratées (erreur React 421).
-  const deferred = useDeferredValue(value)
-  const caughtUp = deferred.ready === ready && deferred.me === me
-  useEffect(() => { if (ready && caughtUp) hydrating = false }, [ready, caughtUp])
-  return <Ctx.Provider value={hydrating ? deferred : value}>{children}</Ctx.Provider>
+  const hydrating = isHydrating()
+  const deferred = useDeferredValue(hydrating ? value : null)
+  return <Ctx.Provider value={hydrating ? deferred ?? value : value}>{children}</Ctx.Provider>
 }
-
-let hydrating = false
-/** Appelé juste avant hydrateRoot (main.tsx) : voir SessionProvider. */
-export function sessionDuringHydration() { hydrating = true }
 
 export function useSession(): SessionCtx {
   const c = useContext(Ctx)

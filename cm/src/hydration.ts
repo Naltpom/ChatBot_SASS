@@ -1,6 +1,6 @@
 // Hydratation des pages publiques pré-rendues (scripts/prerender.mjs) : le navigateur reprend le HTML du build au lieu
 // de le redessiner, à condition que son premier rendu soit exactement celui du build. Règles pures (testées :
-// hydration.test.ts), `AfterHydration` et `useIsoLayoutEffect`.
+// hydration.test.ts) et outils de rendu.
 import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import type { Lang } from './i18n/index.ts'
 import { pathLang } from './lang-path.ts'
@@ -35,12 +35,25 @@ export function legalFileAt(pathname: string, lang: Lang): string | null {
 
 const noSubscribe = () => () => {}
 
-/** Rendu seulement dans le navigateur, une fois la page reprise : ce qui dépend du navigateur (stockage, préférences
- *  d'affichage) ou n'existe pas dans le HTML pré-rendu. Composant à part : son rendu ne touche pas la coque, dont les
- *  parties pas encore hydratées seraient redessinées. */
+/** `server` au rendu du build et pendant l'hydratation (même HTML), `client()` ensuite : React redessine le composant
+ *  une fois la page reprise. Pour ce qui dépend du navigateur (adresse, préférences d'affichage, stockage). */
+export const useAfterHydration = <T>(client: () => T, server: T): T => useSyncExternalStore(noSubscribe, client, () => server)
+
+/** Rendu seulement dans le navigateur, une fois la page reprise : ce qui n'existe pas dans le HTML pré-rendu.
+ *  Composant à part : son rendu ne touche pas la coque, dont les parties pas encore hydratées seraient redessinées. */
 export function AfterHydration({ children }: { children: ReactNode }) {
-  return useSyncExternalStore(noSubscribe, () => true, () => false) ? children : null
+  return useAfterHydration(() => true, false) ? children : null
 }
 
 /** useLayoutEffect dans le navigateur ; useEffect (sans effet, sans avertissement) au rendu du build. */
 export const useIsoLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
+
+let ending: (() => void) | null = null
+/** Vrai de hydrateRoot (main.tsx) jusqu'à la page hydratée (shell.tsx, `endHydration`). */
+export const isHydrating = (): boolean => ending !== null
+export function startHydration(onEnd: () => void) { ending = onEnd }
+export function endHydration() {
+  const end = ending
+  ending = null
+  end?.()
+}

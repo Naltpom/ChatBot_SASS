@@ -3,16 +3,16 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import { SessionProvider, sessionDuringHydration } from './session'
+import { SessionProvider } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance } from './palette'
-import { followPath, getLang, loadEn } from './i18n'
+import { followPath, getLang, loadEn, pinBuildSettings } from './i18n'
 import { queryLang } from './public-pages'
 import { isGuidePath } from './guides/guides'
 import { initAnalytics } from './analytics'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 import { APP_BASE, openAddress } from './app-base'
-import { canHydrate, legalFileAt } from './hydration'
+import { canHydrate, legalFileAt, startHydration } from './hydration'
 import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
@@ -63,7 +63,8 @@ async function mount() {
   if (en && start.zone === 'site' && canHydrate(root.getAttribute('data-prerender'), pathname, search, getLang())) {
     const ready = await Promise.all([preloadSitePage(pathname), loadShownText(pathname)]).then(([page]) => page, () => false)
     if (ready) {
-      sessionDuringHydration()
+      pinBuildSettings(true)
+      startHydration(() => pinBuildSettings(false))
       hydrateRoot(root, app)
       return
     }

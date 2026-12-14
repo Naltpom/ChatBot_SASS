@@ -26,7 +26,7 @@ import { setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
 import { consentWindowAllowed } from './consent-logic'
 import { safeNextPath } from './next-path'
-import { AfterHydration, useIsoLayoutEffect } from './hydration'
+import { AfterHydration, endHydration, useAfterHydration, useIsoLayoutEffect } from './hydration'
 import { zoneExit, type Zone } from './app-base'
 
 
@@ -57,6 +57,9 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
   let preloaded: ComponentType<P> | null = null
   function Page(props: P) {
     const [Ready] = useState(() => preloaded)
+    // Page hydratée : fin de l'hydratation (réglages réels), puis un nouveau rendu de la page avec eux.
+    useIsoLayoutEffect(() => { if (Ready) endHydration() }, [Ready])
+    useAfterHydration(() => true, false)
     return Ready ? <Ready {...props} /> : <Lazy {...props} />
   }
   Page.preload = async () => { preloaded = (await load()).default }
@@ -100,9 +103,9 @@ const Guide = lazyPage(async () => {
 })
 const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
 const Contact = lazyPage(() => import('./pages/Contact'))
-// Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
+// Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration.
 const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
-// Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration (user story 62).
+// Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration.
 const Vision = lazyPage(() => import('./pages/Vision'))
 // Page publique « Connecteur MCP » (pré-rendue) : le MCP utilisateur expliqué, liste des outils comprise.
 const ConnecteurMcp = lazyPage(() => import('./pages/ConnecteurMcp'))
@@ -499,7 +502,7 @@ function Pages({ me, ready, zone }: { me: boolean; ready: boolean; zone: Zone })
             <Route path={`${CLIP_ROOT}/:id`} element={<ClipMakerJob />} />
           </Route>
         </Route>
-        {/* Réglages : sommaire et rubriques (pages/Settings.tsx ; les anciennes ancres sont redirigées). */}
+        {/* Réglages : sommaire et rubriques (pages/Settings.tsx). */}
         <Route path="/reglages" element={<Settings />}>
           <Route index element={<SettingsHome />} />
           <Route path="compte" element={<Account />} />

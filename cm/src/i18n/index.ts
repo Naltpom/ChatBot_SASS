@@ -11,7 +11,8 @@
 import { getLang, type LangPref } from './lang-state.ts'
 
 export {
-  applyLang, followPath, getLang, locale, resolve, settingLang, showLang, systemLang, withLang, type Lang, type LangPref,
+  applyLang, followPath, getLang, locale, pinBuildSettings, resolve, settingLang, showLang, systemLang, withLang, type Lang,
+  type LangPref,
 } from './lang-state.ts'
 
 let EN: Record<string, string> | null = null
