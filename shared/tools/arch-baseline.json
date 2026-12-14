@@ -19,13 +19,9 @@
     "mobile/src/lib/store-update.tsx -> mobile/src/features/LegalBanner.tsx",
     "mobile/src/lib/store-update.tsx -> mobile/src/ui/kit.tsx",
     "mobile/src/lib/store-update.tsx -> mobile/src/ui/theme.tsx",
-    "mobile/src/lib/threads-kinds-i18n.test.ts -> mobile/src/features/planning/compose.ts",
-    "mobile/src/ui/ScopeBar.tsx -> mobile/src/features/accounts/logic.ts",
-    "mobile/src/ui/ScopeBar.tsx -> mobile/src/lib/api.ts",
-    "mobile/src/ui/ScopeBar.tsx -> mobile/src/lib/session.tsx"
+    "mobile/src/lib/threads-kinds-i18n.test.ts -> mobile/src/features/planning/compose.ts"
   ],
   "thickRoutes": [
-    "mobile/src/app/(tabs)/_layout.tsx",
     "mobile/src/app/+native-intent.tsx",
     "mobile/src/app/_layout.tsx"
   ]

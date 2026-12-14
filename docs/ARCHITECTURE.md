@@ -467,13 +467,15 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 7 — Socle et registre mobile
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `mobile/src/ui/ScopeBar.tsx` et `mobile/src/features/apps/Launcher.tsx` → `mobile/src/shell/`, `Gate` →
-  `shell/`, logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et manifestes,
-  `mobile/src/app/_layout.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
+  `mobile/src/shell/Gate.tsx`, `mobile/src/app/(tabs)/_layout.tsx` → `mobile/src/shell/TabsLayout.tsx` (la route
+  réexporte), logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et
+  `mobile/src/apps/*/manifest.ts` (écrans posés et onglets de chaque app), `mobile/src/apps/apps.test.ts`.
 - `ui/` n'importe plus `lib/session` ni `features/`.
-- Vérification : typecheck, tests ; sur un build du profil `preview` (`fr.chapote.cm`, seul à avoir les liens
-  vérifiés) : modales `new` et `post/[id]`, liens profonds, retour OAuth.
+- Vérification : typecheck, tests (mêmes 40 écrans posés, mêmes onglets dans le même ordre) ; sur un build du profil
+  `preview` (`fr.chapote.cm`, seul à avoir les liens vérifiés) : modales `new` et `post/[id]`, liens profonds,
+  retour OAuth.
 
 ### Étape 8 — Lanceur (US cm 42)
 

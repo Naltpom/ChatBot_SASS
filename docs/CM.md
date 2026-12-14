@@ -753,7 +753,7 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   Réglages…) garde l'app d'où l'on vient : sur le site, l'app affichée juste avant, sinon la dernière app choisie au
   lanceur ; dans l'app, la dernière app ouverte pendant la session. À défaut, l'app d'accueil : Content (Community en
   Community seul) : `launcherCurrentApp` de `shared/cm-core/socle/apps.ts`.
-- **Ordinateur** (`cm/src/components/Layout.tsx`, menus `cm/src/home-nav.ts`) : barre latérale = lanceur (le logo
+- **Ordinateur** (`cm/src/shell/Layout.tsx`, menus `cm/src/home-nav.ts`) : barre latérale = lanceur (le logo
   avec une seule app), menu de l'app ouverte, puis « Gérer » : Mes réseaux (● si un de mes comptes est à reconnecter)
   · Partage (nombre d'invitations) · Bibliothèque (si Content est disponible) · Podcasts. Menus : Content
   [+ Nouvelle publication] Planning · Stats · Brouillons (pastille : vidéos à valider et propositions du Drive) ;
@@ -764,12 +764,12 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **Téléphone, site** : en-tête = tuile de l'app ouverte ▾ (le logo avec une seule app ; flèche retour sur un détail,
   dont `/clip-maker/<id>` vers la liste des projets ; son libellé accessible nomme la page où elle mène, « Retour aux
   automatisations », « Retour aux commentaires », « Retour aux projets »…, ou dit « Retour » seul pour une destination
-  sans nom : `backLabel` de `cm/src/nav.ts`) · titre · cloche · avatar ; barre du bas = menu de l'app
+  sans nom : `backLabel` de `cm/src/shell/nav.ts`) · titre · cloche · avatar ; barre du bas = menu de l'app
   ouverte (Content : Planning · Stats · + · Brouillons). L'avatar ouvre la feuille « Moi » : Mes réseaux · Partage ·
   Bibliothèque (si Content) · Podcasts · Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin ;
   jamais Brouillons, qui est dans le menu de Content.
 - **App** (`mobile/src/app/(tabs)/_layout.tsx`, barres dans `mobile/src/lib/nav-logic.ts`, en-tête et feuille « Moi »
-  dans `mobile/src/ui/ScopeBar.tsx`) : en-tête = tuile ▾ · titre · cloche · avatar. Une barre du bas par app :
+  dans `mobile/src/shell/ScopeBar.tsx`) : en-tête = tuile ▾ · titre · cloche · avatar. Une barre du bas par app :
   - Content : Planning · Stats · + (Nouvelle publication) · Brouillons (pastille : vidéos à valider et propositions du
     Drive) · Assistant ;
   - Community : Boîte (pastille : non lus) · Mots-clés · Messages · Assistant ;
@@ -837,12 +837,12 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   la maison seule, sans lanceur.
 - **Lanceur** (dès deux apps, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone (site) et
   app, la tuile de l'app ouverte et sa flèche, à gauche du titre, ouvrent la feuille « Tes apps »
-  (`cm/src/components/Launcher.tsx`, `mobile/src/features/apps/Launcher.tsx`). Commentaires non lus : un point sur la
+  (`cm/src/shell/Launcher.tsx`, `mobile/src/shell/Launcher.tsx`). Commentaires non lus : un point sur la
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
   `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : onglet `/chain`). Dans l'app,
   changer d'app remplace l'app affichée sans rien empiler. Site : une seule garde pour les quatre apps
-  (`cm/src/shell.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/socle/apps.ts`) : une
+  (`cm/src/shell/Shell.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/socle/apps.ts`) : une
   adresse d'une app indisponible (Content ou Community retirée, `/chain` sans `apps.chain`, `/clip-maker` sans
   `apps.clip`) mène à l'accueil du site sans rester dans l'historique, qui ouvre une app disponible ; pages partagées
   (Mes réseaux, Partage, Bibliothèque, Réglages, Quoi de neuf, Administration) jamais gardées ; config pas encore lue :
