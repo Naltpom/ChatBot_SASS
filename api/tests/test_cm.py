@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from src.core.config import settings
@@ -225,7 +225,7 @@ async def test_oauth_from_cm_uses_declared_redirects(pg_session, tiktok, google,
         q = parse_qs(urlparse((await h.post("/api/tiktok/oauth/start", json={"app": "cm"})).json()["authorize_url"]).query)
         assert q["redirect_uri"] == [settings.TIKTOK_REDIRECT_URI]
         assert q["scope"] == [tt.SCOPES]        # rien de plus tant que TikTok n'a pas validé les statistiques
-        claims = jwt.get_unverified_claims(q["state"][0])
+        claims = jwt.decode(q["state"][0], options={"verify_signature": False})
         assert claims["app"] == "cm"             # lu par la page de chapote.fr pour renvoyer vers cm
         r = await h.post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": q["state"][0]})
         assert r.status_code == 200, r.text
@@ -247,7 +247,7 @@ async def test_oauth_from_cm_uses_declared_redirects(pg_session, tiktok, google,
         assert q["redirect_uri"] == ["https://cm.chapote.test/youtube/callback"]
         # Depuis l'Espace client : inchangé.
         q = parse_qs(urlparse((await h.post("/api/tiktok/oauth/start", json={})).json()["authorize_url"]).query)
-        assert q["redirect_uri"] == [settings.TIKTOK_REDIRECT_URI] and "app" in jwt.get_unverified_claims(q["state"][0])
+        assert q["redirect_uri"] == [settings.TIKTOK_REDIRECT_URI] and "app" in jwt.decode(q["state"][0], options={"verify_signature": False})
     monkeypatch.setattr(settings, "TIKTOK_EXTRA_SCOPES", "user.info.stats, video.list")
     assert tt.scopes() == f"{tt.SCOPES},user.info.stats,video.list"
 

@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
 import { publicConfig, type TwoFAChallenge } from '../lib/api'
 import { loadAppleSignIn, type AppleModule } from '../lib/apple'
-import { loginWithApple, loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
+import { finishBrowserLogin, loginWithApple, loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, PAIR_NEEDED, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
 import { nativeGoogleAvailable } from '../lib/google'
 import { useSession } from '../lib/session'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
@@ -59,6 +59,8 @@ export default function Login() {
   const [touched, setTouched] = useState({ email: false, password: false })
   const [challenge, setChallenge] = useState<TwoFAChallenge | null>(null)
   const [code, setCode] = useState('')
+  const [pairAsked, setPairAsked] = useState(false)
+  const [pair, setPair] = useState('')
   const [recovery, setRecovery] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
@@ -71,20 +73,25 @@ export default function Login() {
     signedIn(me)
   }
   const done2fa = (me: Parameters<typeof signedIn>[0]) => done(me, method.current, true)
+  const afterBrowser = (r: Awaited<ReturnType<typeof loginWithBrowser>>) => {
+    if (r === PAIR_NEEDED) setPairAsked(true)
+    else if (r) done(r, 'google')
+  }
   // Retour dans l'app après « Autoriser » (même si le lien de retour n'a pas marché, ou si l'app a redémarré).
   useEffect(() => {
-    const tryResume = () => { resumeBrowserLogin().then(me => { if (me) done(me, 'google') }).catch(() => {}) }
+    const tryResume = () => { resumeBrowserLogin().then(afterBrowser).catch(() => {}) }
     tryResume()
     const sub = AppState.addEventListener('change', s => { if (s === 'active') tryResume() })
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : done est recréé à chaque rendu, l'écoute du retour au premier plan reste posée
 
-  const compact = !!challenge || mode === 'email'
+  const compact = !!challenge || pairAsked || mode === 'email'
   const run = async (fn: () => Promise<void>) => {
     setError(null); setInfo(null)
     try { await fn() } catch (e) { setError(errorInfo(e).message || t('Connexion impossible')) }
   }
-  const viaBrowser = () => run(async () => { const me = await loginWithBrowser(); if (me) done(me, 'google') })
+  const viaBrowser = () => run(async () => { afterBrowser(await loginWithBrowser()) })
+  const viaPair = () => run(async () => { done(await finishBrowserLogin(pair), 'google') })
   // Google natif ; si Google refuse la configuration de l'app (DEVELOPER_ERROR, ex. signature pas encore
   // reconnue), on passe tout seul par la connexion dans le navigateur, qui marche toujours.
   const viaGoogle = nativeGoogleAvailable
@@ -93,7 +100,7 @@ export default function Login() {
         try { r = await loginWithGoogle() } catch (e) {
           const { code, message } = errorInfo(e)
           if (String(code ?? '').includes('DEVELOPER') || String(message ?? '').includes('DEVELOPER_ERROR') || code === 10 || code === '10') {
-            const me = await loginWithBrowser(); if (me) done(me, 'google'); return
+            afterBrowser(await loginWithBrowser()); return
           }
           throw e
         }
@@ -207,7 +214,15 @@ export default function Login() {
             : launchStatus && !launchStatus.available && !compact ? <Msg kind="info">{t('Bêta privée : créez votre compte pour réserver votre place. Les testeurs Android passent en premier.')}</Msg> : null}
           {error ? <Msg kind="err">{error}</Msg> : null}
           {info ? <Msg kind="ok">{info}</Msg> : null}
-          {challenge && canPasskey && !useCode ? (
+          {pairAsked && !challenge ? (
+            <>
+              <Txt bold size={22} accessibilityRole="header">{t('Code de la page de connexion')}</Txt>
+              <Txt muted>{t('Tapez le code de 6 caractères affiché par la page après « Autoriser ».')}</Txt>
+              <CodeInput value={pair} recovery placeholder="XXXXXX" label={t('Code de la page de connexion')} onChange={v => setPair(v.toUpperCase())} onSubmit={viaPair} />
+              <Button kind="primary" title={t('Valider')} onPress={viaPair} disabled={pair.trim().length < 6} />
+              <Button kind="ghost" title={t('Retour')} onPress={() => { setPairAsked(false); setPair('') }} />
+            </>
+          ) : challenge && canPasskey && !useCode ? (
             <>
               <Txt bold size={18}>{t('Confirmez avec votre empreinte')}</Txt>
               <Txt small muted>{t('Votre empreinte ou votre visage remplace le code à 6 chiffres.')}</Txt>
@@ -298,13 +313,13 @@ function AppleButton({ apple, onPress }: { apple: AppleModule; onPress: () => vo
 }
 
 /** Champ du code : grand, centré, chiffres espacés ; 6 chiffres pour le code de l'application. */
-function CodeInput({ value, recovery, onChange, onSubmit }: { value: string; recovery: boolean; onChange: (v: string) => void; onSubmit: () => void }) {
+function CodeInput({ value, recovery, placeholder, label, onChange, onSubmit }: { value: string; recovery: boolean; placeholder?: string; label?: string; onChange: (v: string) => void; onSubmit: () => void }) {
   const { c } = useTheme()
   return (
-    <TextInput value={value} autoFocus onSubmitEditing={onSubmit} accessibilityLabel={recovery ? t('Code de secours') : t('Code à 6 chiffres')}
+    <TextInput value={value} autoFocus onSubmitEditing={onSubmit} accessibilityLabel={label ?? (recovery ? t('Code de secours') : t('Code à 6 chiffres'))}
       onChangeText={v => onChange(recovery ? v : v.replaceAll(/\D/g, '').slice(0, 6))}
       keyboardType={recovery ? 'default' : 'number-pad'} textContentType="oneTimeCode" autoComplete="one-time-code" autoCapitalize="characters"
-      placeholder={recovery ? 'XXXX-XXXX' : '••••••'} placeholderTextColor={c.faint} maxLength={recovery ? 20 : 6}
+      placeholder={placeholder ?? (recovery ? 'XXXX-XXXX' : '••••••')} placeholderTextColor={c.faint} maxLength={recovery ? 20 : 6}
       style={{ height: 64, borderRadius: radius.md, borderWidth: 1.5, borderColor: value ? c.primary : c.borderStrong, backgroundColor: c.surface,
         color: c.text, fontSize: recovery ? 22 : 30, letterSpacing: recovery ? 2 : 12, textAlign: 'center', fontWeight: '700' }} />
   )

@@ -16,12 +16,20 @@ EN = {
     "Compte": "Account",
     "L'application Chapote CM pourra voir et gérer votre planning, vos comptes et vos commentaires, comme sur le site. Vous pourrez la déconnecter à tout moment.":
         "The Chapote CM app will be able to see and manage your schedule, accounts, and comments, just like on the website. You can disconnect it anytime.",
+    "N'autorisez que si vous venez de lancer la connexion depuis l'application Chapote CM, sur votre téléphone.":
+        "Only allow this if you just started signing in from the Chapote CM app, on your phone.",
     "Autoriser": "Allow",
     "C'est fait": "All set",
-    "Retour dans l'application… Si rien ne se passe, fermez cette page : l'application finit la connexion toute seule.":
-        "Taking you back to the app… If nothing happens, close this page: the app will finish signing in on its own.",
+    "Retour dans l'application… Si rien ne se passe, revenez dans l'application et tapez ce code :":
+        "Taking you back to the app… If nothing happens, go back to the app and enter this code:",
+    "Ne le donnez à personne : il relie un téléphone à votre compte.":
+        "Don't share it with anyone: it links a phone to your account.",
     "Ouvrir l'application": "Open the app",
     "Lien expiré": "Link expired",
+    "Relier un compte": "Connect an account",
+    "Compte Chapote": "Chapote account",
+    "Ne continuez que si vous venez de relier un compte depuis l'application Chapote CM, sur votre téléphone.":
+        "Only continue if you just started connecting an account from the Chapote CM app, on your phone.",
     "Revenez dans l'app Chapote CM et recommencez la connexion du compte.": "Go back to the Chapote CM app and connect the account again.",
     "Vérification anti-robot": "Anti-robot check",
 

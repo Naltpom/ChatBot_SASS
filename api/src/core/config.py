@@ -229,8 +229,8 @@ class Settings(BaseSettings):
     # Adresses qui ont toujours l'accès, même en maintenance (équipe, vérificateurs Meta / Google / TikTok),
     # séparées par des virgules.
     CM_ACCESS_EMAILS: str = ""
-    # Propriétaire de la plateforme : admin de chaque app (chapote.fr, cm, music, emails et les futures), quoi qu'il
-    # arrive (services/memberships.py ; en plus de users.is_platform_owner).
+    # Propriétaire de la plateforme : admin de chaque app (chapote.fr, cm, music, emails et les futures) une fois
+    # l'adresse confirmée (services/memberships.py ; en plus de users.is_platform_owner).
     PLATFORM_OWNER_EMAIL: str = "nathan.provost78990@gmail.com"
     # Lien d'inscription au test fermé Google Play (Play Console > Test fermé > « Rejoindre sur le Web »),
     # montré aux bêta-testeurs Android acceptés. Vide = « le lien arrive par e-mail ».
@@ -621,6 +621,8 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY/ENCRYPTION_KEY doivent être définies en production "
                 "(secret JWT par défaut ou clé de chiffrement absente)"
             )
+        if len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY doit faire au moins 32 caractères en production")
         # Stripe / facturation modulaire (spec §6.1, corrige A3/F4). Sortie du
         # « tout-ou-rien 5 vars » : billing_enabled() = SECRET && WEBHOOK. On
         # garde des garde-fous ciblés contre les configs semi-actives.

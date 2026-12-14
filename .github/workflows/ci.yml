@@ -200,6 +200,13 @@ jobs:
           sudo apt-get install -y -q postgresql-16 postgresql-16-pgvector
           pip install -r api/requirements.txt
 
+      # Un avis sans correctif bloque aussi : il s'écarte alors par --ignore-vuln <id>, avec sa raison.
+      - name: pip-audit (avis connus des dépendances de l'API)
+        if: matrix.shard == 0
+        run: |
+          pip install pip-audit
+          pip-audit -r api/requirements.txt
+
       - name: Image du service de copie de la base
         run: |
           docker build -f api/Dockerfile.backup -t chatbot-db-backup-ci api
@@ -672,6 +679,10 @@ jobs:
       - name: Dépendances
         working-directory: mobile
         run: npm ci --no-audit --no-fund
+
+      - name: Avis de sécurité des dépendances livrées (haut et critique)
+        working-directory: mobile
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Base du cliquet
         id: base

@@ -37,7 +37,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, Request, Response, status
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -195,7 +195,7 @@ def session_claims(request: Optional[Request]) -> Optional[dict]:
         return None
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     return payload if payload.get("scope") == "dashboard" else None
 
@@ -450,6 +450,21 @@ async def revoke_browser(db: AsyncSession, request: Request) -> int:
             n += 1
     await db.commit()
     return n
+
+
+async def revoke_api_grants(db: AsyncSession, user_id: int) -> None:
+    """Retire les accès donnés à des applications (extension WordPress, connecteurs MCP de cm et d'emails) : à
+    reprendre quand le mot de passe a pu être connu d'un autre (changement, réinitialisation, adoption par le
+    fournisseur SSO). Ne commite pas."""
+    from sqlalchemy import update
+
+    from src.models.emails import McpOAuthToken
+    from src.models.oauth import OAuthToken
+    now = utcnow()
+    await db.execute(update(OAuthToken).where(OAuthToken.user_id == user_id, OAuthToken.is_revoked.is_(False))
+                     .values(is_revoked=True, revoked_at=now))
+    await db.execute(update(McpOAuthToken).where(McpOAuthToken.user_id == user_id, McpOAuthToken.revoked_at.is_(None))
+                     .values(revoked_at=now))
 
 
 async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Request]) -> int:

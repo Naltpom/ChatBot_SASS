@@ -22,7 +22,7 @@ import time
 from typing import Any, Optional
 
 import httpx
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -172,16 +172,17 @@ async def verify_apple_id_token(token: str, raw_nonce: str) -> dict[str, Any]:
         raise AppleAuthError("Nonce manquant")
     try:
         kid = jwt.get_unverified_header(token).get("kid")
-    except (JWTError, AttributeError) as e:
+    except (jwt.PyJWTError, AttributeError) as e:
         raise AppleAuthError("Jeton Apple illisible") from e
     if not isinstance(kid, str) or not kid or len(kid) > KID_MAX_LEN:
         raise AppleAuthError("Jeton Apple sans identifiant de clé")
 
     jwk = await _key_for(kid)
     try:
-        # python-jose ne vérifie qu'une audience : la liste est contrôlée juste après.
-        claims = jwt.decode(token, jwk, algorithms=["RS256"], options={"verify_aud": False, "verify_at_hash": False})
-    except JWTError as e:
+        # L'audience reconnue est choisie juste après, parmi celles de la configuration.
+        claims = jwt.decode(token, jwt.PyJWK(jwk, algorithm="RS256").key, algorithms=["RS256"],
+                            options={"verify_aud": False})
+    except jwt.PyJWTError as e:
         raise AppleAuthError(f"Jeton Apple invalide ({e})") from e
 
     if claims.get("iss") != APPLE_ISS:

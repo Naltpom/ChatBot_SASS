@@ -12,6 +12,7 @@ from src.core.time import utcnow
 from src.models.cm import CmGroupAccount, CmPost, CmTarget, CmTransfer
 from src.models.tiktok import TikTokAccount
 from src.models.user import Invitation, Membership, Organization
+from src.routers.cm_team import TRANSFER_NEEDS_VERIFICATION
 
 from test_cm import _ig_routine, _tt_target, _send, cmenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _account, _org, _shared_group, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
@@ -182,6 +183,31 @@ async def test_transfer_to_someone_else_needs_acceptance(pg_session, cmenv, tikt
         assert (await pg_session.execute(select(CmTransfer))).scalar_one().status == "accepted"
         # Un compte d'un autre espace ne peut pas être transféré par quelqu'un d'extérieur.
         assert (await c.as_(a).post(f"/api/cm/accounts/tiktok/{acc.id}/transfer", json={"to_email": "a2@t.dev"})).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_transfer_needs_confirmed_address(pg_session, cmenv, tiktok):
+    a = await _user(pg_session, "a@t.dev")
+    squatter = await _user(pg_session, "b@t.dev", email_verified=False)
+    acc = await _account(pg_session, owner=a, open_id="oid-1")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(a).post(f"/api/cm/accounts/tiktok/{acc.id}/transfer", json={"to_email": "b@t.dev"})).status_code == 200
+        tr = (await c.as_(squatter).get("/api/cm/transfers")).json()["incoming"][0]
+        assert tr["needs_verification"] is True
+        for action, body in (("accept", {}), ("decline", None)):
+            r = await c.as_(squatter).post(f"/api/cm/transfers/{tr['id']}/{action}", json=body)
+            assert r.status_code == 403 and r.json()["detail"] == TRANSFER_NEEDS_VERIFICATION
+        await pg_session.refresh(acc)
+        assert acc.owner_user_id == a.id
+        assert (await pg_session.execute(select(CmTransfer))).scalar_one().status == "pending"
+        squatter.email_verified = True
+        await pg_session.commit()
+        assert (await c.as_(squatter).get("/api/cm/transfers")).json()["incoming"][0]["needs_verification"] is False
+        assert (await c.as_(squatter).post(f"/api/cm/transfers/{tr['id']}/accept", json={})).status_code == 200
+        await pg_session.refresh(acc)
+        assert acc.owner_user_id == squatter.id
 
 
 @pytest.mark.real_db

@@ -11,7 +11,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
@@ -339,7 +339,7 @@ async def test_new_account_joins_the_other_accounts(pg_session, cmenv, tiktok):
     async with Client(pg_session) as c:
         r = await c.as_(boss).post("/api/tiktok/oauth/start", json={"app": "cm", "org_id": org.id})
         assert r.status_code == 200, r.text
-        claims = jwt.get_unverified_claims(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0])
+        claims = jwt.decode(parse_qs(urlparse(r.json()["authorize_url"]).query)["state"][0], options={"verify_signature": False})
         assert claims["org"] is None                                                  # mon tiroir
         tiktok.open_id = "oid-new"
         r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, None, app="cm")})

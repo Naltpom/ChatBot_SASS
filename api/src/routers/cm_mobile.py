@@ -10,7 +10,9 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
       « Connecter l'application à <compte> ? ». Pas connecté sur le site : la page le dit, avec un lien
       vers cm.chapote.fr. « Autoriser » (formulaire, même site) renvoie vers l'app avec un code à usage
       unique de 3 minutes, lié au `challenge` (PKCE : sha256 du `verifier` gardé par l'app).
-      L'app l'échange : `POST /token {code, verifier, name, platform}`.
+      L'app l'échange : `POST /token {code, verifier, name, platform}`. Retour raté (page fermée, Expo Go) :
+      `POST /token/pending {verifier, pair}`, `pair` étant le code de 6 caractères affiché par la page après
+      « Autoriser » et tapé dans l'app. Un nouvel appareil relié déclenche l'alerte « Nouvelle connexion ».
    b. par le formulaire de l'app (`POST /api/auth/login`, cookie de la réponse), puis
       `POST /devices {name, platform}` avec ce cookie.
    Les deux rendent `{refresh_token, session, expires_in, user}`. `refresh_token` : longue durée,
@@ -23,7 +25,9 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    /api/auth/2fa/step-up, rend `{session, expires_in}` avec la marque `mfa` pour une heure.
 3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
    ses appareils (depuis le site ou l'app).
-4. `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
+4. `POST /push/read {refresh_token}` : réglages de notifications de ce téléphone, jeton dans le corps (jamais
+   dans l'adresse, écrite dans les journaux).
+   `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
    téléphone ; `receive` : « Recevoir ici » (le jeton est gardé quand on le coupe : réactivable d'ailleurs).
    `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
    personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
@@ -36,6 +40,7 @@ import base64
 import hashlib
 import hmac
 import html
+import json
 import re
 import secrets
 import time
@@ -46,7 +51,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -71,12 +76,20 @@ CODE_TTL = timedelta(minutes=3)
 SESSION_TTL = timedelta(hours=1)
 # Appareil gardé connecté tant que l'app est ouverte au moins une fois tous les 7 jours (prévenu la veille).
 IDLE_LIMIT = timedelta(days=7)
-# Schémas de retour acceptés : l'app de production, sa préversion installable à côté et Expo Go (développement).
-REDIRECT_RE = re.compile(r"^(chapotecm|chapotecmpreview|exp|exps)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$")
+# Schémas de retour acceptés : l'app de production et sa préversion installable à côté ; Expo Go (exp://) hors
+# production seulement, car n'importe quel projet Expo Go reçoit ce lien.
+_REDIRECT_TAIL = r"://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$"
+REDIRECT_RE = re.compile(r"^(chapotecm|chapotecmpreview)" + _REDIRECT_TAIL)
+DEV_REDIRECT_RE = re.compile(r"^(exp|exps)" + _REDIRECT_TAIL)
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 PUSH_RE = re.compile(r"^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$")
 
 code_store = SingleUseTokens("rl:cmmobcode:", int(CODE_TTL.total_seconds()))
+# Code de liaison affiché sur la page après « Autoriser », à taper dans l'app quand le retour automatique n'a pas
+# marché : celui qui a préparé le lien détient le verifier, mais ne voit pas l'écran de la personne.
+PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+PAIR_LEN = 6
+pair_limiter = RateLimiter("rl:cmmobpair:", 5, int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:cmmobconnect:", 30, 3600)
 token_limiter = RateLimiter("rl:cmmobtoken:", 60, 3600)
 refresh_limiter = RateLimiter("rl:cmmobrefresh:", 240, 3600)
@@ -88,11 +101,6 @@ def _hash(token: str) -> str:
 
 def _s256(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-
-
-def _client_ip(request: Request) -> str:
-    return (request.headers.get("x-forwarded-for") or "").split(",")[0].strip() or (
-        request.client.host if request.client else "?")
 
 
 def _session_token(user_id: int, device_id: int, mfa: bool = False) -> str:
@@ -184,7 +192,9 @@ def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang
 
 def _check_connect(redirect_uri: str, challenge: str, state: str) -> None:
     # fullmatch : avec match, « $ » accepterait aussi un saut de ligne final.
-    if not REDIRECT_RE.fullmatch(redirect_uri or "") or not CHALLENGE_RE.fullmatch(challenge or "") or len(state or "") > 200:
+    redirect_ok = REDIRECT_RE.fullmatch(redirect_uri or "") or (
+        not settings.is_production and DEV_REDIRECT_RE.fullmatch(redirect_uri or ""))
+    if not redirect_ok or not CHALLENGE_RE.fullmatch(challenge or "") or len(state or "") > 200:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien de connexion invalide : relancez la connexion depuis l'app.")
 
 
@@ -259,6 +269,8 @@ async def connect_page(request: Request, redirect_uri: str = "", challenge: str 
         '<div class="card"><p>' + _tx("Compte", lang) + f"</p><strong>{who}</strong></div>"
         "<p>" + _tx("L'application Chapote CM pourra voir et gérer votre planning, vos comptes et vos commentaires, "
                     "comme sur le site. Vous pourrez la déconnecter à tout moment.", lang) + "</p>"
+        "<p><strong>" + _tx("N'autorisez que si vous venez de lancer la connexion depuis l'application Chapote CM, "
+                            "sur votre téléphone.", lang) + "</strong></p>"
         f'<form method="post" action="connect">{fields}<button class="btn" type="submit">'
         + _tx("Autoriser", lang) + "</button></form>",
         lang=lang)
@@ -275,22 +287,25 @@ async def connect_confirm(request: Request, redirect_uri: str = Form(""), challe
     if not await connect_limiter.check(f"u:{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez dans une heure.")
     code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
-    await _pending_put(challenge, code)
+    pair = "".join(secrets.choice(PAIR_ALPHABET) for _ in range(PAIR_LEN))
+    await _pending_put(challenge, json.dumps({"code": code, "pair": pair}))
     sep = "&" if "?" in redirect_uri else "?"
     back = html.escape(redirect_uri + sep + urlencode({"code": code, "state": state}))
     # Lien (et rafraîchissement automatique) plutôt qu'une redirection : la CSP form-action du site
     # bloquerait la redirection vers chapotecm:// ou exp://.
     return _page(
         "<h1>" + _tx("C'est fait", lang) + "</h1><p>"
-        + _tx("Retour dans l'application… Si rien ne se passe, fermez cette page : "
-              "l'application finit la connexion toute seule.", lang) + "</p>"
+        + _tx("Retour dans l'application… Si rien ne se passe, revenez dans l'application et tapez ce code :", lang)
+        + f'</p><div class="card" style="text-align:center"><strong style="font-size:32px;letter-spacing:6px">{pair}'
+        + "</strong></div><p>"
+        + _tx("Ne le donnez à personne : il relie un téléphone à votre compte.", lang) + "</p>"
         + f'<a class="btn" href="{back}">' + _tx("Ouvrir l'application", lang) + "</a>",
         head=f'<meta http-equiv="refresh" content="0;url={back}">', lang=lang)
 
 
 # Le retour automatique dans l'app (lien chapotecm:// ou exp://) n'est pas fiable partout (Expo Go…) :
 # le code est aussi gardé 3 minutes sous le challenge, et l'app le reprend elle-même en prouvant qu'elle
-# détient le verifier (POST /token/pending), quand on revient dans l'app en fermant la page.
+# détient le verifier et le code de liaison affiché par la page (POST /token/pending).
 _PENDING_PREFIX = "rl:cmmobpend:"
 _pending_memory: dict[str, tuple[str, float]] = {}
 
@@ -311,17 +326,33 @@ async def _pending_put(challenge: str, code: str) -> None:
     _pending_memory[challenge] = (code, now + ttl)
 
 
-async def _pending_take(challenge: str) -> Optional[str]:
+async def _pending_get(challenge: str) -> Optional[dict]:
+    """{code, pair} gardé sous ce challenge, ou None."""
+    from src.services.rate_limit import _get_redis, _redis_failed
+    client = _get_redis()
+    raw = None
+    if client is not None:
+        try:
+            value = await client.get(_PENDING_PREFIX + challenge)
+            raw = value.decode() if isinstance(value, bytes) else value
+        except Exception as exc:
+            _redis_failed(exc)
+            client = None
+    if client is None:
+        value, exp = _pending_memory.get(challenge, (None, 0.0))
+        raw = value if value and exp > time.monotonic() else None
+    return json.loads(raw) if raw else None
+
+
+async def _pending_drop(challenge: str) -> None:
     from src.services.rate_limit import _get_redis, _redis_failed
     client = _get_redis()
     if client is not None:
         try:
-            value = await client.getdel(_PENDING_PREFIX + challenge)
-            return value.decode() if isinstance(value, bytes) else value
+            await client.delete(_PENDING_PREFIX + challenge)
         except Exception as exc:
             _redis_failed(exc)
-    code, exp = _pending_memory.pop(challenge, (None, 0.0))
-    return code if code and exp > time.monotonic() else None
+    _pending_memory.pop(challenge, None)
 
 
 class TokenIn(BaseModel):
@@ -333,12 +364,12 @@ class TokenIn(BaseModel):
 
 @router.post("/token")
 async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_db)):
-    if not await token_limiter.check(_client_ip(request)):
+    if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     invalid = HTTPException(status.HTTP_400_BAD_REQUEST, "Code de connexion invalide ou expiré : recommencez.")
     try:
         claims = jwt.decode(body.code, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise invalid
     if claims.get("scope") != CODE_SCOPE or not claims.get("jti"):
         raise invalid
@@ -349,24 +380,46 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
     user = await db.get(User, int(claims["sub"]))
     if user is None or not user.is_active:
         raise invalid
-    return await _new_device(db, user, body.name, body.platform)
+    out = await _new_device(db, user, body.name, body.platform)
+    from src.services import login_alerts
+    system = {"ios": "iPhone", "android": "Android"}.get(body.platform or "")
+    await login_alerts.notify_new_login(db, user, f"Application · {system}" if system else "Application", utcnow(),
+                                        ref=f"mobile-link:{claims['jti']}")
+    return out
 
 
 class PendingIn(BaseModel):
     verifier: str = Field(..., min_length=43, max_length=128)
+    pair: Optional[str] = Field(None, max_length=20)
     name: Optional[str] = Field(None, max_length=120)
     platform: Optional[str] = Field(None, max_length=20)
 
 
+PAIR_REQUIRED = "Tapez le code affiché sur la page de connexion."
+PAIR_WRONG = "Code incorrect : tapez celui affiché sur la page de connexion."
+
+
 @router.post("/token/pending")
 async def token_pending(body: PendingIn, request: Request, db: AsyncSession = Depends(get_db)):
-    """Après « Autoriser », si le retour automatique dans l'app n'a pas marché : 404 tant que rien n'est autorisé."""
-    if not await token_limiter.check(_client_ip(request)):
+    """Après « Autoriser », si le retour automatique dans l'app n'a pas marché : 404 tant que rien n'est autorisé ;
+    403 `pair_required` une fois autorisé, sans le code de la page ; 403 `pair_wrong` (5 essais, puis tout est à
+    recommencer)."""
+    if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
-    code = await _pending_take(_s256(body.verifier))
-    if not code:
+    challenge = _s256(body.verifier)
+    entry = await _pending_get(challenge)
+    if not entry:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas encore autorisé.")
-    return await token(TokenIn(code=code, verifier=body.verifier, name=body.name, platform=body.platform), request, db)
+    given = re.sub(r"[\s-]", "", body.pair or "").upper()
+    if not given:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "pair_required", "message": PAIR_REQUIRED})
+    if not secrets.compare_digest(given, entry["pair"]):
+        if not await pair_limiter.check(challenge):
+            await _pending_drop(challenge)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "pair_wrong", "message": PAIR_WRONG})
+    await _pending_drop(challenge)
+    return await token(TokenIn(code=entry["code"], verifier=body.verifier, name=body.name, platform=body.platform),
+                       request, db)
 
 
 class DeviceIn(BaseModel):
@@ -390,7 +443,7 @@ class RefreshIn(BaseModel):
 
 @router.post("/refresh")
 async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(get_db)):
-    if not await refresh_limiter.check(_client_ip(request)):
+    if not await refresh_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez plus tard.")
     dev = await _device(db, body.refresh_token)
     user = await db.get(User, dev.user_id)
@@ -515,10 +568,20 @@ async def _push_out(db: AsyncSession, dev: CmMobileDevice) -> dict:
             "receive": dev.enabled}
 
 
+class PushReadIn(BaseModel):
+    refresh_token: str = Field(..., max_length=200)
+
+
+@router.post("/push/read")
+async def read_push(body: PushReadIn, db: AsyncSession = Depends(get_db)):
+    return await _push_out(db, await _device(db, body.refresh_token))
+
+
 @router.get("/push")
 async def get_push(refresh_token: str, db: AsyncSession = Depends(get_db)):
-    dev = await _device(db, refresh_token)
-    return await _push_out(db, dev)
+    """Versions de l'app qui lisent leurs réglages avec le jeton dans l'adresse : à retirer quand plus aucun
+    GET /api/cm/mobile/push n'apparaît dans les journaux d'accès."""
+    return await _push_out(db, await _device(db, refresh_token))
 
 
 @router.put("/push")
@@ -569,6 +632,7 @@ WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur d
 # (accounts.google.com sert YouTube ET Google Drive) ; une plateforme ajoutée ne s'y ajoute jamais d'elle-même.
 WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com", "threads.com", "www.threads.com",
              "www.facebook.com", "id.twitch.tv")
+WEB_CONFIRM_COOKIE = "cm_web_link"
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
 
@@ -607,20 +671,40 @@ async def web_session(request: Request, t: str = "", db: AsyncSession = Depends(
                     400, lang=lang)
     try:
         claims = jwt.decode(t, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return invalid
     nxt = str(claims.get("next") or "")
     if claims.get("scope") != WEB_SCOPE or not claims.get("jti") or not _web_next_ok(nxt):
         return invalid
-    if not await web_store.claim(claims["jti"]):
-        return invalid
     user = await db.get(User, int(claims["sub"]))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or await web_store.is_used(claims["jti"]):
+        return invalid
+    # Le lien connecte ce navigateur au compte qui l'a demandé : envoyé par un tiers, il ferait relier le compte de la
+    # plateforme de la personne à ce compte-là. Une page nomme donc le compte d'abord ; « Continuer » ne marche que
+    # dans le navigateur qui l'a affichée (cookie SameSite=Strict), un lien « go=1 » envoyé tout fait n'y suffit pas.
+    proof = hashlib.sha256(f"{claims['jti']}:{settings.JWT_SECRET_KEY}".encode()).hexdigest()
+    if request.query_params.get("go") != "1" or not hmac.compare_digest(request.cookies.get(WEB_CONFIRM_COOKIE, ""),
+                                                                          proof):
+        who = html.escape(user.email or user.name or "")
+        go = html.escape("web-session?" + urlencode({"t": t, "go": "1"}))
+        page = _page(
+            "<h1>" + _tx("Relier un compte", lang) + "</h1>"
+            '<div class="card"><p>' + _tx("Compte Chapote", lang) + f"</p><strong>{who}</strong></div>"
+            "<p><strong>" + _tx("Ne continuez que si vous venez de relier un compte depuis l'application Chapote CM, "
+                                "sur votre téléphone.", lang) + "</strong></p>"
+            f'<a class="btn" href="{go}">' + _tx("Continuer", lang) + "</a>",
+            lang=lang)
+        page.set_cookie(WEB_CONFIRM_COOKIE, proof, max_age=int(WEB_TTL.total_seconds()),
+                        path="/api/cm/mobile/web-session", httponly=True, samesite="strict",
+                        secure=settings.is_production)
+        return page
+    if not await web_store.claim(claims["jti"]):
         return invalid
     resp = RedirectResponse(nxt, status_code=status.HTTP_303_SEE_OTHER,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     # Vraie session (listée, révocable), courte : ce navigateur ne sert qu'à finir la connexion du compte.
     await auth_sessions.open_session(db, user, request, resp, method="mobile_link", max_age=WEB_SESSION_TTL)
+    resp.delete_cookie(WEB_CONFIRM_COOKIE, path="/api/cm/mobile/web-session")
     return resp
 
 
@@ -729,11 +813,10 @@ async def put_identity(body: IdentityIn, db: AsyncSession = Depends(get_db), use
 # --------------------------------------------------------------------------
 
 @router.get("/metrics")
-async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db),
+                  user: User = Depends(memberships.require_admin("cm"))):
     """Par semaine d'inscription dans l'app (étape « Vos informations ») : inscrits, avec au moins une publication
     créée, revenus le 1er, le 3e et le 7e jour (ouverture de l'app ce jour-là)."""
-    if not memberships.is_admin(user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     from datetime import timedelta as _td
     from sqlalchemy import func
     from src.models.cm import CmPost
@@ -862,10 +945,9 @@ async def _mail_feedback(db: AsyncSession, user: User, text: str, versions: str 
 
 
 @router.get("/feedback")
-async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def list_feedback(limit: int = 100, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(memberships.require_admin("cm"))):
     """Dernières réponses (admins de cm)."""
-    if not memberships.is_admin(user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé à l'administration.")
     rows = (await db.execute(select(CmFeedback).order_by(CmFeedback.id.desc()).limit(max(1, min(limit, 500))))).scalars()
     return [{"context": f.context, "reason": f.reason, "text": f.text, "created_at": f.created_at.isoformat(),
              "platform": f.platform, "os": f.os, "app_version": f.app_version, "app_build": f.app_build,

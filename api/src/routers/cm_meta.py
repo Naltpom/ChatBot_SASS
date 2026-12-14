@@ -33,7 +33,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -277,7 +277,7 @@ async def facebook_connect_pages(body: PagesConnectIn, db: AsyncSession = Depend
     _require("facebook")
     try:
         c = jwt.decode(body.selection, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         c = {}
     if c.get("scope") != SELECTION_SCOPE or c.get("sub") != str(user.id) or not c.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choix des Pages expiré : relancez « Connecter une Page Facebook ».")

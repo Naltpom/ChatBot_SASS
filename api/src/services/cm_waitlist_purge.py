@@ -127,7 +127,7 @@ def _waiting_only() -> list[ColumnElement[bool]]:
     return [
         User.cm_access.is_(None), CmWaitlist.invited_at.is_(None), User.stripe_customer_id.is_(None),
         User.is_superadmin.is_(False), User.is_platform_owner.is_(False), User.totp_enabled.is_(False),
-        ~memberships.admin_filter("chapote"),
+        ~memberships.admin_filter("chapote"), func.lower(User.email) != memberships.owner_email(),
         waiting, ~elsewhere,
     ]
 
