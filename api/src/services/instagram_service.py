@@ -125,6 +125,8 @@ ERROR_MESSAGES = {
     "container_expired": "Instagram a abandonné le traitement de la vidéo. Relancez la publication.",
     "container_timeout": "Instagram n'a pas fini de traiter la vidéo dans l'heure. Relancez la publication.",
     "scope_missing": "Chapote n'a pas reçu l'autorisation de publier sur ce compte : reconnectez-le en acceptant toutes les autorisations.",
+    "trial_unavailable": "Instagram n'ouvre pas les Reels d'essai à ce compte : publiez la vidéo en Reel normal, "
+                         "ou en Reel d'essai vous-même dans l'app Instagram si le compte y a accès.",
     "access_denied": "Vous avez refusé l'accès : aucun compte n'a été connecté.",
     "network": "Instagram ne répond pas pour le moment. Réessayez dans quelques minutes.",
     # Meta refuse de lire le compte (erreur 100 « Unsupported … request ») : en phase de test, le compte

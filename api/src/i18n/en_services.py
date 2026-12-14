@@ -502,6 +502,10 @@ EN = {
         "Instagram didn't finish processing the video within an hour. Start the post again.",
     "Chapote n'a pas reçu l'autorisation de publier sur ce compte : reconnectez-le en acceptant toutes les autorisations.":
         "Chapote wasn't allowed to post to this account. Reconnect it and accept all permissions.",
+    "Instagram n'ouvre pas les Reels d'essai à ce compte : publiez la vidéo en Reel normal, "
+    "ou en Reel d'essai vous-même dans l'app Instagram si le compte y a accès.":
+        "Instagram doesn't offer trial Reels to this account. Post the video as a regular Reel, "
+        "or as a trial Reel yourself in the Instagram app if the account has access.",
     "Vous avez refusé l'accès : aucun compte n'a été connecté.": "You denied access. No account was connected.",
     "Instagram ne répond pas pour le moment. Réessayez dans quelques minutes.":
         "Instagram isn't responding right now. Try again in a few minutes.",
