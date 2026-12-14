@@ -271,7 +271,7 @@ async def test_cache_dix_minutes(monkeypatch):
     async def collecte(jours, maintenant=None):
         appels.append(jours)
         return {"n": len(appels)}
-    monkeypatch.setattr(ca, "collecte", collecte)
+    monkeypatch.setattr(ca, "collect", collecte)
     assert await ca.analytics(3) == {"n": 1}
     assert await ca.analytics(3) == {"n": 1}
     assert await ca.analytics(4) == {"n": 2}
