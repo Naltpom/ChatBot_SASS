@@ -67,7 +67,7 @@ changent, mettre à jour ces fichiers puis relancer le script.**
 
 ### Toutes les pages de cm (React)
 
-Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/main.tsx`
+Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell.tsx`
 (`Shell`), à côté des routes :
 
 ```tsx
@@ -249,7 +249,7 @@ Ne part jamais vers le bot ni vers l'IA :
 - les noms des comptes (@pseudo).
 
 Le composant ne lit ni la session ni le compte de l'utilisateur : il reçoit seulement le drapeau
-`signedIn` de `main.tsx`.
+`signedIn` de `shell.tsx`.
 Les consignes demandent au bot de ne jamais demander ni répéter une donnée personnelle.
 
 ## 7. App mobile (à copier dans l'autre conversation, aucune modification ici)

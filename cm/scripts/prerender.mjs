@@ -11,7 +11,8 @@
 //   dist/app.html              → la coquille vide d'origine, en noindex : repli de nginx pour toutes les autres adresses
 // Chaque page : <html lang>, <title>, description, lien canonique, hreflang, Open Graph, JSON-LD, CSS de la page
 // (manifeste de Vite) ; en-têtes calculés par src/prerender.tsx (PAGE_META).
-// Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
+// Dans le navigateur, main.tsx reprend ce contenu (hydrateRoot) quand son premier rendu est le même (même page, même
+// langue), sinon le remplace (createRoot).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -77,7 +78,7 @@ writeFileSync(join(dist, 'app.html'), replaceOnce(template, /\s*<\/head>/, `\n  
 for (const [route, page] of Object.entries(PAGES)) {
   const m = PAGE_META[route]
   if (!m) throw new Error(`prerender : pas de titre pour ${route}`)
-  const body = render(route)
+  const body = await render(route)
   if (body.length < 500) throw new Error(`prerender : ${route} presque vide (${body.length} caractères)`)
   // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
   const shown = m.faq?.length ? shownText(body) : ''
@@ -119,7 +120,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />`, 'meta description')
   html = replaceOnce(html, /\s*<\/head>/, `\n${head}\n  </head>`, "</head>")
   if (html.includes('name="robots"')) throw new Error(`prerender : ${route} porte une balise robots`)
-  html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root"><div data-prerender="${route}">${body}</div></div>`, '<div id="root">')
+  html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root" data-prerender="${route}">${body}</div>`, '<div id="root">')
   const out = route === '/' ? join(dist, 'index.html') : join(dist, route.slice(1), 'index.html')
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, html)

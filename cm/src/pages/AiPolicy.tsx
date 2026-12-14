@@ -1,7 +1,7 @@
 // Politique IA de l'Assistant Chapote CM (docs/CM_MCP.md, §3). Page publique ; le prestataire affiché est
 // celui réellement configuré sur le bot assistant (chapote.fr). Fonction éteinte : rien n'est proposé.
 import { useEffect, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
 import LegalFooter from '../components/LegalFooter'
@@ -18,6 +18,10 @@ const DETAILS: Record<string, string> = {
     + 'ce transfert est encadré par les clauses contractuelles types de la Commission européenne. Anthropic n’utilise pas ces '
     + 'données pour entraîner ses modèles et les supprime sous 30 jours (sauf contenu signalé comme contraire à ses règles '
     + 'd’usage, gardé jusqu’à 2 ans).',
+}
+
+const MARKDOWN: Components = {
+  a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
 }
 
 export default function AiPolicy() {
@@ -39,7 +43,7 @@ export default function AiPolicy() {
       <main className="legal" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
         {info && !info.enabled
           ? <><h1>{t('Politique IA')}</h1><p>{t('L’assistant sur vos données n’est pas encore proposé.')}</p></>
-          : <ReactMarkdown components={{ a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link> : <a href={href} target="_blank" rel="noreferrer">{children}</a> }}>{md}</ReactMarkdown>}
+          : <ReactMarkdown components={MARKDOWN}>{md}</ReactMarkdown>}
       </main>
       <LegalFooter />
     </div>

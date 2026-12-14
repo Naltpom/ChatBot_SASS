@@ -839,7 +839,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
   `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : onglet `/chain`). Dans l'app,
   changer d'app remplace l'app affichée sans rien empiler. Site : une seule garde pour les quatre apps
-  (`cm/src/main.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/apps.ts`) : une
+  (`cm/src/shell.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/apps.ts`) : une
   adresse d'une app indisponible (Content ou Community retirée, `/chain` sans `apps.chain`, `/clip-maker` sans
   `apps.clip`) mène à l'accueil du site sans rester dans l'historique, qui ouvre une app disponible ; pages partagées
   (Mes réseaux, Partage, Bibliothèque, Réglages, Quoi de neuf, Administration) jamais gardées ; config pas encore lue :

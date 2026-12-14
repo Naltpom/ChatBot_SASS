@@ -1,4 +1,4 @@
-// Portail des apps (/apps), plein écran : proposé à l'ouverture par l'accueil (main.tsx, `showPortal`). Choisir une app
+// Portail des apps (/apps), plein écran : proposé à l'ouverture par l'accueil (shell.tsx, `showPortal`). Choisir une app
 // l'ouvre et la retient comme dernière app ; toutes les apps disponibles sont alors notées comme vues.
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'

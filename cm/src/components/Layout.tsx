@@ -5,7 +5,7 @@
 // ouvre la feuille « Moi » (Mes réseaux, Partage, Bibliothèque, Réglages…).
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, Brouillons) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
-// L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
+// L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans shell.tsx).
 // À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from './Storage'

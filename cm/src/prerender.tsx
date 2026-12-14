@@ -1,34 +1,21 @@
 // Pré-rendu des pages publiques au build (scripts/prerender.mjs, `vite build --ssr src/prerender.tsx`).
 // Le HTML produit n'est que le contenu initial de <div id="root"> : Google et l'import d'URL de la base de
-// connaissances du chatbot (sans JavaScript) lisent ainsi le texte. Dans le navigateur, main.tsx garde
-// createRoot et remplace ce contenu (aucune hydratation). État rendu : visiteur non connecté, dans la langue de
-// l'adresse (lang-path.ts : anglais sous /en, français ailleurs) ; les effets ne tournent pas côté serveur (pas
-// d'appel à l'API, ni de document/window).
-import type { ReactElement } from 'react'
-import { renderToString } from 'react-dom/server'
-import { Route, Routes } from 'react-router-dom'
+// connaissances du chatbot (sans JavaScript) lisent ainsi le texte. Rendu : la coque du navigateur (shell.tsx) pour un
+// visiteur non connecté, dans la langue de l'adresse (lang-path.ts : anglais sous /en, français ailleurs) ; les effets
+// ne tournent pas côté serveur (pas d'appel à l'API, ni de document/window). Dans le navigateur, main.tsx hydrate ce
+// HTML quand son premier rendu est le même (hydration.ts).
+import { renderToReadableStream } from 'react-dom/server.browser'
 import { StaticRouter } from 'react-router-dom/server'
 import { SessionProvider } from './session'
-import Accueil from './pages/Accueil'
 import { FAQ } from './landing/faq'
-import Legal from './pages/Legal'
-import MentionsLegales from './pages/MentionsLegales'
-import AiPolicy from './pages/AiPolicy'
-import Contact from './pages/Contact'
-import Fonctionnalites from './pages/Fonctionnalites'
-import Vision from './pages/Vision'
-import ConnecteurMcp from './pages/ConnecteurMcp'
-import TypesPublication from './pages/TypesPublication'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
-import PlatformLegal from './pages/PlatformLegal'
-import { legalEnPath, legalPath, PLATFORM_LEGAL, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
-import Guide from './pages/Guide'
-import GuidesIndex from './pages/GuidesIndex'
-import { GUIDE_SECTIONS, guideFaq, guideFile, guideJsonLd, guideRoute, sectionJsonLd, servedIndexes } from './guides/guides'
+import { legalEnPath, legalPath, PLATFORM_LEGAL } from './legal/platform-legal'
+import { GUIDE_SECTIONS, guideFaq, guideFile, guideJsonLd, sectionJsonLd, servedIndexes } from './guides/guides'
 import { loadAllPageTexts, PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
-import { loadEn, t, withLang, type Lang } from './i18n'
+import { followPath, loadEn, t, withLang, type Lang } from './i18n'
+import { isSitePage, Shell } from './shell'
 import { loadAllLegalTexts } from './legal/texts'
 import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
 import { homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head'
@@ -40,36 +27,25 @@ const ENTRIES = publicEntries(GUIDE_PAGES)
 
 /** Route → page et modules sources (pour retrouver ses CSS et morceaux JS dans le manifeste de Vite) : celui de la
  *  page, et `also`, ceux qu'elle charge à la demande dès son affichage. */
-export const PAGES: Record<string, { el: () => ReactElement; src: string; also?: string[] }> = {
-  '/': { el: () => <Accueil />, src: 'src/pages/Accueil.tsx' },
-  '/privacy': { el: () => <Legal doc="privacy" />, src: 'src/pages/Legal.tsx' },
-  '/terms': { el: () => <Legal doc="terms" />, src: 'src/pages/Legal.tsx' },
-  '/mentions-legales': { el: () => <MentionsLegales />, src: 'src/pages/MentionsLegales.tsx' },
-  '/politique-ia': { el: () => <AiPolicy />, src: 'src/pages/AiPolicy.tsx' },
-  '/avis': { el: () => <Contact />, src: 'src/pages/Contact.tsx' },
+export const PAGES: Record<string, { src: string; also?: string[] }> = {
+  '/': { src: 'src/pages/Accueil.tsx' },
+  '/privacy': { src: 'src/pages/Legal.tsx' },
+  '/terms': { src: 'src/pages/Legal.tsx' },
+  '/mentions-legales': { src: 'src/pages/MentionsLegales.tsx' },
+  '/politique-ia': { src: 'src/pages/AiPolicy.tsx' },
+  '/avis': { src: 'src/pages/Contact.tsx' },
   // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
-  '/fonctionnalites': { el: () => <Fonctionnalites />, src: 'src/pages/Fonctionnalites.tsx' },
+  '/fonctionnalites': { src: 'src/pages/Fonctionnalites.tsx' },
   // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
-  '/vision': { el: () => <Vision />, src: 'src/pages/Vision.tsx' },
+  '/vision': { src: 'src/pages/Vision.tsx' },
   // Liste des outils complète (core/mcp-tools.ts), lue au build.
-  '/connecteur-mcp': { el: () => <ConnecteurMcp />, src: 'src/pages/ConnecteurMcp.tsx' },
+  '/connecteur-mcp': { src: 'src/pages/ConnecteurMcp.tsx' },
   // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
-  [POST_KINDS_PAGE]: { el: () => <TypesPublication />, src: 'src/pages/TypesPublication.tsx' },
-  // La page lit son réseau dans l'adresse (useParams) : rendue sous sa route.
-  ...Object.fromEntries(PLATFORM_LEGAL.flatMap(p => [[legalPath(p.slug), {
-    el: () => <Routes><Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} /></Routes>,
-    src: 'src/pages/PlatformLegal.tsx',
-  }], [legalEnPath(p.network), {
-    el: () => <Routes><Route path={PLATFORM_LEGAL_EN_ROUTE} element={<PlatformLegal route="en" />} /></Routes>,
-    src: 'src/pages/PlatformLegal.tsx',
-  }]])),
+  [POST_KINDS_PAGE]: { src: 'src/pages/TypesPublication.tsx' },
+  ...Object.fromEntries(PLATFORM_LEGAL.flatMap(p => [legalPath(p.slug), legalEnPath(p.network)].map(path => [path, { src: 'src/pages/PlatformLegal.tsx' }]))),
   // Guides et pages « alternative » : seulement celles dont le texte existe (guides/guide-texts.ts).
-  ...Object.fromEntries(GUIDE_INDEXES.map(x => [x.path, {
-    el: () => <GuidesIndex kind={x.kind} lang={x.lang} />,
-    src: 'src/pages/GuidesIndex.tsx',
-  }])),
+  ...Object.fromEntries(GUIDE_INDEXES.map(x => [x.path, { src: 'src/pages/GuidesIndex.tsx' }])),
   ...Object.fromEntries(GUIDE_PAGES.map(p => [p.path, {
-    el: () => <Routes><Route path={guideRoute(p.guide.kind, p.lang)} element={<Guide kind={p.guide.kind} lang={p.lang} />} /></Routes>,
     src: 'src/pages/Guide.tsx',
     also: [`src/guides/articles/${guideFile(p.guide, p.lang)}?raw`],
   }])),
@@ -136,12 +112,23 @@ export const SITEMAP_PATHS = ENTRIES.map(e => e.path)
 /** Langue d'une page pré-rendue : celle de son adresse, sinon le français. */
 export const pageLang = (url: string): Lang => pathLang(url) ?? 'fr'
 
-export function render(url: string): string {
-  const page = PAGES[url]
-  if (!page) throw new Error(`Pas de pré-rendu pour ${url}`)
-  return withLang(pageLang(url), () => renderToString(
+/** HTML de la page `url` : la coque du navigateur (shell.tsx) pour un visiteur, pages chargées à la demande comprises,
+ *  pour que le navigateur reprenne ce HTML tel quel (main.tsx, hydrateRoot). Les pages de l'app lisibles sans compte
+ *  (/avis) sont rendues dans leur zone : le navigateur les ouvre sous /app et ne les hydrate pas. */
+export async function render(url: string): Promise<string> {
+  if (!PAGES[url]) throw new Error(`Pas de pré-rendu pour ${url}`)
+  // Langue de la page pour tout le rendu, pages chargées à la demande comprises (rendues après coup) ; la coque la
+  // reprend de l'adresse.
+  followPath(url)
+  let failure: unknown = null
+  const stream = await renderToReadableStream(
     <SessionProvider>
-      <StaticRouter location={url}>{page.el()}</StaticRouter>
+      <StaticRouter location={url}><Shell zone={isSitePage(url) ? 'site' : 'app'} /></StaticRouter>
     </SessionProvider>,
-  ))
+    { onError: e => { failure ??= e } },
+  )
+  await stream.allReady
+  const html = await new Response(stream).text()
+  if (failure) throw failure
+  return html
 }
