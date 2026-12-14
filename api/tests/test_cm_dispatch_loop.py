@@ -127,7 +127,7 @@ async def test_load_with_the_worker_reserve(pg_session, pg_engine, monkeypatch):
 
     assert sorted(done) == sorted(ids) and sorted(fake.calls) == sorted(ids)
     assert fake.peak == n and max(fake.peak_by.values()) == 1
-    # 200 à la fois : 1000 × 3 / 200 = 15 s d'attente simulée ; 40 à la fois : au moins 75 s.
+    # 200 à la fois : 1000 × 3 / 200 = 15 s d'attente simulée.
     assert elapsed < 1000 * fake.latency / 100
 
 

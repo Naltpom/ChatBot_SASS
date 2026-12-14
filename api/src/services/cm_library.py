@@ -37,7 +37,7 @@ from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.platforms.base import release_connection
-from src.services.rate_limit import SingleUseTokens
+from src.services.rate_limit import Reservation
 from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
@@ -52,11 +52,12 @@ LINK_KEYS = ("lien", "permalink", "url", "media_id", "video_id")
 PUBLISHED = {"publiee", "publiée", "published", "publie", "publié"}
 PLANNED = {"prete", "prête", "programmee", "programmée", "planifiee", "planifiée", "scheduled", "ready"}
 PART_RE = re.compile(r"partie\s*(\d+)", re.I)
-# Téléchargement d'une vidéo de la bibliothèque réservé par publication, tous process confondus ; la réservation
-# expire seule si le process tombe pendant le téléchargement.
-FETCH_TTL = timedelta(minutes=30)
+# Téléchargement d'une vidéo de la bibliothèque réservé par publication, tous process confondus : prolongé tant que
+# le téléchargement avance, la réservation expire en FETCH_TTL si le process tombe.
+FETCH_TTL = timedelta(minutes=3)
+FETCH_RENEW_SECONDS = 60.0
 FETCH_WAIT_SECONDS = 2.0
-_fetching = SingleUseTokens("rl:cmmedia:", int(FETCH_TTL.total_seconds()))
+_fetching = Reservation("rl:cmmedia:", int(FETCH_TTL.total_seconds()))
 
 
 def infos_for(meta: Optional[dict], video_name: str) -> Optional[dict]:
@@ -525,21 +526,30 @@ async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
     """Télécharge la vidéo de la bibliothèque si la publication n'a pas encore son fichier. Une seule copie pour tous
     les comptes de la publication : un appel qui trouve le téléchargement réservé ailleurs attend qu'il finisse. Aucune
     connexion ni verrou tenu pendant le téléchargement."""
+    key, owner = str(post_id), uuid.uuid4().hex
     while True:
         post = (await db.execute(select(CmPost).where(CmPost.id == post_id)
                                  .execution_options(populate_existing=True))).scalar_one()
         if cm.has_file(post.media_path):
             await db.commit()
             return post
-        if await _fetching.claim(str(post_id)):
+        if await _fetching.claim(key, owner):
             break
         await release_connection(db)
-        while await _fetching.is_used(str(post_id)):
+        while await _fetching.is_held(key):
             await asyncio.sleep(FETCH_WAIT_SECONDS)
+    renewing = asyncio.create_task(_keep_reserved(key, owner))
     try:
         return await _fetch_media(db, post)
     finally:
-        await _fetching.release(str(post_id))
+        renewing.cancel()
+        await _fetching.release(key, owner)
+
+
+async def _keep_reserved(key: str, owner: str) -> None:
+    while True:
+        await asyncio.sleep(FETCH_RENEW_SECONDS)
+        await _fetching.renew(key, owner)
 
 
 async def _fetch_media(db: AsyncSession, post: CmPost) -> CmPost:
@@ -581,15 +591,15 @@ async def _download_cover(file_id: str) -> Optional[str]:
 
 
 async def _keep_media(db: AsyncSession, post_id: int, video: tuple, cover: Optional[str]) -> CmPost:
-    """Fichiers téléchargés rattachés à la publication sous verrou de ligne. Fichier déjà là (réservation expirée
-    pendant un long téléchargement) : la copie en trop est effacée."""
-    post = (await db.execute(select(CmPost).where(CmPost.id == post_id).with_for_update()
+    """Fichiers téléchargés rattachés à la publication, sous la réservation du téléchargement ; transaction close
+    avant leur envoi au magasin de médias. Fichier déjà là : la copie en trop est effacée."""
+    post = (await db.execute(select(CmPost).where(CmPost.id == post_id)
                              .execution_options(populate_existing=True))).scalar_one()
+    await release_connection(db)
     if cm.has_file(post.media_path):
         for path in (video[0], cover):
             if path:
                 _unlink(path)
-        await db.commit()
         return post
     if cover:
         if post.cover_path:

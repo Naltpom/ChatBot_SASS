@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import Optional
 import uuid
 from collections import defaultdict, deque
 
@@ -178,9 +179,6 @@ class _MemoryNonces:
         self._seen[key] = now + self.ttl
         return True
 
-    def release(self, key: str) -> None:
-        self._seen.pop(key, None)
-
     def _maybe_purge(self, now: float) -> None:
         if now - self._last_purge < self.ttl:
             return
@@ -246,14 +244,67 @@ class SingleUseTokens:
             _redis_failed(exc)
             return self._memory.claim(key)
 
-    async def release(self, key: str) -> None:
-        """Rend `key` avant son expiration (réservation d'une tâche finie)."""
-        self._memory.release(key)
+
+
+_OWNED_DELETE = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0"
+_OWNED_EXPIRE = ("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], ARGV[2]) end "
+                 "return 0")
+
+
+class Reservation:
+    """Réservation d'une tâche par clé, tous process confondus (Redis), au nom d'un `owner` : prolongée par son
+    détenteur tant qu'il travaille, rendue à la fin, expirée seule s'il tombe. Seul le détenteur la prolonge ou la
+    rend. Sans Redis : repli mémoire (un seul process)."""
+
+    def __init__(self, prefix: str, ttl_seconds: int):
+        self.prefix = prefix
+        self.ttl = ttl_seconds
+        self._memory: dict[str, tuple[str, float]] = {}
+
+    def _held_in_memory(self, key: str) -> Optional[str]:
+        held = self._memory.get(key)
+        return held[0] if held and held[1] > time.monotonic() else None
+
+    async def claim(self, key: str, owner: str) -> bool:
+        client = _get_redis()
+        if client is not None:
+            try:
+                return bool(await client.set(f"{self.prefix}{key}", owner, ex=self.ttl, nx=True))
+            except Exception as exc:
+                _redis_failed(exc)
+        if self._held_in_memory(key) is not None:
+            return False
+        self._memory[key] = (owner, time.monotonic() + self.ttl)
+        return True
+
+    async def is_held(self, key: str) -> bool:
+        client = _get_redis()
+        if client is not None:
+            try:
+                return bool(await client.exists(f"{self.prefix}{key}"))
+            except Exception as exc:
+                _redis_failed(exc)
+        return self._held_in_memory(key) is not None
+
+    async def renew(self, key: str, owner: str) -> None:
+        if self._held_in_memory(key) == owner:
+            self._memory[key] = (owner, time.monotonic() + self.ttl)
         client = _get_redis()
         if client is None:
             return
         try:
-            await client.delete(f"{self.prefix}{key}")
+            await client.eval(_OWNED_EXPIRE, 1, f"{self.prefix}{key}", owner, self.ttl)
+        except Exception as exc:
+            _redis_failed(exc)
+
+    async def release(self, key: str, owner: str) -> None:
+        if self._held_in_memory(key) == owner:
+            del self._memory[key]
+        client = _get_redis()
+        if client is None:
+            return
+        try:
+            await client.eval(_OWNED_DELETE, 1, f"{self.prefix}{key}", owner)
         except Exception as exc:
             _redis_failed(exc)
 

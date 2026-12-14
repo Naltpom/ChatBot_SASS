@@ -20,6 +20,7 @@ logger = logging.getLogger("src.worker")
 
 HEARTBEAT = Path("/tmp/worker-heartbeat")
 HEARTBEAT_SECONDS = 15
+POOL_TIMEOUT_SECONDS = 300
 
 
 async def _heartbeat() -> None:
@@ -33,13 +34,15 @@ async def _heartbeat() -> None:
 
 async def run() -> None:
     n = max(1, settings.CM_WORKER_DISPATCH_CONCURRENCY)
-    # Réserve des envois : CM_WORKER_DB_POOL + la connexion du verrou de passage + celle qui choisit les cibles.
+    # Réserve des envois : CM_WORKER_DB_POOL + la connexion du verrou de passage + celle qui choisit les cibles. Attente
+    # longue : un envoi qui vient de publier doit pouvoir écrire son résultat même au plus fort d'une vague.
     engine = create_async_engine(settings.DATABASE_URL, pool_size=max(1, settings.CM_WORKER_DB_POOL) + 2,
-                                 max_overflow=0)
+                                 max_overflow=0, pool_timeout=POOL_TIMEOUT_SECONDS)
     cm_jobs.configure_dispatch(n, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
     # Pool commun : ticks, notifications et envois TikTok / YouTube en tâche de fond (tiktok_jobs.launch,
     # youtube_jobs.launch).
-    shared = create_async_engine(settings.DATABASE_URL, pool_size=15, max_overflow=10)
+    shared = create_async_engine(settings.DATABASE_URL, pool_size=15, max_overflow=20,
+                                 pool_timeout=POOL_TIMEOUT_SECONDS)
     AsyncSessionLocal.configure(bind=shared)
     cm_bricks.discover()
     stopping = asyncio.Event()

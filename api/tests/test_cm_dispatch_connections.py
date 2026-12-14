@@ -1,7 +1,8 @@
 """cm.chapote.fr — envois sans connexion tenue pendant les appels aux plateformes : 20 envois simultanés d'un même
 adaptateur sur une réserve de 2 connexions (attente du pool d'1 s au plus) finissent tous ; la vidéo de la
 bibliothèque est téléchargée sans connexion, une seule fois pour deux envois simultanés. Plateformes et Drive simulés :
-aucun appel externe. La garde de toute la suite (conn_guard) vérifie aussi chaque appel.
+aucun appel externe. La garde de toute la suite (conn_guard) vérifie aussi chaque appel. La réservation du
+téléchargement reste à son détenteur tant qu'il la prolonge et expire s'il s'arrête.
 """
 import asyncio
 from datetime import timedelta
@@ -28,6 +29,7 @@ from src.models.cm import (
 from src.services import cm_jobs, cm_library
 from src.services import gdrive_service as gd
 from src.services import meta_graph
+from src.services.rate_limit import Reservation
 
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_cm_linkedin_posts import UPLOAD, _account, linkedin  # noqa: F401  (fixture)
@@ -184,3 +186,18 @@ async def test_library_video_downloaded_once_for_two_sends(pg_session, cmenv, sm
     assert len(slow_drive) == 1 and first == second
     await pg_session.refresh(post)
     assert post.media_path == first
+
+
+async def test_reservation_kept_by_its_owner_and_expired_when_it_stops():
+    r = Reservation("t:", 1)
+    assert await r.claim("post", "a") and not await r.claim("post", "b")
+    await r.release("post", "b")
+    assert await r.is_held("post")
+    await asyncio.sleep(0.6)
+    await r.renew("post", "a")
+    await asyncio.sleep(0.6)
+    assert await r.is_held("post")
+    await asyncio.sleep(0.5)
+    assert not await r.is_held("post") and await r.claim("post", "b")
+    await r.release("post", "b")
+    assert not await r.is_held("post")
