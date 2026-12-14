@@ -3,7 +3,7 @@ from src.cm.core.feature import ACCESS, Feature, everyone
 
 APP = CmApp(
     id="community", kind="app",
-    # flags avant inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
+    # flags en premier : POST /api/cm/comments/{id}/{action} d'inbox capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
     routers=(
         "src.routers.cm_flags:router", "src.routers.cm_inbox:router", "src.routers.cm_references:router",
         "src.routers.cm_meta:router", "src.routers.cm_meta:public_router",
