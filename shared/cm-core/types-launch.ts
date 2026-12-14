@@ -42,5 +42,5 @@ export interface BetaTiming {
 export type BetaNetwork = 'instagram' | 'tiktok' | 'youtube' | 'threads' | 'facebook'
 
 /** Chrono du questionnaire : temps actif (onglet visible) en tout et par écran, temps avant le premier geste, retours
- *  en arrière, pauses, modifications depuis le ticket. L'API le borne et le fige à la finalisation. */
+ *  en arrière, pauses, modifications après le ticket. L'API le borne et le fige à la finalisation. */
 export type BetaScreen = 'intro' | 'role' | 'accounts' | 'networks' | 'price' | 'tests' | 'message'
