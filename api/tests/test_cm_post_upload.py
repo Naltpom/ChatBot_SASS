@@ -23,7 +23,7 @@ from src.models.cm import POST_CANCELLED, POST_READY, T_DRAFT, T_FAILED, T_SCHED
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.routers import cm as cm_router
+from src.routers import cm_post_files as cm_post_files_router
 from src.services import cm_ai_connections, cm_features, cm_jobs, cm_post_upload
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
@@ -240,7 +240,7 @@ async def test_signed_part_refusals_write_nothing(pg_session, env):
         assert (await anon.put(url.replace("{index}", "99"), content=b"x")).status_code == 400
 
         exp = int(q["exp"])
-        dl_sig = cm_router._sign_download(pid, "video", exp)
+        dl_sig = cm_post_files_router._sign_download(pid, "video", exp)
         forged = {
             "altérée": _with(url, sig=("0" if q["sig"][0] != "0" else "1") + q["sig"][1:]),
             "autre personne": _with(url, uid=int(q["uid"]) + 1),

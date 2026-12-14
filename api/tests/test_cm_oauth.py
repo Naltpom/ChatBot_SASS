@@ -114,9 +114,9 @@ def test_meta_http_codes():
     assert cm_oauth.meta_http(err("x", 403)).status_code == 400
     assert cm_oauth.meta_http(err("x", 0)).status_code == 400
     assert cm_oauth.meta_http(err("x", 500)).detail == "x/500"
-    from src.routers import cm as cm_router
+    from src.routers import cm_instagram as cm_instagram_router
     from src.routers import cm_meta
-    assert cm_router._ig_http is cm_oauth.meta_http and cm_meta._meta_http is cm_oauth.meta_http
+    assert cm_instagram_router._ig_http is cm_oauth.meta_http and cm_meta._meta_http is cm_oauth.meta_http
 
 
 def test_signed_user_uses_the_adapter(monkeypatch):
@@ -144,18 +144,20 @@ def test_require_enabled(monkeypatch):
 
 
 def test_router_facades():
-    from src.routers import cm as cm_router
+    from src.routers import cm_post_files as cm_post_files_router
+    from src.routers import cm_targets as cm_targets_router
+    from src.services import cm_account_stats
     from src.routers import cm_inbox as inbox_router
     from src.routers import cm_meta
     assert cm_meta.STATE_SCOPE == {"threads": "threads_oauth", "facebook": "facebook_oauth"}
     assert cm_meta.NAME == {"threads": "Threads", "facebook": "Facebook"}
-    assert cm_router.PULL_PLATFORMS == ("instagram", "threads", "facebook")
-    assert cm_router.METRICS == {"tiktok": ["followers", "views", "likes", "comments", "shares"],
-                                 "youtube": ["followers", "views", "likes", "comments"],
-                                 "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
-                                 "threads": ["followers", "views", "likes", "comments", "shares"],
-                                 "facebook": ["followers", "views", "likes", "comments"],
-                                 "podcast": ["views"], "linkedin": []}
-    assert cm_router.TIKTOK_VIDEO_RE is platforms.tiktok.MANUAL_LINK_RE
+    assert cm_post_files_router.PULL_PLATFORMS == ("instagram", "threads", "facebook")
+    assert cm_account_stats.METRICS == {"tiktok": ["followers", "views", "likes", "comments", "shares"],
+                                        "youtube": ["followers", "views", "likes", "comments"],
+                                        "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],
+                                        "threads": ["followers", "views", "likes", "comments", "shares"],
+                                        "facebook": ["followers", "views", "likes", "comments"],
+                                        "podcast": ["views"], "linkedin": []}
+    assert cm_targets_router.TIKTOK_VIDEO_RE is platforms.tiktok.MANUAL_LINK_RE
     assert inbox_router.DmPlatform.__args__ == ("instagram", "facebook")
     assert cm_meta.MetaPlatform.__args__ == ("threads", "facebook")

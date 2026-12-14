@@ -38,6 +38,7 @@ from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -965,3 +966,10 @@ async def pin_comment(token: str, comment_id: str) -> bool:
     """Épingler un commentaire : non documenté par l'API Instagram (essai ; souvent refusé). Vrai si accepté."""
     body = await _request("POST", _graph(f"/{_node(comment_id)}"), token=token, data={"is_pinned": "true"})
     return bool(body.get("success"))
+
+
+def _clean_username(u: str) -> str:
+    u = u.strip().lstrip("@").strip()
+    if not u or any(c.isspace() for c in u) or len(u) > 30:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nom d'utilisateur Instagram invalide.")
+    return u

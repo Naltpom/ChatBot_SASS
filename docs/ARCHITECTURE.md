@@ -555,7 +555,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 ### Étape 12 — Socle API
 
 - Statut : à faire
-- Fichiers : `api/src/cm/core/deps.py` (tiré de `routers/cm.py`), `api/src/cm/core/tenant.py` (tiré de
+- Fichiers : `api/src/cm/core/deps.py` (tiré de `services/cm_deps.py`), `api/src/cm/core/tenant.py` (tiré de
   `routers/tiktok.py`), `api/src/services/platforms/**` → `api/src/cm/platforms/**`, services qui importaient un routeur,
   cibles de monkeypatch des tests.
 - Modules déplacés en entier, alias de module à l'ancien chemin.
@@ -571,8 +571,8 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - community : `community/inbox+flags` en une PR (`cm_inbox`, `cm_flags`), car `cm_flags` doit rester monté avant
   `cm_inbox` (ordre des routes) ; puis `keywords` (`cm_keywords`), `references` (`cm_references`), `meta` (`cm_meta`,
   `ig_live`) ; cycles `cm_flags ↔ cm_keywords` et `cm_access ↔ cm_flags` cassés par une fonction de `cm/core`.
-- content : `posts` (posts + targets), `calendar` (calendar + stats + videos), `drafts` (drafts + cover + archive),
-  tirés de `routers/cm.py` ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
+- content : `posts` (`cm_posts`, `cm_post_uploads`, `cm_post_files`, `cm_targets`), `calendar` (`cm_stats`), `drafts`
+  (`cm_drafts`) ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
   (`cm_recipe`) ; comptes et groupes vont vers espace.
 - clip : `src/protocut` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/protocut/pipeline.py`
   (`-m src.protocut.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à

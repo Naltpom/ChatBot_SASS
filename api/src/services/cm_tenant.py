@@ -123,3 +123,13 @@ async def tenant_of(db: AsyncSession, user: User, row) -> Optional[Tenant]:
     if not membership:
         return None
     return await cm_access.enrich(db, Tenant(row.organization_id, None, membership.role), user, membership.role)
+
+
+def _same(row, tenant: Tenant) -> bool:
+    if tenant.org_id:
+        return row.organization_id == tenant.org_id
+    return row.owner_user_id == tenant.owner_user_id
+
+
+async def _tenant_for_row(db: AsyncSession, user: User, row) -> Optional[Tenant]:
+    return await tenant_of(db, user, row)

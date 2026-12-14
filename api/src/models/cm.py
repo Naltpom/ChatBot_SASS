@@ -1,7 +1,7 @@
 """Gestion des réseaux sociaux (cm.chapote.fr) : comptes Instagram, planning, statistiques.
 
 Mêmes règles de tenant que les modules TikTok et YouTube (organisation XOR espace
-perso, CHECK ; accès toujours scopé dans routers/cm.py).
+perso, CHECK ; accès toujours scopé dans les routeurs cm).
 
 - InstagramAccount : un compte Instagram professionnel du tenant. Deux modes :
   « api » (connexion officielle Instagram, jeton CHIFFRÉ de 60 jours, rafraîchi)

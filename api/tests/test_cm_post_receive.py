@@ -20,7 +20,7 @@ from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_post_download import ORIGIN_CHAIN, ORIGIN_DIRECT, CmPostDownload
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
-from src.routers import cm as cm_router
+from src.routers import cm_posts as cm_posts_router
 from src.services import cm_jobs
 from src.services import cm_post_download as dl
 from src.services import cm_post_ready as ready
@@ -285,7 +285,7 @@ async def test_drop_removes_post_targets_state_and_file(pg_session, env):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_concurrent_receiving_limit_is_shared_with_the_composer(pg_session, env):
-    assert cm_router.MAX_RECEIVING is receive.MAX_RECEIVING
+    assert cm_posts_router.MAX_RECEIVING is receive.MAX_RECEIVING
     u, tenant, _, iacc = await _owner(pg_session)
     body = {"title": "Clair de lune", "caption": "Debussy", "file_name": "clip.mp4", "video_size": 30_000,
             "targets": [{"platform": "instagram", "account_id": iacc.id, "options": {"caption": "Clair de lune"}}]}

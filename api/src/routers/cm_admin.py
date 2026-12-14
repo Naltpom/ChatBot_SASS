@@ -23,7 +23,7 @@ step-up), sauf les textes légaux : `get_cm_admin_user` (routers/cm_auth.py), qu
   `POST /api/cm/admin/user-stories/{id}/comments {body}` ; `POST /api/cm/admin/user-stories/{id}/media` (multipart
   `file`, `caption?`, `comment_id?`) ; `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}`. Chaque
   changement est noté dans l'historique (auteur « human ») ; la routine a les mêmes routes sous
-  /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
+  /api/cm/routine/user-stories (routers/cm_routine_stories.py, auteur « service »).
 - « Notre vision », feuille de route des réseaux : routes à part, routers/cm_vision.py (le tableau de bord donne
   `vision {total, public}`).
 - Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre avec l'app

@@ -510,5 +510,5 @@ class Adapter(PlatformAdapter):
         return {k: o[k] for k in ("description", "caption", "title", "format") if k in o}
 
     # Défauts de la base conservés (comportement actuel) : embed_url (regex Instagram de l'ancienne branche
-    # « sinon » de routers/cm._embed), notif_mode, discussion_limits, manual_link_re,
+    # « sinon » de routers/cm_stats._embed), notif_mode, discussion_limits, manual_link_re,
     # video_id_from_url (None : Facebook absent de ces tables).

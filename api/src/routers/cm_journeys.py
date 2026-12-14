@@ -41,6 +41,8 @@ from src.services import cm_temp_storage as temp
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.platforms import PlatformName
+from src.services.cm_post_schemas import TargetIn
+from src.services.cm_posts import _plan_targets
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
 from src.services.cm_deps import capture_clients, get_cm_user
@@ -243,7 +245,7 @@ class ScheduleIn(BaseModel):
 async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Comptes choisis et heure : mêmes règles que toute publication (services/cm_posts._plan_targets, puis la vérification
     du format de submit), plus l'heure minimale du parcours. Lance le temps laissé pour finaliser."""
-    from src.routers import cm as cm_router
+    from src.routers import cm_posts as cm_posts_router
 
     # Ligne verrouillée jusqu'au premier commit : deux « Planifier » simultanés passent l'un après l'autre (au
     # parcours « discussion », le second trouve la publication de test déjà posée : une seule).
@@ -261,10 +263,9 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez le jour et l'heure de la publication.")
     provisional.check_lead(prov.journey, when)
     tenant = await _tenant(db, user, None)
-    wanted = [cm_router.TargetIn(platform=t.platform, account_id=t.account_id, options=t.options, scheduled_at=when)
+    wanted = [TargetIn(platform=t.platform, account_id=t.account_id, options=t.options, scheduled_at=when)
               for t in body.targets]
-    planned = await cm_router._plan_targets(db, tenant, wanted, post.title, post.caption or "", None, None,
-                                            post.video_size)
+    planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "", None, None, post.video_size)
     await db.execute(delete(CmTarget).where(CmTarget.post_id == post.id))
     for t, options, at in planned:
         db.add(CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=at,
@@ -274,7 +275,7 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
         prov.test_post_id = post.id
     await db.commit()
     try:
-        await cm_router.submit_post(post.id, db, user)     # format et durée vérifiés pour chaque compte, programmée
+        await cm_posts_router.submit_post(post.id, db, user)     # format et durée vérifiés pour chaque compte, programmée
     except Exception:
         if prov.journey == journeys.DISCUSSION:  # refusée (format, durée) : l'essai reste à faire
             await db.rollback()

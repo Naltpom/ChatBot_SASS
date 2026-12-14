@@ -24,6 +24,7 @@ from src.i18n import LANG, tr, trf
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
 from src.models.user import User
 from src.services import cm_access, cm_notif_prefs
+from src.services.cm_tenant import Tenant
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
 
 MAX_GROUPS = 50
@@ -171,3 +172,14 @@ async def add_accounts(db: AsyncSession, g: CmGroup, keys) -> None:
     for p, a in new:
         db.add(CmGroupAccount(group_id=g.id, platform=p, account_id=a))
     await db.flush()
+
+
+async def _visible_groups(db: AsyncSession, tenant: Tenant) -> list[CmGroup]:
+    """Groupes que cette personne voit (GET /groups, tableau « Par groupe » de /stats)."""
+    groups = (await db.execute(
+        select(CmGroup).where(tenant.where(CmGroup)).order_by(func.lower(CmGroup.name), CmGroup.id)
+    )).scalars().all()
+    if getattr(tenant, "multi", False):      # périmètre combiné : les groupes permis dans chaque espace
+        return [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
+                                         for t in tenant.tenants)]
+    return [g for g in groups if cm_access.group_allowed(tenant, g.id)]

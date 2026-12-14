@@ -1,7 +1,7 @@
 """Connexion des comptes de Chapote CM : ce que les flux OAuth des plateformes ont en commun.
 
 Utilisé par les routeurs (routes inchangées, mêmes chemins et réponses) : routers/tiktok.py, routers/youtube.py,
-routers/cm.py (Instagram) et routers/cm_meta.py (Threads, Pages Facebook). Chaque routeur garde le corps propre à
+routers/cm_instagram.py et routers/cm_meta.py (Threads, Pages Facebook). Chaque routeur garde le corps propre à
 sa plateforme (échange du code, profil, choix des Pages…) et ses objets : `state_store` (jetons à usage unique),
 `oauth_limiter` et leurs préfixes Redis, passés en paramètre.
 

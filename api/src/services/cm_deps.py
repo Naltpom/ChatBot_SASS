@@ -6,7 +6,7 @@ import logging
 from contextvars import ContextVar
 from typing import Optional
 
-from fastapi import Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,7 @@ from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
 from src.services import cm_access, cm_clients, cm_identity, cm_user_mcp_bridge, platforms
 from src.services import cm_service as cm
+from src.services.cm_launch import gate as cm_launch_gate
 from src.services.cm_tenant import Tenant
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ async def service_user(db: AsyncSession, given: str) -> User:
 
 
 # Périmètre « un seul compte » (?account=tiktok:12) : lu une fois pour toutes les routes et appliqué
-# au même endroit que le filtre de groupe (tenant_index, et _scoped de routers/cm.py).
+# au même endroit que le filtre de groupe (tenant_index, et _scoped de routers/cm_accounts.py).
 ACCOUNT_SCOPE: ContextVar[Optional[tuple]] = ContextVar("cm_account_scope", default=None)
 
 
@@ -143,3 +144,9 @@ async def tenant_index(db: AsyncSession, tenant: Tenant, group_id: Optional[int]
     if group_id is not None:
         accounts = await in_group(db, tenant, group_id, accounts)
     return only_account(accounts), names
+
+
+def cm_router() -> APIRouter:
+    """Routeur d'une partie de l'API cm : préfixe /api/cm, accès à cm ouvert et périmètre de compte lu."""
+    return APIRouter(prefix="/api/cm", tags=["cm"],
+                     dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])

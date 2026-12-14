@@ -1,5 +1,5 @@
 // Analytics YouTube d'une vidéo (fiche vidéo) : règles d'affichage sans React (testées : youtube-analytics.test.ts).
-// Données : GET /api/cm/videos/{id}/analytics (api/src/routers/cm.py, permission yt-analytics.readonly).
+// Données : GET /api/cm/videos/{id}/analytics (api/src/routers/cm_stats.py, permission yt-analytics.readonly).
 
 export type RetentionPoint = [ratio: number, watch: number, relative: number | null]
 export interface VideoAnalytics {

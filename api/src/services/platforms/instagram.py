@@ -81,7 +81,7 @@ HISTORY_MAX_DAYS = 365
 # Saisie manuelle d'un lien publié (ancien routers/cm_manual.LINKS["instagram"]).
 MANUAL_LINK_RE = re.compile(r"^https://(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:reels?|p|tv)/[\w-]+/?(?:[?#]\S*)?$")
 
-# Avertissement de la déconnexion (routers/cm.remove_instagram, mode API seulement).
+# Avertissement de la déconnexion (routers/cm_instagram.remove_instagram, mode API seulement).
 DISCONNECT_WARNING = ("Jetons supprimés de Chapote. Pour retirer aussi l'accès côté Instagram : Paramètres > "
                       "Applications et sites web, dans l'app Instagram.")
 
@@ -948,12 +948,12 @@ class Adapter(PlatformAdapter):
         return settings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN
 
     def erase_profile(self, acc) -> None:
-        # routers/cm._revoke_ig_user(erase_profile=True)
+        # routers/cm_instagram._revoke_ig_user(erase_profile=True)
         acc.name = None
         acc.profile_picture_url = None
 
     def disconnect_warning(self, acc) -> Optional[str]:
-        # routers/cm.remove_instagram : compte connecté officiellement seulement (la routine n'a pas d'accès Meta).
+        # routers/cm_instagram.remove_instagram : compte connecté officiellement seulement (la routine n'a pas d'accès Meta).
         if acc.mode == IG_MODE_API:
             return DISCONNECT_WARNING
         return None
