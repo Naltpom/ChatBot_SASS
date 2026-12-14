@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import verify_embed_token, verify_widget_preview_token
+from src.core.security import decode_token, verify_widget_preview_token
 from src.main import app
 from src.models.bot import Bot
 from src.models.user import Membership, Organization, User
@@ -415,4 +415,4 @@ async def test_preview_and_embed_tokens(pg_session: AsyncSession):
     assert verify_widget_preview_token(rp.json()["preview_token"])["bot_id"] == bot.id
     assert re_.status_code == 200, re_.text
     assert re_.json()["expires_in"] == 1200
-    assert verify_embed_token(re_.json()["embed_token"])["bot_id"] == bot.id
+    assert decode_token(re_.json()["embed_token"], expected_scope="embed")["bot_id"] == bot.id

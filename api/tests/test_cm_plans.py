@@ -138,7 +138,7 @@ async def test_plan_validation_and_conflicts(pg_session, registry):
     await cm_plans.assign(db, u.id, plan.id)
     await refused(cm_plans.delete(db, plan.id), 409, "plan_in_use")
     await cm_plans.assign(db, u.id, other.id)
-    assert (await cm_plans.plan_of(db, u)).code == "vingt"
+    assert (await cm_features.user_plan(db, u.id)).code == "vingt"
     await cm_plans.delete(db, plan.id)
     await refused(cm_plans.delete(db, plan.id), 404, "plan_not_found")
 
@@ -169,10 +169,9 @@ async def test_plan_is_read_once_per_request_cache(pg_session, registry):
     await db.commit()
     assert not await cm_features.has(db, u, B, cache)                      # même requête : plan déjà lu
     assert await cm_plans.limit_of(db, u.id, "chain_runs_month", cache) == 300
-    assert (await cm_plans.plan_of(db, u, cache)).features == frozenset({A})
+    assert (await cm_features.user_plan(db, u.id, cache)).features == frozenset({A})
     assert await cm_features.has(db, u, B, {})                             # nouvelle requête : relu, sans plan
     assert await cm_plans.limit_of(db, u.id, "chain_runs_month") is None
-    assert await cm_plans.plan_of(db, None) is None
     with pytest.raises(ValueError):
         await cm_plans.limit_of(db, u.id, "hooks_max")
 

@@ -121,17 +121,6 @@ def answered_sql(idents: dict, account_ids: dict):
                func.coalesce(CmComment.agent_action, "").in_(inbox.AGENT_STRONG), in_thread)
 
 
-async def drawer_accounts(db: AsyncSession, drawer: tuple) -> dict[str, set[int]]:
-    """{plateforme: ids} de tous les comptes du tiroir à boîte de réception, révoqués compris (leurs commentaires
-    restent)."""
-    out: dict[str, set[int]] = {}
-    for a in platforms.INBOX:
-        ids = set((await db.execute(select(a.model.id).where(cm_flags.drawer_where(a.model, drawer)))).scalars())
-        if ids:
-            out[a.name] = ids
-    return out
-
-
 async def _own_reply(db: AsyncSession, c: CmComment, idents: dict) -> bool:
     stmt = select(CmComment.id).where(CmComment.platform == c.platform, CmComment.account_id == c.account_id,
                                       CmComment.parent_external_id == c.external_id, cm_flags.own_sql(idents))

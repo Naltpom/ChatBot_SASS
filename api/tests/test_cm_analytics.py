@@ -35,13 +35,21 @@ def propre(monkeypatch):
     monkeypatch.setattr(settings, "POSTHOG_HOST", "https://eu.posthog.com")
     monkeypatch.setattr(settings, "ANALYTICS_SITE_URL", "https://cm.chapote.fr")
     monkeypatch.setattr(settings, "GSC_SITE_URL", "sc-domain:chapote.fr")
-    ca.clear_cache()
+    _vide()
 
     def interdit(req):
         raise AssertionError(f"appel imprévu : {req.url}")
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(interdit))
     yield
-    ca.clear_cache()
+    _vide()
+
+
+def _vide() -> None:
+    ca._cache.clear()
+    ca._verrous.clear()
+    ca._clarity_cache.clear()
+    ca._clarity_appels.update(jour=None, n=0)
+    ca._gsc_jeton.clear()
 
 
 def _cle_service() -> dict:

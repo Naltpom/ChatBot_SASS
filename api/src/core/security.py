@@ -540,11 +540,6 @@ def create_embed_token(bot_id: int, user_id: int) -> str:
     )
 
 
-def verify_embed_token(token: str) -> dict:
-    """Décode un token d'éditeur embarqué valide (scope='embed') ou lève 401."""
-    return decode_token(token, expected_scope="embed")
-
-
 def create_widget_preview_token(bot_id: int, user_id: int) -> str:
     """Token d'aperçu widget (scope='widget_preview', ~15 min) : autorise le
     bootstrap/session du widget à bypasser origine+captcha pour CE bot."""
