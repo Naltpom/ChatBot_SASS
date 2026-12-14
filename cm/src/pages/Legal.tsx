@@ -11,15 +11,12 @@ import { getLegal, type LegalDoc, type LegalKind } from '../api/admin'
 import { BrandMark, Msg } from '../components/ui'
 import { useLegalPending } from '../components/LegalBanner'
 import LegalFooter from '../components/LegalFooter'
-import privacy from '../legal/privacy.md?raw'
-import terms from '../legal/terms.md?raw'
-import privacyEn from '../legal/privacy.en.md?raw'
-import termsEn from '../legal/terms.en.md?raw'
 import { getLang, locale, t } from '../i18n'
 import { localPath } from '../public-links'
 import { useSession } from '../session'
 import { ConsentSettings } from '../components/ConsentBanner'
 import { headingId, splitAfterSection } from '../legal/platform-legal'
+import { useLegalText } from '../legal/use-legal-text'
 
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
@@ -36,10 +33,10 @@ const MARKDOWN: Components = {
 // alors sa section ; sinon le réglage seul, en bas de la page.
 const COOKIES = 'cookies'
 
-const DOCS: Record<'privacy' | 'terms' | 'sales', { md: string | null; en: string | null; title: string; kind: LegalKind }> = {
-  privacy: { md: privacy, en: privacyEn, title: 'Politique de confidentialité', kind: 'privacy' },
-  terms: { md: terms, en: termsEn, title: 'Conditions d’utilisation', kind: 'terms' },
-  sales: { md: null, en: null, title: 'Conditions de vente', kind: 'sales' },
+const DOCS: Record<'privacy' | 'terms' | 'sales', { text: 'privacy' | 'terms' | null; title: string; kind: LegalKind }> = {
+  privacy: { text: 'privacy', title: 'Politique de confidentialité', kind: 'privacy' },
+  terms: { text: 'terms', title: 'Conditions d’utilisation', kind: 'terms' },
+  sales: { text: null, title: 'Conditions de vente', kind: 'sales' },
 }
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -86,7 +83,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
     const el = id ? document.querySelector('#' + CSS.escape(id)) : null
     if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }))
   }, [loc.hash, pub])
-  const fallback = getLang() === 'en' ? d.en : d.md
+  const fallback = useLegalText(d.text && `${d.text}${getLang() === 'en' ? '.en' : ''}.md`)
   // Pendant la lecture : le texte d'origine (celui du pré-rendu), sauf si une version précise est demandée.
   const text = pub ? pub.content : pub === undefined && version ? null : fallback
   const cookies = doc === 'privacy' && text != null ? splitAfterSection(text, COOKIES) : null
@@ -117,7 +114,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
           </>
         ) : text != null ? (
           <ReactMarkdown components={MARKDOWN}>{text}</ReactMarkdown>
-        ) : pub === null && (
+        ) : pub === null && !d.text && (
           <>
             <h1>{t(d.title)}</h1>
             <p>{t('Aucune version n’est publiée pour l’instant.')} <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link></p>

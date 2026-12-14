@@ -47,20 +47,23 @@ const jsonLdScript = ld => `<script type="application/ld+json">${JSON.stringify(
 const shownText = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
 const escShown = text => esc(text).replace(/'/g, '&#x27;')
 
-/** CSS et morceau JS d'une page chargée à la demande (et de ses imports statiques), hors point d'entrée. */
+/** CSS et morceaux JS d'une page chargée à la demande (et de ses imports statiques), hors point d'entrée et ses
+ *  imports, que index.html charge déjà : tout part en même temps que le point d'entrée, pas après lui. */
+const entry = Object.values(manifest).find(c => c.isEntry)
+const fromEntry = new Set(entry?.imports ?? [])
 function assetsOf(src) {
-  const css = new Set(), seen = new Set()
+  const css = new Set(), js = [], seen = new Set()
   const walk = key => {
     const c = manifest[key]
-    if (!c || seen.has(key) || c.isEntry) return
+    if (!c || seen.has(key) || c.isEntry || fromEntry.has(key)) return
     seen.add(key)
     for (const f of c.css || []) css.add(f)
+    js.push(c.file)
     for (const k of c.imports || []) walk(k)
   }
   walk(src)
-  const file = manifest[src]?.file
-  if (!file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
-  return { css: [...css], js: file }
+  if (!manifest[src]?.file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
+  return { css: [...css], js }
 }
 
 // La coquille d'origine, avant d'écraser index.html, en noindex : nginx la sert pour toute adresse sans page
@@ -105,7 +108,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta name="twitter:description" content="${esc(m.description)}" />`,
     ...(m.jsonLd ? [jsonLdScript(m.jsonLd)] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
-    `<link rel="modulepreload" crossorigin href="/${js}" />`,
+    ...js.map(f => `<link rel="modulepreload" crossorigin href="/${f}" />`),
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')
   let html = template

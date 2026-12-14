@@ -304,7 +304,7 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
     } catch { /* corps non JSON */ }
     throw new ApiError(res.status, message, data)
   }
-  return { body: await res.json() as T, res }
+  return { body: (res.status === 204 ? null : await res.json()) as T, res }
 }
 
 /** Une page de résultats et le curseur de la suivante (en-tête X-Next-Cursor). */
@@ -336,7 +336,12 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 export const scopeQuery = q
 
 // Compte
-export const getMe = () => call<Me>('/api/auth/me')
+/** Visiteur sans cookie de session : 204 plutôt que 401 (pas d'erreur dans sa console), même issue pour la session. */
+export async function getMe(): Promise<Me> {
+  const { body } = await callRaw<Me | null>('/api/auth/me?optional=true')
+  if (!body) throw new ApiError(401, t('Authentification requise'))
+  return body
+}
 
 // Lancement (bêta privée, liste d'attente, maintenance) : routes jamais bloquées par la garde.
 // « provisional » : compte provisoire d'un parcours d'inscription (pages/parcours) ; `journey` dit lequel.

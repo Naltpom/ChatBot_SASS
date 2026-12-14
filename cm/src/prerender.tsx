@@ -28,9 +28,12 @@ import { GUIDE_SECTIONS, guideFaq, guideJsonLd, guideRoute, sectionJsonLd, serve
 import { PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
-import { t, withLang, type Lang } from './i18n'
+import { loadEn, t, withLang, type Lang } from './i18n'
+import { loadAllLegalTexts } from './legal/texts'
 import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
 import { homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head'
+
+await Promise.all([loadEn(), loadAllLegalTexts()])
 
 const GUIDE_INDEXES = servedIndexes(GUIDE_PAGES)
 const ENTRIES = publicEntries(GUIDE_PAGES)

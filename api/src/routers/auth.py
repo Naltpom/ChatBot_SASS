@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import (
+    AUTH_COOKIE_NAME,
     account_fingerprint,
     clear_auth_cookie,
     create_password_reset_token,
@@ -549,8 +550,13 @@ async def logout_all(request: Request, response: Response, db: AsyncSession = De
     return {"ok": True, "closed": n}
 
 
-@router.get("/me", response_model=UserOut)
-async def me(request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+@router.get("/me", response_model=UserOut, responses={204: {"description": "`optional=true` et aucun cookie de session"}})
+async def me(request: Request, optional: bool = False, db: AsyncSession = Depends(get_db)):
+    """`optional=true` (pages publiques du site) : un visiteur sans cookie reçoit 204 plutôt que 401, une réponse
+    d'erreur que les navigateurs affichent dans la console. Un cookie présent mais invalide reste un 401."""
+    if optional and not request.cookies.get(AUTH_COOKIE_NAME):
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    user = await get_current_user(request, db)
     return await _user_out(db, user, request)
 
 
