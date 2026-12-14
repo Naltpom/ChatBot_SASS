@@ -218,9 +218,15 @@ async def _tenant_emails(db: AsyncSession, tenant, user: User) -> set[str]:
             select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id).where(
                 CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
                 CmGroupShare.status == "accepted", CmGroupShare.user_id.is_not(None)))).scalars())
-    emails = {e.lower() for e in (await db.execute(select(User.email).where(User.id.in_(user_ids)))).scalars() if e}
+    emails = {e.lower() for e in (await db.execute(select(User.email).where(
+        User.id.in_(user_ids), User.email_verified.is_(True)))).scalars() if e}
     emails |= set((await db.execute(select(CmGoogleIdentity.email).where(CmGoogleIdentity.user_id.in_(user_ids)))).scalars())
-    return emails | {user.email.lower()}
+    return emails | ({user.email.lower()} if user.email_verified else set())
+
+
+def _same_tenant(src: CmSource, tenant) -> bool:
+    return bool((tenant.org_id and src.organization_id == tenant.org_id)
+                or (not tenant.org_id and src.owner_user_id == tenant.owner_user_id))
 
 
 async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id: Optional[int]) -> CmSource:
@@ -233,13 +239,22 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST if e.code != "rate_limited" else 429, e.describe())
     taken = (await db.execute(select(CmSource).where(CmSource.folder_id == folder_id, CmSource.revoked_at.is_(None))
                               )).scalars().all()
-    mine = next((s for s in taken if (tenant.org_id and s.organization_id == tenant.org_id)
-                 or (not tenant.org_id and s.owner_user_id == tenant.owner_user_id)), None)
+    mine = next((s for s in taken if _same_tenant(s, tenant)), None)
     if mine is not None:
         return mine
     if taken:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Ce dossier est déjà relié à d'autres comptes Chapote. Retirez-le d'abord de là-bas.")
+    # Le robot lit les sous-dossiers d'un dossier qu'on lui partage : sans ce contrôle, un autre tiroir pourrait relier
+    # un sous-dossier d'un dossier relié ailleurs et en lire les vidéos.
+    try:
+        above = await gd.ancestors(folder_id)
+    except gd.DriveError as e:
+        raise HTTPException(429, e.describe())
+    if above and any(not _same_tenant(s, tenant) for s in (await db.execute(select(CmSource).where(
+            CmSource.folder_id.in_(above), CmSource.revoked_at.is_(None)))).scalars()):
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Ce dossier est dans un dossier relié à d'autres comptes Chapote.")
     sharer = ((meta.get("sharingUser") or {}).get("emailAddress") or "").lower()
     owners = [(o.get("emailAddress") or "").lower() for o in meta.get("owners") or []]
     known = await _tenant_emails(db, tenant, user)
@@ -256,8 +271,7 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
         await db.rollback()
         again = (await db.execute(select(CmSource).where(CmSource.folder_id == folder_id,
                                                          CmSource.revoked_at.is_(None)))).scalar_one()
-        if not ((tenant.org_id and again.organization_id == tenant.org_id)
-                or (not tenant.org_id and again.owner_user_id == tenant.owner_user_id)):
+        if not _same_tenant(again, tenant):
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 "Ce dossier est déjà relié à d'autres comptes Chapote. Retirez-le d'abord de là-bas.")
         return again
@@ -270,7 +284,7 @@ async def link_source(db: AsyncSession, tenant, user: User, link: str, group_id:
 
 async def owner_of_email(db: AsyncSession, email: str) -> Optional[User]:
     """Personne dont le tiroir reçoit un dossier partagé depuis cette adresse : adresse Google associée (prouvée par
-    Google) en priorité, sinon adresse du compte Chapote. None si inconnue."""
+    Google) en priorité, sinon adresse confirmée du compte Chapote. None si inconnue."""
     email = (email or "").strip().lower()
     if not email:
         return None
@@ -278,7 +292,8 @@ async def owner_of_email(db: AsyncSession, email: str) -> Optional[User]:
     if ident is not None:
         user = await db.get(User, ident.user_id)
     else:
-        user = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
+        user = (await db.execute(select(User).where(func.lower(User.email) == email,
+                                                    User.email_verified.is_(True)))).scalar_one_or_none()
     return user if user is not None and user.is_active else None
 
 
