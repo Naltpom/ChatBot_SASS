@@ -31,7 +31,6 @@ import { AppVersion } from '../components/AppVersion'
 import { LoadError } from '../components/LoadError'
 import { GroupAvatar } from '../ui/GroupAvatar'
 import { Launcher, useAppsPrefs, useLauncherUpkeep } from './Launcher'
-import { useFlagsOn } from '../components/Flags'
 import { APPS, homeApp, launcherCurrentApp, launcherHas, showLauncher, type AppId } from '../core/socle/apps.ts'
 import { mainNav, manageNav, type MainItem } from '../home-nav'
 
@@ -290,7 +289,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const [opened, setOpened] = useState<AppId | null>(null)
   const app = launcherCurrentApp(pathname, apps, 'site', opened ?? prefs?.last)
   if ((prefs || failed || !launcher) && opened !== app) setOpened(app)
-  const nav = mainNav(app, useFlagsOn(), !!me?.is_superadmin)
+  const nav = mainNav(app, config?.features?.flags === true, !!me?.is_superadmin)
   useLauncherUpkeep()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)

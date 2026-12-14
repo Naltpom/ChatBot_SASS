@@ -1,5 +1,5 @@
 // Commentaires et messages de tous les comptes, au même endroit (filtrés par l'en-tête : espace,
-// groupe ou compte). Comme cm/src/pages/Comments.tsx, une vue par onglet de Community :
+// groupe ou compte). Comme cm/src/apps/community/inbox/CommentsPage.tsx, une vue par onglet de Community :
 // - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
 //   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
 // - Mots‑clés : réponses automatiques par mot-clé (features/keywords/keywords.tsx), et ceux qui ont écrit le mot,

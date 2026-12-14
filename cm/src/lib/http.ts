@@ -1,6 +1,7 @@
 import { getLang, t } from './i18n'
 import { isAuthFlow } from '../security-logic'
 import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/socle/platforms.ts'
+import type { ScopeArg } from '../core/socle/types-accounts.ts'
 import { cleanPath, track } from './analytics'
 
 export type ApiErrorData = { code?: string; message?: string; claim_token?: string; detail?: string | { code?: string; message?: string }; [key: string]: unknown }
@@ -79,4 +80,21 @@ export async function fetchFile(path: string): Promise<{ blob: Blob; disposition
   if (res.status === 401) sessionLost?.()
   if (!res.ok) throw new ApiError(res.status, t('Erreur {status}', { status: res.status }))
   return { blob: await res.blob(), disposition: res.headers.get('Content-Disposition') }
+}
+
+/** Paramètres du périmètre (espace, groupe, compte ou vue combinée) et autres, en requête d'URL. */
+export const scopeQuery = (scope: ScopeArg, extra: Record<string, string | number | undefined> = {}) => {
+  const p = new URLSearchParams()
+  const org = typeof scope === 'object' && scope !== null ? scope.org : scope
+  const group = typeof scope === 'object' && scope !== null ? scope.group : null
+  const account = typeof scope === 'object' && scope !== null ? scope.account : null
+  const multi = typeof scope === 'object' && scope !== null ? scope.scope : null
+  if (multi) p.set('scope', multi)
+  else if (org != null) p.set('org_id', String(org))
+  if (multi) { /* périmètre combiné : rien d'autre */ }
+  else if (account) p.set('account', account)
+  else if (group != null) p.set('group_id', String(group))
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') p.set(k, String(v))
+  const s = p.toString()
+  return s ? `?${s}` : ''
 }

@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Étiquettes des commentaires (docs/CM_FLAGS.md) : puces et fenêtre d'une carte (components/Flags.tsx), filtre du fil
-// et vue « Trier » (InboxViews.tsx, InboxSort.tsx), page /commentaires/etiquettes (pages/Flags.tsx).
+// Étiquettes des commentaires (docs/CM_FLAGS.md) : puces et fenêtre d'une carte (Flags.tsx), filtre du fil
+// et vue « Trier » (../inbox/InboxViews.tsx, InboxSort.tsx), page /commentaires/etiquettes (EtiquettesPage.tsx).
 // Libellés système (core/socle/flags.ts → SYSTEM_FLAGS) : traduits ici ; les libellés saisis par les utilisateurs, jamais.
 const EN: Record<string, string> = {
   // Libellés et valeurs des étiquettes système

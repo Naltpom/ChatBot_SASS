@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Page Commentaires : « Lu », vues Fil / Par vidéo / Un par un (components/InboxViews.tsx, CommentCard.tsx).
+// Page Commentaires : « Lu », vues Fil / Par vidéo / Un par un (InboxViews.tsx, CommentCard.tsx).
 const EN: Record<string, string> = {
   'Lu': 'Read',
   'Lus': 'Read',

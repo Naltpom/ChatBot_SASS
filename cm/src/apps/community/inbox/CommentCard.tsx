@@ -1,24 +1,25 @@
 // Un commentaire (page Commentaires, fiche vidéo). Sobre : avatar, @pseudo, plateforme et heure,
 // le texte ; actions visibles (Répondre, Réponse privée sur Instagram et Facebook, « Lu »), le reste dans « … ».
 // La réponse s'ouvre sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
-// Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (components/Flags.tsx).
+// Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (../flags/Flags.tsx).
 // Deux statuts : « Traité interface » (`status` : Lu, Répondu… changé par une personne ou par cm) et « Traité MCP »
 // (`agent` : un agent du jeton de service ou du MCP l'a traité), affiché en petite mention. État du mot-clé (`keyword`).
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
-import { can, cmPlatform, commentUrl } from '../platforms'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { fmtAgo, fmtDateTime, fmtDayTime } from '../lib/format'
-import { useSession } from '../lib/session'
-import { useChangedOrMount } from '../lib/hooks'
-import { Icon, Msg } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { MoreMenu } from '../ui/MoreMenu'
-import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
-import { agentText, keywordStateText } from './keyword-text'
+import { ApiError, PLATFORM_LABEL, refreshUnread, type Comment } from '../../../api'
+import { commentAction, getCommentThread } from '../api'
+import { can, cmPlatform, commentUrl } from '../../../platforms'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { fmtAgo, fmtDateTime, fmtDayTime } from '../../../lib/format'
+import { useSession } from '../../../lib/session'
+import { useChangedOrMount } from '../../../lib/hooks'
+import { Icon, Msg } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { MoreMenu } from '../../../ui/MoreMenu'
+import { FlagChips, FlagDialog, useFlagsOn } from '../flags/Flags'
+import { agentText, keywordStateText } from '../keywords/keyword-text'
 import { keepListFields } from './comment-merge'
-import { t } from '../lib/i18n'
+import { t } from '../../../lib/i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
 function tint(name: string | null) {

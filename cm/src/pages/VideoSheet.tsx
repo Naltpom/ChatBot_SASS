@@ -4,8 +4,9 @@
 // du stockage : mention « Média supprimé » (chiffres et liens restent).
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ALL, getCommentsPage, getPost, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
-import { CommentThreads } from '../components/CommentCard'
+import { ALL, getPost, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
+import { getCommentsPage } from '../apps/community/api'
+import { CommentThreads } from '../apps/community/inbox/CommentCard'
 import { useMorePages } from '../ui/list'
 import { PlatformLogo } from '../ui/PlatformLogo'
 import { YouTubeAnalytics } from '../components/YouTubeAnalytics'

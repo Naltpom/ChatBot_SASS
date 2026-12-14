@@ -8,30 +8,26 @@
 // et ne viser que les commentaires qui ne sont QUE le mot (`match: exact`). « Aperçu » : ce qui partirait maintenant.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  ApiError, createKeywordRule, createReference, deleteKeywordRule, deleteReference, getKeywordPreview, getKeywordRules, getKeywordTargets,
-  getKeywordSends, getReferences, getRulePeople, updateKeywordRule, updateReference,
-  PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordPreview, type KeywordRule, type KeywordRuleIn,
-  type KeywordSend, type RefKey, type RefKind,
-} from '../api'
-import type { Platform } from '../core/socle/types.ts'
-import { getFlags, type Flag } from '../api/flags'
-import { byVideo, CommentCard } from './CommentCard'
-import { flagLabel, useFlagsOn } from './Flags'
+import { ApiError, getReferences, PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordRule, type KeywordRuleIn, type KeywordSend, type RefKey, type RefKind } from '../../../api'
+import { createKeywordRule, createReference, deleteKeywordRule, deleteReference, getKeywordPreview, getKeywordRules, getKeywordTargets, getKeywordSends, getRulePeople, updateKeywordRule, updateReference, type KeywordPreview } from '../api'
+import type { Platform } from '../../../core/socle/types.ts'
+import { getFlags, type Flag } from '../api'
+import { byVideo, CommentCard } from '../inbox/CommentCard'
+import { flagLabel, useFlagsOn } from '../flags/Flags'
 import { keywordStateText } from './keyword-text'
-import { LiveCount } from '../ui/list'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { useSession } from '../lib/session'
-import { useChanged } from '../lib/hooks'
-import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
+import { LiveCount } from '../../../ui/list'
+import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
+import { useSession } from '../../../lib/session'
+import { useChanged } from '../../../lib/hooks'
+import { accountKey, drawerChoices } from '../../../core/socle/accounts.ts'
 import {
   effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordErrorText, keywordGroups, keywordMembers, keywordProblemText,
   keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers, selectionPlatforms,
   type KeywordTargets, type KeywordTrigger,
-} from '../core/socle/keyword-targets.ts'
-import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/socle/references.ts'
-import { fmtDateTime } from '../lib/format'
-import { t } from '../lib/i18n'
+} from '../../../core/socle/keyword-targets.ts'
+import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../../../core/socle/references.ts'
+import { fmtDateTime } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 
 /** La fonction « Références » est-elle ouverte (GET /api/cm/config → features.references) ? */
 export function useRefsOn(): boolean {

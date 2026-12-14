@@ -8,18 +8,18 @@
 // (GET /api/cm/config → features.flags faux) : la page le dit.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, type Account } from '../api.ts'
+import { PLATFORM_LABEL, type Account } from '../../../api.ts'
 import {
   approveFlag, createFlag, getFlags, getFlagSettings, putFlagSettings, rejectFlag, updateFlag, type Flag, type FlagSettings,
-} from '../api/flags'
-import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
-import { dayKey } from '../core/socle/dates.ts'
-import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from '../components/Flags'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { can } from '../platforms'
-import { useSession } from '../lib/session'
-import { useChanged } from '../lib/hooks'
-import { t } from '../lib/i18n'
+} from '../api'
+import { accountKey, drawerChoices } from '../../../core/socle/accounts.ts'
+import { dayKey } from '../../../core/socle/dates.ts'
+import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from './Flags'
+import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
+import { can } from '../../../platforms'
+import { useSession } from '../../../lib/session'
+import { useChanged } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
 
 const scopedFlag = (f: Flag) => f.accounts.length > 0 || f.groups.length > 0
 

@@ -7,26 +7,25 @@
 // Tout suit la barre de comptes (groupe, compte). « Lu » = statut `ignored` côté API (POST /inbox/comments/read).
 // Étiquettes (docs/CM_FLAGS.md) : filtre du fil (Toutes · À classer · À confirmer · avec une étiquette · sans une
 // étiquette, gardé dans l'adresse : ?cetiq=), suivi par « Tout marquer comme lu » ; la 4e vue « Trier » est dans
-// components/InboxSort.tsx.
-// « Masquer les traités MCP » (fonction `agent_status`, case de l'onglet : pages/Comments.tsx) : `agent = 'todo'` passé
+// InboxSort.tsx.
+// « Masquer les traités MCP » (fonction `agent_status`, case de l'onglet : CommentsPage.tsx) : `agent = 'todo'` passé
 // aux trois vues (commentaires pas encore traités par un agent) et suivi par « Tout marquer comme lu ».
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {
-  ApiError, commentAction, getCommentsPage, getInboxVideos, markCommentsRead, PLATFORM_LABEL, refreshUnread,
-  type AgentFilter, type Comment, type FlagFilter, type InboxVideo,
-} from '../api'
-import { getFlags, type Flag } from '../api/flags'
+import { ApiError, PLATFORM_LABEL, refreshUnread, type Comment } from '../../../api'
+import { getCommentsPage } from '../api'
+import { commentAction, getInboxVideos, markCommentsRead, type AgentFilter, type FlagFilter, type InboxVideo } from '../api'
+import { getFlags, type Flag } from '../api'
 import { CommentCard } from './CommentCard'
-import { flagLabel, useFlagsOn } from './Flags'
-import { confirmDialog } from '../ui/confirm'
-import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../ui/list'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { fmtAgo } from '../lib/format'
-import { useLoad, useSession } from '../lib/session'
-import { useChanged, useChangedOrMount } from '../lib/hooks'
-import { t } from '../lib/i18n'
+import { flagLabel, useFlagsOn } from '../flags/Flags'
+import { confirmDialog } from '../../../ui/confirm'
+import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../../../ui/list'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
+import { fmtAgo } from '../../../lib/format'
+import { useLoad, useSession } from '../../../lib/session'
+import { useChanged, useChangedOrMount } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
 
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Lus'], ['all', 'Tous']]
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
