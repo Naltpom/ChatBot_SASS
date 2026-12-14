@@ -24,7 +24,7 @@ export interface Comment {
   status: CommentStatus; reply_text: string | null; replied_at: string | null; private_replied_at: string | null
   pending: 'reply' | 'hide' | 'private_reply' | null; error: string | null; profile_url: string | null; dm_url: string | null
   count?: number; can_private_reply?: boolean; video_id?: number | null; video_thumb?: string | null
-  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, ./api/flags.ts. */
+  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, cm/src/apps/community/api.ts. */
   flags?: CommentFlag[]
   /** Mode de réponse le plus strict de ses étiquettes (null sans étiquette). */
   reply_mode?: ReplyMode | null

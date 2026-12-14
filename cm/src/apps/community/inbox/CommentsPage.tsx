@@ -1,28 +1,26 @@
 // Commentaires et messages de tous les comptes, au même endroit. Filtrés par la barre de comptes.
 // - À traiter : répondre, réponse privée (Instagram, Facebook), masquer, « Lu » ; en fil, par vidéo ou un par un
-//   (components/InboxViews.tsx) ; recherche et tri par l'API. Étiquettes ouvertes (docs/CM_FLAGS.md) : 4e vue
-//   « Trier » (components/InboxSort.tsx) et lien vers /commentaires/etiquettes. « Masquer les traités MCP » (fonction
+//   (InboxViews.tsx) ; recherche et tri par l'API. Étiquettes ouvertes (docs/CM_FLAGS.md) : 4e vue
+//   « Trier » (InboxSort.tsx) et lien vers /commentaires/etiquettes. « Masquer les traités MCP » (fonction
 //   `agent_status`) : seulement les commentaires qu'aucun agent (routine, MCP) n'a encore traités, gardé sur l'appareil.
-// - Mot-clé : réponses automatiques (components/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
+// - Mot-clé : réponses automatiques (../keywords/KeywordRules.tsx) : qui écrit BETA, SHEET… reçoit le message
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { InboxByVideo, InboxFeed, InboxOneByOne } from '../components/InboxViews'
-import { InboxSort } from '../components/InboxSort'
-import { useFlagsOn } from '../components/Flags'
-import { KeywordRules } from '../components/KeywordRules'
-import {
-  ApiError, DM_DEFAULT, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
-  type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
-} from '../api'
-import { Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
-import { NoAccount } from '../components/NoAccount'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { useChanged } from '../lib/hooks'
-import { t } from '../lib/i18n'
-import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
+import { InboxByVideo, InboxFeed, InboxOneByOne } from './InboxViews'
+import { InboxSort } from './InboxSort'
+import { useFlagsOn } from '../flags/Flags'
+import { KeywordRules } from '../keywords/KeywordRules'
+import { ApiError, PLATFORM_LABEL, type Conversation, type DmMessage, type DmPlatform, type InboxAccount } from '../../../api'
+import { DM_DEFAULT, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm } from '../api'
+import { Empty, Icon, Msg, Seg, Skeleton } from '../../../ui/ui'
+import { NoAccount } from '../../../components/NoAccount'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { useChanged } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
+import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../../../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'
 
@@ -47,8 +45,8 @@ type View = 'feed' | 'videos' | 'one' | 'sort'
 const VIEW_KEY = 'cm-comments-view'
 const AGENT_KEY = 'cm-comments-hide-agent'
 
-/** À traiter : le fil, par vidéo, un par un (components/InboxViews.tsx) ou « Trier » (étiquettes, fonction ouverte
- *  seulement : components/InboxSort.tsx). La vue choisie est gardée sur l'appareil. */
+/** À traiter : le fil, par vidéo, un par un (InboxViews.tsx) ou « Trier » (étiquettes, fonction ouverte
+ *  seulement : InboxSort.tsx). La vue choisie est gardée sur l'appareil. */
 function Todo({ canEdit, total, onRead }: { canEdit: boolean; total: number | null; onRead: () => void }) {
   const flagsOn = useFlagsOn()
   const [saved, setViewState] = useState<View>(() => {

@@ -1,10 +1,10 @@
 // Textes affichés pour l'état d'un commentaire face à une règle de mot-clé (GET /inbox/comments → keyword.state,
 // aperçu d'une règle → skipped[].reason) et pour le « Traité MCP » d'un commentaire (champ `agent`).
 // Lecture des valeurs : core/socle/references.ts (commun avec l'app) ; ici seulement les phrases traduites.
-import type { CommentAgent } from '../api'
-import { keywordErrorText } from '../core/socle/keyword-targets.ts'
-import { AGENT_BY_ASSISTANT, agentActionLabel, agentBy, keywordState } from '../core/socle/references.ts'
-import { t } from '../lib/i18n'
+import type { CommentAgent } from '../../../api'
+import { keywordErrorText } from '../../../core/socle/keyword-targets.ts'
+import { AGENT_BY_ASSISTANT, agentActionLabel, agentBy, keywordState } from '../../../core/socle/references.ts'
+import { t } from '../../../lib/i18n'
 
 /** « partira au prochain passage », « référence « url_music » sans valeur pour cette publication »… */
 export function keywordStateText(state: string | null | undefined): string {

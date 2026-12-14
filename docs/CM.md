@@ -1413,7 +1413,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     Une règle de mot-clé ne prend jamais un commentaire qu'un agent a masqué ou auquel il a répondu (`replied_at`,
     `agent_action`), même s'il est resté « new ». Migration : les commentaires déjà traités avant le changement (statut
     autre que « new ») sont notés « Traité MCP » (`by = migration`, action déduite du statut).
-- Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
+- Vues de « À traiter » (apps/community/inbox/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
   **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
   plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
   filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
@@ -1439,13 +1439,13 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - Filtre de la liste (gardé dans l'adresse, `?cetiq=`) : Toutes · À classer · À confirmer · une étiquette · sans
     étiquette (`GET /inbox/comments?flags=&no_flags=&unclassified=1&unconfirmed=1`, mêmes filtres pour « Tout marquer
     comme lu » et la vue Par vidéo). Chaque commentaire porte `flags`, `reply_mode`, `classified_at`, `own`.
-  - Vue **Trier** (components/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
+  - Vue **Trier** (apps/community/inbox/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
     « Classer à partir du »), du plus récent au plus ancien, toutes vidéos confondues, avec un compteur ; un commentaire
     à la fois avec sa vidéo et son fil. Touches **1-9** = les 9 premières étiquettes du compte (une étiquette avec
     valeur ouvre un champ, Entrée valide), **0** = « Rien à signaler », **Entrée** = classer et suivant, **S** = passer,
     **←** = précédent, **R** = répondre. Boutons et clavier seulement, pas de glissement. Lecture seule : consultable
     sans boutons. Liste vide : « Tout est classé ».
-  - Page **`/commentaires/etiquettes`** (pages/Flags.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
+  - Page **`/commentaires/etiquettes`** (apps/community/flags/EtiquettesPage.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
     groupes (création, modification, ordre, archivage) ; Proposées (Valider, Refuser) ; « Classer à partir du » par
     défaut et par compte (tout l'historique, ou une date : `PUT /api/cm/flags/settings`).
   - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le

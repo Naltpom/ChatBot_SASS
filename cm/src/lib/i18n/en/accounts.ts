@@ -9,7 +9,6 @@ const EN: Record<string, string> = {
   'Pour organiser vos comptes en groupes ou les partager :': 'To organize your accounts into groups or share them:',
   'Filtrer les comptes': 'Filter accounts',
   'à traiter': 'to do',
-  '{n} à traiter': '{n} to do',
   'Afficher {n} de plus': 'Show {n} more',
   'Sans groupe': 'No group',
   'Permissions à donner': 'Permissions needed',

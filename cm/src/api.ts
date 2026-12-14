@@ -9,7 +9,6 @@ import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo, S
 import { withRotationBody, withRotationConsent } from './core/socle/storage.ts'
 import { oauthPath, platformDef, PLATFORM_IDS, PLATFORM_LABEL, type PostKind } from './core/socle/platforms.ts'
 import type { RefKind } from './core/socle/references.ts'
-import type { KeywordTargets } from './core/socle/keyword-targets.ts'
 import type { AppliedOther } from './core/apps/content/composer/apply-others.ts'
 import { launcherPrefs, type AppsPrefs } from './core/socle/apps.ts'
 import { hideUnavailableKinds } from './core/apps/content/composer/post-kinds-prefs.ts'
@@ -19,9 +18,9 @@ import { publishableAccounts } from './core/socle/networks.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/socle/sso.ts'
 import type { AccountDeleted } from './core/apps/espace/settings/account-deletion.ts'
 import { trialStatsPath, type TrialComparison } from './core/apps/content/composer/trial-compare.ts'
-import { ApiError, appHeaders, call, callPage, callRaw, send } from './lib/http'
+import { ApiError, appHeaders, call, callPage, callRaw, scopeQuery, send } from './lib/http'
 import { track } from './lib/analytics'
-export { ApiError, call, callPage, callRaw, fetchFile, onSessionLost, type ApiErrorData, type Page } from './lib/http'
+export { ApiError, call, callPage, callRaw, fetchFile, onSessionLost, scopeQuery, type ApiErrorData, type Page } from './lib/http'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/socle/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
@@ -86,24 +85,7 @@ export type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, Plat
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/socle/forecast'
 
-
-const q = (scope: ScopeArg, extra: Record<string, string | number | undefined> = {}) => {
-  const p = new URLSearchParams()
-  const org = typeof scope === 'object' && scope !== null ? scope.org : scope
-  const group = typeof scope === 'object' && scope !== null ? scope.group : null
-  const account = typeof scope === 'object' && scope !== null ? scope.account : null
-  const multi = typeof scope === 'object' && scope !== null ? scope.scope : null
-  if (multi) p.set('scope', multi)
-  else if (org != null) p.set('org_id', String(org))
-  if (multi) { /* périmètre combiné : rien d'autre */ }
-  else if (account) p.set('account', account)
-  else if (group != null) p.set('group_id', String(group))
-  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') p.set(k, String(v))
-  const s = p.toString()
-  return s ? `?${s}` : ''
-}
-/** Paramètres du périmètre (espace, groupe, compte ou vue combinée) et autres, pour les modules de ./api/. */
-export const scopeQuery = q
+const q = scopeQuery
 
 // Compte
 /** Visiteur sans cookie de session : 204 plutôt que 401 (pas d'erreur dans sa console), même issue pour la session. */
@@ -458,64 +440,13 @@ export const acceptTransfer = (id: number, org_id: number | null) => send<{ move
 export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/api/cm/transfers/${id}/decline`)
 export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/transfers/${id}`)
 
-
 export type { AgentAction, CommentAgent, RefKind } from './core/socle/references.ts'
 /** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés (« messages », « instagram:9:comments »…). */
 export const getUnread = (off?: string[]) =>
   call<{ comments: number; messages: number; total: number }>(`/api/cm/inbox/unread${off && off.length ? `?off=${encodeURIComponent(off.join(','))}` : ''}`)
-export const markMessagesSeen = (accountId?: number) =>
-  send<{ ok: boolean }>('POST', `/api/cm/inbox/messages/seen${accountId != null ? `?account_id=${accountId}` : ''}`)
-export const getCommentThread = (org: number | null, id: number) => call<Comment[]>(`/api/cm/inbox/comments/${id}/thread${q(org)}`)
-export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-/** Filtres d'étiquettes : `flags` (au moins une de ces clés, séparées par des virgules), `no_flags` (aucune de
- *  celles-ci), `unclassified=1` (à classer), `unconfirmed=1` (une pose d'IA à confirmer). */
-export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
-/** `todo` : pas encore « Traité MCP » (case « Masquer les traités MCP ») ; `done` : traités par un agent. */
-export type AgentFilter = 'todo' | 'done'
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string; agent?: AgentFilter
-  /** '1' : seulement les comptes aux étiquettes ouvertes ; '0' : seulement les autres. */
-  flags_open?: '1' | '0' } & FlagFilter) =>
-  callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
-/** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
- *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
-export interface InboxVideo {
-  media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
-  last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
-}
-export const getInboxVideos = (s: ScopeArg, agent?: AgentFilter) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s, { agent })}`)
-/** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
- *  chargement de la liste (un commentaire arrivé depuis reste à traiter). `filter` : le filtre d'étiquettes du fil
- *  (« Tout marquer comme lu » sur un filtre), envoyé dans le corps et, à l'identique, dans l'adresse. */
-export const markCommentsRead = (s: ScopeArg, body: { ids?: number[]; media?: string; before?: string; agent?: AgentFilter } = {}, filter: FlagFilter = {}) =>
-  send<{ count: number }>('POST', `/api/cm/inbox/comments/read${q(s, { ...filter })}`, {
-    ...body,
-    ...(filter.flags ? { flags: filter.flags } : {}), ...(filter.no_flags ? { no_flags: filter.no_flags } : {}),
-    ...(filter.unclassified ? { unclassified: true } : {}), ...(filter.unconfirmed ? { unconfirmed: true } : {}),
-  })
 /** Le compteur de l'onglet Commentaires (Layout) se relit tout de suite : après « Lu », une réponse… */
 export const UNREAD_EVENT = 'cm-unread'
 export const refreshUnread = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNREAD_EVENT)) }
-export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
-export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
-  send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
-    .then(r => { track('commentaire_action', { action }); if (action === 'reply' || action === 'private-reply') track('commentaire_repondu', { prive: action === 'private-reply' }); return r })
-export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
-/** Ce que la règle enverrait maintenant (rien n'est envoyé) : messages rendus, et les commentaires écartés avec leur
- *  raison (missing_reference:<clé> | reply_never | already_sent…, core/socle/references.ts → skipReason). */
-export interface KeywordPreview {
-  rule_id: number; auto: boolean
-  will_send: (Comment & { message: string })[]
-  skipped: (Comment & { reason: string })[]
-}
-export const getKeywordPreview = (org: number | null, id: number) => call<KeywordPreview>(`/api/cm/inbox/keyword-rules/${id}/preview${q(org)}`)
-export const getKeywordRules = (org: number | null) => call<KeywordRule[]>(`/api/cm/inbox/keyword-rules${q(org)}`)
-export const createKeywordRule = (org: number | null, body: KeywordRuleIn) => send<KeywordRule>('POST', `/api/cm/inbox/keyword-rules${q(org)}`, body)
-export const updateKeywordRule = (org: number | null, id: number, body: Partial<KeywordRuleIn>) =>
-  send<KeywordRule>('PATCH', `/api/cm/inbox/keyword-rules/${id}${q(org)}`, body)
-export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
-/** Comptes et groupes que je peux viser (permission « mots-clés » du partage), capacités par réseau. */
-export const getKeywordTargets = (org: number | null) => call<KeywordTargets>(`/api/cm/inbox/keyword-targets${q(org)}`)
-export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 
 // Références des publications (docs/CM.md « Références ») : une clé du tiroir, une valeur par publication.
 export interface RefKey {
@@ -526,32 +457,6 @@ export interface RefKey {
   missing_count: number; created_at?: string | null
 }
 export const getReferences = (org: number | null) => call<RefKey[]>(`/api/cm/references${q(org)}`)
-export const createReference = (org: number | null, body: { key: string; label?: string; kind: RefKind; description?: string | null }) =>
-  send<RefKey>('POST', `/api/cm/references${q(org)}`, body)
-/** Libellé et description seulement : la clé ne change jamais (les messages qui la citent restent valables). */
-export const updateReference = (org: number | null, id: number, body: { label?: string; description?: string | null }) =>
-  send<RefKey>('PATCH', `/api/cm/references/${id}${q(org)}`, body)
-/** 409 reference_in_use {rules} tant qu'un mot-clé la cite. */
-export const deleteReference = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/references/${id}${q(org)}`)
-/** Messages d'Instagram par défaut (l'API n'attend ?platform= que pour les autres) : valeur par défaut du paramètre
- *  `platform` de l'API des messages, pas une règle d'affichage (même valeur dans mobile/src/lib/api.ts). */
-export const DM_DEFAULT: DmPlatform = 'instagram'
-const dmq = (platform: DmPlatform) => (platform === DM_DEFAULT ? {} : { platform })
-export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
-  call<Conversation[]>(`/api/cm/inbox/conversations${q(org, { ...dmq(platform), account_id: accountId })}`)
-export const getConversation = (org: number | null, accountId: number, id: string, platform: DmPlatform = DM_DEFAULT) =>
-  call<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null }>(`/api/cm/inbox/conversations/${encodeURIComponent(id)}${q(org, { ...dmq(platform), account_id: accountId })}`)
-/** Le dernier message envoyé (le plus récent « à moi ») a-t-il été lu ? (accusé de lecture Instagram) */
-export function seenId(messages: DmMessage[], seenAt?: number | null): string | null {
-  const mine = messages[0]       // du plus récent au plus ancien : « Vu » seulement si le dernier message est le mien
-  if (!mine?.from_me || !seenAt || !mine.at) return null
-  return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
-}
-/** Attente longue (25 s) : rend dès qu'un message privé arrive sur le compte (webhook Meta). */
-export const waitDm = (org: number | null, accountId: number, since: number, platform: DmPlatform = DM_DEFAULT) =>
-  call<{ at: number; changed: boolean }>(`/api/cm/inbox/wait${q(org, { ...dmq(platform), account_id: accountId, since })}`)
-export const sendDm = (org: number | null, accountId: number, id: string, recipient_id: string, text: string, platform: DmPlatform = DM_DEFAULT) =>
-  send<{ ok: boolean }>('POST', `/api/cm/inbox/conversations/${encodeURIComponent(id)}/send${q(org, { ...dmq(platform), account_id: accountId })}`, { recipient_id, text })
 
 // Fiche vidéo (la même vidéo sur chaque plateforme)
 export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/api/cm/videos/${id}/sheet${q(org)}`)

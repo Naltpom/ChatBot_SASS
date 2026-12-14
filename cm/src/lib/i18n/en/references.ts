@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Références des publications et mots-clés qui les citent (components/KeywordRules.tsx, pages/PlanningParts.tsx →
-// ReferencesBox), état d'un commentaire face à un mot-clé et « Traité MCP » (components/keyword-text.ts,
-// CommentCard.tsx), case « Masquer les traités MCP » (pages/Comments.tsx).
+// Références des publications et mots-clés qui les citent (apps/community/keywords/KeywordRules.tsx, pages/PlanningParts.tsx →
+// ReferencesBox), état d'un commentaire face à un mot-clé et « Traité MCP » (apps/community/keywords/keyword-text.ts,
+// CommentCard.tsx), case « Masquer les traités MCP » (apps/community/inbox/CommentsPage.tsx).
 const EN: Record<string, string> = {
   // Bloc « Références »
   'Références': 'References',

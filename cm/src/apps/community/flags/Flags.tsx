@@ -4,18 +4,18 @@
 // Les libellés saisis par les utilisateurs sont des données : jamais passés à t() ; seuls les libellés système le sont
 // (core/socle/flags.ts, `systemLabel`).
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ApiError, type Account, type Comment, type Group } from '../api'
+import { ApiError, type Account, type Comment, type Group } from '../../../api'
 import {
   confirmCommentFlag, createFlag, getFlags, removeCommentFlag, setCommentFlags, type CommentFlag, type Flag, type FlagIn,
   type FlagKind, type ReplyMode,
-} from '../api/flags'
+} from '../api'
 import {
   chipText, FLAG_PALETTE, flagMatches, flagSavePlan, flagTone, isUnconfirmed, sortFlags, systemLabel, systemValueLabel, toggleFlag,
-} from '../core/socle/flags.ts'
-import { accountKey } from '../core/socle/accounts.ts'
-import { useSession } from '../lib/session'
-import { Icon, Msg, Sheet, Skeleton } from '../ui/ui'
-import { t } from '../lib/i18n'
+} from '../../../core/socle/flags.ts'
+import { accountKey } from '../../../core/socle/accounts.ts'
+import { useSession } from '../../../lib/session'
+import { Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 export const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
 
