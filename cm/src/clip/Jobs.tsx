@@ -3,11 +3,11 @@
 // relue toutes les 3 s tant qu'un projet travaille.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { confirmDialog } from '../components/confirm'
-import { Empty, Icon, Msg, Skeleton } from '../components/ui'
+import { confirmDialog } from '../ui/confirm'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
 import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
-import { useNow } from '../hooks'
+import { useNow } from '../lib/hooks'
 import { STEPS, fmtTime } from '../core/apps/clip/jobs/clip.ts'
 import { STATUS_PILL, listPollActive, publicationParts } from '../core/apps/clip/jobs/clip-jobs.ts'
 import {

@@ -16,15 +16,15 @@ import {
   type Passkey, type SessionRow, type TrustedRow, type TwoFAStatus,
 } from '../../api/security'
 import { stepUpCancelled, useStepUp } from '../../components/StepUp'
-import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
-import { confirmDialog } from '../../components/confirm'
+import { Icon, Msg, Sheet, Skeleton } from '../../ui/ui'
+import { confirmDialog } from '../../ui/confirm'
 import { passwordSection } from '../../core/socle/sso.ts'
-import { fmtAgo } from '../../format'
+import { fmtAgo } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
-import { qrMatrix, qrPath } from '../../qr'
+import { qrMatrix, qrPath } from '../../lib/qr'
 import { appLabel, shownCount } from '../../security-logic'
-import { useSession } from '../../session'
-import { deviceName, passkeysSupported } from '../../webauthn'
+import { useSession } from '../../lib/session'
+import { deviceName, passkeysSupported } from '../../lib/webauthn'
 import { SetHead } from './shared'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null

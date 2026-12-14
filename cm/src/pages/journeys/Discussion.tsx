@@ -21,16 +21,16 @@ import {
   scheduleJourney, startJourney, updateJourneyVideo, type DiscussionState, type JourneyState, type TestComments,
 } from '../../api/journeys'
 import { getNotifSettings, patchNotifSettings } from '../../api/notifications'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Loading, Msg } from '../../components/ui'
-import { PlatformLogo } from '../../components/PlatformLogo'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Loading, Msg } from '../../ui/ui'
+import { PlatformLogo } from '../../ui/PlatformLogo'
 import { apiOptions, defaults, type Opts } from '../Composer'
 import { COMPOSER } from '../../composer/platforms'
-import { fmtDuration, fmtSize } from '../../format'
+import { fmtDuration, fmtSize } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { CM_PLATFORMS } from '../../platforms'
 import { isOAuth } from '../../core/socle/platforms.ts'
-import { PALETTES, THEMES, setAppearance } from '../../palette'
+import { PALETTES, THEMES, setAppearance } from '../../lib/palette'
 import { JOURNEY_PATHS } from '../../journeys'
 import {
   clearLocal, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, parseTags, saveLocal, withTags,
@@ -40,8 +40,8 @@ import {
   DEFAULT_SECONDS, estimate, GB, measuredRate, platformFit, sizeRange, typicalSeconds, type PlatformLimits,
 } from '../../journey-estimate'
 import { clearExpired, clockSkew, expiredJourney, markExpired, minutesLeft, remaining, urgency } from '../../journey-logic'
-import { useSession } from '../../session'
-import { useChangedOrMount } from '../../hooks'
+import { useSession } from '../../lib/session'
+import { useChangedOrMount } from '../../lib/hooks'
 import { Finalise } from './Schedule'
 import { discussionWelcome, JourneyFrame, openPlanning, useNoIndex } from './shared'
 import '../../discussion.css'

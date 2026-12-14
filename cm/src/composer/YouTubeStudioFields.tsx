@@ -1,7 +1,7 @@
 // Options de YouTube Studio d'une cible YouTube (Nouvelle publication, modification depuis le planning) : catégorie,
 // licence, langues, date d'enregistrement, intégration, statistiques, placement de produit, contenu synthétique,
 // abonnés prévenus, playlists et premier commentaire, fichiers de sous-titres, et ce que l'API ne permet pas de régler.
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_NOTIFY_FROZEN_HINT, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../core/socle/youtube.ts'
 import { t } from '../lib/i18n'
 import { Check } from './parts'

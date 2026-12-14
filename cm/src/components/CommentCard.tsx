@@ -4,16 +4,17 @@
 // Étiquettes (docs/CM_FLAGS.md) : leurs puces sous le texte et « Étiquettes… » dans « … » (components/Flags.tsx).
 // Deux statuts : « Traité interface » (`status` : Lu, Répondu… changé par une personne ou par cm) et « Traité MCP »
 // (`agent` : un agent du jeton de service ou du MCP l'a traité), affiché en petite mention. État du mot-clé (`keyword`).
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, commentAction, getCommentThread, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { can, cmPlatform, commentUrl } from '../platforms'
-import { PlatformLogo } from './PlatformLogo'
-import { fmtAgo, fmtDateTime, fmtDayTime } from '../format'
-import { useSession } from '../session'
-import { useChangedOrMount } from '../hooks'
-import { Icon, Msg } from './ui'
-import { confirmDialog } from './confirm'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { fmtAgo, fmtDateTime, fmtDayTime } from '../lib/format'
+import { useSession } from '../lib/session'
+import { useChangedOrMount } from '../lib/hooks'
+import { Icon, Msg } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { MoreMenu } from '../ui/MoreMenu'
 import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
 import { agentText, keywordStateText } from './keyword-text'
 import { keepListFields } from './comment-merge'
@@ -27,36 +28,6 @@ function tint(name: string | null) {
 }
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
 const STATUS_LABEL: Record<string, string> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Lu' }
-
-export function MoreMenu({ items }: { items: { label: string; onClick?: () => void; href?: string; danger?: boolean }[] }) {
-  const [open, setOpen] = useState(false)
-  const [up, setUp] = useState(false)   // trop près du bas de l'écran : le menu s'ouvre vers le haut
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
-  }, [open])
-  if (!items.length) return null
-  return (
-    <div ref={box} style={{ position: 'relative' }}>
-      <button type="button" className="btn btn-ghost icon-btn" aria-label={t('Plus d’actions')} aria-haspopup="menu" aria-expanded={open}
-        onClick={() => { const r = box.current?.getBoundingClientRect(); setUp(!!r && window.innerHeight - r.bottom < 60 + items.length * 48); setOpen(o => !o) }}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-      </button>
-      {open && (
-        <div className="menu-pop" role="menu" style={{ right: 0, left: 'auto', minWidth: 220, ...(up ? { top: 'auto', bottom: 'calc(100% + 8px)' } : {}) }}>
-          {items.map(it => it.href
-            ? <a key={it.label} className="menu-item" role="menuitem" href={it.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>{it.label}</a>
-            : <button key={it.label} type="button" className="menu-item" role="menuitem" style={it.danger ? { color: 'var(--danger, #B91C1C)' } : undefined}
-                      onClick={() => { setOpen(false); it.onClick?.() }}>{it.label}</button>)}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** Contexte d'un commentaire dans le fil : le compte (en entier) et le lien vers le commentaire chez la plateforme
  *  (son app si elle est installée), puis la vidéo dessous (lien vers sa fiche). */

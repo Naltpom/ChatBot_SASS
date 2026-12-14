@@ -3,21 +3,21 @@
 // partagés avec moi, ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
-import { ownerName } from './core/socle/spaces.ts'
-import { appleWebClientId as readAppleWebClientId } from './core/socle/sso.ts'
-import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './security-logic'
+import { ownerName } from '../core/socle/spaces.ts'
+import { appleWebClientId as readAppleWebClientId } from '../core/socle/sso.ts'
+import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from '../security-logic'
 import { createContext, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
   logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
   type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
-} from './api'
-import { getIdentity, type Identity } from './api/journeys'
-import { t } from './lib/i18n'
+} from '../api'
+import { getIdentity, type Identity } from '../api/journeys'
+import { t } from './i18n'
 import { disablePush } from './webpush'
-import { forgetGoogleAuto } from './components/GoogleButton'
+import { forgetGoogleAuto } from './google-auto'
 import { useChanged } from './hooks'
-import { isHydrating } from './hydration'
+import { isHydrating } from '../hydration'
 
 const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 

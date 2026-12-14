@@ -6,13 +6,13 @@ import { Link, useLocation } from 'react-router-dom'
 import {
   getStorageMonthly, getStorageOverview, getStorageQuotaImpact, getStorageQuotas, getStorageSeries, setStorageDefault,
 } from '../../api/admin'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Skeleton } from '../../components/ui'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Skeleton } from '../../ui/ui'
 import {
   STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, gbInput, parseGb, sizeText, storageTone,
 } from '../../core/socle/storage.ts'
 import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/socle/types.ts'
-import { fmtDateTime, num } from '../../format'
+import { fmtDateTime, num } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Progress, errorText, useAdmin } from './shared'
 import { MEDIA_TYPES, MEDIA_TYPE_LABEL, monthlyRows } from './users-logic'

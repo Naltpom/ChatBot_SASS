@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 import type { Order, Page } from '../api'
 import { Icon } from './ui'
 import { t } from '../lib/i18n'
-import { useChanged, useChangedOrMount } from '../hooks'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 
 export interface ListState<S extends string> {
   q: string            // recherche envoyée à l'API (après la pause de frappe)

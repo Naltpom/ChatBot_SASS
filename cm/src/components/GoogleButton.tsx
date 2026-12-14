@@ -11,8 +11,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { googleLogin } from '../api'
 import { signupContext, type SignupContext, type SsoExtras } from '../core/socle/sso.ts'
-import { Msg } from './ui'
+import { Msg } from '../ui/ui'
 import { getLang, t } from '../lib/i18n'
+import { autoAllowed } from '../lib/google-auto'
 
 type GsiResponse = { credential: string; select_by?: string }
 
@@ -51,17 +52,6 @@ function loadGsi(): Promise<void> {
 
 const dark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches
 
-const NO_AUTO = 'cm.google.no-auto'
-/** « Se déconnecter » : Google ne reconnecte plus tout seul ce navigateur (l'encart reste proposé). */
-export function forgetGoogleAuto() {
-  try { localStorage.setItem(NO_AUTO, '1') } catch { /* stockage indisponible */ }
-  try { window.google?.accounts?.id?.disableAutoSelect?.() } catch { /* script pas chargé */ }
-}
-/** Connexion réussie : la reconnexion automatique par Google redevient possible. */
-export function allowGoogleAuto() {
-  try { localStorage.removeItem(NO_AUTO) } catch { /* stockage indisponible */ }
-}
-const autoAllowed = () => { try { return localStorage.getItem(NO_AUTO) !== '1' } catch { return false } }
 
 function extrasFor(r: GsiResponse, context?: SignupContext, turnstileToken?: () => string | null): SsoExtras {
   const token = turnstileToken?.()

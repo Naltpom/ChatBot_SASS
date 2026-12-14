@@ -447,7 +447,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 5 — Socle web
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/*.ts` du socle → `cm/src/lib/` (`http.ts` tiré de `api.ts`, session, hooks, format, analytics,
   webpush, webauthn, palette, appearance, features, version, qr) ; `cm/src/components/{ui,confirm,list,ActionMenu,
   PlatformLogo,GroupAvatar,DateParts}.tsx` → `cm/src/ui/` ; `MoreMenu` extrait de `CommentCard.tsx` vers `ui/` ;

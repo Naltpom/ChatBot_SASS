@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getTwitchAccounts } from '../api.ts'
-import { Avatar, Msg, Skeleton } from '../components/ui'
+import { Avatar, Msg, Skeleton } from '../ui/ui'
 import { Pill, Progress, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { accountCopiesLine, clipTwitchErrorLabel, fetchSwitch, storageLine, type TwitchStorage, type TwitchStorageAccount } from '../core/apps/clip/jobs/clip-twitch.ts'

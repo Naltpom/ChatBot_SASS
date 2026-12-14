@@ -10,7 +10,7 @@ import { BarresEmpilees, BarresGroupees } from './charts'
 import { ANTI_SLOP, DIFFUSIONS, ENTREES, LABO, PREVISIONNEL, STATUTS, dateDu, fmt, noteActuelle, noteV1, parId, scoreSlop, versionActuelle, type Entree, type Statut, type Version } from './tracking'
 import { Badge, Contenu, DOCS, GRILLES, NOMS, ORDRE, Pastille, couleur } from './ui'
 import { Icon } from './icons'
-import { useChanged } from '../hooks'
+import { useChanged } from '../lib/hooks'
 
 const Markdown = lazy(() => import('react-markdown'))
 const gfm = () => import('remark-gfm').then(m => m.default)

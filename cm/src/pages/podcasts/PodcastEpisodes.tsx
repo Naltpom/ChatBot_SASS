@@ -7,16 +7,16 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   deleteEpisode, deleteEpisodeImage, deleteTranscript, privateAudioUrl, putEpisodeImage, putTranscript, retryAudio, updateEpisode,
 } from '../../api/podcasts'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Sheet } from '../../components/ui'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Sheet } from '../../ui/ui'
 import {
   DESCRIPTION_MAX, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, TRANSCRIPT_FORMATS,
   episodeProblems, formatDuration, imageSideOk, type EpisodeState, type EpisodeType, type PodcastEpisode, type PodcastShow,
   type PodcastStats,
 } from '../../core/apps/content/composer/podcast.ts'
-import { fmtDateTime, fmtSize } from '../../format'
+import { fmtDateTime, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { useSession } from '../../session'
+import { useSession } from '../../lib/session'
 import { imageSide } from './ShowForm'
 import './podcasts.css'
 

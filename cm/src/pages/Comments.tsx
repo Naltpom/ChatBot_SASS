@@ -17,10 +17,10 @@ import {
   ApiError, DM_DEFAULT, PLATFORM_LABEL, getConversation, getConversations, getInboxAccounts, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   type Conversation, type DmMessage, type DmPlatform, type InboxAccount,
 } from '../api'
-import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
 import { NoAccount } from '../components/NoAccount'
-import { useLoad, useRole, useSession } from '../session'
-import { useChanged } from '../hooks'
+import { useLoad, useRole, useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { t } from '../lib/i18n'
 import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 

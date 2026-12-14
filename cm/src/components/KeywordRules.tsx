@@ -19,10 +19,10 @@ import { getFlags, type Flag } from '../api/flags'
 import { byVideo, CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
 import { keywordStateText } from './keyword-text'
-import { LiveCount } from './list'
-import { Empty, Icon, Msg, Skeleton } from './ui'
-import { useSession } from '../session'
-import { useChanged } from '../hooks'
+import { LiveCount } from '../ui/list'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
+import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
 import {
   effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordErrorText, keywordGroups, keywordMembers, keywordProblemText,
@@ -30,7 +30,7 @@ import {
   type KeywordTargets, type KeywordTrigger,
 } from '../core/socle/keyword-targets.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/socle/references.ts'
-import { fmtDateTime } from '../format'
+import { fmtDateTime } from '../lib/format'
 import { t } from '../lib/i18n'
 
 /** La fonction « Références » est-elle ouverte (GET /api/cm/config → features.references) ? */

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getContactConfig, sendContact } from '../api'
-import { Msg } from '../components/ui'
+import { Msg } from '../ui/ui'
 import AuthLayout from './auth/AuthLayout'
 import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'

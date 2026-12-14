@@ -4,10 +4,10 @@
 // section « Cookies » du texte, qui porte l'ancre #cookies et le titre de niveau 2.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
-import { consentNeeded, getConsent, onConsent, setConsent, type Consent } from '../analytics'
+import { consentNeeded, getConsent, onConsent, setConsent, type Consent } from '../lib/analytics'
 import { CONSENT_CLASS, otherModalOpen } from '../consent-logic'
 import { t } from '../lib/i18n'
-import { Sheet } from './ui'
+import { Sheet } from '../ui/ui'
 
 function useConsent(): Consent {
   const [c, setC] = useState<Consent>(getConsent)

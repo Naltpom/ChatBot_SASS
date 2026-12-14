@@ -15,10 +15,10 @@ import {
 import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
 import { dayKey } from '../core/socle/dates.ts'
 import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from '../components/Flags'
-import { Empty, Icon, Msg, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
 import { can } from '../platforms'
-import { useSession } from '../session'
-import { useChanged } from '../hooks'
+import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { t } from '../lib/i18n'
 
 const scopedFlag = (f: Flag) => f.accounts.length > 0 || f.groups.length > 0

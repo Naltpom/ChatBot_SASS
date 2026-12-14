@@ -11,11 +11,11 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { setBetaAccess } from '../../api'
 import { getUserNetworks, getUserProfile, setUserMcp, setUserMembership, type AdminProfile, type AdminUser } from '../../api/admin'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Skeleton } from '../../components/ui'
-import { fmtAgo, fmtDateTime } from '../../format'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Skeleton } from '../../ui/ui'
+import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { useSession } from '../../session'
+import { useSession } from '../../lib/session'
 import {
   PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, personalRuleCount, profileTabSummary, type OpenCount,
   type ProfileTab,

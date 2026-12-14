@@ -24,7 +24,7 @@ import { t } from './lib/i18n'
 import { isPlatform, platformDef, type Platform } from './core/socle/platforms.ts'
 import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/apps/content/composer/podcast.ts'
 import { threadsKindDetails } from './core/apps/content/composer/threads-kinds.ts'
-import { num } from './format'
+import { num } from './lib/format'
 import {
   facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, linkedinLogo, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, fetchFile, postDownloadLink, postItemPath, postMediaPath, postThumbnailPath, type Post } from '../api'
 import { downloadLabel, downloadPlan, downloadStatus, type DownloadFile } from '../core/socle/post-preview.ts'
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
 import { dispositionName, downloadMethod, fallbackFile, runDownloads, savedName, signedLinkOf } from './post-download.ts'
 

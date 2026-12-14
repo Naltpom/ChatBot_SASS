@@ -2,7 +2,7 @@
 // l'état après confirmation dans un autre onglet.
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, getLaunchMe, requestEmailVerification } from '../api'
-import { Msg } from '../components/ui'
+import { Msg } from '../ui/ui'
 import { t } from '../lib/i18n'
 import { confirmCheckFailure } from '../waitlist-logic'
 

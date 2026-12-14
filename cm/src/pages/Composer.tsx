@@ -7,7 +7,7 @@
 // TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
 // Rien n'est publié avant l'heure choisie (une vidéo YouTube longue peut partir à l'avance, privée jusque-là).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { PlatformLogo } from '../components/PlatformLogo'
+import { PlatformLogo } from '../ui/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -18,15 +18,15 @@ import {
 import {
   accountAccepts, availableKinds, DOCUMENT_ACCEPT, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
 } from '../compose-kinds'
-import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
+import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
-import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
+import { fmtDuration, fmtSize, num, toLocalInput } from '../lib/format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { KindGrid } from '../composer/KindGrid'
-import { useLoad, useRole, useSession } from '../session'
-import { useChanged, useNow } from '../hooks'
+import { useLoad, useRole, useSession } from '../lib/session'
+import { useChanged, useNow } from '../lib/hooks'
 import { myDrawer, parseDrawer } from '../core/socle/spaces.ts'
 import { driveVisible, isRotationCancelled } from '../core/socle/storage.ts'
 import { platformOffMessage, postBlockedReason } from '../core/socle/networks.ts'
@@ -35,7 +35,7 @@ import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../cor
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
 import { timeProblems } from './composer-time-logic'
 import { ThreadsKindFields } from './ThreadsKindFields'
-import { DateParts } from '../components/DateParts'
+import { DateParts } from '../ui/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
 import { dateLocale } from '../compose'
@@ -45,7 +45,7 @@ import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
 import { Check, Section, type Common, type CommonChoices, type CreatorState, type Media } from '../composer/parts'
 import type { InstaOpts } from '../composer/instagram'
 import { sendCaptions, type YouTubeOpts } from '../composer/youtube'
-import { track } from '../analytics'
+import { track } from '../lib/analytics'
 
 // Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
 // parcours (pages/parcours) sous les noms d'avant.

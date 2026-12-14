@@ -9,16 +9,16 @@ import {
   formatChoices, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
 } from '../core/socle/youtube.ts'
-import { Icon, Msg } from '../components/ui'
-import { confirmDialog, type ConfirmOptions } from '../components/confirm'
+import { Icon, Msg } from '../ui/ui'
+import { confirmDialog, type ConfirmOptions } from '../ui/confirm'
 import { askRotation, depositError } from '../components/Storage'
 import { OwnText } from '../composer/parts'
 import { FormatField } from '../composer/youtube'
 import { YouTubeStudioFields } from '../composer/YouTubeStudioFields'
 import { captionsProblems, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options'
-import { fmtDateTime, toLocalInput } from '../format'
+import { fmtDateTime, toLocalInput } from '../lib/format'
 import { t } from '../lib/i18n'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, frozenOpts, timeProblem, withoutFrozen, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,

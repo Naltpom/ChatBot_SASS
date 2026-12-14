@@ -3,10 +3,10 @@
 // vidéos) : la légende seulement. Story (photo, ou vidéo de 3 à 60 s) : ni légende ni sticker par l'API.
 import type { PostKind } from '../api'
 import { isImageFile, storyDurationOk } from '../compose-kinds'
-import { fmtSize } from '../format'
-import { Icon } from '../components/ui'
+import { fmtSize } from '../lib/format'
+import { Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import { bool, Check, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.

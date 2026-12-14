@@ -5,9 +5,9 @@ import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type P
 import { KIND_GLYPHS, kindLabel } from '../core/apps/content/composer/post-kinds.ts'
 import { hidePrefMemory } from '../core/apps/content/composer/post-kinds-prefs.ts'
 import { Glyph } from '../components/Glyph'
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import { kindCards } from './kind-info-logic'
 import { KindInfoSheet } from './KindInfoSheet'
 

@@ -14,12 +14,12 @@ import {
   addStorage, ApiError, getAccounts, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage,
   type StorageItem, type Storages,
 } from '../api'
-import { useLoad, useSession } from '../session'
-import { Icon, Msg } from './ui'
+import { useLoad, useSession } from '../lib/session'
+import { Icon, Msg } from '../ui/ui'
 import { routerPath } from '../app-base'
-import { confirmDialog } from './confirm'
+import { confirmDialog } from '../ui/confirm'
 import { locale, t } from '../lib/i18n'
-import { fmtDayTime } from '../format'
+import { fmtDayTime } from '../lib/format'
 import { noteDriveReturn } from '../drive-return'
 
 const GB = 1024 ** 3

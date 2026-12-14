@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
-import { BrandMark } from '../components/ui'
+import { BrandMark } from '../ui/ui'
 import { getVision } from '../api/admin'
 import { VISION_STATUT_LABEL, texteVision, visionDepart, type LigneVision, type VisionPublique, type VisionStatut } from '../core/apps/accueil/landing/vision.ts'
 import { getLang, t } from '../lib/i18n'

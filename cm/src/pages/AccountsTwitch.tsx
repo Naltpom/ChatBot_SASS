@@ -4,10 +4,10 @@
 // par /twitch/callback, qui ramène sur Mes réseaux.
 import { useEffect, useState } from 'react'
 import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../api'
-import { confirmDialog } from '../components/confirm'
+import { confirmDialog } from '../ui/confirm'
 import { TwitchLogo } from '../components/TwitchLogo'
-import { Avatar } from '../components/ui'
-import { useSession } from '../session'
+import { Avatar } from '../ui/ui'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../core/socle/networks.ts'
 import {

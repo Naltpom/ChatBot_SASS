@@ -14,8 +14,8 @@
 //   7. replié : exports TikTok Studio (provisoire, en attendant les statistiques de l'API TikTok) et sources.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PlatformLogo } from '../components/PlatformLogo'
-import { GroupAvatar } from '../components/GroupAvatar'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { GroupAvatar } from '../ui/GroupAvatar'
 import {
   getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL,
   type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform,
@@ -24,10 +24,10 @@ import ViewsChart, { chartTitle, type ChartMetric, type ChartMode } from '../com
 import { StatsTabs } from '../components/StatsTabs'
 import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
 import { NoAccount } from '../components/NoAccount'
-import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../components/ui'
-import { METRIC_LABEL, num, pct, short } from '../format'
-import { useLoad, useSession } from '../session'
-import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../components/list'
+import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../ui/ui'
+import { METRIC_LABEL, num, pct, short } from '../lib/format'
+import { useLoad, useSession } from '../lib/session'
+import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../ui/list'
 import { locale, t } from '../lib/i18n'
 import { can, cmPlatform } from '../platforms'
 import { metricWord } from '../core/socle/planning-actions.ts'

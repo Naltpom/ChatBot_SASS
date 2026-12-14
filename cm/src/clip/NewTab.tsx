@@ -3,7 +3,7 @@
 // les gestes qui lancent un projet sont désactivés et la raison est affichée en tête.
 import { useEffect, useRef, useState } from 'react'
 import { getTwitchAccounts } from '../api.ts'
-import { Empty, Icon, Msg, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
 import { t } from '../lib/i18n'
 import { looksLikeUrl } from '../core/apps/clip/jobs/clip.ts'
 import { parseCurrent, parseFilters, type Current, type Filters } from '../core/apps/clip/jobs/clip-jobs.ts'

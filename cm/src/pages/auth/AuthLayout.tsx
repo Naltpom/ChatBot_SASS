@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../../components/LangSwitch'
-import { Brand } from '../../components/ui'
+import { Brand } from '../../ui/ui'
 import Demo from '../../landing/Demo'
 import NetworksBanner from '../../landing/NetworksBanner'
 import { t } from '../../lib/i18n'

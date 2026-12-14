@@ -3,7 +3,7 @@
 // Règles communes avec l'app et le serveur : core/apps/content/composer/podcast.ts ; appels : api/podcasts.ts.
 import { useState } from 'react'
 import { createShow, putShowImage, updateShow, type ShowInput } from '../../api/podcasts'
-import { Icon, Msg, Sheet } from '../../components/ui'
+import { Icon, Msg, Sheet } from '../../ui/ui'
 import {
   APPLE_CATEGORIES, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, imageSideOk, showProblems, slugify,
   type Category, type PodcastShow, type ShowType,

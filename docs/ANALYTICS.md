@@ -8,7 +8,7 @@ Google Search Console. Pas de Semrush (payant).
 
 | Où | Outil | Sans accord cookies | Avec accord |
 |---|---|---|---|
-| Site cm.chapote.fr (`cm/src/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
+| Site cm.chapote.fr (`cm/src/lib/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
 | Site | Clarity | rien | chargé (cartes de clics, visites filmées) |
 | App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de fenêtre d'accord dans l'app) |
 | Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
@@ -74,7 +74,7 @@ Réglages PostHog conseillés : projet hébergé dans l'UE ; Project settings �
 
 ## Vie privée
 
-- Zones sensibles masquées : un élément qui porte `SENSITIVE_ATTRS` (`cm/src/analytics.ts` : classe `ph-no-capture`,
+- Zones sensibles masquées : un élément qui porte `SENSITIVE_ATTRS` (`cm/src/lib/analytics.ts` : classe `ph-no-capture`,
   `data-ph-mask`, `data-clarity-mask="True"`) n'envoie à PostHog ni clic ni texte (lui et ses enfants), il est remplacé
   par un bloc vide dans le film, et Clarity le masque ; posé sur le bloc du jeton et du secret d'un webhook montrés une
   fois et sur le champ de valeur d'un secret de Chain Maker.

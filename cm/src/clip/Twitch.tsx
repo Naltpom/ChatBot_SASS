@@ -3,7 +3,7 @@
 // core/apps/clip/jobs/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
 import { Pill, toneColor, useAdmin } from '../pages/admin/shared'
 import { locale, t } from '../lib/i18n'
 import { fmtCount, fmtTime, type LaunchSettings } from '../core/apps/clip/jobs/clip.ts'

@@ -1,4 +1,4 @@
-import { PlatformLogo } from '../../components/PlatformLogo'
+import { PlatformLogo } from '../../ui/PlatformLogo'
 import type { Platform } from '../../core/socle/platforms.ts'
 import { locale, t } from '../../lib/i18n'
 import { libelleProgramme, type EtatDemo } from './home-logic.ts'

@@ -10,7 +10,7 @@ import { FacebookPagePicker, RefusedPages } from '../../components/FacebookPageP
 import { TesterHelp } from '../../components/TesterHelp'
 import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/apps/espace/accounts/meta-testers.ts'
 import { getJourney } from '../../api/journeys'
-import { Brand, Loading, Msg } from '../../components/ui'
+import { Brand, Loading, Msg } from '../../ui/ui'
 import { JOURNEY_PATHS, type Journey } from '../../journeys'
 import { t } from '../../lib/i18n'
 import { CM_PLATFORMS, platformDef } from '../../platforms'

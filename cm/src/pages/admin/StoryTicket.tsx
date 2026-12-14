@@ -9,9 +9,9 @@ import {
   addStoryComment, deleteStoryMedia, fetchStoryMedia, getStoryHistory, getUserStory, uploadStoryMedia,
   type StoryActor, type StoryEvent, type StoryMedia, type StoryPriority, type StoryStatus, type UserStoryDetail,
 } from '../../api/admin'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
-import { fmtAgo, fmtDateTime } from '../../format'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Seg, Skeleton } from '../../ui/ui'
+import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import {
   FEED_PAGE, FOLLOW_MAX_PAGES, FOLLOW_PAGE, LIVE_POLL_MS, MEDIA_ACCEPT, excerpt, fileProblem, firstEventId, followFrom,

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
 import { longDate } from '../compose'
-import { Avatar, Icon, Msg, Sheet } from './ui'
+import { Avatar, Icon, Msg, Sheet } from '../ui/ui'
 import { t } from '../lib/i18n'
 
 export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {

@@ -10,12 +10,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import { myDrawer } from '../core/socle/spaces.ts'
 import { driveVisible } from '../core/socle/storage.ts'
 import { t } from '../lib/i18n'
-import { PlatformLogo } from './PlatformLogo'
-import { Icon } from './ui'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { Icon } from '../ui/ui'
 
 const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* stockage indisponible */ } }

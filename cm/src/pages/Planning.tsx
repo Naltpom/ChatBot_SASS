@@ -3,10 +3,10 @@
 // abonnés jour par jour ; le futur montre les publications programmées.
 // Mobile : vue Agenda (bande des 7 jours + liste). Ordinateur : vue Semaine en 7 colonnes. Mois partout.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { SearchBox } from '../components/list'
+import { SearchBox } from '../ui/list'
 import { NoAccount, useNoAccount } from '../components/NoAccount'
 import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
-import { PlatformLogo } from '../components/PlatformLogo'
+import { PlatformLogo } from '../ui/PlatformLogo'
 import { PlanRow, useGroupOf, type Group_ } from './PlanningParts'
 import { PublicationSheet } from './PublicationSheet'
 import { frozenList, navOf, shownGroupsOf } from './publication-nav.ts'
@@ -19,10 +19,10 @@ import {
   type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
 import { chipPlatforms } from '../accounts-logic'
-import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
-import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../format'
-import { useChanged, useDesktop } from '../hooks'
-import { useLoad, useRole, useSession } from '../session'
+import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
+import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../lib/format'
+import { useChanged, useDesktop } from '../lib/hooks'
+import { useLoad, useRole, useSession } from '../lib/session'
 import { t, locale } from '../lib/i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'

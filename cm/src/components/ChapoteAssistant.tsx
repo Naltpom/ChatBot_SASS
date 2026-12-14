@@ -19,7 +19,7 @@
 // jetons) n'est transmise.
 import { getLang, t } from '../lib/i18n'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { Palette } from '../palette'
+import type { Palette } from '../lib/palette'
 import { audienceOf, widgetDataset, type Audience, type Look } from './assistant-logic.ts'
 
 const ENABLED = import.meta.env.VITE_CM_ASSISTANT === 'on'

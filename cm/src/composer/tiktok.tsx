@@ -1,8 +1,8 @@
 // TikTok dans la Nouvelle publication (Content Sharing Guidelines) : options du créateur relues à chaque choix du
 // compte, pseudo affiché, confidentialité SANS valeur présélectionnée, interactions décochées et grisées si coupées
 // chez le créateur, divulgation commerciale, Music Usage Confirmation avant l'envoi.
-import { Avatar, Loading, Msg } from '../components/ui'
-import { fmtDuration, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../format'
+import { Avatar, Loading, Msg } from '../ui/ui'
+import { fmtDuration, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../lib/format'
 import { t } from '../lib/i18n'
 import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 

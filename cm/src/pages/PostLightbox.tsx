@@ -1,7 +1,7 @@
 // Image ou carrousel en plein écran (fiche Publication) : <dialog> modal, glisser ou flèches pour changer de diapo,
 // fermeture par ✕, Échap ou le bouton retour du téléphone ; le focus revient à ce qui l'a ouvert.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
 import { slideView } from './post-preview-logic.ts'
 

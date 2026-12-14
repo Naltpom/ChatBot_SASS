@@ -6,9 +6,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAdminUsers, setFeatureDefault, setUserFeature, type AdminUser } from '../../api/admin'
 import { getChainBricks, type AdminBrick, type BrickException } from '../../api/admin-chain'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
-import { fmtDateTime } from '../../format'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Seg, Skeleton } from '../../ui/ui'
+import { fmtDateTime } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
 import {
   KINDS, KIND_LABEL, NO_FILTER, brickGroups, brickLabel, brickSummary, costLines, effectLabel, exceptionCounts,

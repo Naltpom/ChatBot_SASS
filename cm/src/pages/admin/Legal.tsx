@@ -9,8 +9,8 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-r
 import {
   deleteLegalDraft, getAdminLegal, publishLegal, saveLegalDraft, type AdminLegal, type DraftFields, type LegalKind, type LegalVersionRow,
 } from '../../api/admin'
-import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
-import { confirmDialog } from '../../components/confirm'
+import { Icon, Msg, Seg, Skeleton } from '../../ui/ui'
+import { confirmDialog } from '../../ui/confirm'
 import { dayKey } from '../../core/socle/dates.ts'
 import { locale, t } from '../../lib/i18n'
 import privacy from '../../legal/privacy.md?raw'

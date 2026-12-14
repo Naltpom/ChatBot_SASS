@@ -5,7 +5,7 @@ import { blockSentence, isToFill, type Block } from '../../core/apps/chain/rules
 import {
   DURATION_UNITS, blockVariables, fieldsOf, isVariable, jsonText, parseJson, splitDuration, type Field, type Path, type Variable,
 } from '../../core/apps/chain/rules/chain-form.ts'
-import { Icon } from '../../components/ui'
+import { Icon } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import { apiPath, brickOf, getAt, moveAt, removeAt, setParamAt, withVariable } from '../../core/apps/chain/rules/chain-editor.ts'
 import { fieldKey, fromLocalInput, localInput, optionValue, parseScalar, serverAt, type EditorState } from './editor-logic'

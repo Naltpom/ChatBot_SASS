@@ -3,12 +3,12 @@
 // Règles (ordre des lignes, meilleure valeur, mise en forme) : core/apps/content/composer/trial-compare.ts ; ici, seulement l'affichage.
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from 'react'
 import { getAsset, getPost, getTrialStats, type Asset, type Post } from '../api'
-import { PlatformLogo } from '../components/PlatformLogo'
-import { StatusText } from '../components/ui'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { StatusText } from '../ui/ui'
 import {
   BEST_LABEL, severalAccounts, showTrialCompare, trialGrid, versionLabel, type TrialComparison, type TrialVersion,
 } from '../core/apps/content/composer/trial-compare.ts'
-import { fmtDateTime, fmtDayTime, num } from '../format'
+import { fmtDateTime, fmtDayTime, num } from '../lib/format'
 import { t } from '../lib/i18n'
 import './trial-compare.css'
 

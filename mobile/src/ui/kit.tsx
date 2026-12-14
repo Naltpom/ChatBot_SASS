@@ -1,4 +1,4 @@
-// Composants communs de l'app (équivalents de cm/src/components/ui.tsx), clair et sombre.
+// Composants communs de l'app (équivalents de cm/src/ui/ui.tsx), clair et sombre.
 import { Image } from 'expo-image'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useState, type ReactNode, type Ref } from 'react'

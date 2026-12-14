@@ -2,9 +2,9 @@
 // qu'on fait défiler à gauche / à droite comme un carrousel (glisser au doigt, flèches du clavier, onglets).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
-import { Avatar, Icon } from './ui'
+import { Avatar, Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
-import { useChanged } from '../hooks'
+import { useChanged } from '../lib/hooks'
 
 const keyOf = (a: Account) => `${a.platform}:${a.id}`
 const scrollToPage = (track: HTMLDivElement | null, tabs: HTMLDivElement | null, i: number) => {

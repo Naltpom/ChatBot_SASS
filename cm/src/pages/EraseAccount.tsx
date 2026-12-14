@@ -7,9 +7,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { PLATFORM_LABEL } from '../api'
 import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../api/accounts'
-import { Msg, Sheet, Skeleton } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
-import { useChanged } from '../hooks'
+import { Msg, Sheet, Skeleton } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { useChanged } from '../lib/hooks'
 import { t } from '../lib/i18n'
 
 export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; onClose: () => void; onDone: (text: string) => void }) {

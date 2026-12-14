@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { PlatformLogo } from '../../components/PlatformLogo'
+import { PlatformLogo } from '../../ui/PlatformLogo'
 import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 import { demoNets, doneText, statusText, type DemoNet } from '../demo-logic.ts'

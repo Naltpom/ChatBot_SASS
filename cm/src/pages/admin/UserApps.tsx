@@ -5,7 +5,7 @@
 // API : PUT /api/cm/admin/users/{id}/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState } from 'react'
 import { setUserFeature, setUserMcpFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
-import { Msg } from '../../components/ui'
+import { Msg } from '../../ui/ui'
 import { getLang, t } from '../../lib/i18n'
 import { isNetworkFeatureKey } from '../../core/socle/network-admin.ts'
 import { McpCell, errorText, useAdmin } from './shared'

@@ -2,7 +2,7 @@
 // Claude, puis sections repliables avec leur résumé (réglages des clips, programmation automatique, avancé). Dans les
 // réglages par défaut : les champs à plat, sans consignes.
 import { useId, type ReactNode } from 'react'
-import { Seg } from '../components/ui'
+import { Seg } from '../ui/ui'
 import { t } from '../lib/i18n'
 import {
   DURATIONS, LAUNCH_LAYOUTS, LAYOUT_LABEL, STYLE_LABEL, autoClips, durationIndex, fmtTime,

@@ -1,6 +1,6 @@
 // Rubriques des Réglages, dans l'ordre du sommaire (mêmes noms que dans l'app). Chacune a sa vraie adresse :
 // /reglages/<id>. Fichier léger (sans React) : la coque (titre de la barre du haut) le lit sans charger la page.
-import type { IconName } from '../../components/ui'
+import type { IconName } from '../../ui/ui'
 
 export type SectionId = 'compte' | 'preferences' | 'apps' | 'notifications' | 'securite' | 'stockage' | 'ia' | 'aide'
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { qrMatrix, qrPath } from './qr.ts'
-import { b64urlToBytes, bytesToB64url, creationOptions, credentialJSON, deviceName, requestOptions } from './webauthn.ts'
+import { qrMatrix, qrPath } from './lib/qr.ts'
+import { b64urlToBytes, bytesToB64url, creationOptions, credentialJSON, deviceName, requestOptions } from './lib/webauthn.ts'
 import { configUnavailable, isAuthFlow, needsStepUp, replayAccess, sessionExpired, sessionGone, sessionOutcome } from './security-logic.ts'
 
 // Référence : le même texte encodé par la bibliothèque `qrcode` (niveau M, masque 3).

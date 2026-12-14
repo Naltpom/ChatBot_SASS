@@ -802,8 +802,8 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **Puce « Afficher : … »** sous le titre : Planning, Stats, Brouillons, Boîte, Mots-clés et Messages ; jamais sur
   l'Assistant, Clip ni Chain. Site : barre de filtres sur ordinateur, puce sur téléphone, sur ces pages plus Vidéos et
   Étiquettes. « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée
-  (`cm/src/features.ts`, `FEATURES.whatsNew` dans l'app).
-- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
+  (`cm/src/lib/features.ts`, `FEATURES.whatsNew` dans l'app).
+- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/ui/confirm.tsx`)
   ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
 - **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|apps|notifications|
   securite|stockage|ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
@@ -849,7 +849,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   chargement, jamais de redirection. App : retour en arrière sans `apps.chain` ou `apps.clip`.
   `/admin/proto-cut[/<id>]` (avec `?onglet=`) redirige vers `/clip-maker[/<id>]` ; l'app ouvre `/clip-maker[/<id>]`
   et `/admin/proto-cut[/<id>]` sur `/clip[/<id>]`.
-- **Config illisible** (site, `cm/src/session.tsx`, même règle que l'app) : seul un 401 de `/api/auth/me`,
+- **Config illisible** (site, `cm/src/lib/session.tsx`, même règle que l'app) : seul un 401 de `/api/auth/me`,
   `/api/cm/config` ou `/api/cm/spaces` mène à la connexion. Une autre erreur de `/config` (réseau, 5xx, 403) garde la
   dernière config lue ; sans config connue, la coque affiche « Chargement impossible » et « Réessayer » à la place de la
   page. `/spaces` en erreur garde les espaces connus. `/api/auth/me` en erreur autre que 401 sur une page protégée, ou
@@ -1254,7 +1254,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 Réservée au superadmin (`require_superadmin` : session mfa exigée en production ; sur une session « de confiance »,
 la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible depuis l'avatar → « Administration »
-(web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/features.ts`) :
+(web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/lib/features.ts`) :
 - `/admin/notifications` : niveau de chaque type (critique / important / info), qui fixe ses réglages par défaut ;
   « Rétablir » revient au niveau du catalogue (`PUT|DELETE /api/cm/admin/notifications/{key}`, branché sur
   `cm_notif_catalog.set_level_loader` par `services/cm_admin_levels.py`).

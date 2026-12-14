@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { exchangeTwitchOAuth } from '../api'
-import { Loading, Msg } from '../components/ui'
+import { Loading, Msg } from '../ui/ui'
 import { t } from '../lib/i18n'
 import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_RETURN_PATH, readTwitchCallback, twitchErrorLabel } from '../core/socle/twitch.ts'
 

@@ -3,7 +3,7 @@ import { PlatformLogo } from './PlatformLogo'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
-import { STATUS, signed } from '../format'
+import { STATUS, signed } from '../lib/format'
 import { t } from '../lib/i18n'
 
 /** Chapeau Chapote (même marque que chapote.fr). */
@@ -94,7 +94,7 @@ declare module 'react' {
 }
 
 /** Feuille qui monte du bas sur mobile, fenêtre centrée sur ordinateur : `dialog` modal, Échap (natif) et clic à côté
- *  ferment. `role="alertdialog"` (demande de confirmation, components/confirm.tsx) : focus sur `initialFocus` ; sans
+ *  ferment. `role="alertdialog"` (demande de confirmation, ui/confirm.tsx) : focus sur `initialFocus` ; sans
  *  `title`, ni titre ni croix (`labelledBy` désigne alors un texte du contenu). Une feuille reste ouverte tant que le
  *  parent la rend. `locked` (envoi en cours) : ni Échap ni clic à côté ne la ferment ; une tentative de fermeture
  *  vue (clic à côté, croix, `cancel` des navigateurs sans `closedby`) affiche pourquoi dans la feuille. */

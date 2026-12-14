@@ -8,7 +8,7 @@
 //    puis tes informations. Rien ne manque : l'inscription est finalisée, la vidéo reste programmée et le planning
 //    normal s'ouvre. Temps écoulé : tout est effacé côté serveur, l'écran le dit clairement.
 // La publication ne part jamais tant que l'inscription n'est pas finalisée (règle du serveur).
-import { confirmDialog } from '../../components/confirm'
+import { confirmDialog } from '../../ui/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
@@ -19,17 +19,17 @@ import {
   abandonJourney, claimJourneyAccount, claimJourneyGoogle, createJourneyVideo, finaliseJourney, getIdentity, getJourney, scheduleJourney,
   startJourney, type Identity, type JourneyState, type JourneyVideo,
 } from '../../api/journeys'
-import { Avatar, Icon, Loading, Msg } from '../../components/ui'
-import { PlatformLogo } from '../../components/PlatformLogo'
-import { DateParts } from '../../components/DateParts'
+import { Avatar, Icon, Loading, Msg } from '../../ui/ui'
+import { PlatformLogo } from '../../ui/PlatformLogo'
+import { DateParts } from '../../ui/DateParts'
 import GoogleButton from '../../components/GoogleButton'
 import { PasswordInput } from '../auth/fields'
 import { IdentityStep } from '../Welcome'
 import { apiOptions, defaults, type Opts } from '../Composer'
 import { COMPOSER } from '../../composer/platforms'
-import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../format'
-import { useSession } from '../../session'
-import { useChangedOrMount } from '../../hooks'
+import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../lib/format'
+import { useSession } from '../../lib/session'
+import { useChangedOrMount } from '../../lib/hooks'
 import { JOURNEY_PATHS } from '../../journeys'
 import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, minutesLeft, remaining, tooSoon, urgency } from '../../journey-logic'
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'

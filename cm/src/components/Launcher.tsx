@@ -12,10 +12,10 @@ import {
   APPS, homeCount, launcherApps, launcherHas, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
   type AppId, type AppsPrefs,
 } from '../core/socle/apps.ts'
-import { useSession } from '../session'
-import { useChanged } from '../hooks'
+import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { t } from '../lib/i18n'
-import { Icon, Sheet } from './ui'
+import { Icon, Sheet } from '../ui/ui'
 
 type PrefsState = { user: number; prefs: AppsPrefs | null; failed: boolean }
 let state: PrefsState | null = null

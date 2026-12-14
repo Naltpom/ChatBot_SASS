@@ -7,8 +7,8 @@ import {
   type AppId, type AppsPrefs,
 } from '../core/socle/apps.ts'
 import { AppMark, useAppsPrefs } from '../components/Launcher'
-import { BrandMark } from '../components/ui'
-import { useSession } from '../session'
+import { BrandMark } from '../ui/ui'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 
 const PITCH: Record<AppId, string> = {

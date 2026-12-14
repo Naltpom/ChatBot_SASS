@@ -3,7 +3,7 @@
 // par clé d'accès sans mot de passe. Contrats : api/src/routers/auth.py et twofa.py.
 import { call, type Me, type TwoFAChallenge } from '../api.ts'
 export { get2fa, type Passkey, type TwoFAStatus } from '../api.ts'
-import { createPasskey, signWithPasskey } from '../webauthn'
+import { createPasskey, signWithPasskey } from '../lib/webauthn'
 import type { SessionRow, TrustedRow } from '../core/socle/types-security.ts'
 export type { SessionRow, TrustedRow }
 

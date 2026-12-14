@@ -5,8 +5,8 @@
 // Mêmes règles que l'app mobile (core/socle/forecast.ts).
 import type { CalendarItem, Forecast, ForecastKpi } from '../api'
 import { PLATFORM_LABEL } from '../api'
-import { PlatformLogo } from '../components/PlatformLogo'
-import { fmtDateTime, short } from '../format'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { fmtDateTime, short } from '../lib/format'
 import { t } from '../lib/i18n'
 import {
   basis, footKey, grid, missingReason, today, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,

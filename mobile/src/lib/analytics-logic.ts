@@ -1,5 +1,5 @@
 // Mesure d'audience (PostHog), règles sans React ni module natif (testées : analytics-logic.test.ts).
-// Mêmes règles que le site (cm/src/analytics.ts, `cleanPath`) : jamais d'identifiant, de texte cherché ni de jeton
+// Mêmes règles que le site (cm/src/lib/analytics.ts, `cleanPath`) : jamais d'identifiant, de texte cherché ni de jeton
 // dans un chemin envoyé.
 
 /** Morceau de chemin qui est un identifiant : nombre, UUID, ou texte codé / long avec des chiffres
