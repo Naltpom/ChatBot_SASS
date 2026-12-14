@@ -16,7 +16,6 @@ export interface AccountStats extends StatRow { platform: Platform; id: number; 
 export interface GroupStats extends StatRow { id: number; name: string; color: GroupColor | null; avatar_url: string | null; accounts: number; platforms: Platform[] }
 export interface DetailedStats {
   days: number; totals: StatRow & { accounts: number }; platforms: PlatformStats[]; accounts: AccountStats[]
-  /** Absent sur une API plus ancienne. */
   groups?: GroupStats[]
   posts: { platform: Platform; published_at: string; views: number | null; interactions: number }[]
   metrics: Record<Platform, Metric[]>
@@ -25,7 +24,7 @@ export interface DetailedStats {
 /** Un jour : cumul (`views`, `followers`) et gain du jour (`*_gained`, calculé compte par compte : null le jour où un
  *  compte apparaît, abonnés négatifs possibles). */
 export interface SeriesValues { views: number | null; followers: number | null; views_gained: number | null; followers_gained: number | null
-  // Vidéos publiées : ce jour-là, et cumul depuis le début de la série (absent : plateforme sans vidéo sur la période).
+  // Vidéos publiées : ce jour-là, et cumul sur toute la série (absent : plateforme sans vidéo sur la période).
   posts?: number | null; posts_gained?: number | null }
 
 export interface Overview {
