@@ -12,10 +12,7 @@ import { missingBricks, type Block, type BrickKind, type Catalog, type Rule } fr
 import { blockPaths, definitionToSend, type Path, type Variable } from '../../../core/chain-form.ts'
 import { BlockPickerSheet } from './BlockPickerSheet'
 import { ConditionTree } from './ConditionTree'
-import {
-  appendAt, blockFor, checkDraft, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft,
-  setParamAt, switchGroup, templateDraft, toggleNot, type Draft,
-} from './editor-logic.ts'
+import { appendAt, blockFor, checkDraft, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft, setParamAt, switchGroup, templateDraft, toggleNot, type Draft } from '../../../core/chain-editor.ts'
 import { BlockCard, EditorContext, type EditorApi } from './SchemaFields'
 import { StepList } from './StepList'
 import { TrialSheet } from './TrialSheet'

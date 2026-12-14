@@ -14,10 +14,8 @@ import ConditionTree from './ConditionTree'
 import SchemaForm from './SchemaForm'
 import StepList from './StepList'
 import TrialPanel from './TrialPanel'
-import {
-  blankDraft, blockFor, fieldErrors, ruleDraft, sameDraft, serverAt, serverError, setBlock, shownInline, templateDraft,
-  type Draft, type EditorState, type ServerError,
-} from './editor-logic'
+import { blankDraft, blockFor, brickOf, ruleDraft, sameDraft, setAt, templateDraft, type Draft } from '../../core/chain-editor.ts'
+import { fieldErrors, serverAt, serverError, shownInline, type EditorState, type ServerError } from './editor-logic'
 import { ruleIdOf } from './journal-logic'
 import { ruleHref } from './rules-logic'
 
@@ -97,7 +95,7 @@ function Editor({ catalog, rule: loaded, start, templateMissing }: {
         {def.trigger
           ? <SchemaForm ed={ed} path={['trigger']} />
           : <BlockPicker catalog={catalog} kind="trigger" label={t('Choisir un déclencheur…')}
-                         onPick={key => { const b = blockFor(catalog, key); if (b) ed.change(setBlock(def, ['trigger'], b)) }} />}
+                         onPick={key => { const b = brickOf(catalog, key); if (b) ed.change(setAt(def, ['trigger'], blockFor(b))) }} />}
       </Section>
       <Section title={t('Et si')} hint={t('Facultatif : toutes ces conditions doivent être remplies.')} error={null}>
         <ConditionTree ed={ed} listPath={['conditions']} />

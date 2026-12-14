@@ -78,7 +78,7 @@ cm/src/
   lib/                          socle technique sans écran
     http.ts                     fetch, erreurs, jeton
     session.tsx hooks.ts format.ts analytics.ts version.ts features.ts
-    webpush.ts webauthn.ts qr.ts palette.ts appearance-logic.ts
+    webpush.ts webauthn.ts qr.ts palette.ts
     i18n/index.ts               t() ; fusionne lib/i18n/en/*.ts, core/**/i18n.en.ts et APPS[].i18n
     i18n/en/common.ts navigation.ts
   ui/                           composants sans métier : ui.tsx confirm.tsx list.tsx ActionMenu MoreMenu

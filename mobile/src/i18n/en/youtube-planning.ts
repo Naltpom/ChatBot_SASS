@@ -2,7 +2,7 @@
 // YouTube dans la fiche de publication : avancement de l'envoi, sous-titres, playlists, premier commentaire, miniature,
 // remplacement de la vidéo, « Dépublier » et saisie d'une cible ; étapes, réglage figé et états de core/youtube.ts, messages
 // d'état et refus de YouTube écrits par l'API dans `options.youtube_upload` (mêmes textes que api/src/i18n/en_services.py ;
-// passés à t() par variable, contrôlés par features/planning/youtube-target-logic.test.ts).
+// passés à t() par variable, contrôlés par core/youtube-target.test.ts).
 const EN: Record<string, string> = {
   'Envoi à YouTube…': 'Uploading to YouTube…',
   'Traitement par YouTube…': 'YouTube is processing…',

@@ -12,7 +12,7 @@ import { uploadCover } from '../../lib/upload'
 import { isRotationCancelled } from '../../core/storage.ts'
 import {
   YT_CATEGORIES, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT, chosenFormat, formatChoices, fromApi,
-  onlineEditable, visibilityChoices, type YouTubeFormatChoice, type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
+  defaults, onlineEditable, toApi, visibilityChoices, youtubeProblems, type YouTubeFormatChoice, type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
 } from '../../core/youtube.ts'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -25,7 +25,7 @@ import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, studioFieldsShown, timeProblem, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView, type YouTubeTargetView,
-} from './youtube-target-logic'
+} from '../../core/youtube-target.ts'
 
 type Ask = { title: string; message: string; ok: string; destructive?: boolean }
 type Act = (fn: () => Promise<unknown>, ask?: Ask) => Promise<void>
@@ -183,18 +183,18 @@ function EditForm({ item, view, choice, targets, onDone, onCancel }: {
 }) {
   const { config } = useSession()
   const [from] = useState(() => new Date(item.scheduled_at))
-  const [start] = useState(() => youtubeEditStart(item))
+  const [start] = useState(() => youtubeEditStart(item, o => fromApi(o, defaults())))
   const [o, setO] = useState(start)
   const [when, setWhen] = useState(from)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<YouTubeOpts>) => setO(x => ({ ...x, ...p }))
-  const problems = youtubeEditProblems(o, when, config)
+  const problems = youtubeEditProblems(o, when, config, youtubeProblems)
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
     const late = view.released ? null : timeProblem(from, when, Date.now())
     if (late) { setErr(t(late)); return }
-    const body = youtubeTargetPatch(start, o, { released: view.released, uploaded: view.uploaded, from, when })
+    const body = youtubeTargetPatch(start, o, { released: view.released, uploaded: view.uploaded, from, when }, toApi)
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
     try { onDone(await apply.save(body)) }

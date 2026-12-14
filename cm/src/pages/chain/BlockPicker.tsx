@@ -1,12 +1,12 @@
 import type { BrickKind, Catalog } from '../../core/chain.ts'
 import { t } from '../../i18n'
-import { pickerBricks } from './editor-logic'
+import { pickable } from '../../core/chain-editor.ts'
 
 /** Choix d'une brique d'un type parmi celles du catalogue de la personne. */
 export default function BlockPicker({ catalog, kind, label, onPick }: {
   catalog: Catalog; kind: BrickKind; label: string; onPick: (key: string) => void
 }) {
-  const bricks = pickerBricks(catalog, kind)
+  const bricks = pickable(catalog, kind)
   if (!bricks.length) return <span className="tiny muted">{t('Aucune brique disponible.')}</span>
   return (
     <select className="select" style={{ minHeight: 40, padding: '6px 12px', fontSize: 14 }} value="" aria-label={label}

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { t } from '../../../lib/i18n'
 import { Card, Empty, SearchField, Sheet, Txt } from '../../../ui/kit'
 import type { Brick, BrickKind, Catalog } from '../../../core/chain.ts'
-import { PICKER_TITLE, pickable } from './editor-logic.ts'
+import { pickable } from '../../../core/chain-editor.ts'
+import { PICKER_TITLE } from './editor-logic.ts'
 
 const matches = (b: Brick, q: string) => !q || `${b.label} ${b.summary} ${b.provider}`.toLowerCase().includes(q.toLowerCase())
 
