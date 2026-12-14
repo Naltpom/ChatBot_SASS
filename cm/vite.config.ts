@@ -8,8 +8,8 @@ const guideHeadings: Plugin = {
   name: 'cm-guide-h1',
   enforce: 'pre',
   load(id) {
-    const [file, query] = id.split('?')
-    if (query !== 'h1' || !file.endsWith('.md')) return null
+    const [file, query = ''] = id.split('?', 2)
+    if (!file.endsWith('.md') || !new URLSearchParams(query).has('h1')) return null
     return `export default ${JSON.stringify(headingLine(readFileSync(file, 'utf8')))}`
   },
 }

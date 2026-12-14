@@ -89,7 +89,7 @@ const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
 // Guide ouvert directement : son texte arrive avec la page, pas après elle.
 const Guide = lazyPage(async () => {
-  const [page] = await Promise.all([import('./pages/Guide'), import('./guides/guide-texts').then(g => g.loadTextAt(window.location.pathname)).catch(() => {})])
+  const [page] = await Promise.all([import('./pages/Guide'), import('./guides/guide-texts').then(g => g.loadTextAt(window.location.pathname))])
   return page
 })
 const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
