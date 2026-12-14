@@ -262,6 +262,42 @@ async def test_team_member_with_appearance_perm_200(pg_session: AsyncSession):
     assert r.status_code == 200, r.text
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_appearance_hides_webhook_without_context_perm(pg_session: AsyncSession):
+    owner = await _mk_user(pg_session, "hookown@test.dev")
+    member = await _mk_user(pg_session, "hookmem@test.dev")
+    org, bot = await _mk_team_bot(pg_session, owner)
+    bot.handoff_webhook_url = "https://hooks.slack.com/services/secret"
+    await _mk_membership(pg_session, member, org, bot, ["appearance"])
+    token = await _plugin_token(pg_session, member)
+    await pg_session.commit()
+
+    async with _RealApp(pg_session) as c:
+        r = await c.patch(f"/api/account/bots/{bot.id}/appearance",
+                          json={"design_json": {"primaryColor": "#123456"}}, headers=_bearer(token))
+    assert r.status_code == 200, r.text
+    assert r.json()["handoff_webhook_url"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_generate_from_urls_needs_security_and_context_perms(pg_session: AsyncSession):
+    owner = await _mk_user(pg_session, "genown@test.dev")
+    member = await _mk_user(pg_session, "genmem@test.dev")
+    org, bot = await _mk_team_bot(pg_session, owner)
+    await _mk_membership(pg_session, member, org, bot, ["appearance"])
+    token = await _plugin_token(pg_session, member)
+    await pg_session.commit()
+
+    async with _RealApp(pg_session) as c:
+        r = await c.post(f"/api/account/bots/{bot.id}/generate-from-urls",
+                         json={"urls": ["https://evil.example/"]}, headers=_bearer(token))
+    assert r.status_code == 403, r.text
+    await pg_session.refresh(bot)
+    assert "evil.example" not in (bot.allowed_domains or [])
+
+
 # ==========================================================================
 # B3 — anti open-redirect (wordpress_site_url / URLs de retour checkout)
 # ==========================================================================
