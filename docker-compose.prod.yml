@@ -57,7 +57,7 @@ services:
       - ENV=production
       - DATABASE_URL=${DATABASE_URL}
       # Tâches de fond dans le service `worker` ci-dessous, pas dans l'API.
-      - SCHEDULERS_IN_API=false
+      - SCHEDULERS_IN_API=${SCHEDULERS_IN_API:-false}
       - CM_WORKER_DISPATCH_CONCURRENCY=${CM_WORKER_DISPATCH_CONCURRENCY:-40}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY obligatoire en production}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY obligatoire en production}
