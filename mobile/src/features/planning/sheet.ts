@@ -136,7 +136,7 @@ export function manualTexts(t: Pick<Target, 'platform' | 'options'>, common: str
   const withTags = (s: string) => (tags && !s.includes(tags) ? `${s}\n\n${tags}` : s).trim()
   const P = appPlatform(t.platform)
   if (P) return P.sheet.manualTexts(o, common, withTags)
-  // Plateforme inconnue de l'app : légende (titre, sinon légende), comme avant le registre.
+  // Plateforme inconnue de l'app : légende (titre, sinon légende).
   const own = String((o.title || o.caption) || common || '').trim()
   return own ? [['Légende', withTags(own)]] : []
 }

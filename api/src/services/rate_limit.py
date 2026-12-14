@@ -1,21 +1,3 @@
-"""Rate limiting multi-niveaux, fenetre glissante.
-
-Backend Redis (ZSET, partage entre workers) si REDIS_URL est definie, sinon
-repli sur l'implementation memoire process -> 1 seul worker uvicorn
-obligatoire dans ce cas (cf. docker-compose).
-
-Fail-open : paquet `redis` absent de l'image, REDIS_URL non definie ou panne
-Redis a l'execution => bascule silencieuse sur le limiteur memoire (un seul
-warning logge). Une indisponibilite de Redis ne bloque JAMAIS le produit et
-ne remonte aucune exception vers les routers.
-
-Niveaux :
-- par session (JWT)  : RATE_SESSION_MESSAGES / RATE_SESSION_WINDOW_SECONDS
-- par IP             : anti-flood large, RATE_IP_REQUESTS / RATE_IP_WINDOW_SECONDS
-- login/register     : anti-bruteforce, 10 tentatives / 15 min par IP
-- outils IA (jour)   : treegen/insights, plafond quotidien par organisation
-                       (anti-abus coût provider, pas un gating de plan)
-"""
 import logging
 import time
 import uuid
@@ -122,12 +104,6 @@ class _MemoryWindow:
 
 
 class RateLimiter:
-    """`max_events` evenements max par `window_seconds` glissantes.
-
-    Redis si disponible (ZSET partage entre workers, prefixe de cle propre
-    par limiteur), sinon memoire locale. check() ne leve jamais : toute
-    erreur Redis => verdict du limiteur memoire (fail-open).
-    """
 
     def __init__(self, prefix: str, max_events: int, window_seconds: int):
         self.prefix = prefix
@@ -178,11 +154,6 @@ class RateLimiter:
 
 
 class _MemoryNonces:
-    """Jetons consommés (anti-rejeu) avec expiration, en mémoire process.
-
-    Repli quand Redis est indisponible : mêmes garanties que `_MemoryWindow`
-    (exact en mono-worker, suffisant en dev/CI). Purge paresseuse pour borner
-    la mémoire."""
 
     def __init__(self, ttl_seconds: int):
         self.ttl = ttl_seconds
@@ -216,11 +187,6 @@ class _MemoryNonces:
 
 
 class _MemoryCounter:
-    """Compteurs entiers à TTL, en mémoire process (repli quand Redis est absent).
-
-    `incr()` augmente le compteur de `key` et renvoie la NOUVELLE valeur ; un TTL
-    écoulé repart de zéro. Pas d'`await` -> atomique sous asyncio (aucune
-    préemption entre lecture et écriture). Purge paresseuse pour borner la mémoire."""
 
     def __init__(self):
         self._counts: dict[str, tuple[int, float]] = {}  # key -> (compteur, expiration)
@@ -248,18 +214,6 @@ class _MemoryCounter:
 
 
 class SingleUseTokens:
-    """Marque des jetons « à usage unique » (clé = identifiant du jeton, ex. `jti`)
-    consommés pour une durée bornée (TTL = durée de vie du jeton) -> anti-rejeu.
-
-    Redis (partagé entre workers) si disponible, sinon mémoire process. Comme
-    `RateLimiter`, ne lève JAMAIS : toute erreur Redis bascule sur le repli
-    mémoire (fail-open).
-
-    - `is_used()` : lecture seule (pré-rejet d'un rejeu AVANT toute mutation —
-      ex. ne pas brûler un code de secours sur un challenge déjà consommé).
-    - `claim()` : consommation ATOMIQUE (Redis `SET NX EX`) renvoyant True si on
-      a bien réservé le jeton, False s'il l'était déjà -> ferme la course TOCTOU
-      (deux requêtes concurrentes : une seule peut « gagner » le claim)."""
 
     def __init__(self, prefix: str, ttl_seconds: int):
         self.prefix = prefix
@@ -291,20 +245,6 @@ class SingleUseTokens:
 
 
 class FailureCounter:
-    """Compteur d'échecs ATOMIQUE à TTL (clé = identifiant, ex. le `jti` d'un
-    challenge 2FA). Chaque `incr()` augmente le compteur d'une unité et renvoie la
-    NOUVELLE valeur ; le TTL borne la durée de vie de la clé.
-
-    Redis (`INCR` + `EXPIRE` posés ensemble dans UN pipeline atomique, partagé
-    entre workers) si disponible, sinon mémoire process. Comme `RateLimiter` /
-    `SingleUseTokens`, ne lève JAMAIS : toute erreur Redis bascule sur le repli
-    mémoire (fail-open).
-
-    Sert à plafonner les échecs de vérification sur la durée d'un challenge,
-    INDÉPENDAMMENT de l'IP (ferme la rotation d'IP) : l'appelant invalide le
-    challenge quand `incr()` atteint le plafond. À distinguer de `RateLimiter`
-    (fenêtre glissante, refus = rollback) : ici le comptage est MONOTONE jusqu'au
-    plafond, sans rollback."""
 
     def __init__(self, prefix: str, ttl_seconds: int):
         self.prefix = prefix

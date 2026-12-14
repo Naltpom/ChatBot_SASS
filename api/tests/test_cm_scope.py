@@ -77,7 +77,7 @@ async def test_group_sharing_scope_and_roles(pg_session, cmenv, tiktok):
             r = await hb.get(f"/api/cm/{path}?scope=all")
             assert r.status_code == 200, (path, r.text)
         # Un périmètre combiné ne permet jamais d'écrire.
-        assert (await hb.post(f"/api/cm/posts?scope=all", json={**body, "org_id": None})).status_code in (403, 404)
+        assert (await hb.post("/api/cm/posts?scope=all", json={**body, "org_id": None})).status_code in (403, 404)
         # Retrait du partage : plus rien de A.
         ha = c.as_(a)
         share_id = (await ha.get(f"/api/cm/groups/{g['id']}/shares")).json()[0]["id"]

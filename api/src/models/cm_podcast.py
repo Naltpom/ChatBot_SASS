@@ -1,25 +1,3 @@
-"""Podcasts de cm.chapote.fr : une émission = un flux RSS hébergé par cm, inscrit une fois à la main
-sur Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music et Podcast Index ; chaque épisode y paraît tout seul
-à sa date de publication.
-
-L'émission est le compte de la plateforme « podcast » du registre (services/platforms/podcast.py) : elle se connecte
-par un formulaire (pas d'OAuth ni de jeton), reçoit des cibles de publication comme les autres comptes, et chaque
-cible publiée devient un épisode. Règles dans services/cm_podcast.py, flux dans cm_podcast_feed.py, écoutes dans
-cm_podcast_stats.py.
-
-- CmPodcastShow : une émission, rangée dans un tiroir comme les autres comptes (personne XOR organisation).
-  `slug` = adresse publique du flux (/podcast/<slug>.xml), `guid` = `podcast:guid` (UUID v5 de l'adresse du flux,
-  fixé à la création, recalculé seulement si le slug change avant la 1re publication). `revoked_at` : émission
-  déconnectée (flux toujours servi) ; `needs_reconnect` reste faux, il existe pour le code commun des comptes.
-- CmPodcastEpisode : un épisode. L'audio est gardé sur le serveur (CM_MEDIA_DIR/podcasts/<émission>/) tant que
-  l'épisode existe : le flux doit le servir pour toujours. `guid` unique dans tout cm et jamais réutilisé : un épisode
-  supprimé garde sa ligne (`deleted_at`), il sort seulement du flux. Dans le flux : audio prêt et `publish_at` passée.
-  `target_id` : la cible de publication qui l'a créé (un épisode au plus par cible).
-- CmPodcastDownload : une écoute comptée (téléchargement dédoublonné par IP + navigateur sur 24 h, robots exclus).
-  `visitor` = empreinte de l'IP et du navigateur avec le sel du jour (CmPodcastSalt) ; vidée au bout de 48 h.
-- CmPodcastSalt : sel aléatoire d'un jour (UTC), effacé au bout de 2 jours : une empreinte ne peut plus être
-  recalculée ensuite, l'IP n'est jamais gardée en clair.
-"""
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, Date, DateTime, Float, ForeignKey, Index, Integer,
                         JSON, String, Text, text)
 from sqlalchemy.orm import synonym

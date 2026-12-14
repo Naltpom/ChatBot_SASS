@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getCommentsPage, getInboxAccounts, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
-import { getFlagSummary, type Flag } from '../api/etiquettes'
+import { getFlagSummary, type Flag } from '../api/flags'
 import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } from '../core/flags.ts'
 import { CommentCard } from './CommentCard'
 import { errText, flagLabel, flagValueLabel, loadCatalog, saveCommentFlags } from './Flags'

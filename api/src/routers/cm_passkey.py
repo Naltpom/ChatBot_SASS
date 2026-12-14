@@ -1,17 +1,3 @@
-"""cm.chapote.fr — se connecter avec l'empreinte dans l'app Android (clé d'accès, « passkey »).
-
-La clé d'accès sert de second facteur, à la place du code à 6 chiffres : mot de passe (ou Google), puis
-l'empreinte. Mêmes clés que le site (même table, même domaine `chapote.fr`) ; ces routes acceptent EN PLUS
-l'origine de l'app Android signée (`android:apk-key-hash:…`), que le navigateur ne présente jamais.
-Les routes du site (/api/auth/2fa/…) ne changent pas.
-
-  POST /api/cm/mobile/passkey/register/begin      (connecté) options de création de la clé
-  POST /api/cm/mobile/passkey/register/complete   (connecté) enregistre la clé ; codes de secours s'il n'y en a pas
-  POST /api/cm/mobile/passkey/login/begin         {challenge} : défi de connexion (après mot de passe ou Google)
-  POST /api/cm/mobile/passkey/login/complete      {challenge, credential} : ouvre la session
-
-Mêmes garde-fous que /api/auth/2fa/login/webauthn/* : limite par adresse, plafond par défi, défi à usage unique.
-"""
 import base64
 import json
 import logging
@@ -28,7 +14,7 @@ from webauthn.helpers.structs import AuthenticatorTransport, PublicKeyCredential
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import get_current_user, require_verified_for_enrolment
+from src.core.security import require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
 from src.routers.twofa import (

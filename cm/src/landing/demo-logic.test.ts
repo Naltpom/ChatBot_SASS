@@ -8,7 +8,7 @@ import {
   DEMO_KIND, DEMO_KINDS, DEMO_TITLE, WHEN, choiceNames, choosable, demoNets, doneText, finalStatuses, hintText,
   parseDemoChoice, programText, statusText, type Status,
 } from './demo-logic.ts'
-import { networkStates } from './plateformes-logic.ts'
+import { networkStates } from './platforms-logic.ts'
 
 const today = demoNets(networkStates({ meta: 'standard', tiktok: 'en_revue' }))
 const open = demoNets(networkStates({ meta: 'avance', tiktok: 'accepte' }))

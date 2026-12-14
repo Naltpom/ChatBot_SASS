@@ -1,24 +1,3 @@
-"""Service de prospection commerciale (back-office superadmin).
-
-Trois etapes, toutes reutilisant l'existant :
-
-1. RECHERCHE  : API publique recherche-entreprises (base SIRENE). Host FIXE et
-   de confiance => httpx simple (le pinning anti-SSRF de safe_fetch est reserve
-   aux URLs fournies par un tiers). `_normalize_company` conserve TOUTES les
-   donnees legales utiles (dirigeants, forme, effectif, finances, complements),
-   persistees des l'import dans `prospect.enrichment["sirene"]`.
-2. ENRICHISSEMENT (scraping pousse, best-effort) : la base SIRENE ne donne ni
-   site ni email. On devine le domaine (safe_probe sur des variantes), puis on
-   CRAWLE les pages cles du site (home + contact/mentions/a-propos/equipe, meme
-   domaine, ≤ N pages, redirections suivies via safe_get_follow). On extrait via
-   BeautifulSoup (+ repli regex) : TOUS les emails et telephones, les reseaux
-   sociaux, le JSON-LD/OpenGraph (description, logo, sameAs, horaires), le CMS et
-   un chatbot existant. Tout va dans `prospect.enrichment["web"]`.
-3. REDACTION : email de prospection redige par Claude (call_messages), nourri
-   par tout l'enrichissement, avec fallback templaté en MOCK_AI. Le gabarit
-   impose TOUJOURS l'identite de l'expediteur (Chapote) et une mention de
-   desinscription (conformite CNIL / prospection B2B).
-"""
 import asyncio
 import base64
 import hashlib
@@ -113,10 +92,6 @@ async def search_companies(
     page: int = 1,
     per_page: int = 20,
 ) -> list[dict]:
-    """Interroge l'API gouv et renvoie des candidats normalises (non persistes).
-
-    Au moins un critere parmi q / naf / section / departement / code_postal est
-    requis par l'API ; on leve une erreur metier explicite sinon."""
     params: dict[str, object] = {
         "page": max(1, page),
         "per_page": min(25, max(1, per_page)),
@@ -671,10 +646,6 @@ _WEBSITE_DENYLIST = (
 
 
 def _host_denied(host: str) -> bool:
-    """Vrai si l'hôte est un réseau social/annuaire à écarter. Comparaison
-    ANCRÉE (pas une sous-chaîne brute) pour ne pas écarter de vrais domaines :
-    une entrée avec un point = domaine complet (x.com, societe.com) testé en
-    suffixe ; une entrée sans point = label DNS exact (facebook, verif…)."""
     labels = host.split(".")
     for bad in _WEBSITE_DENYLIST:
         if "." in bad:
@@ -695,11 +666,6 @@ def _website_host(url: str | None) -> str | None:
 
 
 def _company_name_from_title(title: str | None, url: str) -> str:
-    """Derive un nom d'entreprise propre depuis le <title> renvoye par Brave.
-
-    Coupe sur le 1er separateur de tagline (| – — - :) quand la 1re partie est
-    non vide, nettoie les espaces et borne a 120 caracteres. Repli sur le label
-    principal de l'hote (sans le TLD) si le titre est vide. Toujours non vide."""
     clean = _WS_RE.sub(" ", (title or "").strip())
     if clean:
         first = _TITLE_SEP_RE.split(clean, 1)[0].strip()
@@ -883,12 +849,6 @@ def _scoring_context(prospect, catalog: dict, examples: list[dict],
 
 async def score_prospect(prospect, *, catalog: dict, examples: list[dict],
                          profile_notes: str | None = None) -> dict:
-    """Évalue le prospect (proba de besoin + formule/modules recommandés).
-
-    MOCK_AI ou clé absente => heuristique (ignore profile_notes). Sinon appel
-    Claude (nourri du profil cible de l'opérateur si fourni), parse défensif et
-    validation stricte (modules ⊂ MODULE_KEYS, plan ∈ catalogue, byok/plan
-    exclusifs). Toute erreur (httpx/json/clé) => repli heuristique."""
     if settings.MOCK_AI or not settings.ANTHROPIC_API_KEY:
         return _heuristic_score(prospect)
 
@@ -1000,12 +960,6 @@ async def generate_target_queries(
     *, profile_notes: str | None = None, examples: list[dict] | None = None,
     location_hint: str | None = None, n_queries: int = 6,
 ) -> list[str]:
-    """Génère des requêtes de recherche ciblant le client idéal de Chapote.
-
-    L'opérateur n'a RIEN à saisir : les cibles sont dérivées du profil produit
-    (Chapote), du profil cible de l'opérateur (notes) et de ses décisions
-    passées (few-shot). Repli déterministe (liste ICP, éventuellement localisée)
-    en MOCK_AI / clé absente / erreur. Ne lève jamais."""
     loc = (location_hint or "").strip()
     n = max(1, min(12, n_queries))
 
@@ -1084,13 +1038,6 @@ def optout_url(prospect_id: int) -> str:
 
 
 def anonymize_prospect_pii(prospect) -> None:
-    """Efface les PII collectées/scrapées d'un prospect (droit à l'effacement).
-
-    On NEUTRALISE les données personnelles (email/nom de contact, résumé et URL du
-    site, brouillon d'email, enrichissement scrapé qui contient emails/téléphones/
-    dirigeants). On CONSERVE les champs non personnels utiles à l'apprentissage
-    few-shot (raison sociale, secteur, ville, décision) : un nom d'entreprise et un
-    secteur ne sont pas des données personnelles au sens du cold email B2B."""
     prospect.contact_email = None
     prospect.contact_name = None
     prospect.site_summary = None
@@ -1101,14 +1048,6 @@ def anonymize_prospect_pii(prospect) -> None:
 
 
 async def purge_old_prospects(db, retention_days: int | None = None) -> int:
-    """Anonymise les PII des prospects au-delà de la rétention OU opt_out.
-
-    Sélectionne les prospects dont `created_at` est plus vieux que la rétention
-    (par défaut settings.RGPD_PROSPECT_RETENTION_DAYS) OU qui se sont opposés
-    (`opt_out=True`), et efface leurs PII (anonymize_prospect_pii). Les prospects
-    récents et non opt-out sont préservés. Renvoie le nombre de lignes traitées.
-    Point d'entrée appelable manuellement (commande/endpoint admin) ou par un cron
-    futur — aucun ordonnanceur n'est câblé ici (choix documenté)."""
     days = settings.RGPD_PROSPECT_RETENTION_DAYS if retention_days is None else retention_days
     cutoff = utcnow() - timedelta(days=max(0, days))
     # Importé localement pour éviter tout couplage de chargement de module.

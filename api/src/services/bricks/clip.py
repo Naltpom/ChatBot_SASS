@@ -1,15 +1,8 @@
-"""Briques de Clip Maker (fournisseur `clip`, fonctionnalité `app_clip`) : lancer un projet depuis un lien
-(`_clip_start`), attendre ses clips (`_clip_wait`), programmer un clip (`_clip_schedule`), et les déclencheurs
-`clip.job.review|done|blocked` lus dans `cm_events` (`Outbox`, événements écrits par `protocut.notify`). Contrat :
-docs/CM_CHAIN_CLIP.md.
-
-Les déclencheurs ne lisent que l'événement (sujet `clip_job`, `data`) et, pour le filtre d'origine, le projet : un
-événement d'un projet lancé par la règle R ne redéclenche pas R (objet produit `("clip_job", job.id)`)."""
 from __future__ import annotations
 
 from typing import Optional
 
-from src.protocut import jobs, store
+from src.clip import jobs, store
 from src.services import cm_bricks as b
 from src.services.bricks import _clip_schedule as schedule
 from src.services.bricks import _clip_start as start

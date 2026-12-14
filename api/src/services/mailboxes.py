@@ -1,13 +1,3 @@
-"""Boîtes mail d'emails.chapote.fr : préréglages, validation, sérialisation.
-
-Préréglages (vérifiés auprès des fournisseurs) :
-- « ovh-email-pro » : Email Pro OVH (contact@chapote.fr, voir docs/EMAILS.md),
-  pro2.mail.ovh.net, IMAP 993 SSL, SMTP 587 STARTTLS. Copie des envois dans « Éléments
-  envoyés » par APPEND (l'envoi SMTP ne la fait pas).
-- « gmail » : imap.gmail.com:993 SSL, smtp.gmail.com:465 SSL, identifiant = adresse Gmail,
-  mot de passe d'application (validation en 2 étapes requise). Gmail range lui-même les
-  envois SMTP dans « Messages envoyés » : pas d'APPEND (sinon doublon).
-"""
 import re
 from typing import Optional
 

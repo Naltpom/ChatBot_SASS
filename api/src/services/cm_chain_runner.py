@@ -1,14 +1,3 @@
-"""Exécution d'une automatisation déjà réservée par le moteur (cm_chain_engine) : briques vérifiées, conditions,
-étapes dans l'ordre avec les blocs de contrôle, attente et reprise, journal (`cm_chain_steps`), objets produits,
-garde-fous de la règle et notifications. Valeurs du journal bornées et masquées par cm_chain_journal.
-
-`ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
-niveau), plus `"hook": {nom: valeur}` pour un webhook reçu et `"last_post"`, le `post.id` de la dernière action qui en
-rend un, à tout niveau ; les gabarits sont rendus sur les noms complets à plat
-(`trigger.video.id`, `steps.1.post.id`, `hook.titre`). Une
-exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
-pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles ; seules ces listes et les données
-de l'événement sont bornées, le chemin jamais. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging
@@ -443,10 +432,6 @@ async def execute(db, run: CmChainRun, event: Emitted, catalog: Bricks, opened_o
 
 async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke: Optional[Emitted],
                  deadline: Optional[float] = None) -> str:
-    """Reprend l'exécution en attente `run`, que le moteur vient de passer à « running » : délai écoulé, ou `woke`,
-    l'événement attendu. Les variables du déclencheur sont relues avant de continuer (celles de l'exécution si les
-    données de l'événement ont été coupées) ; un état d'attente inutilisable clôt l'exécution en `state_lost`, sans
-    rien rejouer. Un bloc qui a laissé `again` est rejoué, sur sa ligne du journal."""
     state, run.resume_on = dict(run.resume_on or {}), None
     waiting = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run.id, CmChainStep.status == "waiting")
                                 .order_by(CmChainStep.idx.desc()))).scalars().first()

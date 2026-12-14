@@ -28,8 +28,8 @@ const pyTuple = (src: string, name: string): string[] => {
   return m[1].split(',').map(x => x.trim().replaceAll('"', '')).filter(Boolean)
 }
 
-test('table des rythmes identique à celle de api/src/protocut/cuts.py', () => {
-  const src = readApi('api/src/protocut/cuts.py')
+test('table des rythmes identique à celle de api/src/clip/cuts.py', () => {
+  const src = readApi('api/src/clip/cuts.py')
   const block = src.match(/^RHYTHMS:[^=]*=\s*\{([\s\S]*?)^\}/m)
   assert.ok(block, 'RHYTHMS introuvable dans cuts.py')
   const py: Record<string, Record<string, number | boolean>> = {}

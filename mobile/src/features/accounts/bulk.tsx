@@ -2,12 +2,12 @@
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte
-//   (une émission de podcast se reconnecte sur place), « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans AsyncStorage.
+//   (une émission de podcast se reconnecte sur place), « Passer », « Arrêter ». Règles de la file : core/reconnect.ts ; elle est gardée dans AsyncStorage.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { addAccountsToGroup, openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../../lib/api'
-import type { ManagedAccount } from '../../lib/api-comptes'
-import type { ManagedGroup } from '../../lib/api-partage'
+import type { ManagedAccount } from '../../lib/api-accounts'
+import type { ManagedGroup } from '../../lib/api-sharing'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
 import { Avatar, Button, Card, Field, Msg, Row, SearchField, Seg, Sheet, Txt } from '../../ui/kit'
@@ -15,7 +15,7 @@ import { space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { akey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './logic'
 import { defaultGroupName } from '../../core/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../../core/reconnect.ts'
 import { reconnectShow } from '../podcasts/api'
 import { isOAuth } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'

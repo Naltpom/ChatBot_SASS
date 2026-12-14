@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from src.core.time import utcnow
 from src.models.cm import CmGroupAccount
-from src.routers import cm as cm_router
+from src.routers import cm_groups as cm_groups_router
 
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_cm_rights import _shared
@@ -128,7 +128,7 @@ async def test_group_admin_adds_only_his_own_accounts(pg_session, cmenv, tiktok)
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_group_full_reports_the_rest(pg_session, cmenv, monkeypatch):
-    monkeypatch.setattr(cm_router, "MAX_GROUP_ACCOUNTS", 2)
+    monkeypatch.setattr(cm_groups_router, "MAX_GROUP_ACCOUNTS", 2)
     sophie = await _user(pg_session, "sophie@t.dev")
     accs = [await _account(pg_session, owner=sophie, open_id=f"f{i}") for i in range(4)]
     await pg_session.commit()

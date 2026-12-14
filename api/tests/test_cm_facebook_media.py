@@ -14,7 +14,6 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from urllib.parse import parse_qs
 
 from src.core.config import settings
 from src.core.time import utcnow

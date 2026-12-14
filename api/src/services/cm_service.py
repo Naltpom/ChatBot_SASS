@@ -1,17 +1,3 @@
-"""Gestion des réseaux sociaux (cm.chapote.fr) : règles et outils communs.
-
-- Comptes : lecture uniforme des comptes TikTok, YouTube, Instagram, Threads et Pages Facebook d'un tenant.
-- Options d'une cible : validées et normalisées par plateforme (mêmes règles que
-  les modules TikTok et YouTube de l'Espace client).
-- Fichiers des publications : dans CM_MEDIA_DIR, ou dans le magasin de médias si CM_MEDIA_STORE=s3 (chemins
-  `s3:<clé>`), jusqu'à la fin de leurs publications ; Meta les télécharge par un lien temporaire (présigné pour un
-  objet du magasin, sauf CM_MEDIA_PROXY : lien signé de l'API, qui relaie le contenu).
-- Statistiques : relevé d'un compte (abonnés, vues, j'aime, vidéos récentes).
-
-Ce qui diffère d'une plateforme à l'autre (noms, options, contrôles de la vidéo, relevé…) est porté par les
-adaptateurs du registre (services/platforms) ; ce module garde les règles communes et ses anciens noms
-(MODELS, ACCOUNT_LABEL, PLATFORM_NAME, SERVICES, IG_USERNAME, LANG, threads_len…), ré-exportés tels quels.
-"""
 import hashlib
 import hmac
 import logging
@@ -74,8 +60,8 @@ def service(platform: str):
 
 
 def _adapter(platform: str, default: str):
-    """Adaptateur de `platform` ; plateforme inconnue : celui de `default`, qui reproduit l'ancienne branche
-    « sinon » de la fonction appelante (Instagram ou YouTube selon la fonction : voir chaque appel)."""
+    """Adaptateur de `platform` ; plateforme inconnue : celui de `default` (Instagram ou YouTube selon la fonction
+    appelante : voir chaque appel)."""
     return platforms.find(platform) or platforms.get(default)
 
 
@@ -96,14 +82,14 @@ def iso(dt: Optional[datetime]) -> Optional[str]:
 def account_name(platform: str, acc) -> Optional[str]:
     if acc is None:
         return None
-    # Plateforme inconnue : ancienne branche « sinon » (forme Instagram).
+    # Plateforme inconnue : forme Instagram.
     return _adapter(platform, "instagram").account_name(acc)
 
 
 def account_slug(platform: str, acc) -> str:
     """Nom lisible et stable d'un compte : « instagram:@ghosthands.music », « tiktok:@pseudo »,
     « youtube:@chaine ». À défaut de pseudo connu : le nom, simplifié."""
-    # Plateforme inconnue : ancienne branche « sinon » (forme YouTube).
+    # Plateforme inconnue : forme YouTube.
     handle = _adapter(platform, "youtube").slug_handle(acc)
     return f"{platform}:@{handle.lower()}"
 
@@ -114,19 +100,19 @@ def same_slug(slug: str, platform: str, acc) -> bool:
 
 
 def account_avatar(platform: str, acc) -> Optional[str]:
-    # Plateforme inconnue : ancienne branche « sinon » (colonne d'Instagram).
+    # Plateforme inconnue : colonne d'Instagram.
     return _adapter(platform, "instagram").avatar(acc)
 
 
 def stats_available(platform: str, acc) -> bool:
     a = platforms.find(platform)
-    return a.stats_available(acc) if a is not None else True     # inconnue : ancienne branche « sinon » (True)
+    return a.stats_available(acc) if a is not None else True     # plateforme inconnue : True
 
 
 def can_publish(platform: str, acc) -> bool:
     if acc is None or acc.revoked_at is not None or acc.needs_reconnect:
         return False
-    # Plateforme inconnue : ancienne branche « sinon » (règle Instagram).
+    # Plateforme inconnue : règle Instagram.
     return _adapter(platform, "instagram").can_publish(acc)
 
 
@@ -218,7 +204,7 @@ def _same_tenant(row, tenant) -> bool:
 def normalize_options(platform: str, acc, options: dict, post_title: str, post_caption: str) -> dict:
     """Options validées d'une cible (lève HTTPException 400 en français). Champ propre absent : la
     légende commune du post (`caption`), sinon son titre."""
-    # Plateforme inconnue : ancienne branche « sinon » (Reel Instagram).
+    # Plateforme inconnue : Reel Instagram.
     return _adapter(platform, "instagram").normalize_options(acc, options, post_title, post_caption)
 
 
@@ -234,7 +220,7 @@ def check_schedule(when: Optional[datetime]) -> datetime:
 
 def check_video_for(platform: str, acc, mime: str, duration: float, size: int) -> Optional[str]:
     """Message d'erreur si la vidéo ne convient pas à la plateforme, sinon None."""
-    # Plateforme inconnue : ancienne branche « sinon » (règles des Reels Instagram).
+    # Plateforme inconnue : règles des Reels Instagram.
     return _adapter(platform, "instagram").check_video(acc, mime, duration, size)
 
 
@@ -384,10 +370,6 @@ def image_kind(data: bytes) -> Optional[str]:
 
 
 def media_image_kind(data: bytes) -> Optional[str]:
-    """jpeg | png | webp | gif : image d'une publication (photo, élément de carrousel, story). Le WebP n'est accepté
-    que par Instagram (converti en JPEG avant l'envoi) ; Threads et Facebook le refusent dans leur check_image. Le GIF
-    n'est accepté que par LinkedIn ; les autres le refusent dans leur check_image. Les couvertures et les avatars
-    gardent image_kind (JPEG ou PNG)."""
     kind = image_kind(data)
     if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
@@ -537,10 +519,6 @@ async def _carry_export(db: AsyncSession, row: CmAccountStat) -> None:
 
 
 async def backfill_history(db: AsyncSession, platform: str, account_id: int, days: list[dict]) -> int:
-    """Jours d'avant le premier relevé de Chapote, reconstitués à rebours depuis ce premier relevé avec les chiffres
-    jour par jour de la plateforme (`views` = vues du jour, `followers_gained` = nouveaux abonnés du jour).
-    Abonnés(J) = abonnés(1er relevé) − nouveaux abonnés après J ; vues cumulées(J) = vues(1er relevé) − vues après J.
-    Un jour déjà relevé n'est jamais modifié. Renvoie le nombre de jours ajoutés."""
     first = (await db.execute(select(CmAccountStat).where(
         CmAccountStat.platform == platform, CmAccountStat.account_id == account_id,
         or_(CmAccountStat.followers.is_not(None), CmAccountStat.views.is_not(None)))
@@ -594,7 +572,7 @@ async def sync_account(db: AsyncSession, platform: str, acc, full: bool = False)
     TOUS les Reels d'un coup (sinon par tournées de INSIGHTS_PER_SYNC)."""
     known = platforms.find(platform)
     try:
-        # Plateforme inconnue : ancienne branche « sinon » (relevé Instagram).
+        # Plateforme inconnue : relevé Instagram.
         return await (known or platforms.get("instagram")).sync_stats(db, acc, full)
     except _reconnect_errors():
         error = "Compte à reconnecter."

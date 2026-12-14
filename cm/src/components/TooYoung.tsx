@@ -1,7 +1,7 @@
 // Sous l'âge minimum de Chapote CM (même règle que l'app) : le compte est créé et s'ouvre à l'anniversaire. Affiché
 // par /bienvenue juste après l'étape d'identité, et par la coquille du site à la place de toute page tant que le
 // compte est fermé (l'API cm répond alors 403 `age_blocked`).
-import type { Identity } from '../api/parcours'
+import type { Identity } from '../api/journeys'
 import { locale, t } from '../i18n'
 import { Brand, Icon } from './ui'
 

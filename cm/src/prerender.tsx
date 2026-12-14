@@ -28,20 +28,20 @@ const ENTRIES = publicEntries(GUIDE_PAGES)
 /** Route → page et modules sources (pour retrouver ses CSS et morceaux JS dans le manifeste de Vite) : celui de la
  *  page, et `also`, ceux qu'elle charge à la demande dès son affichage. */
 export const PAGES: Record<string, { src: string; also?: string[] }> = {
-  '/': { src: 'src/pages/Accueil.tsx' },
+  '/': { src: 'src/pages/Home.tsx' },
   '/privacy': { src: 'src/pages/Legal.tsx' },
   '/terms': { src: 'src/pages/Legal.tsx' },
-  '/mentions-legales': { src: 'src/pages/MentionsLegales.tsx' },
+  '/mentions-legales': { src: 'src/pages/LegalNotice.tsx' },
   '/politique-ia': { src: 'src/pages/AiPolicy.tsx' },
   '/avis': { src: 'src/pages/Contact.tsx' },
   // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
-  '/fonctionnalites': { src: 'src/pages/Fonctionnalites.tsx' },
+  '/fonctionnalites': { src: 'src/pages/Features.tsx' },
   // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
   '/vision': { src: 'src/pages/Vision.tsx' },
   // Liste des outils complète (core/mcp-tools.ts), lue au build.
-  '/connecteur-mcp': { src: 'src/pages/ConnecteurMcp.tsx' },
+  '/connecteur-mcp': { src: 'src/pages/McpConnector.tsx' },
   // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
-  [POST_KINDS_PAGE]: { src: 'src/pages/TypesPublication.tsx' },
+  [POST_KINDS_PAGE]: { src: 'src/pages/PostTypes.tsx' },
   ...Object.fromEntries(PLATFORM_LEGAL.flatMap(p => [legalPath(p.slug), legalEnPath(p.network)].map(path => [path, { src: 'src/pages/PlatformLegal.tsx' }]))),
   // Guides et pages « alternative » : seulement celles dont le texte existe (guides/guide-texts.ts).
   ...Object.fromEntries(GUIDE_INDEXES.map(x => [x.path, { src: 'src/pages/GuidesIndex.tsx' }])),

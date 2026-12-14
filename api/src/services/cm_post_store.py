@@ -1,10 +1,3 @@
-"""Fichiers des publications dans le magasin de médias (CM_MEDIA_STORE=s3) : versement en `s3:<clé>` avec registre
-et journal, retrait, remplacement après conversion, entrée de ffmpeg et réponse de lecture.
-
-Lecture d'un objet : relayé par l'API en flux, en honorant `Range` (lecture et avance d'une vidéo), pour le site et
-l'app (session ou en-tête Authorization, qui ne doivent pas partir vers le bucket) ; redirigé vers un lien présigné
-seulement pour un lien de téléchargement signé (/dl), hors CM_MEDIA_PROXY.
-"""
 import asyncio
 import logging
 import os

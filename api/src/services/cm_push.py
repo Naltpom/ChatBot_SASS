@@ -1,27 +1,3 @@
-"""Notifications de Chapote CM, envoyées une fois par minute : téléphones (Expo Push), cloche du site,
-navigateurs (Web Push) et e-mails des alertes importantes.
-
-Lit ce qui vient de se passer (15 dernières minutes) sans toucher au code de publication :
-- cible passée `PUBLISHED` → « Vidéo publiée » (podcast : « Épisode publié ») ; `FAILED` → « Échec de publication » ;
-  `INBOX` → « À terminer dans TikTok » ;
-- commentaires `new` arrivés → « N nouveaux commentaires » (un message par téléphone) ;
-- brouillons préparés depuis le Drive → « Nouvelles vidéos à valider » ;
-- stockage Drive à 90 % / 100 %, compte à reconnecter, nouvelles permissions à accorder.
-Chaque événement est réservé dans `cm_push_events` (clé unique) avant l'envoi : jamais deux fois.
-Clé de groupe (`group_key`, une par vidéo et par cause) : une seule ligne ouverte par personne et par groupe ;
-`close_group` la ferme pour toutes les personnes (`resolved` ou `expired`).
-Destinataires : les personnes qui voient le compte (son propriétaire, et les personnes à qui un groupe qui le
-contient est partagé, selon leur périmètre cm). Un téléphone ne reçoit rien d'une plateforme que son app ne sait pas
-afficher (CmMobileDevice.platforms, services/cm_clients.py).
-
-Types et règles : services/cm_notif_catalog.py ; réglages de chaque personne (les mêmes sur tous ses
-appareils, exceptions par compte) : services/cm_notif_prefs.py. La cloche reçoit tout (une ligne
-`cm_notifications` par personne, gardée 30 jours) ; chaque téléphone et chaque navigateur dont « Recevoir ici »
-est activé reçoit ce que la personne a gardé. Personne active sur le site depuis moins de 2 minutes : pas de
-téléphone pour le même événement (elle le voit déjà ; sauf alerte de sécurité). E-mails :
-services/cm_notif_email.py. Le navigateur et l'e-mail partent après le téléphone et ne peuvent jamais le
-bloquer ni le faire échouer.
-"""
 import asyncio
 import logging
 import time
@@ -284,12 +260,6 @@ def _comments_text(items: list, lang: Optional[str]) -> tuple[str, str]:
 
 
 class _Fanout:
-    """Un événement → téléphones (Expo), cloche du site (une ligne par personne), navigateurs (Web Push) et
-    e-mail, selon les réglages de chaque personne.
-
-    Le téléphone et la cloche ont chacun leur réservation (`kind` et `n_kind` dans cm_push_events) : la cloche
-    reçoit tout, même sans téléphone ; le téléphone garde son comportement (événement gardé tant qu'aucun
-    appareil ne le reçoit). Le navigateur et l'e-mail suivent la cloche."""
 
     def __init__(self, db: AsyncSession, devices: list, subs: list, levels: dict[str, str]):
         self.db = db
@@ -341,11 +311,6 @@ class _Fanout:
             phone: bool, bell: bool, platform: Optional[str] = None, account_id: Optional[int] = None,
             tag: Optional[str] = None, group: Optional[str] = None, email: bool = True,
             group_key: Optional[str] = None) -> None:
-        """`key` : type du catalogue ; `title` et `body` en français, ou fonctions de la langue (texte composé).
-        `group` : ce qui distingue deux e-mails du même type (défaut : le compte). `email=False` : l'appelant
-        envoie lui-même son e-mail (invitation : texte complet de services/cm_share.py). `bell_data.link` donné
-        par l'appelant : page de la cloche, du navigateur et de l'e-mail ; sinon l'e-mail garde `_email_link`.
-        `group_key` : rien de plus pour une personne qui a encore une ligne ouverte de ce groupe."""
         if phone or bell:
             kind = catalog.TYPES[key].bell_kind
             self.events.append({"uids": list(uids), "key": key, "kind": kind, "title": title, "body": body,
@@ -699,19 +664,6 @@ async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, sin
 async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
                         link: Optional[str] = None, ref: Optional[str] = None, ref_id: Optional[int] = None,
                         group: Optional[str] = None, email: bool = True, group_key: Optional[str] = None) -> int:
-    """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
-    cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
-    src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois). `group` :
-    un seul e-mail par `group` (à défaut par `ref`) dans la fenêtre du type, « chain:<règle> » pour une
-    automatisation. `ref_id` : identifiant entier unique de l'événement pour ce type (id de la session pour
-    `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
-    volent jamais leur alerte par collision. `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
-    sien selon `wants(key, "email")`). `link` (ou `data.link`) : page ouverte depuis la cloche, le navigateur et
-    l'e-mail ; `link` part aussi aux téléphones, sans remplacer un `data.link`. `group_key` : rien de plus tant
-    que la personne a une ligne ouverte de ce groupe. Rend le nombre de téléphones servis. Ne lève jamais.
-    Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
-    fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
-    navigateurs) faits ici : depuis une requête, préférer une tâche de fond si la latence compte."""
     async def emit() -> _Fanout:
         fan = await _Fanout.load(db, user_ids=[user_id])
         rid = ref_id if ref_id is not None else (_crc(f"{user_id}:{ref}") if ref else None)
@@ -727,10 +679,6 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
 async def notify_account(db: AsyncSession, platform: str, account, key: str, *, title, body,
                          data: Optional[dict] = None, link: Optional[str] = None,
                          group_key: Optional[str] = None) -> int:
-    """Événement d'un compte (`account` : ligne du modèle de `platform`), envoyé tout de suite aux personnes qui
-    le voient, selon les réglages de chacune (type, canal, exception du compte) : cloche, téléphones, navigateurs
-    et e-mail (si le type en a un). Rien si le type ne vient pas de ce compte (plateforme, mode Instagram).
-    `title`, `body`, `link`, `group_key`, valeur rendue et validation de la session : comme `notify_person`."""
     t, adapter = catalog.TYPES.get(key), platforms.find(platform)
     if t is None or adapter is None or not t.applies(platform, adapter.notif_mode(account)):
         return 0

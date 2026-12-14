@@ -1,40 +1,3 @@
-"""Tâches de fond de cm.chapote.fr : publication à l'heure dite, suivi, statistiques.
-
-- `dispatch_target(target_id)` : une cible arrivée à son heure.
-  * TikTok / YouTube : vérifie le compte (et, pour TikTok, les options du créateur
-    du moment), crée la publication du module (tiktok_posts / youtube_posts) et la
-    lance : sa tâche d'envoi lit la vidéo du post sans copie (`cm_media_direct.open_media`).
-  * Instagram (connexion officielle) : crée le conteneur du Reel (ou de la photo, de la story, des éléments du
-    carrousel) avec un lien signé vers le fichier, que Meta télécharge ; le suivi publie quand il est prêt.
-  * Instagram (géré par la routine) : passe en « à publier par la routine ».
-  * Threads : conteneur VIDEO avec le lien signé ; le suivi publie quand il est prêt (comme Instagram).
-  * Page Facebook : Reel (video_reels, Meta télécharge la vidéo par le lien signé) ou vidéo classique
-    (/videos, file_url) ; le suivi attend la fin du traitement.
-  Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois. Une cible que les règles de
-  départ arrêteraient (compte provisoire, droit retiré, Diffusion coupée) mais dont la plateforme a déjà la
-  publication (adaptateur `departure_too_late` : vidéo YouTube envoyée à l'avance, ou en cours d'envoi, pas retirée
-  à temps) part quand même, avec une notice, et suit sa sortie. Publication déjà chez la plateforme (adaptateur
-  `sent_ahead`) : son fichier n'est pas contrôlé, la cible suit la sortie même s'il a été retiré.
-- `dispatch_loop()` : toutes les DISPATCH_SECONDS, calée sur l'horloge, un seul passage à la fois (verrou Postgres) :
-  cibles arrivées à leur heure, envoyées en parallèle (`dispatch_due`), puis leurs notifications tout de suite.
-- `scheduler_loop()` : 1 tick / min calé sur la minute, un seul worker par tick (jeton Redis), durée de chaque
-  étape loggée : suivi des envois, envois avant l'heure de sortie (adaptateur `upload_ahead` :
-  vidéo longue YouTube publique), jetons Instagram, relevés des
-  statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées (tiroir sans Drive : fichiers
-  du magasin des médias gardés jusqu'à leur rotation, services/cm_media_quota.py),
-  e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
-  parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
-  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
-  ticket envoyé après la confirmation de l'adresse et rappel de confirmation deux jours avant l'échéance (chaque
-  minute), validation des jetons Twitch exigée par Twitch une fois par heure et par chaîne
-  (services/twitch_service.validate_due), imports depuis une adresse que leur tâche n'a pas finis
-  (services/cm_post_receive.settle_direct, chaque minute).
-
-L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (services/platforms : `dispatch`,
-`follow`) ; ce module garde la prise en charge, les essais, les échecs et le planificateur.
-
-Aucun jeton ni lien signé n'est jamais loggé.
-"""
 import asyncio
 import logging
 import time
@@ -156,7 +119,7 @@ def _tenant_of_post(post: CmPost):
 # --------------------------------------------------------------------------
 
 # Envoi propre à chaque plateforme : `dispatch` de son adaptateur (plateforme inconnue : KeyError, attrapée par
-# dispatch_target -> internal_error, comme avant).
+# dispatch_target -> internal_error).
 _DISPATCH = {a.name: a.dispatch for a in platforms.ALL}
 
 
@@ -277,10 +240,6 @@ def launch(target_id: int) -> None:
 
 
 async def dispatch_due(db: AsyncSession, session_factory: Optional[Callable] = None) -> list[int]:
-    """Cibles arrivées à leur heure, jusqu'à ce qu'il n'en reste plus ; rend celles traitées. Sans `session_factory` :
-    une à une sur `db`. Avec : DISPATCH_CONCURRENCY envois en parallèle, une session chacun ; les cibles d'un même
-    compte (d'un même tenant si la plateforme limite ses publications en cours) partent dans l'ordre, l'une après
-    l'autre. Une cible remise à plus tard (_Later) n'est pas reprise dans le même passage."""
     seen: set[int] = set()
     sem = asyncio.Semaphore(DISPATCH_CONCURRENCY)
 
@@ -514,13 +473,6 @@ _housekeeping_at = 0.0
 
 
 async def housekeeping(db: AsyncSession) -> None:
-    """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
-    gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
-    dépassées, relevés anti-fraude des inscriptions passé leur durée de conservation (services/signup_signals.py),
-    clients OAuth du MCP utilisateur jamais utilisés (services/cm_ai_connections.py), comptes e-mail jamais
-    confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par « Supprimer mon
-    compte » (chacun dans sa transaction). Avant les purges : surveillance des copies de la base
-    (services/db_backups.py) et ménage du magasin des médias (services/cm_media_quota.py)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -557,10 +509,6 @@ async def housekeeping(db: AsyncSession) -> None:
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:
-    """E-mails de la liste d'attente : relance du questionnaire pas finalisé (routers/cm_launch.py), ticket des
-    comptes qui viennent de confirmer leur adresse (services/cm_launch.py), rappel de confirmation
-    (services/cm_waitlist_purge.py), annonce aux superadmins (« X a rejoint la bêta… », 5 min après). Chacun à part :
-    un échec n'empêche pas les suivants."""
     from src.routers import cm_launch as launch_router
     for step in (launch_router.remind_due, launch_service.send_tickets_due, cm_waitlist_purge.confirm_reminders_due,
                  launch_router.notify_admins_due):

@@ -366,7 +366,7 @@ const EN: Record<string, string> = {
   'Effacer mes conversations avec l’assistant': 'Erase my conversations with the assistant',
   'Lire la politique IA': 'Read the AI policy',
 
-  // État d'un compte (pages/Dashboard.tsx)
+  // État d'un compte (components/ReconnectDialog.tsx)
   'À reconnecter': 'Reconnect needed',
   'Routine': 'Routine',
   'Relevé en échec': 'Sync failed',
@@ -393,8 +393,6 @@ const EN: Record<string, string> = {
   'demain': 'tomorrow',
   'hier': 'yesterday',
   '{n} %': '{n}%',
-  'Bonjour': 'Hello',
-  'Bonsoir': 'Good evening',
   'à l’instant': 'just now',
   'il y a {n} min': '{n} min ago',
   'il y a {n} h': '{n} h ago',

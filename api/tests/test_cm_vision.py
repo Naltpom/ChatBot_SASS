@@ -26,10 +26,10 @@ PUBLIC = "/api/cm/vision"
 ADMIN = "/api/cm/admin/vision"
 ROOT = Path(__file__).resolve().parents[2]
 VERSIONS = ROOT / "api/alembic/versions"
-MIGRATION = VERSIONS / "2027_01_21_c1a0de5e5540_cm_vision.py"
+MIGRATION = VERSIONS / "2026_12_07_c1a0de5e5540_cm_vision.py"
 # Migrations qui changent l'état de lignes de départ (DONE : réseau → état rendu par le retour arrière ;
 # OPEN_STATUSES).
-STATUS_MIGRATIONS = (VERSIONS / "2027_02_27_c7231fbb51bd_cm_vision_podcasts_linkedin_done.py",)
+STATUS_MIGRATIONS = (VERSIONS / "2026_12_12_c7231fbb51bd_cm_vision_podcasts_linkedin_done.py",)
 FALLBACK_TS = ROOT / "shared/cm-core/vision.ts"
 INTERNAL = {"effort", "story_ref", "note", "public", "position", "created_at", "updated_by"}
 

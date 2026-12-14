@@ -1,40 +1,3 @@
-"""cm.chapote.fr — podcasts par flux RSS (services/cm_podcast.py, docs/CM_ROUTINES.md §13).
-
-Une émission est le compte de la plateforme « podcast » (services/platforms/podcast.py) : mêmes droits qu'un compte
-(tiroir, groupes partagés), épisodes créés par les cibles « podcast » des publications.
-
-Gestion (session du site, ou jeton de service des routines : `Authorization: Bearer <CM_SERVICE_TOKEN>`) :
-  GET    /api/cm/podcasts                              mes émissions (dans le tiroir demandé)
-  POST   /api/cm/podcasts                              créer une émission (connexion du compte, dans mon tiroir ;
-                                                       podcast fermé pour la personne : 403 `platform_off`)
-  DELETE /api/cm/podcast/accounts/{id}                 déconnecter (cibles à venir annulées, flux toujours servi)
-  POST   /api/cm/podcast/accounts/{id}/reconnect       reconnecter une émission déconnectée
-  GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions
-  GET    /api/cm/podcasts/{id}                         une émission et ses épisodes (`can_edit`, `can_manage`)
-  PATCH  /api/cm/podcasts/{id}                         modifier (dont `listings` : adresses sur les plateformes) ;
-                                                       propriétaire seulement
-  DELETE /api/cm/podcasts/{id}                         déconnecter puis supprimer les données (propriétaire)
-  PUT    /api/cm/podcasts/{id}/image                   image de l'émission (octets bruts, JPEG ou PNG carré) ;
-                                                       propriétaire seulement
-  GET    /api/cm/podcasts/{id}/feed-preview            aperçu du flux tel qu'il est servi, et ce qui manque
-  GET    /api/cm/podcasts/{id}/stats                   écoutes par jour, par épisode et par appli
-  GET    /api/cm/podcasts/{id}/episodes                épisodes (`?ref=` : retrouver celui d'une routine)
-  POST   /api/cm/podcasts/{id}/episodes                410 : un épisode se crée par une publication (POST /posts)
-  GET    /api/cm/podcasts/episodes/{eid}               un épisode
-  PATCH  /api/cm/podcasts/episodes/{eid}               modifier, programmer (`publish_at`), dépublier (`publish_at: null`)
-  DELETE /api/cm/podcasts/episodes/{eid}               retirer du flux (le guid n'est jamais réutilisé)
-  POST   /api/cm/podcasts/episodes/{eid}/retry-audio   relancer une préparation en échec ou interrompue (épisode sans
-                                                       cible ; celui d'une cible se relance par POST /targets/{id}/retry)
-  GET    /api/cm/podcasts/episodes/{eid}/audio         écouter avant publication (Range)
-  PUT    /api/cm/podcasts/episodes/{eid}/image         image de l'épisode (facultative)
-  PUT    /api/cm/podcasts/episodes/{eid}/transcript    transcription (?format=vtt|srt|txt|json)
-
-Public (domaine de cm, sans connexion, relayé par le nginx de cm) :
-  GET|HEAD /podcast/<slug>.xml                          le flux RSS (cache 5 min, ETag, Last-Modified)
-  GET|HEAD /podcast/<slug>/<guid>.mp3|m4a               l'audio d'un épisode publié (Range, Content-Length exact)
-  GET|HEAD /podcast/<slug>/cover-<n>.jpg|png            image de l'émission ; <guid>-<n>.jpg|png : de l'épisode
-  GET|HEAD /podcast/<slug>/<guid>.vtt|srt|txt|json      transcription
-"""
 from __future__ import annotations
 
 import asyncio
@@ -57,8 +20,6 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm_podcast import AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, CmPodcastEpisode, CmPodcastShow
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, get_cm_user
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_oauth
@@ -70,10 +31,12 @@ from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.user_apps import client_ip
+from src.services.cm_deps import capture_account_scope, get_cm_user
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.podcast")
 router = APIRouter(prefix="/api/cm", tags=["cm-podcast"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 public_router = APIRouter(tags=["podcast-public"])
 
 MAX_PUBLISH_AHEAD = timedelta(days=366)

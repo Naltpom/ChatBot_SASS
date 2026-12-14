@@ -1,8 +1,3 @@
-"""Pages HTML servies par le serveur pour Chapote CM (routers/cm_mobile.py, routers/cm_invite_links.py), en anglais.
-
-Langue d'une page : ``src.i18n.browser_lang`` (``?lang=`` ou Accept-Language du navigateur). ``{}`` = une valeur,
-remplie par ``trf()`` (jamais traduite).
-"""
 EN = {
     # ---- Connexion de l'application (routers/cm_mobile.py)
     "Connexion": "Sign in",

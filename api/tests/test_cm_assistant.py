@@ -19,8 +19,8 @@ from src.core.time import utcnow
 from src.i18n import tr
 from src.models.bot import Bot
 from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, T_FAILED, T_SCHEDULED
-from src.models.cm_assistant import CmAccountAiPermission, CmAssistantAudit
-from src.models.conversation import Conversation, Message
+from src.models.cm_assistant import CmAssistantAudit
+from src.models.conversation import Conversation
 from src.services import cm_assistant as ca
 from src.services import mcp_client, rate_limit
 

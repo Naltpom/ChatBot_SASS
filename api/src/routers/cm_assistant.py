@@ -1,14 +1,3 @@
-"""Assistant Chapote CM, mode « mes données » : routes de cm.chapote.fr (docs/CM_MCP.md).
-
-Toutes sous /api/cm/assistant (déjà relayé par le nginx de cm), cookie de session obligatoire
-(jamais le jeton de service de la routine). 404 si le drapeau est éteint.
-
-- GET  /status                          accord, prestataire, comptes et leurs permissions
-- PUT  /consent                         donner, modifier ou retirer son accord (historisé)
-- PUT  /accounts/{platform}/{id}/permissions   tableau de permissions (possesseur seulement)
-- GET  /token                           jeton court (5 min) + alias -> vrais noms (pour l'affichage)
-- POST /conversations/erase             efface ses conversations « mes données » sur chapote.fr
-"""
 from datetime import date
 from typing import Literal, Optional
 
@@ -24,11 +13,11 @@ from src.core.security import get_current_user
 from src.models.cm_assistant import CmAccountAiPermission
 from src.models.conversation import Conversation
 from src.models.user import User
-from src.routers.cm import capture_clients
 from src.services import cm_assistant as ca
 from src.services import cm_clients
 from src.services import platforms
 from src.services.platforms import PlatformName
+from src.services.cm_deps import capture_clients
 
 router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

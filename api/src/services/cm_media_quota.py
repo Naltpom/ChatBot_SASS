@@ -1,33 +1,3 @@
-"""Quota des tiroirs, rotation, plafond global et ménage du magasin des médias de cm (CM_MEDIA_STORE=s3).
-
-- État d'un tiroir : ok | almost_full (90 % du quota) | full (quota atteint) ; sans quota, toujours ok. Quota relu
-  en base à chaque contrôle (services/cm_media_store.quota_bytes).
-- Dépôt (`check_deposit`, appelé par cm_storage.check_create) : plafond global CM_MEDIA_GLOBAL_MAX_GB dépassé →
-  507 storage_unavailable ; fichier plus grand que le quota entier → 409 storage_full (reason file_too_large, message
-  qui parle de l'espace du propriétaire pour un dépôt `owner_only`) ;
-  dépôt d'une autre personne dans un tiroir partagé avec elle (`owner_only`) → 409 storage_full (reason owner_only),
-  sans liste ni rotation ; rotation insuffisante → 409 storage_full (reason scheduled), rien retiré ; rotation
-  suffisante (`rotation_plan`) → rotation des médias les plus anciens jusqu'à la place, automatique sans accord
-  demandé (`consent` None : jeton de service, client qui n'envoie pas l'accord), sinon limitée aux publications
-  acceptées (`consent`) : un plan qui en sort donne 409 rotation_required avec le plan du moment, rien retiré. Un
-  média encore utile n'est jamais retiré pour faire de la place.
-- Rotation : publication dont toutes les cibles sont terminées, sans cible en échec depuis moins de 30 jours
-  (relançable), dernière publication il y a plus de 72 h. Fichier principal et diapos retirés ; couverture,
-  légende, chiffres, liens et planning gardés ; `media_removed_at` et `media_removed_reason` = rotation.
-- Conservation choisie (`cm_media_storage.retention_days` : 7, 30 ou 90 jours, nul = jamais) : au ménage horaire,
-  médias des publications publiées retirés comme par la rotation (mêmes garde-fous) dès que leur dernière publication
-  dépasse la durée, sans attendre que le tiroir soit plein ; une publication jamais publiée (annulée) n'est pas touchée ; `media_removed_reason` = retention.
-- Ménage horaire (`housekeeping`) : objets dont la ligne n'a plus de publication depuis 24 h effacés
-  (orphan_cleanup), rotation des tiroirs au-delà de leur quota (quota baissé dans l'administration) seulement après
-  30 jours à l'état plein (préavis donné par l'alerte `storage.media.full`), état et alerte de chaque tiroir (`storage.media.almost_full` puis `storage.media.full`, une fois par passage, push par
-  cm_push), e-mail aux admins de cm à 80 % puis à 100 % du plafond global (une fois par passage) ; une fois par
-  jour, objets du bucket de plus de 24 h sans ligne de registre effacés (sans ligne, pas d'événement au journal).
-- Une fois par jour aussi (`compact_journal`) : les lignes du journal antérieures au jour de Paris d'il y a 24 mois
-  deviennent des totaux par jour (`cm_media_daily`, ajouts et retraits à part) puis sont supprimées, par lots, chaque
-  lot dans une transaction ; les totaux de plus de 5 ans sont supprimés et repris dans un report par tiroir
-  (`carry_over`, sans personne ni type, au premier jour gardé) : la somme du journal et des totaux d'un tiroir ne
-  change pas.
-"""
 import asyncio
 import calendar
 import logging
@@ -276,10 +246,6 @@ async def rotation_next(db: AsyncSession, org_id: Optional[int], owner_id: Optio
 
 
 async def drawer_storage(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> dict:
-    """Stockage chapote d'un tiroir tel que le lisent le site et l'app : état, octets, quota, prochains médias de la
-    rotation (seulement presque plein ou plein), début de la rotation passive d'un tiroir au-delà de son quota
-    (`rotation_after`), durée de conservation choisie (`retention_days`, nul = jamais). Sans magasin S3, aucun quota
-    n'est appliqué au dépôt : sans limite."""
     quota = await store.quota_bytes(db, org_id, owner_id) if enabled() else None
     used = await store.used_bytes(db, org_id, owner_id)
     state = state_of(used, quota)
@@ -610,10 +576,6 @@ def lowers(old: Optional[int], new: Optional[int]) -> bool:
 
 
 async def restart_notice(db: AsyncSession, user_id: Optional[int], now: Optional[datetime] = None) -> int:
-    """Quota baissé : préavis de la rotation passive repris à zéro pour les tiroirs pleins qui le suivent, et alerte
-    « plein » renvoyée au passage suivant avec la nouvelle date. Tiroirs d'une personne (`user_id` : le sien et ceux
-    des équipes dont elle est propriétaire), sinon ceux qui suivent le quota par défaut (personne sans exception).
-    À commiter par l'appelant ; rend le nombre de tiroirs touchés."""
     now = now or utcnow()
     if user_id is not None:
         teams = select(Organization.id).where(Organization.owner_user_id == user_id)

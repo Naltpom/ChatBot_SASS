@@ -1,11 +1,3 @@
-"""Chain Maker, webhooks entrants et secrets du tiroir : gestion du webhook d'une automatisation et des secrets (mêmes
-gardes que routers/cm_chain.py, jamais avec le jeton de service : 403 `chain_forbidden`) et réception, sans session.
-Contrat : docs/CM_CHAIN_HOOKS.md.
-
-  GET|POST {mode}|PATCH {enabled?, mode?}|DELETE /api/cm/chain/rules/{id}/hook
-  POST /api/cm/chain/rules/{id}/hook/rotate ; GET /api/cm/chain/rules/{id}/hook/calls?before=
-  GET /api/cm/chain/secrets ; PUT {value}|DELETE /api/cm/chain/secrets/{name}   noms seulement, jamais la valeur
-  POST /api/cm/hooks/{public_id}                      réception (jeton ou signature)"""
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -14,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.models.user import User
-from src.routers.cm import _bearer, get_cm_user
 from src.services import cm_chain, cm_chain_hooks as hooks, cm_chain_secrets as chain_secrets, user_apps
 from src.services.cm_launch import gate as cm_launch_gate
+from src.services.cm_deps import bearer, get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
 
@@ -35,7 +27,7 @@ class SecretIn(BaseModel):
 
 
 async def _drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     return await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
 
 
@@ -82,7 +74,7 @@ async def hook_calls(rule_id: int, request: Request, before: Optional[int] = Que
 
 
 async def _secrets_drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
-    cm_chain.person_only(_bearer(request))
+    cm_chain.person_only(bearer(request))
     return await cm_chain.own_tenant(db, user, org_id)
 
 

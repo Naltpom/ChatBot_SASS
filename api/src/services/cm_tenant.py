@@ -78,13 +78,6 @@ async def team_tenant(db: AsyncSession, user: User, org_id: int) -> Tenant:
 
 
 async def tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams: bool = False) -> Tenant:
-    """Tiroir demandé par `org_id` (null = le mien ; -N = celui de la personne N, partagé avec moi).
-
-    Un `org_id` > 0 (anciens clients, cm.json des routines) désigne une équipe : il est toujours traduit en le tiroir
-    de son propriétaire (cm_access.org_drawer_owner : pour une équipe migrée, la personne qui a reçu ses données) ;
-    moi : mon tiroir ; une autre personne : son tiroir, si elle m'a partagé des groupes ; sinon 404. `teams=True` :
-    modules TikTok et YouTube de l'Espace client chapote.fr, qui gardent leurs équipes (Membership), sauf une équipe
-    migrée : ses comptes sont dans le tiroir de son propriétaire, lu à sa place (team_drawer)."""
     from src.services import cm_access
     if org_id is None:
         scope = cm_access.SCOPE.get()
@@ -109,10 +102,6 @@ async def tenant(db: AsyncSession, user: User, org_id: Optional[int], *, teams: 
 
 
 async def tenant_of(db: AsyncSession, user: User, row) -> Optional[Tenant]:
-    """Tenant d'une ligne (compte, publication, groupe…) si l'utilisateur y a accès, sinon None : mon tiroir pour mes
-    lignes ; le tiroir d'une autre personne (restreint aux groupes qu'elle m'a partagés) pour les siennes ; l'équipe
-    (Membership) pour une ligne d'une équipe de l'Espace client chapote.fr (comptes et publications TikTok / YouTube :
-    aucune donnée cm n'est plus rangée dans une équipe)."""
     from src.services import cm_access
     if row.owner_user_id is not None:
         if row.owner_user_id == user.id:
@@ -123,3 +112,13 @@ async def tenant_of(db: AsyncSession, user: User, row) -> Optional[Tenant]:
     if not membership:
         return None
     return await cm_access.enrich(db, Tenant(row.organization_id, None, membership.role), user, membership.role)
+
+
+def _same(row, tenant: Tenant) -> bool:
+    if tenant.org_id:
+        return row.organization_id == tenant.org_id
+    return row.owner_user_id == tenant.owner_user_id
+
+
+async def _tenant_for_row(db: AsyncSession, user: User, row) -> Optional[Tenant]:
+    return await tenant_of(db, user, row)

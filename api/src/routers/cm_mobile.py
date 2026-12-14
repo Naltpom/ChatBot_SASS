@@ -1,41 +1,3 @@
-"""Application mobile de cm.chapote.fr (Expo, Android / iOS) : connexion et notifications.
-
-Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes que le site
-(/api/cm/…, /api/tiktok/…, /api/youtube/…, /api/auth/…) avec une session ordinaire
-(cookie `chapote_session`), qu'elle obtient ainsi :
-
-1. Connexion, au choix :
-   a. par le navigateur intégré (Google, double authentification, passkey : tout ce que le site sait
-      faire) : `GET /connect?redirect_uri=chapotecm://auth&challenge=<S256>&state=…` montre une page
-      « Connecter l'application à <compte> ? ». Pas connecté sur le site : la page le dit, avec un lien
-      vers cm.chapote.fr. « Autoriser » (formulaire, même site) renvoie vers l'app avec un code à usage
-      unique de 3 minutes, lié au `challenge` (PKCE : sha256 du `verifier` gardé par l'app).
-      L'app l'échange : `POST /token {code, verifier, name, platform}`. Retour raté (page fermée, Expo Go) :
-      `POST /token/pending {verifier, pair}`, `pair` étant le code de 6 caractères affiché par la page après
-      « Autoriser » et tapé dans l'app. Un nouvel appareil relié déclenche l'alerte « Nouvelle connexion ».
-   b. par le formulaire de l'app (`POST /api/auth/login`, cookie de la réponse), puis
-      `POST /devices {name, platform}` avec ce cookie.
-   Les deux rendent `{refresh_token, session, expires_in, user}`. `refresh_token` : longue durée,
-   révocable, gardé dans le coffre du téléphone ; seule son empreinte SHA-256 est en base.
-2. `POST /refresh {refresh_token}` → `{session, expires_in}` : un cookie de session d'une heure
-   (envoyé par l'app dans l'en-tête Cookie). Il porte l'identifiant de l'appareil (`did`) : révoquer
-   l'appareil le refuse aussitôt (services/auth_sessions.check_session).
-2 bis. `POST /step-up {challenge, method: totp|recovery|biometric, code? | key_id+secret?}` (session du téléphone) :
-   re-vérification exigée par l'administration de cm (403 `twofa_session_required`) ; défi de POST
-   /api/auth/2fa/step-up, rend `{session, expires_in}` avec la marque `mfa` pour une heure.
-3. `POST /logout {refresh_token}` : révoque l'appareil. `GET /devices` / `DELETE /devices/{id}` :
-   ses appareils (depuis le site ou l'app).
-4. `POST /push/read {refresh_token}` : réglages de notifications de ce téléphone, jeton dans le corps (jamais
-   dans l'adresse, écrite dans les journaux).
-   `PUT /push {refresh_token, push_token?, prefs?, locale?, receive?}` : jeton de notifications Expo de ce
-   téléphone ; `receive` : « Recevoir ici » (le jeton est gardé quand on le coupe : réactivable d'ailleurs).
-   `prefs` (ancien réglage par appareil, versions de l'app déjà installées) est traduit en réglages de la
-   personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
-   `device_id` et `receive` (« Recevoir ici », aussi réglé par PATCH /api/cm/notifications/settings).
-   Envoi : services/cm_push.py.
-5. `GET /turnstile` (+ `turnstile.js`) : widget anti-robot de l'inscription par e-mail, chargé dans une WebView
-   invisible de l'app ; le jeton part avec `POST /api/auth/register`.
-"""
 import base64
 import hashlib
 import hmac
@@ -64,6 +26,7 @@ from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserId
 from src.models.user import User
 from src.i18n import browser_lang, tr
 from src.services import auth_sessions, cm_clients, cm_identity, cm_notif_prefs, memberships
+from src.services import login_alerts
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -381,7 +344,6 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
     if user is None or not user.is_active:
         raise invalid
     out = await _new_device(db, user, body.name, body.platform)
-    from src.services import login_alerts
     system = {"ios": "iPhone", "android": "Android"}.get(body.platform or "")
     await login_alerts.notify_new_login(db, user, f"Application · {system}" if system else "Application", utcnow(),
                                         ref=f"mobile-link:{claims['jti']}")
@@ -470,10 +432,6 @@ class StepUpIn(BaseModel):
 @router.post("/step-up")
 async def step_up(body: StepUpIn, request: Request, db: AsyncSession = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    """Re-vérification depuis l'app (administration de cm : 403 `twofa_session_required`). Comme sur le site : défi
-    de POST /api/auth/2fa/step-up, puis le second facteur (code de l'application, code de secours ou empreinte de ce
-    téléphone) ; mêmes garde-fous que /api/auth/2fa/login/* (limite par adresse, plafond par défi, usage unique).
-    Rend une session `mfa` pour ce téléphone, valable une heure (le renouvellement suivant ne l'est plus)."""
     from src.models.cm_mobile import CmBiometricKey
     from src.routers.twofa import (
         _consume_challenge, _enforce_2fa_verify, _reset_2fa_counters, _user_by_challenge,
@@ -818,7 +776,6 @@ async def metrics(weeks: int = 8, db: AsyncSession = Depends(get_db),
     """Par semaine d'inscription dans l'app (étape « Vos informations ») : inscrits, avec au moins une publication
     créée, revenus le 1er, le 3e et le 7e jour (ouverture de l'app ce jour-là)."""
     from datetime import timedelta as _td
-    from sqlalchemy import func
     from src.models.cm import CmPost
     weeks = max(1, min(weeks, 26))
     since = utcnow() - _td(weeks=weeks)

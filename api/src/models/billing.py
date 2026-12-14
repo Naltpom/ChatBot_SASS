@@ -1,20 +1,3 @@
-"""Modèle de données de la facturation modulaire (spec §1.4 — schémas CANONIQUES).
-
-Tout le modèle billing vit ICI (décision D3) :
-- BotEntitlement      : droits d'un bot, projetés depuis Stripe par le webhook
-                        (jamais édités via PATCH /api/bots). Absence de ligne =
-                        socle gratuit (resolver RÈGLE 2).
-- BillingSubscription : miroir local des subscriptions Stripe (multi-sub sous
-                        1 customer = le User).
-- BillingProduct      : catalogue piloté en base (plus de STRIPE_PRICE_* en .env).
-- BillingWebhookEvent : idempotence webhook (event.id).
-- BotUsageCounter     : report v2 UNIQUEMENT (la conso IA durable vit dans Message).
-
-Conventions repo : utcnow() (src/core/time), DateTime SANS timezone,
-server_default=text(...) pour les colonnes NOT NULL, JSON pour les collections.
-"""
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import (
     JSON,
@@ -33,13 +16,6 @@ from src.core.time import utcnow
 
 
 class BotConfigPayload(BaseModel):
-    """Composition d'un bot choisie au configurateur (spec §5.1 BotConfig).
-
-    Schéma de REQUÊTE partagé : consommé par le router billing (checkout /
-    subscription update), le service billing (validation / checkout) ET la surface
-    plugin (/api/account). Il vit ICI (models) — et non dans routers/billing.py —
-    pour être importable des deux côtés sans coupler les routers entre eux ni créer
-    de cycle service↔router."""
     modules: list[str] = Field(default_factory=list)   # sous-ensemble de MODULE_KEYS
     ai_tier_id: str | None = None                       # ai_free | ai_starter | ...
     ai_byok: bool = False
@@ -86,24 +62,6 @@ class BotEntitlement(Base):
 
 
 class BotStatusHistory(Base):
-    """Journal d'éligibilité d'un bot (audit qui/quand/comment/pourquoi).
-
-    Source de vérité de l'AUDIT du statut (`bot_entitlements.status` reste le cache
-    lu sur le chemin chaud). Une ligne est écrite UNIQUEMENT quand le statut change
-    (`old_status != new_status`), par l'unique point d'écriture
-    `entitlement_service.set_bot_status`. Genèse : la migration backfill 1 ligne par
-    entitlement existant (`old_status=NULL`, `actor_kind='system'`,
-    `reason='backfill'`) pour que l'audit ne démarre pas vide.
-
-    - actor_kind : QUI/COMMENT a déclenché la transition — `stripe` (webhook),
-      `staff` (override/blocage admin), `owner` (action propriétaire), `system`
-      (création, grâce move/transfert, genèse).
-    - actor_user_id : QUEL utilisateur précis (staff/owner), NULL pour stripe/system.
-    - reason : POURQUOI (subscription.deleted, override staff, admin_block,
-      move_payer_change, bot_created, backfill…).
-    - stripe_event_id : corrélation webhook (NULL hors stripe). PAS unique : un même
-      event Stripe couvre potentiellement plusieurs bots (1 ligne / bot).
-    """
     __tablename__ = "bot_status_history"
 
     id = Column(Integer, primary_key=True)
@@ -117,18 +75,6 @@ class BotStatusHistory(Base):
     reason = Column(String, nullable=True)
     stripe_event_id = Column(String, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
-
-
-class BotStatusHistoryOut(BaseModel):
-    bot_id: int
-    old_status: str | None = None
-    new_status: str
-    actor_kind: str
-    actor_user_id: int | None = None
-    reason: str | None = None
-    created_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class BillingSubscription(Base):
@@ -252,53 +198,9 @@ class BillingProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class BotEntitlementOut(BaseModel):
-    bot_id: int
-    modules: list[str] = Field(default_factory=list)
-    ai_monthly_quota: int | None = None    # None = illimité
-    overage_mode: str = "block"            # block | meter
-    overage_cap: int | None = None         # plafond dépassement IA (NULL = défaut 1000)
-    status: str = "active"                 # active | trialing | past_due | canceled | inactive
-    trial_end: datetime | None = None      # fin de l'essai 7 j (null hors essai)
-    source: str = "free"                   # stripe | staff | free
-    max_kb_sources: int | None = None
-    max_actions: int | None = None
-    max_mcp_servers: int | None = None
-    stripe_subscription_id: str | None = None
-    synced_at: datetime | None = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class BillingSubscriptionOut(BaseModel):
-    stripe_subscription_id: str
-    grouping: str                          # total | per_bot | per_org
-    scope_kind: str                        # user_all | bot | org | user_personal
-    scope_bot_id: int | None = None
-    scope_org_id: int | None = None
-    status: str = "active"
-    current_period_start: datetime | None = None
-    current_period_end: datetime | None = None
-    cancel_at_period_end: bool = False
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class BotUsageOut(BaseModel):
-    bot_id: int
-    period: str                            # "YYYY-MM" UTC
-    usage_ai_replies: int = 0              # conso durable (source = Message)
-    quota_ai_replies: int | None = None    # None = illimité (BYOK / pas de quota)
-    reported_overage: int = 0
-
-
 # --- Lien bot <-> site WordPress (plugin back-office) ----------------------
 
 class BillingWordPressLink(Base):
-    """Lien canonique bot <-> site WordPress (plugin back-office). Peuplé par un
-    appel EXPLICITE du plugin (POST /api/account/bots/{id}/link), jamais par
-    post-meta fragile ni inférence webhook. 1 site canonique par bot (bot_id
-    UNIQUE) ; wordpress_site_url modifiable si le client migre."""
     __tablename__ = "billing_wordpress_links"
 
     id = Column(Integer, primary_key=True)

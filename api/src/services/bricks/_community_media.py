@@ -1,17 +1,3 @@
-"""Exécution de `community.media.comment` : commentaire d'appel du compte sous sa publication, par
-`cm_inbox_auto_messages.call_comment`.
-
-La publication est la cible du déclencheur (`trigger.target.id`), relue dans le tiroir de l'exécution ; le compte est
-celui de la cible. Contrôles propres à la brique, dans l'ordre, sans aucun appel à la plateforme, le premier qui refuse
-donne le résultat :
-1. déclencheur sans cible : skipped no_target ; cible hors du tiroir : skipped not_found ;
-2. plateforme autre que celle de `call_comment` (Instagram), ou qui ne commente pas sous sa publication, ou story :
-   skipped not_supported ;
-3. cible retirée du planning ou pas au statut publié : skipped not_found ; cible sans `external_id` (pas encore en
-   ligne) : skipped not_found ;
-4. texte rendu vide ou de plus de `cm_inbox_auto_messages.MAX_COMMENT` caractères : failed invalid.
-Puis `call_comment` (droits, mode du compte, permission, un seul commentaire par cible, limite de débit, un seul
-appel). L'essai s'arrête à `call_comment_refusal` : rien n'est écrit, appelé ni compté."""
 from __future__ import annotations
 
 from typing import Optional

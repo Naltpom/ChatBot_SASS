@@ -41,7 +41,7 @@ const PRICES: [BetaPrice, string][] = [
   ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
 ]
 // Champs fixes du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) : une nouvelle plateforme n'y ajoute
-// pas de champ, d'où une liste à part du registre (comme mobile/src/app/waitlist.tsx). Idem pour `rawNet` plus bas :
+// pas de champ, d'où une liste à part du registre (comme mobile/src/features/launch/WaitlistScreen.tsx). Idem pour `rawNet` plus bas :
 // YouTube y est saisi en @chaîne ou lien, Facebook en nom ou lien de Page, les autres en @pseudo (validHandle,
 // waitlist-wizard.ts).
 const NETS: [BetaNetwork, string, string][] = [

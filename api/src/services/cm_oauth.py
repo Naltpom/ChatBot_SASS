@@ -1,25 +1,3 @@
-"""Connexion des comptes de Chapote CM : ce que les flux OAuth des plateformes ont en commun.
-
-Utilisé par les routeurs (routes inchangées, mêmes chemins et réponses) : routers/tiktok.py, routers/youtube.py,
-routers/cm.py (Instagram) et routers/cm_meta.py (Threads, Pages Facebook). Chaque routeur garde le corps propre à
-sa plateforme (échange du code, profil, choix des Pages…) et ses objets : `state_store` (jetons à usage unique),
-`oauth_limiter` et leurs préfixes Redis, passés en paramètre.
-
-- `start` : state signé (JWT, 10 min, scope = `adapter.oauth_state_scope`, jti) après les contrôles d'accès
-  (réseau ouvert pour la personne, espace, groupe visé) et la limite de tentatives.
-- `verify_state` : state signé, bon usage, même personne, jti consommé une seule fois (`SingleUseTokens.claim`) ;
-  sinon 400 `adapter.oauth_bad_state_message`. Les variantes des flux d'origine sont gardées par paramètres
-  (coupe au « # », raison détaillée pour le journal de diagnostic, contrôle groupé de TikTok / YouTube).
-- `attach_account` / `finish_connect` : choix de la ligne du compte (active, déconnectée dans l'espace, gardée
-  chez son propriétaire, nouvelle) et reconnexion (Threads, Facebook).
-- `disconnect` / `revoke_local` : déconnexion (ce que la plateforme doit faire avant, jetons effacés, compte gardé
-  « déconnecté », publications à venir annulées, conversations de l'assistant effacées).
-- `meta_http`, `signed_user` : erreurs Meta et signed_request des rappels Meta (vérifié avec la clé de l'app
-  concernée, via l'adaptateur).
-
-Aucun jeton, code ni state complet n'est loggé ni renvoyé (journal de diagnostic : `cm_debug.state_info`).
-Imports des services cm et des routeurs dans les fonctions (cycles d'import : les routeurs importent ce module).
-"""
 from __future__ import annotations
 
 import logging
@@ -34,6 +12,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import _encode
 from src.core.time import utcnow
+from src.services import cm_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -70,20 +49,12 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
                 home_org: bool = True, teams: bool = False, explicit_only: bool = False,
                 extra_claims: Optional[dict] = None, check: Optional[Callable[[], None]] = None,
                 debug: bool = False) -> str:
-    """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : réseau ouvert pour la
-    personne (403 `platform_off`, sauf Espace client chapote.fr), tiroir d'accueil
-    (`home_org` : le mien, ou celui du propriétaire du groupe visé), tiroir, groupe visé, limite de tentatives (429),
-    `check` (contrôle propre à la plateforme), puis state. `teams` : Espace client chapote.fr (TikTok / YouTube hors
-    cm), qui garde ses équipes (services/cm_tenant.tenant). Le state porte le tiroir tel que l'API l'émet pour la
-    personne (`space_id` : null, -N ou une équipe). `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre
-    jti et grp, comme avant."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access, cm_platform_access
     if not teams:
         await cm_platform_access.require(db, user, adapter.name)
     if home_org:                       # dans mon tiroir, ou dans celui du propriétaire du groupe visé
         body.org_id = await cm_access.home_org(db, user, body.group_id)
-    tenant = await tenants._tenant(db, user, body.org_id, teams=teams)
+    tenant = await cm_tenant.tenant(db, user, body.org_id, teams=teams)
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, body.group_id, explicit_only=True)
     else:
@@ -109,15 +80,6 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
                        split_hash: bool = True, why_detail: bool = False, grouped_check: bool = False,
                        used_why: str = USED_WHY, teams: Optional[Callable[[dict], bool]] = None,
                        on_fail: Optional[Callable[[dict, bool], Awaitable[None]]] = None):
-    """State vérifié (signé, bon usage, même personne, usage unique) : (tenant, groupe visé).
-
-    `claims` reçoit le contenu du state et, en cas de refus, `claims["_why"]` (journal de diagnostic). Variantes :
-    `split_hash` (fragment « #_ » collé au code et au state par certaines apps), `why_detail` (Instagram : texte de
-    l'erreur JWT et champs non vérifiés du state), `grouped_check` (TikTok / YouTube : usage, personne et jti en un
-    seul contrôle), `teams(claims)` (TikTok / YouTube : vrai pour une connexion lancée depuis l'Espace client
-    chapote.fr, qui garde ses équipes), `on_fail(claims, decoded)` appelé avant chaque refus (TikTok : journal
-    immédiat)."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access
 
     async def refuse(why: str, decoded: bool = True) -> HTTPException:
@@ -150,7 +112,7 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
             raise await refuse("state d'un autre usage")
         if claims.get("sub") != str(user.id):
             raise await refuse(f"connexion lancée par l'utilisateur {claims.get('sub')}, terminée par {user.id}")
-    tenant = await tenants._tenant(db, user, claims.get("org"), teams=bool(teams and teams(claims)))
+    tenant = await cm_tenant.tenant(db, user, claims.get("org"), teams=bool(teams and teams(claims)))
     if explicit_only:
         grp = await cm_access.connect_group(db, tenant, claims.get("grp"), explicit_only=True)
     else:
@@ -214,11 +176,6 @@ async def finish_connect(db, adapter, acc, grp: Optional[int], restored: bool) -
 # --------------------------------------------------------------------------
 
 async def revoke_local(db, adapter, acc) -> Optional[str]:
-    """Jetons effacés de Chapote, compte gardé « déconnecté » (dans sa liste et ses groupes jusqu'à « Supprimer les
-    données ») ; publications à venir annulées (reprises s'il est reconnecté) ; conversations « mes données » de
-    l'assistant supprimées tout de suite. Avant d'effacer les jetons, la plateforme fait ce qu'elle doit encore
-    faire avec eux (`adapter.before_disconnect` : YouTube supprime les vidéos envoyées à l'avance). Commite ; rend
-    l'avertissement de la plateforme, sinon None."""
     from src.services import cm_account_data
     from src.services import cm_assistant
     warning = await adapter.before_disconnect(db, acc)
@@ -234,11 +191,10 @@ async def revoke_local(db, adapter, acc) -> Optional[str]:
 async def disconnect(db, adapter, account_id: int, org_id: Optional[int], user, *, debug_username: bool = False):
     """Déconnexion demandée depuis cm (propriétaire du compte seulement) ; rend le compte. L'avertissement
     éventuel (`adapter.disconnect_warning`) est ajouté par le routeur."""
-    from src.routers import tiktok as tenants
     from src.services import cm_access
     from src.services import cm_debug
     from src.services import cm_service as cm
-    tenant = await tenants._tenant(db, user, org_id)
+    tenant = await cm_tenant.tenant(db, user, org_id)
     acc = await cm.get_account(db, tenant, adapter.name, account_id)
     cm_access.require_owner(tenant, adapter.name, acc, user)
     extra = {"username": acc.username} if debug_username else {}

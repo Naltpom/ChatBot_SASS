@@ -109,7 +109,6 @@ async def test_people_view_role_resend_and_remove(pg_session, cmenv, tiktok, mai
     async with Client(pg_session) as c:
         g1 = await _group(c, boss, None, "Client A", a1)
         g2 = await _group(c, boss, None, "Client B", a2)
-        hb = c.as_(boss)
         for gid, email, role in ((g1["id"], "b@t.dev", "editor"), (g2["id"], "b@t.dev", "viewer"),
                                  (g1["id"], "c@t.dev", "viewer"), (g1["id"], "e@t.dev", "admin")):
             assert (await c.as_(boss).post(f"/api/cm/groups/{gid}/shares", json={"email": email, "role": role})).status_code == 200
@@ -218,7 +217,6 @@ async def test_give_access_wizard(pg_session, cmenv, tiktok, mails):
         assert out["group"]["name"] == "Accès de b@t.dev" and len(out["group"]["accounts"]) == 2 and out["org_id"] is None
         assert out["share"]["status"] == "pending" and out["invited"] is False and mails[-1]["to"] == ["b@t.dev"]
         assert (await pg_session.execute(select(Organization))).scalars().all() == []
-        org_id = out["org_id"]
         # Même personne, sans nom, un seul compte : le groupe déjà partagé avec elle (comptes ajoutés, pas de nouvel e-mail).
         r = await c.as_(a).post("/api/cm/sharing/give", json={"email": "b@t.dev", "role": "editor", "accounts": acc(a3)})
         assert r.json()["group"]["id"] == out["group"]["id"] and len(r.json()["group"]["accounts"]) == 3 and len(mails) == 1

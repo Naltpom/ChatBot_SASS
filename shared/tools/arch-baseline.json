@@ -1,0 +1,32 @@
+{
+  "imports": [
+    "mobile/src/lib/ai-connections-i18n.test.ts -> mobile/src/features/ai-connections/logic.ts",
+    "mobile/src/lib/app-icon.ts -> mobile/src/ui/dialog.tsx",
+    "mobile/src/lib/app-icon.ts -> mobile/src/ui/theme.tsx",
+    "mobile/src/lib/app-update.tsx -> mobile/src/ui/kit.tsx",
+    "mobile/src/lib/app-update.tsx -> mobile/src/ui/theme.tsx",
+    "mobile/src/lib/appearance-sync.tsx -> mobile/src/ui/theme.tsx",
+    "mobile/src/lib/mcp-access-i18n.test.ts -> mobile/src/features/admin/mcp-logic.ts",
+    "mobile/src/lib/passkey.ts -> mobile/src/ui/dialog.tsx",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/Panels.tsx",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/compose.ts",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/media.tsx",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/ui.tsx",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/ui/kit.tsx",
+    "mobile/src/lib/platforms-ui.tsx -> mobile/src/ui/theme.tsx",
+    "mobile/src/lib/platforms.test.ts -> mobile/src/features/planning/compose.ts",
+    "mobile/src/lib/platforms.test.ts -> mobile/src/features/planning/sheet.ts",
+    "mobile/src/lib/store-update.tsx -> mobile/src/features/LegalBanner.tsx",
+    "mobile/src/lib/store-update.tsx -> mobile/src/ui/kit.tsx",
+    "mobile/src/lib/store-update.tsx -> mobile/src/ui/theme.tsx",
+    "mobile/src/lib/threads-kinds-i18n.test.ts -> mobile/src/features/planning/compose.ts",
+    "mobile/src/ui/ScopeBar.tsx -> mobile/src/features/accounts/logic.ts",
+    "mobile/src/ui/ScopeBar.tsx -> mobile/src/lib/api.ts",
+    "mobile/src/ui/ScopeBar.tsx -> mobile/src/lib/session.tsx"
+  ],
+  "thickRoutes": [
+    "mobile/src/app/(tabs)/_layout.tsx",
+    "mobile/src/app/+native-intent.tsx",
+    "mobile/src/app/_layout.tsx"
+  ]
+}

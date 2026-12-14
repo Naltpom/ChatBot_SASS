@@ -1,8 +1,3 @@
-"""Modèles d'automatisation de Community : question sans réponse, réponse à un mot-clé, spam masqué, réponse automatique
-aux messages privés. Les textes sont en français : la personne les modifie dans l'éditeur.
-
-La réponse à un mot-clé ne s'active qu'une fois ses mots et son texte choisis, la réponse aux messages privés qu'une
-fois son texte choisi : aucune réponse proposée ne peut savoir ce que le compte promet à ceux qui lui écrivent."""
 from __future__ import annotations
 
 from src.services import cm_bricks as b

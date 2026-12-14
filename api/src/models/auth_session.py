@@ -1,14 +1,3 @@
-"""Sessions de connexion (navigateurs) et appareils de confiance, communs à tous les services Chapote
-(chapote.fr, cm.chapote.fr, music…) : un seul compte, une seule table.
-
-- `UserSession` : une connexion ouverte dans un navigateur. Le cookie `chapote_session` porte son `sid`
-  (tiré au sort, jamais exposé dans l'API) : la session se révoque (déconnexion, « Déconnecter cet appareil »,
-  changement de mot de passe) et se liste dans Réglages → Sécurité. On garde de quoi mesurer l'usage
-  simultané plus tard (`created_at`, `last_seen_at`, `user_agent`, `ip_hash`) ; jamais l'adresse IP en clair.
-- `TrustedDevice` : « C'est mon appareil » après une double authentification réussie sur cm.chapote.fr. Le
-  navigateur garde un jeton dans un cookie (seule son empreinte SHA-256 est ici) ; pendant 14 jours, la
-  connexion sur ce navigateur ne redemande pas le second facteur.
-"""
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, text
 
 from src.core.database import Base

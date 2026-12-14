@@ -1,30 +1,3 @@
-"""Notifications email (leads, demandes de conseiller) via smtplib stdlib —
-aucune dependance ajoutee.
-
-smtplib est bloquant : l'envoi reel passe par asyncio.to_thread. SMTP_HOST
-absent => fallback log. Contrat d'appel NON BLOQUANT : les destinataires sont
-recuperes AVEC la session db de la requete, PUIS asyncio.create_task(
-send_email(...)) — la tache de fond ne touche jamais la db.
-
-Chaque email porte un `EmailTheme` (couleur de catégorie, libellé de
-bouton, mise en page). Trois mises en page, toutes 100 % email-safe (tables +
-styles inline, aucun <style>, aucune SVG inline — Gmail strippe les deux) :
-
-  - "hero"   : grand bloc d'accueil coloré + emoji (moments joyeux : bienvenue,
-               invitation).
-  - "banner" : bandeau d'en-tête couleur pleine (onboarding / info : confirmation,
-               ajout équipe, plafond IA).
-  - "epure"  : sobre, pastille de catégorie + bouton coloré (sécurité / critique :
-               reset, mot de passe modifié, suspension).
-
-Le logo « chapeau » est un PNG EMBARQUÉ dans le mail en image inline (cid:) —
-Gmail ne rend pas les SVG, et l'inline évite toute dépendance à un asset hébergé
-(le logo s'affiche toujours, sans blocage « images distantes »). Les PNG sont
-versionnés dans le package (`api/src/services/assets/icon.png` / `icon-white.png`).
-
-Les notifications internes (lead / ticket / conseiller) restent en texte brut
-— elles ne passent pas par ce rendu brandé.
-"""
 import asyncio
 import logging
 import smtplib
@@ -143,13 +116,6 @@ async def send_email(to: list[str], subject: str, body: str,
                      html: Optional[str] = None,
                      from_addr: Optional[str] = None,
                      inline_images: Optional[dict[str, bytes]] = None) -> bool:
-    """Envoi email. JAMAIS d'exception (appele en create_task) : SMTP non
-    configure ou echec d'envoi => log + False. `reply_to` optionnel (defaut
-    None). `html` optionnel : si fourni, l'email part en multipart/alternative
-    (texte = fallback) ; défaut None = texte brut.
-    `from_addr` optionnel : surcharge l'expéditeur (défaut SMTP_FROM).
-    `inline_images` optionnel : {cid: octets PNG} embarqués en multipart/related
-    (ex. logo référencé par <img src="cid:...">)."""
     if not settings.SMTP_HOST:
         logger.info("SMTP non configuré — email non envoyé : %s", subject)
         return False
@@ -167,13 +133,6 @@ async def send_email(to: list[str], subject: str, body: str,
 
 
 async def lead_notification_recipients(db: AsyncSession, bot: "Bot") -> list[str]:
-    """Destinataires des notifications (leads, handoff, tickets) du bot, max 5.
-
-    - Bot d'EQUIPE (organization_id) : emails des admins de l'org.
-    - Bot PERSO (owner_user_id, pas d'org) : l'email du proprietaire.
-
-    A appeler AVANT le create_task : la tache de fond ne doit jamais toucher la
-    session db."""
     from src.models.user import Membership, User
 
     if bot.owner_user_id is not None:
@@ -193,13 +152,6 @@ async def lead_notification_recipients(db: AsyncSession, bot: "Bot") -> list[str
 
 
 async def bot_owner_email(db: AsyncSession, bot: "Bot") -> Optional[str]:
-    """Email du proprietaire (payeur) du bot, pour les notifications compte/
-    facturation (suspension, plafond IA).
-
-    - Bot PERSO (owner_user_id) : l'email de ce user.
-    - Bot d'EQUIPE (organization_id) : l'email de l'owner de l'organisation.
-
-    A appeler AVANT le spawn_background : la tache de fond ne touche pas la db."""
     from src.models.user import Organization, User
 
     if bot.owner_user_id is not None:
@@ -416,11 +368,6 @@ def build_password_changed_email(user: "User", app_url: str,
 
 def build_bot_suspended_email(bot: "Bot", reason: Optional[str],
                               app_url: str) -> tuple[str, str]:
-    """(sujet, corps texte brut FR) — notification de suspension d'un chatbot.
-
-    NB design : l'URL du tableau de bord est posée SEULE sur sa ligne (et non
-    « tableau de bord : <url> ») pour devenir le bouton CTA themé. Le contact
-    support reste en texte courant juste avant la signature."""
     lines = [
         f"Votre chatbot « {bot.name} » a été suspendu : son widget n'est plus "
         "actif sur vos pages.",
@@ -498,10 +445,6 @@ _LOGO_CACHE: dict[str, bytes] = {}
 
 
 def _logo_bytes(filename: str) -> Optional[bytes]:
-    """Octets d'un PNG logo. None si absent/vide (l'email part alors sans logo
-    plutôt que d'échouer). On ne mémoïse QUE les lectures réussies non vides :
-    un échec transitoire (race de déploiement, fichier momentanément absent) se
-    rejoue au prochain envoi au lieu d'être figé pour toute la vie du process."""
     cached = _LOGO_CACHE.get(filename)
     if cached is not None:
         return cached
@@ -530,13 +473,6 @@ def _inline_logos_for(html: str) -> dict[str, bytes]:
 
 @dataclass(frozen=True)
 class EmailTheme:
-    """Identité visuelle d'un email transactionnel.
-
-    layout : 'hero' (accueil coloré + emoji), 'banner' (bandeau couleur) ou
-    'epure' (sobre, pastille + bouton). accent : couleur de catégorie (bouton,
-    bandeau, pastille). wash : fond clair du bloc hero / pastille. eyebrow :
-    libellé de catégorie en majuscules. emoji : pictogramme (hero/banner). cta :
-    libellé du bouton."""
     accent: str
     wash: str = "#EEF2F6"
     eyebrow: str = ""
@@ -783,15 +719,6 @@ def _shell(inner: str, lang: Optional[str] = None) -> str:
 
 def render_email_html(text_body: str, *, theme: Optional[EmailTheme] = None,
                       lang: Optional[str] = None, hero_html: Optional[str] = None) -> str:
-    """Transforme un corps texte brut en email HTML brandé selon `theme`.
-
-    Compat : `render_email_html(text)` sans thème => rendu neutre (DEFAULT_THEME).
-    Tables + styles inline, robuste Gmail/Outlook. Le texte
-    est HTML-échappé. Une URL nue seule sur sa ligne => bouton CTA (libellé =
-    theme.cta). Trois mises en page : hero / banner / epure (voir EmailTheme).
-    `lang` = "en" : libellés du thème, pied de page et <html lang> en anglais
-    (le corps est déjà écrit dans la langue voulue par l'appelant). `hero_html` : un bloc visuel déjà en HTML
-    (tables et styles en ligne : le ticket doré de la bêta), placé en tête du bloc hero, à la place de l'emoji."""
     th = theme or DEFAULT_THEME
     header = _logo_header(th)
 
@@ -842,13 +769,6 @@ def send_account_email(recipients: list[str], subject: str, text: str, *,
                        reply_to: str = SUPPORT_EMAIL,
                        from_addr: Optional[str] = None,
                        lang: Optional[str] = None, hero_html: Optional[str] = None) -> None:
-    """Envoi BRANDÉ (multipart/alternative) d'un email compte/facturation.
-
-    `kind` sélectionne le thème dans THEMES (welcome, reset, verify,
-    suspended, …). Inconnu/omis => DEFAULT_THEME (rendu neutre, compat).
-    `reply_to` défaut support ; `from_addr` défaut None (no-reply) ;
-    fire-and-forget (ne bloque jamais l'endpoint). `lang` = "en" : habillage
-    HTML en anglais (sujet et texte sont fournis déjà traduits)."""
     html = render_email_html(text, theme=_theme_for(kind), lang=lang, hero_html=hero_html)
     spawn_background(
         send_email(recipients, subject, text, reply_to=reply_to, html=html,
@@ -869,10 +789,6 @@ async def deliver_account_email(recipients: list[str], subject: str, text: str, 
 def send_org_member_email(email: str, org_name: str, role: str, *,
                           existing: bool, app_url: str,
                           lang: Optional[str] = None) -> None:
-    """Notifie une personne ajoutée (compte existant) ou invitée (compte
-    inexistant) à une équipe. Email BRANDÉ, fire-and-forget. Partagé entre
-    l'inscription (auth.register), l'invitation (orgs.invite_member) et Chapote CM
-    (cm_team). `lang` = "en" : email en anglais (défaut : français)."""
     if existing:
         subject, body = build_added_to_org_email(org_name, role, app_url, lang)
         kind = "added"

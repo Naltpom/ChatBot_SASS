@@ -2,11 +2,11 @@
 // sous-titres, playlists et premier commentaire avec leur état, miniature d'une vidéo longue, remplacement de la vidéo
 // avant la sortie, « Dépublier » après ; « Modifier » ouvre format, textes, visibilité et options de Studio (PATCH /targets/{id}), avec les champs que
 // YouTube ne laisse plus changer figés.
-// Décisions : youtube-target-logic.ts ; règles communes : core/youtube.ts.
+// Décisions : core/youtube-target.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
 import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post, type Target } from '../api'
 import {
-  formatChoices, fromApi, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
+  formatChoices, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
 } from '../core/youtube.ts'
 import { Icon, Msg } from '../components/ui'
@@ -15,12 +15,14 @@ import { askRotation, depositError } from '../components/Storage'
 import { OwnText } from '../composer/parts'
 import { FormatField } from '../composer/youtube'
 import { YouTubeStudioFields } from '../composer/YouTubeStudioFields'
-import { captionsProblems, isLongUpload, type YouTubeOpts } from '../composer/youtube-options'
+import { captionsProblems, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options'
 import { fmtDateTime, toLocalInput } from '../format'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
-import { editProblems, frozenOpts, initialOpts, targetActions, targetPatch, targetState, withoutFrozen } from './youtube-target-logic'
+import {
+  UNPUBLISH_PATCH, frozenOpts, timeProblem, withoutFrozen, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,
+} from '../core/youtube-target.ts'
 
 type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 type Act = (fn: () => Promise<unknown>, ask?: ConfirmOptions) => Promise<void>
@@ -44,9 +46,8 @@ export function YouTubeTargetEdit({ item, post, common, editing, onEditing, onCh
 
 function TargetPanel({ item, post, onEdit, onChanged }: { item: TargetItem; post: Post | null | undefined; onEdit: () => void; onChanged: () => void }) {
   const { config } = useSession()
-  const s = targetState(item)
-  const long = isLongUpload({ duration: post?.duration_sec, config, format: fromApi(item.options).format })
-  const can = targetActions(item, { config, postTargets: post?.targets ?? null, long })
+  const s = youtubeTargetView(item, { targets: post?.targets, duration: post?.duration_sec, config, canEdit: true, video: !post?.kind || post.kind === 'video' })
+  const { long, actions: can } = s
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
@@ -57,31 +58,32 @@ function TargetPanel({ item, post, onEdit, onChanged }: { item: TargetItem; post
   }
   const replace = (f: File) => act(() => { setProgress(0); return reuploadVideo(item.post_id, f, askRotation, setProgress, { replace: true }) },
     { message: t('Remplacer la vidéo de cette publication ? Le nouveau fichier part sur chacune de ses plateformes, à la même heure et avec les mêmes textes.'), confirmLabel: t('Remplacer la vidéo') })
-  const unpublish = () => act(() => patchTarget(item.id, { options: { privacy_status: 'private' } }),
+  const unpublish = () => act(() => patchTarget(item.id, UNPUBLISH_PATCH),
     { message: t('Rendre la vidéo privée sur YouTube ? Elle reste sur la chaîne, visible de vous seul ; changez sa visibilité pour la republier.'), confirmLabel: t('Dépublier'), danger: true })
-  const buttons = can.editOnline || can.cover || can.replace || can.unpublish
+  const editOnline = can.edit && s.released
+  const buttons = editOnline || can.thumbnail || can.replaceVideo || can.unpublish
   const pct = progress == null ? null : Math.round(progress * 100)
-  const { playlists, firstComment } = s.statuses
-  if (!post && !s.step && !s.studio && !can.captions && !buttons && !playlists.length && !firstComment) return null
+  const { playlists, firstComment } = s
+  if (!post && !s.step && !s.studio && !can.removeCaptions && !buttons && !playlists.length && !firstComment) return null
   return (
     <div className="col" style={{ gap: 8 }}>
       {post && <p className="small muted" style={{ margin: 0 }}>{t('Format : {format}', { format: long ? t('Vidéo') : t('Short') })}</p>}
-      {s.step && <p className="small strong" role="status" style={{ margin: 0 }}>{t(YT_UPLOAD_STEP_TEXT[s.step], { date: fmtDateTime(s.upload?.publish_at || item.scheduled_at) })}</p>}
+      {s.step && <p className="small strong" role="status" style={{ margin: 0 }}>{t(YT_UPLOAD_STEP_TEXT[s.step], { date: fmtDateTime(s.releaseAt) })}</p>}
       {s.upload?.age_restricted && <p className="small muted" style={{ margin: 0 }}>{t('Restriction d’âge posée dans YouTube Studio.')}</p>}
       {s.studio && <a className="linkbtn" href={s.studio} target="_blank" rel="noreferrer">{t('Ouvrir dans YouTube Studio')} <Icon name="external" size={14} /></a>}
-      {can.captions && <Captions targetId={item.id} captions={s.statuses.captions} busy={busy} act={act} />}
-      <PlaylistsState statuses={s.statuses} />
+      {can.removeCaptions && <Captions targetId={item.id} captions={s.captions} busy={busy} act={act} />}
+      <PlaylistsState statuses={s} />
       {pct != null && <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('Remplacer la vidéo')}><span style={{ width: `${pct}%` }} /></div>}
       {err && <Msg kind="err">{err}</Msg>}
       {buttons && (
         <div className="row" style={{ gap: 8 }}>
-          {can.editOnline && <button type="button" className="btn btn-sm" disabled={busy} onClick={onEdit}>{t('Modifier sur YouTube')}</button>}
-          {can.cover && <FileButton label={t('Changer la miniature')} accept={COVER_ACCEPT} busy={busy} onFile={f => act(() => putCover(item.post_id, f))} />}
-          {can.replace && <FileButton label={t('Remplacer la vidéo')} accept={VIDEO_ACCEPT} busy={busy} onFile={replace} />}
+          {editOnline && <button type="button" className="btn btn-sm" disabled={busy} onClick={onEdit}>{t('Modifier sur YouTube')}</button>}
+          {can.thumbnail && <FileButton label={t('Changer la miniature')} accept={COVER_ACCEPT} busy={busy} onFile={f => act(() => putCover(item.post_id, f))} />}
+          {can.replaceVideo && <FileButton label={t('Remplacer la vidéo')} accept={VIDEO_ACCEPT} busy={busy} onFile={replace} />}
           {can.unpublish && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={unpublish}>{t('Dépublier')}</button>}
         </div>
       )}
-      {can.cover && <span className="field-hint">{t('JPEG ou PNG, 1280 × 720 conseillé. Même image pour toute la publication, couverture Instagram comprise.')}</span>}
+      {can.thumbnail && <span className="field-hint">{t('JPEG ou PNG, 1280 × 720 conseillé. Même image pour toute la publication, couverture Instagram comprise.')}</span>}
     </div>
   )
 }
@@ -172,8 +174,8 @@ function TargetForm({ item, common, duration, targets, onDone, onCancel }: {
   onDone: (applied: string[]) => void; onCancel: () => void
 }) {
   const { config } = useSession()
-  const s = targetState(item)
-  const [initial] = useState(() => ({ opts: initialOpts(item.options, s.released), when: toLocalInput(new Date(item.scheduled_at)) }))
+  const s = youtubeTargetView(item, { targets, duration, config, canEdit: true, video: true })
+  const [initial] = useState(() => ({ opts: youtubeEditStart(item, o => youtubeFromApi(o, youtubeDefaults(null))), when: toLocalInput(new Date(item.scheduled_at)) }))
   const [o, setO] = useState(initial.opts)
   const [when, setWhen] = useState(initial.when)
   const [err, setErr] = useState('')
@@ -181,10 +183,15 @@ function TargetForm({ item, common, duration, targets, onDone, onCancel }: {
   const frozen = frozenOpts(s.released, s.uploaded)
   const formatFrozen = !onlineEditable('format', s.released, s.uploaded)
   const set = (p: Partial<YouTubeOpts>) => setO(v => ({ ...v, ...withoutFrozen(p, frozen) }))
-  const problems = editProblems(o, when, config)
+  const at = (v: string) => (v ? new Date(v) : null)
+  const problems = youtubeEditProblems(o, at(when), config, problemsOf)
   const apply = useApplyOthers(item.id, targets)
   const save = async () => {
-    const body = targetPatch({ initial: initial.opts, edited: o, initialWhen: initial.when, when, released: s.released, uploaded: s.uploaded })
+    const next = at(when)
+    const late = s.released || !next ? null : timeProblem(new Date(initial.when), next, Date.now())
+    if (late) { setErr(t(late)); return }
+    const body = youtubeTargetPatch(initial.opts, o,
+      { released: s.released, uploaded: s.uploaded, from: new Date(initial.when), when: at(when) }, youtubeToApi)
     if (!body) { onCancel(); return }
     setBusy(true); setErr('')
     try { onDone(await apply.save(body)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }

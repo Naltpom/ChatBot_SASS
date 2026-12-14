@@ -1,5 +1,4 @@
 // Petits outils partagés des écrans Commentaires, Stats, Vidéos, Fiche vidéo.
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
 import { Linking } from 'react-native'
@@ -55,17 +54,6 @@ export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promi
   const items = first.data ? [...first.data.items, ...pages.extra] : null
   const reload = () => { setRefreshing(true); first.reload() }
   return { items, next, busy, more, reload, refreshing, error: first.error, loading: first.loading }
-}
-
-/** Valeur gardée sur le téléphone (mot-clé, modèle de message). */
-export function useStored(key: string, fallback: string): [string, (v: string) => void, boolean] {
-  const [v, setV] = useState(fallback)
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    AsyncStorage.getItem(key).then(x => { if (x != null) setV(x) }).catch(() => {}).finally(() => setReady(true))
-  }, [key])
-  const set = (x: string) => { setV(x); AsyncStorage.setItem(key, x).catch(() => {}) }
-  return [v, set, ready]
 }
 
 /** Page web dans le navigateur intégré. */

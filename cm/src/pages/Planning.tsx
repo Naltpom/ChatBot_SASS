@@ -18,7 +18,7 @@ import {
   getCalendar, PLATFORM_LABEL,
   type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
-import { chipPlatforms } from './accounts-logic'
+import { chipPlatforms } from '../accounts-logic'
 import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../format'
 import { useChanged, useDesktop } from '../hooks'

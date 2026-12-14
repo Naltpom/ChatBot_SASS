@@ -2,7 +2,7 @@
 // réseau suit son état du jour (plateformes-logic), pour ne jamais promettre une publication qu'un client n'aurait pas.
 // Textes : clés françaises à passer à t().
 import { platformDef, type Platform, type PostKind } from '../core/platforms.ts'
-import { isOpen, type NetworkState } from './plateformes-logic.ts'
+import { isOpen, type NetworkState } from './platforms-logic.ts'
 
 export const DEMO_KEY = 'cm.demo'
 export const DEMO_TITLE = 'Hansel et Gretel — partie 2'

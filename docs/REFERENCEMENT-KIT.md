@@ -14,9 +14,9 @@ soumettre.
 
 ## 0. Ce qu'on peut dire, et ce qu'on ne dit jamais
 
-Sources de vérité : `cm/src/core/fonctionnalites.ts` (état par réseau), `cm/src/core/post-kinds.ts`,
+Sources de vérité : `cm/src/core/features.ts` (état par réseau), `cm/src/core/post-kinds.ts`,
 `cm/src/landing/` (vue bêta, FAQ), `cm/src/public-head.ts` (JSON-LD), `cm/src/legal/*.md`, `cm/src/core/mcp-tools.ts`,
-`cm/src/pages/ConnecteurMcp.tsx`. Si l'une change, ce kit change avec elle avant toute nouvelle soumission. Par
+`cm/src/pages/McpConnector.tsx`. Si l'une change, ce kit change avec elle avant toute nouvelle soumission. Par
 décision de Nathan, la communication publique ne reprend pas l'état de l'audit de TikTok ni celui de la validation de
 Meta, même quand ces sources en parlent : les comptes de la bêta ont Instagram, Threads et Facebook complets, et TikTok
 est cité comme un réseau de Chapote CM, sans plus.
@@ -30,7 +30,7 @@ est cité comme un réseau de Chapote CM, sans plus.
 | TikTok | Un des réseaux de Chapote CM : « la vidéo part vers ton compte TikTok », « TikTok fait partie des réseaux de Chapote CM ». |
 | Prix | Gratuit pendant la bêta. |
 | Accès | Bêta privée, avec liste d'attente (`GET /api/cm/launch/status` → `available: false`, sans date d'ouverture). |
-| Connecteur MCP | Inclus pour les comptes de la bêta (en anglais : « included for beta accounts ») ; page /connecteur-mcp, `fonctionnalites.ts`. |
+| Connecteur MCP | Inclus pour les comptes de la bêta (en anglais : « included for beta accounts ») ; page /connecteur-mcp, `features.ts`. |
 | Fichiers | Stockés en France (OVHcloud). |
 | Plateformes de l'app | Web. L'app Android est en test fermé : ne pas la déclarer sur les annuaires. |
 
@@ -773,9 +773,9 @@ Temps estimés pour une personne qui a déjà ses accès.
 | A | Déployer les pages anglaises, guides et alternatives, puis vérifier qu'elles sont dans le plan du site en production | `cm/` (livraison avec l'accord de Nathan) |
 | B | Ajouter aux `sameAs` du JSON-LD chaque fiche publiée (AlternativeTo, Capterra, Product Hunt, Trustpilot, registre MCP, Glama…), avec son adresse réelle | `cm/src/public-head.ts` |
 | C | Si Nathan choisit HTTP plutôt que DNS : poser `cm/public/.well-known/mcp-registry-auth` avec la clé publique qu'il fournit (jamais la clé privée), et le `glama.json` de revendication si besoin | `cm/public/.well-known/` |
-| D | Si Nathan accepte un badge d'annuaire (SaaSHub vérifié) : l'ajouter au pied de page | `cm/src/landing/PiedDePage.tsx` |
+| D | Si Nathan accepte un badge d'annuaire (SaaSHub vérifié) : l'ajouter au pied de page | `cm/src/landing/Footer.tsx` |
 | E | Une fois `/en/mcp-connector` en ligne : `server.json` en 1.0.1 avec ce `websiteUrl` (Nathan republie) | `docs/mcp/server.json` |
-| F | Tenir ce kit à jour quand `fonctionnalites.ts` change (nouveau réseau, nouveau format, ouverture de la bêta) | `docs/REFERENCEMENT-KIT.md` |
+| F | Tenir ce kit à jour quand `features.ts` change (nouveau réseau, nouveau format, ouverture de la bêta) | `docs/REFERENCEMENT-KIT.md` |
 
 ## 6. Points non vérifiables
 

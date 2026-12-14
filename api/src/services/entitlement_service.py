@@ -1,22 +1,3 @@
-"""Couche entitlements : résolution des droits d'un bot + enforcement (spec §3.2).
-
-Invariant directeur (D0) : **billing OFF ⇒ comportement strictement identique à
-aujourd'hui** (tout débloqué, aucun gating). Le resolver garantit ça :
-
-- RÈGLE 1 — `billing_enabled() == False` ⇒ `ALL_UNLOCKED` (les clés Stripe absentes
-  rendent l'app 100 % gratuite).
-- RÈGLE 2 — bot sans ligne `bot_entitlements` (legacy / dev) ⇒ `ALL_UNLOCKED`
-  (gratuit). Un nouveau bot n'a un entitlement `free` que si le billing est ON.
-- RÈGLE 3 — BYOK (`bot.api_key_mode == 'byok'`) ⇒ module IA en forfait, bot non
-  métré (`byok=True` ⇒ `ai_quota_for` renvoie None = illimité).
-
-`apply_subscription_event` projette les subscriptions Stripe (miroir local
-`BillingSubscription`) vers les `BotEntitlement`, de façon **déclarative** (on
-réécrit l'état cible) et **idempotente** (table `billing_webhook_events` sur
-`event.id`). Sur `subscription.deleted`, on recalcule l'état NET (union des items
-de TOUTES les subs ACTIVES couvrant le bot) plutôt que de révoquer aveuglément
-(anti-race regrouping↔webhook, D1).
-"""
 import logging
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -42,22 +23,6 @@ logger = logging.getLogger("billing")
 
 @dataclass
 class Entitlement:
-    """Droits effectifs d'un bot, tels que consommés par l'enforcement.
-
-    `modules` = sous-ensemble de MODULE_KEYS débloqués. `ai_monthly_quota` :
-    None = illimité, 0 = module IA absent, >=1 = quota mensuel. `overage_mode` :
-    block (v1) | meter (v2). `byok` : clé IA portée par le client (non métré).
-
-    Modèle d'essai (CARTE à l'inscription) : l'essai est un ABONNEMENT Stripe en
-    statut `trialing` créé au Checkout (carte requise, 0 € pendant 7 j). Le webhook
-    projette `status='trialing'` avec `trial_end = subscription.trial_end` (évalué
-    paresseusement, pas de cron). Tant que `utcnow() < trial_end`, les modules de
-    l'abonnement sont DÉBLOQUÉS (IA plafonnée à TRIAL_AI_CAP) ; passé `trial_end`
-    (auto-débit imminent ou résiliation), `trial_expired` passe à True. À J+7 sans
-    résiliation, Stripe débite et émet un event statut `active` -> `status='active'`
-    (trial_end ignoré) ; en cas de résiliation au portail -> `subscription.deleted`
-    -> bot gaté, 0 € débité.
-    """
     bot_id: int
     modules: set[str] = field(default_factory=set)
     ai_monthly_quota: int | None = None   # None = illimité
@@ -97,11 +62,6 @@ async def _load(db: AsyncSession, bot_id: int) -> BotEntitlement | None:
 
 
 def _trial_active(row: BotEntitlement) -> bool:
-    """True si la ligne est un essai EN COURS (`status='trialing'` ET non expiré).
-
-    Évaluation paresseuse (pas de cron) : `trial_end` NULL sur un essai = état
-    incohérent traité comme expiré (gate), jamais d'essai illimité par accident.
-    """
     if (row.status or "active") != "trialing":
         return False
     # getattr défensif : les helpers de test seedent des lignes PARTIELLES (Obj
@@ -111,13 +71,6 @@ def _trial_active(row: BotEntitlement) -> bool:
 
 
 def _to_entitlement(row: BotEntitlement) -> Entitlement:
-    """Projette la ligne DB vers la dataclass effective (avant règle BYOK).
-
-    `status='trialing'` est conservé tel quel ; c'est `trial_expired` qui porte la
-    bascule : essai EN COURS ⇒ trial_expired=False (has_module débloque les
-    modules de l'essai) ; essai EXPIRÉ ⇒ trial_expired=True (has_module gate tous
-    les modules, comme `inactive`, point 4).
-    """
     status = row.status or "active"
     trial_expired = status == "trialing" and not _trial_active(row)
     return Entitlement(
@@ -136,12 +89,6 @@ def _to_entitlement(row: BotEntitlement) -> Entitlement:
 
 
 async def resolve(db: AsyncSession, bot) -> Entitlement:
-    """Droits effectifs d'un `bot` (objet Bot). Voir RÈGLES 1/2/3 ci-dessus.
-
-    Modèle d'essai (point 4) : `status='trialing'` ET `utcnow() < trial_end` ⇒
-    modules de l'essai débloqués ; `trialing` expiré ⇒ GATE (has_module False,
-    comme `inactive`). `status='active'` ⇒ normal (trial_end ignoré).
-    """
     # RÈGLE 1 — billing OFF : tout débloqué.
     if not billing_enabled():
         return _unlocked_for(bot.id)
@@ -157,14 +104,6 @@ async def resolve(db: AsyncSession, bot) -> Entitlement:
 
 
 async def resolve_many(db: AsyncSession, bots) -> dict[int, Entitlement]:
-    """Résout les droits effectifs de PLUSIEURS bots en UNE requête (anti N+1).
-
-    Sémantique STRICTEMENT identique à `resolve` appelé bot par bot (mêmes RÈGLES
-    1/2/3), mais les lignes `bot_entitlements` sont chargées en UN seul select
-    (`bot_id IN (...)`) au lieu d'un select par bot. Renvoie {bot_id: Entitlement}.
-
-    Utilisé par les listes plugin/dashboard qui résolvent une collection de bots.
-    """
     # RÈGLE 1 — billing OFF : tout débloqué.
     if not billing_enabled():
         return {b.id: _unlocked_for(b.id) for b in bots}
@@ -191,15 +130,6 @@ async def resolve_many(db: AsyncSession, bots) -> dict[int, Entitlement]:
 
 
 def is_usable(ent: Entitlement) -> bool:
-    """Dérivé UNIQUE d'éligibilité : le bot est-il utilisable (modules du plan
-    exposés) ? = `status='active'` (souscrit OU activé par un admin/bypass) OU
-    essai EN COURS (`status='trialing'` non expiré). TOUT le reste — past_due,
-    canceled, inactive, **suspended** (blocage admin), essai EXPIRÉ — ⇒ False.
-
-    Source unique de la notion « utilisable » : has_module / ai_quota_for /
-    overage_active la consomment au lieu de recalculer chacun le bool inline.
-    ALL_UNLOCKED a status='active' ⇒ True (billing OFF, tout passe).
-    """
     if ent.status == "active":
         return True
     if ent.status == "trialing":
@@ -208,12 +138,6 @@ def is_usable(ent: Entitlement) -> bool:
 
 
 def has_module(ent: Entitlement, module: str) -> bool:
-    """True si `module` est débloqué ET l'abonnement est utilisable (is_usable).
-
-    status past_due/canceled/inactive/suspended — et un essai EXPIRÉ — ⇒ False
-    pour TOUS les modules (dégradation §6 / gate fin d'essai / blocage admin).
-    ALL_UNLOCKED a status='active' ⇒ tout passe (billing OFF).
-    """
     return is_usable(ent) and module in ent.modules
 
 
@@ -221,13 +145,6 @@ TRIAL_AI_CAP = 50  # plafond de réponses IA managées pendant l'essai (anti-abu
 
 
 def ai_quota_for(ent: Entitlement) -> int | None:
-    """Quota IA mensuel effectif. None = illimité (BYOK ou pas de quota posé).
-
-    Plafond d'essai (point produit) : pendant un essai EN COURS, l'IA managée est
-    plafonnée à TRIAL_AI_CAP (50) quel que soit le plan configuré (anti-abus du
-    coût provider) ; le BYOK reste illimité (aucun coût plateforme). Souscrire
-    (status='active') lève le plafond et applique le quota plein du plan.
-    """
     if ent.byok:
         return None
     if ent.status == "trialing" and not ent.trial_expired:
@@ -237,21 +154,6 @@ def ai_quota_for(ent: Entitlement) -> int | None:
 
 
 def overage_active(ent: Entitlement) -> bool:
-    """True si le DÉPASSEMENT IA métré est ARMÉ pour ce bot (servir + facturer
-    au-delà du quota, avec plafond de sécurité).
-
-    Conditions cumulatives (toutes requises) :
-    - `metering_enabled()` : billing ON ET BILLING_METERING_ENABLED (sans Stripe,
-      métrage inerte -> False, invariant D0) ;
-    - `overage_mode == 'meter'` : l'OWNER a activé le toggle (défaut 'block' =>
-      AUCUN dépassement facturé tant qu'il ne l'a pas demandé — argent) ;
-    - `not byok` : BYOK jamais métré (clé du client, illimité) ;
-    - `ai_monthly_quota is not None` : plan IA managé avec quota (un plan illimité
-      managé -> None ne dépasse jamais ; pas d'IA -> 0 n'est pas None mais le
-      quota_precheck bloque déjà) ;
-    - `MODULE_AI in modules` ET `status == 'active'` : module IA souscrit et
-      abonnement utilisable (un essai/past_due ne facture pas de dépassement).
-    """
     return (
         metering_enabled()
         and ent.overage_mode == "meter"
@@ -263,12 +165,6 @@ def overage_active(ent: Entitlement) -> bool:
 
 
 def gate(ent: Entitlement, capability: str) -> None:
-    """Enforce l'accès à `capability` (un module). No-op si le module est actif.
-
-    Mode observe (`BILLING_ENFORCE=false`) : log `billing.observe`, ne bloque pas
-    (rollout dé-risqué). Sinon : 402 Payment Required (distinct du 403 perm et du
-    429 rate-limit), détail machine-lisible `{error, module}`.
-    """
     if has_module(ent, capability):
         return
     if not getattr(settings, "BILLING_ENFORCE", False):
@@ -311,27 +207,6 @@ def _net_modules_quota(
     subs: list[BillingSubscription],
     products: dict[str, BillingProduct],
 ) -> tuple[set[str], int | None, str]:
-    """Calcule l'état NET d'un bot = union des items de TOUTES les subs ACTIVES
-    couvrant ce bot (D1). Renvoie (modules, ai_monthly_quota, status).
-
-    - Un item `kind='ai_tier'` active le module IA et pose le quota = included_replies
-      (illimité si included_replies est None — variante BYOK forfait).
-    - Un item `kind='module'` active le module mappé via CODE_TO_MODULE.
-    - status : 'active' si au moins une sub VRAIMENT active couvre le bot ; sinon
-      'trialing' si seul un abonnement en ESSAI (Stripe status='trialing', carte
-      posée au Checkout, 0 € pendant 7 j) le couvre ; sinon 'past_due' si seule une
-      sub en impayé le couvre ; sinon 'inactive'.
-      `past_due` dégrade tous les modules payants (has_module -> False) :
-      un client en impayé ne garde PAS l'accès aux modules tant que le paiement n'est
-      pas régularisé. Les items past_due restent néanmoins comptés dans `modules`
-      (pour conserver l'historique de synchro / re-bascule rapide), c'est le `status`
-      qui gate l'accès effectif.
-
-      L'essai (trialing) débloque les modules de l'abonnement (carte déjà collectée
-      au Checkout) ; le plafond IA de l'essai (TRIAL_AI_CAP=50) est appliqué par
-      `ai_quota_for`, pas ici. Statut Stripe 'active' (après le 1er débit à J+7)
-      prime sur 'trialing'.
-    """
     modules: set[str] = set()
     ai_quota: int | None = 0           # 0 = module IA absent par défaut
     ai_unlimited = False
@@ -406,21 +281,11 @@ _STAFF = "staff"
 
 
 def _source_for(actor_kind: str) -> str:
-    """Mappe actor_kind -> colonne `source` (compat lectures admin/WP, domaine
-    inchangé {stripe, staff, free}). staff -> 'staff' ; tout le reste -> 'stripe'.
-    `source` n'est utilisée par AUCUNE logique d'éligibilité (le statut gate) ;
-    l'audit fin vit désormais dans bot_status_history (candidate suppression)."""
     return _STAFF if actor_kind == _STAFF else "stripe"
 
 
 @dataclass
 class PlanState:
-    """État MOTEUR projeté d'un bot (séparé de l'AUDIT statut/acteur/raison).
-
-    Passé à set_bot_status pour (ré)écrire les droits effectifs. `None` côté
-    helper = NE PAS toucher au moteur (transition de statut seule ⇒ on ne vide
-    jamais les modules). overage_mode/overage_cap ne sont JAMAIS portés ici
-    (choix owner préservé)."""
     modules: list[str]
     ai_monthly_quota: int | None
     trial_end: datetime | None = None
@@ -437,24 +302,6 @@ async def set_bot_status(
     stripe_event_id: str | None = None,
     plan: PlanState | None = None,
 ) -> BotEntitlement:
-    """UNIQUE point d'écriture du statut d'éligibilité d'un bot.
-
-    Écrit `bot_entitlements.status` (cache lu sur le chemin chaud) ET journalise
-    la transition dans `bot_status_history` (audit qui/quand/comment/pourquoi),
-    dans la MÊME transaction → zéro drift par construction.
-
-    - Charge la ligne FOR UPDATE (verrou anti-concurrence pour évaluer la garde
-      sticky sur une valeur stable). Crée la ligne si absente (genèse).
-    - GARDE STICKY : si le statut courant est dans STICKY_STATUSES (suspended) et
-      l'acteur n'est pas 'staff', le statut RESTE collé (un paiement Stripe ne
-      débloque pas), mais le MOTEUR (plan) est tout de même rafraîchi si fourni.
-    - MOTEUR : n'écrit modules/quota/trial_end QUE si `plan` est fourni (jamais
-      de vidage de modules sur une transition de statut seule). overage_*
-      jamais touchés.
-    - JOURNAL : une ligne SEULEMENT si le statut effectif change (ou genèse).
-    - NE COMMIT PAS : l'appelant orchestre la transaction (cohérence avec le
-      miroir Stripe). Retourne la ligne entitlement.
-    """
     row = (
         await db.execute(
             select(BotEntitlement)
@@ -513,10 +360,6 @@ async def set_bot_status(
 
 
 async def grace(db: AsyncSession, bot_id: int, *, reason: str) -> BotEntitlement:
-    """Met un bot en GRÂCE (`past_due`) : modules payants dégradés, socle gratuit
-    conservé, jusqu'à régularisation. Façade unique du changement de payeur (move
-    perso->équipe, transfert d'org). actor_kind='system'. Respecte la garde sticky
-    (un bot suspended reste suspended)."""
     return await set_bot_status(
         db, bot_id,
         new_status="past_due", actor_kind="system", reason=reason,
@@ -547,13 +390,6 @@ async def _project_bot(
     stripe_event_id: str | None = None,
     reason: str | None = None,
 ) -> None:
-    """Réécrit (déclaratif) la ligne bot_entitlements du bot depuis l'état NET,
-    via l'unique writer set_bot_status (actor_kind='stripe').
-
-    `trial_end` (issu de `subscription.trial_end` Stripe, naïf UTC) n'est posé que
-    si l'état NET est 'trialing' ; effacé sinon (point produit). Préserve RÈGLE 2 :
-    si aucune sub ne couvre le bot ET qu'aucune ligne n'existe, on NE crée PAS de
-    ligne ex nihilo (absence de ligne = socle gratuit, has_module débloqué)."""
     modules, ai_quota, status = _net_modules_quota(bot_id, subs, products)
 
     if not modules and status == "inactive":
@@ -575,18 +411,6 @@ async def _project_bot(
 
 
 async def apply_subscription_event(db: AsyncSession, event: dict) -> None:
-    """Projette un event Stripe subscription.* vers les entitlements (déclaratif).
-
-    Idempotent par `event['id']` (table billing_webhook_events) : un même event
-    rejoué ne réapplique rien. Déclaratif : on recalcule l'état NET de chaque bot
-    couvert (union des subs actives, D1) plutôt que de muter incrémentalement —
-    un `subscription.deleted` pendant un regrouping ne révoque donc pas un bot
-    encore couvert par une autre sub active.
-
-    Pré-condition : le miroir local `billing_subscriptions` reflète déjà l'event
-    (mis à jour par le routeur webhook AVANT cet appel). Ce service lit ce miroir
-    comme source de l'état cible — il ne parle pas à Stripe.
-    """
     event_id = event.get("id")
     if not event_id:
         logger.warning("billing: subscription event sans id, ignoré")

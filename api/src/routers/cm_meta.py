@@ -1,27 +1,3 @@
-"""cm.chapote.fr — Threads et Pages Facebook (app Meta « Chapote Publisher ») : connexion, déconnexion, rappels Meta.
-
-Mêmes règles que la connexion Instagram (routers/cm.py) : state signé à usage unique, un compte n'est connecté que
-dans UN espace (cm_access.taken_elsewhere), ligne déconnectée réactivée à la reconnexion (historique, groupes et
-publications à venir repris), propriétaire = la personne qui a connecté (cm_access.set_connector).
-
-Threads :
-  POST /threads/oauth/start -> threads.com/oauth/authorize -> https://cm.chapote.fr/threads/callback
-  -> POST /threads/oauth/exchange (code -> jeton court -> jeton long de 60 jours, chiffré, rafraîchi par cm_jobs).
-Pages Facebook (Facebook Login for Business, config_id) :
-  POST /facebook/oauth/start -> www.facebook.com/v27.0/dialog/oauth -> https://cm.chapote.fr/facebook/callback
-  -> POST /facebook/oauth/exchange (code -> jeton utilisateur -> jeton long -> GET /me/accounts) : liste des Pages
-  et jeton de sélection (15 min, usage unique) -> POST /facebook/pages/connect {selection, page_ids} : la personne
-  choisit ses Pages ; chaque Page est stockée avec son jeton de Page (chiffré).
-Conformité Meta (signed_request vérifié : HMAC-SHA256, clé de l'app concernée, non expiré ; sinon 403) :
-  POST /threads/deauthorize, POST /threads/data-deletion   (clé : THREADS_APP_SECRET)
-  POST /facebook/deauthorize, POST /facebook/data-deletion (clé : META_APP_SECRET)
-  Suppression : {"url": page de suivi publique, "confirmation_code": code} ; GET /{plateforme}/data-deletion/{code}.
-Instagram et Threads en phase de test : POST /{instagram|threads}/oauth/failure {error?, username?} (écran d'erreur
-de la connexion) prévient les admins de cm (services/cm_meta_testers.py).
-Webhook Messenger : GET/POST /facebook/webhook (X-Hub-Signature-256 avec META_APP_SECRET).
-
-Aucun jeton n'est jamais loggé ni renvoyé au navigateur.
-"""
 import hmac
 import json
 import logging
@@ -44,8 +20,6 @@ from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import FacebookPage, IgDeletionRequest
 from src.models.user import User
-from src.routers.cm import _capture_account_scope
-from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_debug
@@ -61,17 +35,19 @@ from src.services import threads_service as th
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import capture_account_scope
+from src.services.cm_tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/cm", tags=["cm-meta"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-meta"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 # Rappels Meta (désautorisation, suppression des données, webhook) : appelés par Meta, sans session ni porte de lancement.
 public_router = APIRouter(prefix="/api/cm", tags=["cm-meta-callbacks"])
 
 STATE_TTL_SECONDS = 600
 SELECTION_TTL = timedelta(minutes=15)
 # Plateformes de l'app Meta « Chapote Publisher » servies ici (rappels Meta par personne Meta : `meta_user_attr`) :
-# Threads puis Facebook. Instagram (autre app Meta) est servi par routers/cm.py.
+# Threads puis Facebook. Instagram (autre app Meta) est servi par routers/cm_instagram.py.
 _META = tuple(a for a in platforms.ALL if a.meta_user_attr)
 # Façades (anciens dictionnaires) : {"threads": "threads_oauth", …} et {"threads": "Threads", …}.
 STATE_SCOPE = {a.name: a.oauth_state_scope for a in _META}
@@ -88,7 +64,7 @@ def _require(platform: str) -> None:
     cm_oauth.require_enabled(platforms.get(platform))
 
 
-_meta_http = cm_oauth.meta_http     # façade (même fonction que routers/cm._ig_http)
+_meta_http = cm_oauth.meta_http     # façade (même fonction que routers/cm_instagram._ig_http)
 
 
 class StartIn(BaseModel):

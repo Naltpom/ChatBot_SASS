@@ -1,10 +1,3 @@
-"""Base de connaissances (RAG) d'un bot : sources, ingestion, recherche.
-
-Acces : meme gabarit que routers/bots.py — membre de l'org du bot avec la
-permission 'context' (admins d'org et superadmins passent toujours).
-L'ingestion part en tache de fond (asyncio.create_task) : la requete repond
-immediatement avec status='pending', le front poll GET /kb/sources.
-"""
 import asyncio
 import json
 from datetime import timedelta
@@ -136,16 +129,6 @@ async def import_wizard_sources(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Ingestion des sources saisies au WIZARD de création (URLs validées + PDF)
-    dans la KB du bot — SANS gate MODULE_RAG (décision produit : les sources
-    fournies pour générer l'arbre alimentent AUSSI le RAG, même si le module
-    n'est pas encore souscrit ; la RECHERCHE/réponse RAG reste, elle, gatée au
-    runtime tant que le module n'est pas pris). Owner/perm 'context'.
-
-    Best-effort : on dédoublonne les URLs déjà présentes, on respecte le plafond
-    MAX_SOURCES_PER_BOT (sources en trop ignorées) et on saute silencieusement un
-    PDF invalide/trop gros. `sources` = JSON [{url,type}] ou ["https://…"]. Renvoie
-    {created} = nombre de sources lancées en ingestion."""
     bot, membership = await _get_accessible_bot(db, bot_id, user)
     _check_bot_perm(user, membership, bot, "context")
 
@@ -209,12 +192,6 @@ async def list_sources(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Liste + statuts (sert au polling d'ingestion cote dashboard).
-
-    Rattrapage des orphelins ICI (pas de sweep au lifespan : en multi-worker
-    le demarrage d'un worker marquerait en erreur les ingestions en vol des
-    autres) : un pending trop ancien ne changera plus jamais d'etat, on le
-    bascule en error pour que le dashboard arrete de poller."""
     bot, membership = await _get_accessible_bot(db, bot_id, user)
     _check_bot_perm(user, membership, bot, "context")
     rows = (await db.execute(

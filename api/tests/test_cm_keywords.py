@@ -476,7 +476,6 @@ async def test_rule_reply_cancelled_when_flag_turns_never(pg_session, cmenv, mon
     """Réponse privée de la règle en file pour la routine, puis une personne pose « spam » : jamais livrée, envoi en
     échec (reply_blocked_by_flag)."""
     from types import SimpleNamespace as NS
-    from src.core.config import settings
     from test_cm import _ig_routine, _service
     from src.models.cm_admin import CmFeatureDefault
     pg_session.add(CmFeatureDefault(key="flags", enabled=True, updated_at=utcnow()))     # étiquettes pour tous

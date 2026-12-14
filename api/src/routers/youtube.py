@@ -1,27 +1,3 @@
-"""Module YouTube « Chapote Publisher » (Shorts) de l'Espace client (/app/youtube).
-
-Chaque tenant (organisation, ou espace perso) connecte SES chaînes YouTube
-(OAuth Google) et y envoie SES vidéos (YouTube Data API v3). Tous les appels
-Google sont faits côté serveur (services/youtube_service.py).
-
-Mêmes règles que le module TikTok (routers/tiktok.py, dont on reprend le
-scoping tenant) : `org_id` absent = espace perso ; sinon il faut être MEMBRE de
-l'organisation ; une ressource d'un autre tenant répond 404.
-
-Jeton de service : les routes de publication (config, chaînes, posts)
-acceptent `Authorization: Bearer <YOUTUBE_SERVICE_TOKEN>`, au nom de
-YOUTUBE_SERVICE_USER_EMAIL (chaîne de production claude-cloud). Connexion et
-déconnexion d'une chaîne : session seulement.
-
-OAuth : POST /oauth/start (state JWT signé, 10 min, usage unique) -> Google ->
-https://chapote.fr/youtube/callback (page SPA) -> POST /oauth/exchange.
-
-Publication (rien n'est envoyé à YouTube avant « Publier ») :
-  1. POST /posts                 -> métadonnées validées
-  2. PUT  /posts/{id}/parts/{n}  -> vidéo envoyée à Chapote (morceaux de 8 Mio)
-  3. POST /posts/{id}/submit     -> validation (format, durée Short), envoi en tâche de fond
-  4. GET  /posts/{id}            -> statut (video_id, URL du Short)
-"""
 import hmac
 import logging
 import os
@@ -48,7 +24,6 @@ from src.models.youtube import (
     YouTubeAccount,
     YouTubePost,
 )
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services import cm_access
@@ -56,6 +31,7 @@ from src.services import cm_oauth
 from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +195,7 @@ async def oauth_start(body: StartIn, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     _require_enabled()
 
-    def test_allowed() -> None:          # après la limite de tentatives, comme avant
+    def test_allowed() -> None:          # après la limite de tentatives
         if body.comments_test and not user.is_superadmin:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Connexion de test réservée à l'équipe Chapote.")
 

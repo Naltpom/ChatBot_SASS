@@ -1,32 +1,3 @@
-"""Module TikTok « Chapote Publisher » de l'Espace client (/app/tiktok).
-
-Chaque tenant (organisation, ou espace perso) connecte SES comptes TikTok
-(Login Kit) et y publie SES vidéos (Content Posting API). Tous les appels
-TikTok sont faits côté serveur (services/tiktok_service.py) : le navigateur n'a
-ni client_secret ni jeton.
-
-Scoping tenant : `org_id` absent = espace perso de l'utilisateur ; sinon il
-faut être MEMBRE de l'organisation (pas de passe-droit superadmin : le staff
-n'utilise pas les comptes TikTok des clients). Un compte / une publication d'un
-autre tenant répond 404 (anti-énumération). Ce chemin par équipe est celui de
-l'Espace client chapote.fr (`teams=True`) ; cm.chapote.fr range tout dans le
-tiroir d'une personne (voir `_tenant`).
-
-Jeton de service : les routes de publication (config, comptes, creator-info,
-posts) acceptent aussi `Authorization: Bearer <TIKTOK_SERVICE_TOKEN>`, qui agit
-au nom de TIKTOK_SERVICE_USER_EMAIL (chaîne de production claude-cloud). La
-connexion et la déconnexion d'un compte restent réservées à la session.
-
-Flux OAuth : POST /oauth/start (state JWT signé, 10 min, usage unique) ->
-TikTok -> https://chapote.fr/tiktok/callback (page SPA) -> POST /oauth/exchange.
-
-Flux de publication (rien n'est envoyé à TikTok avant le clic « Publier ») :
-  1. GET  /accounts/{id}/creator-info  -> options du créateur (à chaque ouverture)
-  2. POST /posts                       -> clic « Publier » : métadonnées validées
-  3. PUT  /posts/{id}/parts/{n}        -> vidéo envoyée à Chapote (parts de 8 Mio)
-  4. POST /posts/{id}/submit           -> validation serveur, envoi TikTok en tâche de fond
-  5. GET  /posts/{id}                  -> statut (suivi par la tâche de fond)
-"""
 import hmac
 import logging
 import os
@@ -55,12 +26,8 @@ from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
 from src.services import cm_access
 from src.services import cm_oauth
-from src.services.cm_tenant import (  # importés d'ici par les autres routeurs
-    NOT_FOUND_SPACE,
+from src.services.cm_tenant import (
     Tenant,
-    drawer as _drawer,
-    team_drawer as _team_drawer,
-    team_tenant as _team_tenant,
     tenant as _tenant,
     tenant_of as _tenant_of,
 )

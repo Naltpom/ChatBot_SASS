@@ -7,7 +7,7 @@ import pytest
 
 from src.core.config import settings
 from src.models.cm import CmVideo
-from src.routers import cm as cm_router
+from src.routers import cm_stats as cm_stats_router
 from src.services import youtube_service as yt
 
 from test_cm import cmenv  # noqa: F401  (fixture)
@@ -26,7 +26,7 @@ async def test_youtube_video_analytics(pg_session, cmenv, tiktok, monkeypatch):
                 "traffic": [{"source": "SHORTS", "views": 1100}]}
     monkeypatch.setattr(yt, "video_analytics", fake)
     monkeypatch.setattr(settings, "YOUTUBE_EXTRA_SCOPES", "")
-    cm_router._YT_ANALYTICS_CACHE.clear()
+    cm_stats_router._YT_ANALYTICS_CACHE.clear()
 
     me = await _user(pg_session, "analytics@t.dev")
     other = await _user(pg_session, "autre-analytics@t.dev")

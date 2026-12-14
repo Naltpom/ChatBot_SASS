@@ -78,7 +78,7 @@ cm/src/
   lib/                          socle technique sans écran
     http.ts                     fetch, erreurs, jeton
     session.tsx hooks.ts format.ts analytics.ts version.ts features.ts
-    webpush.ts webauthn.ts qr.ts palette.ts appearance-logic.ts
+    webpush.ts webauthn.ts qr.ts palette.ts
     i18n/index.ts               t() ; fusionne lib/i18n/en/*.ts, core/**/i18n.en.ts et APPS[].i18n
     i18n/en/common.ts navigation.ts
   ui/                           composants sans métier : ui.tsx confirm.tsx list.tsx ActionMenu MoreMenu
@@ -104,7 +104,7 @@ cm/src/
       flags/                    index.ts EtiquettesPage.tsx Flags.tsx i18n.en.ts
     clip/
       manifest.ts api.ts
-      jobs/                     index.ts ProtoCutPage.tsx i18n.en.ts
+      jobs/                     index.ts ClipMakerPage.tsx i18n.en.ts
       editor/                   index.ts Editor.tsx clip-logic.ts (+ test)
     chain/
       manifest.ts api.ts
@@ -177,7 +177,8 @@ api/src/
       espace/                   team/ sharing/ invite_links/ account_requests/ mobile/ passkey/ biometric/ notifications/ assistant/
       admin/                    admin/ admin_public/ analytics/ user_stories/ changelog/ legal/ journeys/
   models/                       modèles existants (enregistrés par models/__init__.py)
-api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> postérieure à la dernière
+api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> = jour de création, jamais
+                                dans le futur ni avant celle de la migration parente
 api/tests/
   cm/conftest.py                fixtures communes (cmenv, service, client, user)
   cm/core/  cm/apps/<app>/<feature>/test_*.py
@@ -380,7 +381,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 0 — Garde-fous
 
-- Statut : en cours (docs écrits ; outils, baselines et modèle de PR à faire)
+- Statut : fait
 - Fichiers : `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `shared/tools/check-arch.mjs`, `shared/tools/arch-baseline.json`,
   `api/tests/test_architecture.py`, `api/tests/architecture_baseline.json`, `api/tests/test_routes_snapshot.py`,
   `api/tests/routes_snapshot.txt`, `.github/pull_request_template.md`, `.github/workflows/ci.yml` (étape check-arch dans
@@ -481,7 +482,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
     chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
   - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
     `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
-    migration `2027_01_21_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
+    migration `2026_12_07_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
     `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
@@ -489,7 +490,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
     `cm/src/home-nav.ts` (+ test) ;
   - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
     `mobile/src/app/(tabs)/{_layout,index,drafts,clip,comments,inbox,messages,keyword}.tsx`,
-    `mobile/src/app/portal.tsx`, `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`,
+    `mobile/src/features/apps/PortalScreen.tsx`, `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`,
     `mobile/src/lib/nav-logic.ts` (+ test), `mobile/src/ui/AppTabBar.tsx`, `mobile/src/ui/ScopeBar.tsx`,
     `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
     `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
@@ -512,14 +513,14 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,
-  `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker` gardée), espace, admin et accueil (une
+  `editor` : `cm/src/clip/` → `cm/src/apps/clip/`, adresse `/clip-maker` gardée), espace, admin et accueil (une
   PR par sous-dossier de §2).
 - La fiche vidéo de `insights` affiche les commentaires de la vidéo avec le composant de community `inbox` : la PR de
   `insights` règle ce besoin commun sans import entre les deux apps (§3).
-- Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/protocut/**` ; ses appels tirés
+- Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/clip/**` ; ses appels tirés
   de `cm/src/api.ts` et `cm/src/api/*.ts` vers `cm/src/apps/<app>/api.ts` ; le manifeste de l'app pointe vers ses
   nouveaux fichiers dans la même PR.
-- Ordre des apps choisi d'après les branches ouvertes ; clip seulement quand aucune branche ne touche `protocut/`.
+- Ordre des apps choisi d'après les branches ouvertes ; clip seulement quand aucune branche ne touche `clip/`.
 - Fin : `cm/src/pages/`, `cm/src/components/` et `cm/src/api.ts` n'existent plus.
 
 ### Étape 10 — Mobile, une PR par feature
@@ -555,7 +556,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 ### Étape 12 — Socle API
 
 - Statut : à faire
-- Fichiers : `api/src/cm/core/deps.py` (tiré de `routers/cm.py`), `api/src/cm/core/tenant.py` (tiré de
+- Fichiers : `api/src/cm/core/deps.py` (tiré de `services/cm_deps.py`), `api/src/cm/core/tenant.py` (tiré de
   `routers/tiktok.py`), `api/src/services/platforms/**` → `api/src/cm/platforms/**`, services qui importaient un routeur,
   cibles de monkeypatch des tests.
 - Modules déplacés en entier, alias de module à l'ancien chemin.
@@ -571,12 +572,12 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - community : `community/inbox+flags` en une PR (`cm_inbox`, `cm_flags`), car `cm_flags` doit rester monté avant
   `cm_inbox` (ordre des routes) ; puis `keywords` (`cm_keywords`), `references` (`cm_references`), `meta` (`cm_meta`,
   `ig_live`) ; cycles `cm_flags ↔ cm_keywords` et `cm_access ↔ cm_flags` cassés par une fonction de `cm/core`.
-- content : `posts` (posts + targets), `calendar` (calendar + stats + videos), `drafts` (drafts + cover + archive),
-  tirés de `routers/cm.py` ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
+- content : `posts` (`cm_posts`, `cm_post_uploads`, `cm_post_files`, `cm_targets`), `calendar` (`cm_stats`), `drafts`
+  (`cm_drafts`) ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
   (`cm_recipe`) ; comptes et groupes vont vers espace.
-- clip : `src/protocut` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/protocut/pipeline.py`
-  (`-m src.protocut.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
-  `src.cm.apps.clip.worker` ; montage `app.include_router(protocut_router)` de `api/src/main.py`.
+- clip : `src/clip` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/clip/pipeline.py`
+  (`-m src.clip.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
+  `src.cm.apps.clip.worker` ; montage `app.include_router(clip_router)` de `api/src/main.py`.
 - espace, admin : une PR par sous-dossier de §2.
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.
@@ -587,7 +588,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Statut : à faire
 - Fichiers : `shared/cm-core/apps/chain/**`, `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`,
   `mobile/src/app/(chain)/**`, `api/src/cm/apps/chain/**` (tables `cm_chain_*`), migration
-  `<date>_<rev>_chain_init.py` (`<date>` postérieure à celle de la dernière migration, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
+  `<date>_<rev>_chain_init.py` (`<date>` = jour de création, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
 - Critère : `check-arch` confirme que le diff ne sort pas de ces préfixes ; `test_alembic_single_head` passe.
 
 ### Étape 15 — Nettoyage final

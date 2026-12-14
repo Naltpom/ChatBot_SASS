@@ -1,18 +1,4 @@
-"""Parcours d'inscription « discussion » : routes de la conversation guidée (règles : services/cm_discussion.py ;
-docs/CM.md « Parcours d'inscription »). Toutes sous /api/cm/journeys/ : ouvertes à la session provisoire
-(cm_provisional.path_allowed), rien d'autre à élargir. Le départ, la vidéo, la programmation de la publication de
-test et la finalisation sont les routes communes (routers/cm_journeys.py).
-
-- `GET  /discussion/state` : l'état du compte provisoire (comme GET /me) + la conversation gardée, la publication
-  de test, les limites des plateformes, « Me prévenir » et la disponibilité de l'aide à l'écriture.
-- `PUT  /discussion/chat {step, answers}` : où en est la conversation (reprise après une connexion ou un
-  rechargement).
-- `POST /discussion/caption {mode, …}` : titre, légende et hashtags (proposer, orthographe seulement, reformuler),
-  limité par compte provisoire.
-- `GET  /discussion/comments` : les commentaires reçus sous la publication de test (relus par l'API, limité).
-- `PUT  /discussion/plan-notify {on}` : « Me prévenir » de la future offre de stockage au Go.
-"""
-from typing import Literal, Optional, Union
+from typing import Literal, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
@@ -22,12 +8,12 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.i18n import lang_of
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
 from src.routers.cm_journeys import _prov, _state
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import capture_clients, get_cm_user
 
 router = APIRouter(prefix="/api/cm/journeys/discussion", tags=["cm-journeys"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

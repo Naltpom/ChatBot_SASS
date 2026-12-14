@@ -1,20 +1,3 @@
-"""Tâches de fond du module YouTube : envoi des vidéos, suivi du traitement,
-vérification quotidienne des chaînes, nettoyage des fichiers temporaires.
-
-- `launch(post_id)` : après validation serveur, ouvre la session d'envoi
-  « resumable », envoie le fichier, supprime le fichier (succès comme échec),
-  puis suit le traitement YouTube quelques minutes. Envoi d'une publication cm :
-  la vidéo du post est lue sans copie (fichier local, ou objet du magasin lu par
-  plages, morceau par morceau), et rouverte si elle a été remplacée pendant
-  l'ouverture.
-- `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
-  suivi des vidéos en traitement, vérification quotidienne des chaînes
-  (refresh + nom/avatar à jour ; invalid_grant => « à reconnecter »), abandon
-  des envois bloqués, purge des fichiers orphelins et de l'historique ancien
-  (sauf l'envoi d'une cible cm pas terminée : il sortirait de nouveau).
-
-Aucun jeton ni URL de session d'envoi n'est jamais loggé ni stocké.
-"""
 import asyncio
 import logging
 import os
@@ -386,13 +369,6 @@ async def check_accounts(db: AsyncSession) -> None:
 
 
 async def resume_stale(db: AsyncSession) -> None:
-    """Envois anticipés d'une publication cm sans nouvelles de leur tâche depuis `STALE_AFTER` (arrêt pendant
-    l'envoi, ou base injoignable pour ses battements) : relancés depuis le début, une seule fois par arrêt
-    (UPDATE conditionnel qui augmente `upload_run`). Une tâche encore vivante voit le nouveau numéro avant d'écrire :
-    elle s'arrête et supprime la vidéo qu'elle vient de créer (`process_post`). YouTube ne crée la vidéo qu'une fois
-    l'envoi fini, et une tâche qui ne peut pas la noter la supprime ; seule une tâche tuée entre la fin de l'envoi et
-    le commit de `video_id` laisse une vidéo que la relance ne voit pas. Au-delà de `UPLOADING_TIMEOUT` après sa
-    création, l'envoi est laissé à `cleanup_stale`, qui le passe en échec."""
     now = utcnow()
     stale = (YouTubePost.publish_at.is_not(None), YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)),
              YouTubePost.updated_at <= now - STALE_AFTER)

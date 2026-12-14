@@ -1,12 +1,3 @@
-"""Déclencheurs de Community lus dans `cm_events` (`Outbox`) : commentaire reçu, étiquette posée, réponse d'une règle
-de mot-clé envoyée, message privé reçu ; scruté (`Poll`) : commentaire sans réponse depuis X h. Ils sont tirés du
-registre des plateformes (`_platform_made.producer`) : le filtre `platforms` n'offre que les plateformes qui ont une
-boîte de réception (commentaires) ou qui envoient un message privé par id de la personne (message reçu). Source de
-choix `community.keyword_rules`.
-
-Les variables du commentaire sont relues sur le commentaire au moment de l'exécution, pas copiées dans l'événement :
-l'événement ne porte ni le texte ni l'auteur (données des personnes qui commentent). Celui d'un message privé porte
-l'expéditeur et l'heure, jamais le texte."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

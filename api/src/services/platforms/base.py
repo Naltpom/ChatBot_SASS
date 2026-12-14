@@ -1,31 +1,3 @@
-"""Interface commune des plateformes branchées sur Chapote CM (TikTok, YouTube, Instagram, Threads, Pages Facebook,
-Podcast).
-
-Chaque plateforme fournit UN adaptateur (sous-classe de `PlatformAdapter`, un module par plateforme dans ce paquet).
-Le code générique (cm_service, cm_jobs, cm_inbox, routeurs…) ne teste plus `platform == "…"` : il demande à
-l'adaptateur (`platforms.get(name)`) ce qui diffère d'une plateforme à l'autre.
-
-Règles (voir aussi le document de conception de la Phase 1) :
-
-- Les clients HTTP (`tiktok_service`, `youtube_service`, `instagram_service`, `threads_service`,
-  `facebook_service`, `meta_graph`) restent tels quels. Un adaptateur les importe en ALIAS DE MODULE
-  (`from src.services import instagram_service as ig`) et les appelle par attribut (`ig.profile(...)`), jamais
-  `from ...instagram_service import profile` : les tests remplacent ces attributs (monkeypatch) et doivent
-  continuer d'agir.
-- Ce paquet n'importe PAS cm_service, cm_jobs, cm_inbox, cm_access, cm_account_data ni les routeurs au niveau
-  module (cycles d'import) : import paresseux dans la fonction qui en a besoin. Les valeurs que les tests
-  remplacent (`cm_jobs.MAX_ACTIVE_POSTS`, `tiktok_jobs.launch`, `youtube_router.post_limiter`…) sont relues
-  par attribut de module au moment de l'appel.
-- Messages : français, octet pour octet identiques à l'existant (les traductions anglaises sont indexées par
-  le texte français).
-- Jetons : jamais dans un log (seulement `e.code`, `e.log_ref()`, `type(e).__name__`).
-
-Ce module contient aussi les utilitaires génériques partagés par les adaptateurs (déplacés depuis cm_service et
-cm_jobs, qui les ré-exportent sous leur ancien nom) : `bad`, `_bool`, `_utf16_len`, `_slugify`, `_link`,
-`_with_hashtags`, `_cover_ms`, `active_count`, et les exceptions d'envoi `Fail` / `Retry` / `Later` (+ `meta_fail`).
-cm_jobs DOIT lier `_Fail = base.Fail`, `_Retry = base.Retry`, `_Later = base.Later`, `_meta_fail = base.meta_fail`
-(mêmes objets) : sinon dispatch_target n'attrape pas les exceptions levées par les adaptateurs.
-"""
 from __future__ import annotations
 
 import re
@@ -181,13 +153,6 @@ META_PRIVATE_REPLY_WINDOW = timedelta(days=7)
 
 
 class PlatformAdapter(ABC):
-    """Ce qu'une plateforme doit fournir à Chapote CM.
-
-    Méthodes abstraites : obligatoires pour toute plateforme. Méthodes concrètes : comportement par défaut
-    documenté (capacité absente : messages privés, réponse privée, rappels Meta…), à redéfinir si la plateforme
-    a la capacité. Un adaptateur est sans état : une instance unique par plateforme, dans le registre
-    (`platforms.ALL`).
-    """
 
     # ---- Identité (attributs de classe, tous obligatoires) ----------------------------------------------
     name: ClassVar[str] = ""                 # "tiktok" : valeur stockée en base (CmTarget.platform…) et dans les URL
@@ -211,7 +176,7 @@ class PlatformAdapter(ABC):
     # "tiktok_oauth", "instagram_oauth"… (scope du state signé) ; vide : connexion sans OAuth (podcast : formulaire).
     oauth_state_scope: ClassVar[str] = ""
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
-    pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
+    pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm_post_files.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
@@ -221,10 +186,10 @@ class PlatformAdapter(ABC):
     # `dispatch` compte les publications en cours du tenant (cm_jobs.MAX_ACTIVE_POSTS) : ses envois d'un même
     # tenant passent l'un après l'autre (cm_jobs.dispatch_due), sinon deux envois simultanés dépasseraient la limite.
     limits_active_posts: ClassVar[bool] = False
-    # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
+    # services/cm_account_stats.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
     # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
-    thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm._chosen_ms)
+    thumbnail_option: ClassVar[Optional[str]] = None  # option « instant de la miniature » (routers/cm_post_files._chosen_ms)
     # Options du texte principal et du titre propre (None : pas de titre à part), reportées d'une cible aux autres
     # du même post par PATCH /targets/{id} `others` (cm_posts.common_changes) ; miroir de `textKey` de
     # shared/cm-core/platforms.ts.
@@ -264,8 +229,8 @@ class PlatformAdapter(ABC):
     # Rappels Meta, signature invalide (cm_oauth.signed_user) : 403 pour toutes les plateformes ; aucun adaptateur
     # ne le redéfinit aujourd'hui (point d'extension gardé, lu aussi par test_platforms_registry).
     signed_request_bad_status: ClassVar[int] = status.HTTP_403_FORBIDDEN
-    # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
-    # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
+    # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm_posts.update_post ne relit
+    # le compte d'une cible que pour ces plateformes.
     has_rights_policy: ClassVar[bool] = False
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
     # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
@@ -367,7 +332,7 @@ class PlatformAdapter(ABC):
         return None
 
     def embed_url(self, video) -> Optional[str]:
-        """Lecteur intégré d'une vidéo relevée (routers/cm._embed). Défaut = l'ancienne branche « sinon » :
+        """Lecteur intégré d'une vidéo relevée (routers/cm_stats._embed). Défaut = l'ancienne branche « sinon » :
         lien Instagram reconnu dans `video.url` (s'applique aussi à Threads et Facebook, comme aujourd'hui)."""
         m = re.search(r"instagram\.com/(?:reel|reels|p)/([A-Za-z0-9_-]+)", video.url or "")
         return f"https://www.instagram.com/reel/{m.group(1)}/embed" if m else None
@@ -494,10 +459,6 @@ class PlatformAdapter(ABC):
         return False
 
     async def departure_too_late(self, db, t) -> Optional[str]:
-        """Cible arrivée à son heure que les règles de départ arrêteraient (Diffusion coupée, droit retiré, compte
-        provisoire), alors que la plateforme a déjà la publication (`sent_ahead`) et la sortira quand même : rend la
-        notice de la cible (`released_despite_stop`), qui part et suit cette sortie au lieu d'être arrêtée, sinon
-        None."""
         return self.released_despite_stop if await self.sent_ahead(db, t) else None
 
     async def target_changed(self, db, t) -> None:
@@ -559,10 +520,6 @@ class PlatformAdapter(ABC):
         return "messages_ig" if kind == "private_reply" else "comments_ig"
 
     async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
-        """Commentaires d'une vidéo relus et enregistrés via cm_inbox.upsert (import paresseux) ; rend le nombre
-        d'éléments vus. Pas de commit. `deep` False (vidéos récentes, webhook) : la première page seulement, 1 appel ;
-        True (vidéos en retard, relecture complète : cm_inbox._read_videos) : toutes les pages et toutes les réponses
-        (cm_inbox.all_replies). Défaut : plateforme sans boîte."""
         raise NotImplementedError(f"{self.name} : pas de boîte de réception")
 
     async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:
@@ -620,11 +577,6 @@ class PlatformAdapter(ABC):
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str) -> str:
-        """Envoie un message ; rend son id (le routeur répond {"ok": True, "message_id": id}). Fait tout ce qui
-        suit la limite de débit : jeton, fenêtre de 24 h (409), envoi (502 selon la plateforme), puis
-        `ig_live.mark(dm_live_ids(acc))` (le routeur ne marque pas). `text` est passé brut, `strip()` ici.
-        Les deux convertissent ReconnectRequired en 409 « Compte à reconnecter (page Comptes). ». Asymétrie :
-        Instagram laisse passer les erreurs de la lecture ; Facebook convertit toute FacebookError en 502."""
         raise NotImplementedError(f"{self.name} : messages privés non pris en charge")
 
     async def dm_reply(self, db, acc, sender_id: str, text: str, received_at: Optional[datetime]) -> str:

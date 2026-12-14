@@ -1,21 +1,3 @@
-"""cm.chapote.fr — étiquettes des commentaires (docs/CM_FLAGS.md, lot 1 ; règles dans services/cm_flags.py).
-
-Inclus AVANT cm_inbox dans main.py : POST /api/cm/comments/{id}/{action} de cm_inbox capturerait sinon des chemins
-sous /comments ; tout passe donc sous /api/cm/flags et /api/cm/inbox/…. Cookie de session ou jeton de service (Bearer :
-une routine). L'origine est décidée ici : Bearer = source « ai », client CM_SERVICE_CLIENT ; cookie = « human ».
-Porte de la fonction (cm_flags.require_feature, sur le propriétaire du tiroir) : 403 `feature_off`.
-
-  GET   /api/cm/flags?account=&status=active|proposed|archived|all   catalogue (système + tiroir ; ce compte)
-  POST  /api/cm/flags                          créer (admin, cookie) ou proposer (Bearer : « proposed », dédoublonné)
-  PATCH /api/cm/flags/{id}                     modifier, archiver (admin, cookie ; jamais une étiquette système)
-  POST  /api/cm/flags/{id}/approve|reject      proposée → active | refusée (ses poses supprimées) (admin, cookie)
-  GET   /api/cm/flags/settings                 classify_since du tiroir et par compte ; PUT (admin, cookie)
-  POST  /api/cm/inbox/comments/flags/batch     {items: [{id, flags, none?}]} (≤ 200), résultat par commentaire
-  POST  /api/cm/inbox/comments/{id}/flags      {flags: [{key, value?, confidence?}], none?, replace?} → le commentaire
-  DELETE /api/cm/inbox/comments/{id}/flags/{key}           retirer → le commentaire
-  POST  /api/cm/inbox/comments/{id}/flags/{key}/confirm    confirmer (cookie) → le commentaire
-  GET   /api/cm/inbox/flags/summary?days=30&account=&scope=   À classer, proposées, comptes par étiquette, valeurs
-"""
 import logging
 from datetime import datetime
 from typing import Literal, Optional
@@ -27,9 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.cm import CmComment, CmFlag
-from src.routers.cm import _capture_account_scope, _tenant_index, get_cm_actor
 from src.routers.cm_inbox import _with_videos
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_flags as fl
 from src.services import cm_inbox as inbox
@@ -37,9 +17,11 @@ from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import capture_account_scope, get_cm_actor, tenant_index
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.flags")
-router = APIRouter(prefix="/api/cm", tags=["cm-flags"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-flags"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 # Lot de la routine : 600 commentaires / 10 min par tiroir (un événement par commentaire).
 batch_limiter = RateLimiter("rl:cmflags:", 600, 600)
 
@@ -334,7 +316,7 @@ async def flags_batch(body: BatchIn, db: AsyncSession = Depends(get_db), actor: 
     poses = await fl.comment_flags(db, done)
     for x in out:
         if x["ok"]:
-            x["flags"] = [fl.pose_out(cf, f) for cf, f in poses.get(x["id"], [])]
+            x["flags"] = [fl.applied_flag_out(cf, f) for cf, f in poses.get(x["id"], [])]
     return out
 
 
@@ -394,6 +376,6 @@ async def flags_summary(org_id: Optional[int] = Query(None), group_id: Optional[
     user, _ = actor
     tenant = await _tenant(db, user, org_id)
     await fl.require_feature(db, tenant)
-    accounts, _names = await _tenant_index(db, tenant, group_id)
+    accounts, _names = await tenant_index(db, tenant, group_id)
     return await fl.summary(db, tenant, accounts, days)
 

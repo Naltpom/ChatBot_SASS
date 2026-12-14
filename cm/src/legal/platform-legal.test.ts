@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_IDS } from '../core/platforms.ts'
-import { META } from '../core/fonctionnalites.ts'
-import EN from '../i18n/en/legal-plateformes.ts'
+import { META } from '../core/features.ts'
+import EN from '../i18n/en/legal-platforms.ts'
 import {
   accessNotice, headingId, isLegalPath, legalEnPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug, splitAfterSection,
 } from './platform-legal.ts'

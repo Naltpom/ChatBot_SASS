@@ -1,32 +1,3 @@
-"""Sessions de connexion révocables et glissantes + appareils de confiance (« C'est mon appareil »).
-
-Commun à tous les services qui partagent l'authentification (api/src/routers/auth.py) : chapote.fr,
-cm.chapote.fr, music…
-
-Session (table `user_sessions`, modèle src/models/auth_session.py)
-- Chaque connexion réussie crée une ligne ; le JWT du cookie `chapote_session` porte son `sid`.
-- Glissante : le JWT vaut 30 jours ; s'il a plus d'un jour, la requête suivante en reçoit un neuf (même `sid`,
-  cookie reposé par le middleware `renew_session_cookie` de core/security.py). Plafond absolu : 90 jours après
-  l'ouverture, quoi qu'il arrive.
-- Révocable : déconnexion, « Déconnecter cet appareil », « Se déconnecter de tous les autres », changement ou
-  réinitialisation du mot de passe. `get_current_user` refuse une session révoquée ou expirée.
-- Coût : la vérification passe par un petit cache en mémoire (30 s par `sid`). Une révocation faite par un AUTRE
-  processus (autre worker uvicorn) prend donc effet en 30 s au plus ; dans le même processus, tout de suite (le
-  cache est vidé à la révocation). `last_seen_at` n'est réécrit qu'une fois toutes les 10 minutes.
-- Jetons sans `sid` (émis avant cette version, ou par l'app mobile) : toujours acceptés jusqu'à leur expiration
-  naturelle (24 h au plus pour le site, 1 h pour l'app) : aucune déconnexion en masse au déploiement. Les jetons
-  de l'app portent l'identifiant de l'appareil (`did`) : déconnecter le téléphone les refuse aussitôt.
-
-Appareil de confiance (table `trusted_devices`)
-- Après une double authentification réussie sur cm.chapote.fr avec `remember_device`, le navigateur reçoit un
-  cookie `chapote_trusted` (httpOnly, Secure en production, SameSite=Lax, limité à l'hôte et au chemin
-  /api/auth, 14 jours). Seule l'empreinte SHA-256 du jeton est en base. Plusieurs comptes sur le même navigateur :
-  le cookie garde un jeton par compte (5 au plus).
-- Connexion suivante (mot de passe, Google) du même compte avec ce cookie : pas de second facteur demandé, session
-  `mfa=False, trusted=True`. Les espaces réservés au superadmin (administration, emails.chapote.fr) exigent une
-  session `mfa` : la confiance n'y suffit pas (re-vérification par POST /api/auth/2fa/step-up).
-- Limité à cm.chapote.fr (en-tête X-Chapote-App: cm), sans le partager avec chapote.fr ni music.
-"""
 import hashlib
 import hmac
 import re
@@ -38,12 +9,14 @@ from typing import Optional
 
 from fastapi import HTTPException, Request, Response, status
 import jwt
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
+from src.models.emails import McpOAuthToken
+from src.models.oauth import OAuthToken
 from src.services.user_apps import app_from_request, client_ip
 
 SESSION_IDLE = timedelta(days=30)          # sans activité pendant 30 jours : reconnexion
@@ -272,12 +245,6 @@ def _device_token(request: Optional[Request], response: Optional[Response]) -> O
 
 async def _unknown_device(db: AsyncSession, user_id: int, label: str, device_hash: Optional[str],
                           iph: Optional[str], now: datetime) -> bool:
-    """Vrai si l'appareil n'apparaît dans aucune connexion récente de la personne. Appareil connu : même cookie
-    `chapote_device` qu'une connexion des 90 derniers jours, ou même libellé ET même adresse (lignes antérieures
-    au cookie, cookie effacé), ou téléphone déjà enregistré pour l'app. Jamais d'alerte, faute d'historique :
-    - sans connexion passée autre que l'inscription (compte tout neuf) ;
-    - pour un compte antérieur à l'enregistrement des sessions (aucune ligne « signup »), pendant les 14 jours
-      qui suivent sa première session enregistrée (apprentissage de ses appareils)."""
     rows = (await db.execute(
         select(UserSession).where(UserSession.user_id == user_id, UserSession.created_at >= now - RECENT_WINDOW)
         .order_by(UserSession.created_at.desc()).limit(200))).scalars().all()
@@ -387,7 +354,6 @@ async def _drop_web_push(db: AsyncSession, user_id: int, *, session_ids: Optiona
     """Abonnements web push des sessions fermées : un navigateur déconnecté (perdu, volé) ne reçoit plus rien,
     textes des messages compris. `session_ids` : ceux de ces sessions ; sinon tous ceux de la personne sauf ceux
     de `keep_session` (abonnements anciens sans session compris : le navigateur gardé se réabonne tout seul)."""
-    from sqlalchemy import delete, or_
 
     from src.models.cm_notifications import CmWebPushSubscription
 
@@ -456,10 +422,7 @@ async def revoke_api_grants(db: AsyncSession, user_id: int) -> None:
     """Retire les accès donnés à des applications (extension WordPress, connecteurs MCP de cm et d'emails) : à
     reprendre quand le mot de passe a pu être connu d'un autre (changement, réinitialisation, adoption par le
     fournisseur SSO). Ne commite pas."""
-    from sqlalchemy import update
 
-    from src.models.emails import McpOAuthToken
-    from src.models.oauth import OAuthToken
     now = utcnow()
     await db.execute(update(OAuthToken).where(OAuthToken.user_id == user_id, OAuthToken.is_revoked.is_(False))
                      .values(is_revoked=True, revoked_at=now))
@@ -616,11 +579,6 @@ async def list_devices(db: AsyncSession, user_id: int, request: Optional[Request
 # ------------------------------------------------------------------ purge ---
 
 async def purge_expired(db: AsyncSession) -> None:
-    """Tâche périodique (cm_jobs.cleanup). Une session vit 90 jours au plus (SESSION_MAX) : au-delà de la fenêtre
-    de l'alerte (RECENT_WINDOW, 90 jours), une session terminée ne sert plus à rien et part avec son navigateur et
-    l'empreinte de son adresse. Appareils de confiance (14 jours) : gardés 30 jours après leur fin pour la page
-    Sécurité. user_sessions.trusted_device_id est ON DELETE SET NULL. Committe."""
-    from sqlalchemy import delete, or_
 
     now = utcnow()
     await db.execute(delete(UserSession).where(UserSession.created_at < now - max(RECENT_WINDOW, SESSION_MAX)))

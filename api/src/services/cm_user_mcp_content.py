@@ -1,11 +1,3 @@
-"""Outils d'écriture Content du MCP utilisateur : créer une publication (texte, ou vidéo de la bibliothèque), modifier,
-publier maintenant, annuler, relancer, mettre en brouillon, programmer, ajouter un réseau, retirer du planning,
-supprimer ; brouillons proposés de la bibliothèque ; titre et légende d'une vidéo de la bibliothèque. Chaque outil
-appelle la route du bouton de l'app par le pont, qui garde ses contrôles et ses messages (contrat :
-docs/CM_MCP_UTILISATEUR.md, « Outils Content »).
-
-Le tiroir n'est jamais donné par l'assistant : celui des comptes visés (`GET /accounts`), de la publication ou de la
-cible (déduit par la route), du brouillon proposé (`GET /proposals/{id}`) ou de la vidéo (premier tiroir qui l'a)."""
 from __future__ import annotations
 
 from datetime import datetime

@@ -140,8 +140,7 @@ async def test_already_replied_reasons_and_answered_sql(pg_session, limiter):
         assert await actions.auto_guard(pg_session, by[ext], "reply") == ("already_replied" if ext in want else None)
     drawer = cm_flags.row_drawer(by["fresh"])
     idents = await cm_flags.own_identities(pg_session, drawer)
-    accounts = await actions.drawer_accounts(pg_session, drawer)
-    assert accounts == {"instagram": {acc.id}}
+    accounts = {"instagram": {acc.id}}
 
     async def pick(cond):
         return set((await pg_session.execute(select(CmComment.external_id).where(

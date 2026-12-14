@@ -1,21 +1,3 @@
-"""cm.chapote.fr — API de la page Partage (web et app) : les personnes, ce qu'on partage avec moi, « Donner accès ».
-
-On partage des GROUPES de comptes ; le niveau reçu (Admin, Peut publier, Lecture seule) ne vaut que pour les comptes
-du groupe. Les personnes listées sont celles qui ont accès à ce que je gère : tous les groupes de mon tiroir, et les
-groupes partagés avec moi dont je suis admin (seulement ceux-là). Aucune équipe : tout est dans le tiroir d'une
-personne (docs/CM_FUSION.md).
-
-  GET    /api/cm/sharing/people                     personnes (nom affiché, statut, groupes, nombre de comptes, rôles)
-  PATCH  /api/cm/sharing/people/{email}             changer son niveau {role, group_ids?} (sur mes groupes)
-  POST   /api/cm/sharing/people/{email}/resend      renvoyer ses invitations en attente (e-mail + cloche)
-  DELETE /api/cm/sharing/people/{email}             lui retirer l'accès partout où je gère
-  GET    /api/cm/sharing/shared-with-me             ce qu'on partage avec moi (propriétaire, groupes, niveau)
-  POST   /api/cm/sharing/leave                      quitter {org_id, group_id?}
-  POST   /api/cm/sharing/give                       « Donner accès » : comptes cochés + e-mail + niveau, en un appel
-Invitations reçues : GET /api/cm/invitations, POST /api/cm/invitations/{id}/accept|decline (cm_team) ; liens
-d'invitation : cm_invite_links ; nom affiché : GET / PATCH /api/cm/profile (display_name). Comptes comptés et listés :
-ceux des plateformes que le client sait afficher (services/cm_clients.py).
-"""
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -28,11 +10,11 @@ from src.core.database import get_db
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import User
 from src.routers import cm_team
-from src.routers.cm import capture_clients, get_cm_user
-from src.routers.tiktok import _tenant_of
 from src.services import cm_access, cm_clients, cm_share, platforms
 from src.services import cm_service as cm
 from src.services.platforms import PlatformName
+from src.services.cm_deps import capture_clients, get_cm_user
+from src.services.cm_tenant import tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

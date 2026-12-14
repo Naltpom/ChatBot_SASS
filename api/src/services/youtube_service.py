@@ -1,31 +1,3 @@
-"""Client YouTube (OAuth Google + YouTube Data API v3) — côté serveur.
-
-Module « Chapote Publisher » YouTube (Shorts) de l'Espace client : chaque
-tenant connecte ses propres chaînes et y envoie ses vidéos. TOUS les appels
-Google passent par ici : le navigateur ne voit ni le client_secret ni les
-jetons.
-
-Contrats Google :
-- OAuth 2.0 « Web server » (https://developers.google.com/identity/protocols/oauth2/web-server) :
-  autorisation sur accounts.google.com avec access_type=offline + prompt=consent
-  (refresh token à chaque connexion) ; /token et /revoke en formulaire
-  urlencoded ; erreur {error, error_description}. Access token 1 h ; le refresh
-  token ne change pas au refresh. invalid_grant = refresh token mort (révoqué,
-  mot de passe changé, ou app « en test » : 7 jours).
-- API v3 : erreur {"error": {code, message, errors: [{reason, domain}], status}}.
-  Codes machine = errors[0].reason (quotaExceeded, uploadLimitExceeded…).
-- videos.insert « resumable » (https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol) :
-  POST /upload/youtube/v3/videos?uploadType=resumable (métadonnées JSON,
-  X-Upload-Content-Length/-Type) -> en-tête Location = URL de session ; PUT
-  des morceaux (multiples de 256 Kio sauf le dernier) avec Content-Range ;
-  308 = « continuer » (en-tête Range = octets reçus), 200/201 = ressource vidéo.
-  Reprise : PUT vide « Content-Range: bytes */total » -> 308 + Range.
-  Coût : compté dans « Video uploads per day » (100 / jour par projet), pas dans les 10 000 unités.
-- Projet non audité (créé après le 28/07/2020) : YouTube garde la vidéo
-  PRIVÉE quel que soit privacyStatus demandé, jusqu'à l'audit de conformité.
-- Short : vidéo verticale (ou carrée) de 3 min au plus. Rien d'autre à
-  déclarer : YouTube la classe en Short tout seul.
-"""
 import asyncio
 import json
 import logging
@@ -517,11 +489,6 @@ async def videos_list(access_token: str, video_ids: list[str]) -> dict[str, dict
 
 async def update_video(access_token: str, video_id: str, snippet: dict, status: dict, *, synthetic: bool,
                        **other: dict) -> bool:
-    """videos.update des seuls champs donnés (valeur None : champ retiré) ; `other` : autres parties de `WRITABLE`
-    (recordingDetails, paidProductPlacementDetails). YouTube remplace toute partie envoyée : la ressource est relue
-    d'abord et les champs que cm ne change pas, modifiés dans YouTube Studio compris, sont renvoyés tels quels.
-    YouTube ne relit pas containsSyntheticMedia : `synthetic`, la valeur connue de cm, part avec toute partie status
-    pour qu'une déclaration de contenu synthétique ne soit jamais retirée. False si la vidéo n'existe plus."""
     if status and synthetic:
         status = {"containsSyntheticMedia": True, **status}
     changed = {p: changes for p, changes in {"snippet": snippet, "status": status, **other}.items() if changes}
@@ -708,13 +675,6 @@ def can_upload(account: YouTubeAccount) -> bool:
 async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,
                              force_refresh: bool = False,
                              margin: timedelta = REFRESH_MARGIN) -> str:
-    """Access token valide, rafraîchi au besoin. Un refresh refusé
-    (invalid_grant) marque la chaîne « à reconnecter » et lève ReconnectRequired.
-    Jeton déjà rafraîchi par un autre processus : relu par une autre connexion, sans
-    verrou ni commit de la session de l'appelant (verrous et écritures en cours de ses
-    tâches). Sinon la ligne de la chaîne est verrouillée : rafraîchi ici, commité ;
-    rafraîchi par un autre processus pendant l'attente du verrou, rendu tel quel (la
-    ligne reste verrouillée jusqu'au commit suivant de l'appelant)."""
     if account.revoked_at is not None:
         raise ReconnectRequired("chaîne déconnectée")
     now = utcnow()

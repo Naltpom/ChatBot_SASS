@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { VUES, type Piece, type Plateforme, type Visuel } from './plan'
 import { VIDEOS } from './videos'
-import { STATUTS, type Statut } from './suivi'
+import { STATUTS, type Statut } from './tracking'
 
 export const NOMS: Record<Plateforme, string> = { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok', linkedin: 'LinkedIn', x: 'X' }
 export const ORDRE: Plateforme[] = ['instagram', 'tiktok', 'youtube', 'linkedin', 'x']

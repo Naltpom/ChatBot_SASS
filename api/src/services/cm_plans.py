@@ -1,13 +1,3 @@
-"""Plans de cm : briques permises et limites, un plan au plus par personne, attribué à la main
-(docs/CM_CHAIN_PLANS.md).
-
-- `create`, `update`, `delete` : un plan ; `assign` : le plan d'une personne (None : retiré) ;
-- `plan_of(db, user, cache)` : plan de la personne, lu une fois par `cache` (le même que `cm_features.has`) ;
-- `limit_of(db, user_id, key, cache)` : limite `key` de son plan, None = sans limite (ou sans plan).
-
-Un plan ne décide que des clés `brick.*` (étape « plan » de `cm_features`). Les erreurs sont des `PlanError`
-(`status`, `code`, `message`), à convertir par le routeur.
-"""
 from __future__ import annotations
 
 import re
@@ -189,13 +179,6 @@ async def assign(db: AsyncSession, user_id: int, plan_id: Optional[int], by_id: 
     except IntegrityError as e:              # plan supprimé entre la vérification et l'enregistrement
         await db.rollback()
         raise _not_found() from e
-
-
-async def plan_of(db: AsyncSession, user, cache: Optional[dict] = None) -> Optional[cm_features.UserPlan]:
-    uid = getattr(user, "id", None)
-    if uid is None:
-        return None
-    return await cm_features.user_plan(db, uid, cache)
 
 
 async def limit_of(db: AsyncSession, user_id: int, key: str, cache: Optional[dict] = None) -> Optional[int]:

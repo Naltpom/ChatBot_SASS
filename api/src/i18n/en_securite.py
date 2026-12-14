@@ -1,8 +1,3 @@
-"""Sécurité et connexion (sessions, appareils de confiance, clés d'accès, alerte de nouvelle connexion), en anglais.
-
-Clé = texte français exact du code (core/security.py, services/auth_sessions.py, services/login_alerts.py,
-routers/auth.py, routers/twofa.py) ; ``{}`` = une valeur, dans l'ordre du français.
-"""
 EN = {
     # ---- Sessions (services/auth_sessions.py)
     "Session expirée : reconnectez-vous.": "Session expired. Please sign in again.",

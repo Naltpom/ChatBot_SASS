@@ -5,11 +5,10 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget, CmVideo
-from src.routers import cm as cm_router
+from src.routers import cm_accounts as cm_accounts_router
 from src.services import instagram_service as ig
 
 from test_cm import IG_ID, _ig_api, _ig_routine, _service, cmenv  # noqa: F401  (fixture)
@@ -109,10 +108,10 @@ def graph(monkeypatch):
     monkeypatch.setattr(ig, "_transport", httpx.MockTransport(fake.handler))
     monkeypatch.setattr(ig, "_extra_fails", {})
     monkeypatch.setattr(ig, "_extra_off_until", {})
-    monkeypatch.setattr(cm_router, "_IG_AUDIENCE_CACHE", {})
-    monkeypatch.setattr(cm_router, "_IG_COPYRIGHT_CACHE", {})
-    monkeypatch.setattr(cm_router, "_IG_COPYRIGHT_HITS", {})
-    monkeypatch.setattr(cm_router, "_IG_COPYRIGHT_FIELD_OFF", {})
+    monkeypatch.setattr(cm_accounts_router, "_IG_AUDIENCE_CACHE", {})
+    monkeypatch.setattr(cm_accounts_router, "_IG_COPYRIGHT_CACHE", {})
+    monkeypatch.setattr(cm_accounts_router, "_IG_COPYRIGHT_HITS", {})
+    monkeypatch.setattr(cm_accounts_router, "_IG_COPYRIGHT_FIELD_OFF", {})
     return fake
 
 
@@ -223,10 +222,10 @@ async def test_audience_online_followers_cache_and_errors(pg_session, cmenv, gra
         assert (await s.get(f"/api/cm/accounts/instagram/{routine.id}/audience")).json() == {
             "available": False, "reason": "routine", "account_id": routine.id}
         # Rien rendu (moins de 100 abonnés) / refusé par Instagram.
-        cm_router._IG_AUDIENCE_CACHE.clear()
+        cm_accounts_router._IG_AUDIENCE_CACHE.clear()
         graph.online = {}
         assert (await s.get(f"/api/cm/accounts/instagram/{acc.id}/audience")).json()["reason"] == "no_data"
-        cm_router._IG_AUDIENCE_CACHE.clear()
+        cm_accounts_router._IG_AUDIENCE_CACHE.clear()
         graph.online = "error"
         r = (await s.get(f"/api/cm/accounts/instagram/{acc.id}/audience")).json()
         assert r["available"] is False and r["reason"] == "unavailable"
@@ -275,7 +274,7 @@ async def test_copyright_recent_media_one_and_field_refused(pg_session, cmenv, g
         assert m1["matches"] == [{"title": "Song", "author": "Label", "actions": ["MUTE"]}]
         assert m2["field_present"] is False and m2["check_status"] is None and m2["muted"] is False
         # Liste refusée à cause du champ : relue sans, puis vidéo par vidéo.
-        cm_router._IG_COPYRIGHT_CACHE.clear()
+        cm_accounts_router._IG_COPYRIGHT_CACHE.clear()
         graph.copyright_list_ok = False
         r = (await s.get(f"/api/cm/accounts/instagram/{acc.id}/copyright?days=7")).json()
         assert r["field_refused"] is True
@@ -382,7 +381,7 @@ async def test_copyright_media_errors_field_refused_and_transient(pg_session, cm
         graph.copyright_one_error = (1, "An unknown error occurred", 500)
         r = await s.get(url, params={"days": 7})
         assert r.status_code == 502 and r.json()["detail"]["code"] == "platform_error"
-        assert (acc.id, 7, None) not in cm_router._IG_COPYRIGHT_CACHE
+        assert (acc.id, 7, None) not in cm_accounts_router._IG_COPYRIGHT_CACHE
 
 
 @pytest.mark.real_db
@@ -398,7 +397,7 @@ async def test_copyright_throttle_field_off_and_video_cap(pg_session, cmenv, gra
         graph.copyright_one_ok = False
         r = (await s.get(url, params={"days": 7})).json()
         assert r["field_refused"] is True and all(i["field_refused"] for i in r["items"])
-        assert acc.id in cm_router._IG_COPYRIGHT_FIELD_OFF
+        assert acc.id in cm_accounts_router._IG_COPYRIGHT_FIELD_OFF
         graph.calls.clear()
         r = (await s.get(url, params={"days": 8})).json()
         assert r["field_off_until"] and sorted(i["media_id"] for i in r["items"]) == ["m1", "m2"]

@@ -1,19 +1,3 @@
-"""Socle OAuth 2.1 des serveurs MCP de chapote (spécification d'autorisation MCP), partagé par plusieurs apps.
-
-Une `OAuthApp` décrit un serveur : son app (`emails`, `cm`), son émetteur (RFC 8414), sa ressource (RFC 8707 /
-RFC 9728), ses scopes, le préfixe de ses jetons, sa règle des `redirect_uri`, ses plafonds et le contrôle « la
-personne est toujours autorisée ». Les tables `mcp_oauth_*` et `mcp_audit_log` sont communes : chaque client porte
-son `app`, et un client, un code ou un jeton d'une app n'est jamais accepté par une autre.
-
-Flux : inscription dynamique (RFC 7591) → code d'autorisation (PKCE S256, usage unique, 5 min, haché) → jeton
-d'accès (1 h) + jeton de rafraîchissement (30 j, rotation à chaque usage). Un code rejoué ou un rafraîchissement
-rejoué révoque toute la famille de jetons. Jetons opaques aléatoires (256 bits) stockés hachés (SHA-256).
-
-Boucle locale (RFC 8252 §7.3) : une app qui l'accepte inscrit `http://localhost|127.0.0.1|[::1]` sur n'importe
-quel port, et à l'autorisation le port peut différer de celui inscrit (le client natif ouvre un port libre).
-Schéma privé (RFC 8252 §7.1) : seulement une URI de la liste exacte de l'app, comparée en entier.
-Les retours vers le client portent `iss` (RFC 9207) : le client vérifie qu'ils viennent bien de cet émetteur.
-"""
 from __future__ import annotations
 
 import base64
@@ -96,22 +80,6 @@ UserAllowed = Callable[[AsyncSession, int], Awaitable[bool]]
 
 
 class OAuthApp:
-    """Serveur d'autorisation d'une app. `issuer`, `resource`, `redirect_hosts` et `exact_redirects` sont lus à chaque
-    appel (réglages modifiables à chaud, et par les tests).
-
-    - `redirect_hosts` : hôtes https permis, séparés par des virgules ; `redirect_subdomains` : leurs sous-domaines
-      aussi (sinon égalité exacte de l'hôte) ;
-    - `exact_redirects` : URI permises telles quelles, séparées par des virgules (schémas privés des apps natives) ;
-    - `max_redirect_uris` : adresses de retour par client (un client natif inscrit toutes les siennes d'un coup) ;
-    - `loopback_redirects` : boucle locale permise partout, port libre à l'autorisation ;
-    - `dev_localhost_redirects` : `http://localhost` et `http://127.0.0.1` hors production seulement, port exact ;
-    - `max_active_clients` : plafond global des clients non révoqués de l'app (None : aucun) ;
-    - `max_connections_per_user` : connexions vivantes (familles de jetons) par personne (None : aucun) ;
-    - `unused_client_ttl` : âge au-delà duquel `purge_unused_clients` supprime un client qui n'a jamais eu de jeton ;
-    - `user_allowed(db, user_id)` : contrôle rejoué à l'échange du code, au rafraîchissement et, si `verify_user`,
-      à chaque jeton d'accès présenté ;
-    - `revoke_when_denied` : personne refusée au rafraîchissement → famille révoquée (sinon gardée, refus seul).
-    """
 
     def __init__(self, *, app: str, issuer: Callable[[], str], resource: Callable[[], str], scopes: tuple[str, ...],
                  token_prefix: str, redirect_hosts: Callable[[], str], user_allowed: UserAllowed,

@@ -1,7 +1,6 @@
 """cm.chapote.fr : cas limites relevés en revue — périmètre des membres limités (vidéo, couverture, ajout de
 cibles), règles de POST /posts/{id}/targets, archivage (réseau coupé, annulation, destination qui change,
 conte sans partie, vidéo gardée tant qu'elle n'est pas archivée)."""
-import json
 from datetime import timedelta
 
 import pytest
@@ -180,7 +179,7 @@ async def test_tiktok_inbox_published_by_hand_and_resend(pg_session, cmenv, tikt
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_tiktok_short_link_is_resolved(pg_session, cmenv, tiktok, monkeypatch):
-    from src.routers import cm as cm_router
+    from src.routers import cm_targets as cm_targets_router
     u = await _user(pg_session, "a@t.dev")
     tk = await _account(pg_session, owner=u, open_id="ib2")
     await pg_session.commit()
@@ -188,7 +187,7 @@ async def test_tiktok_short_link_is_resolved(pg_session, cmenv, tiktok, monkeypa
     async def fake(url):
         assert url == "https://vm.tiktok.com/ZGdXTpbyA/"
         return "https://www.tiktok.com/@ghosthands.music/video/7711132447085317408"
-    monkeypatch.setattr(cm_router, "resolve_tiktok_link", fake)
+    monkeypatch.setattr(cm_targets_router, "resolve_tiktok_link", fake)
     async with Client(pg_session) as c:
         h = c.as_(u)
         pid = await _ready(h, [_tt_target(tk.id, scheduled_at=(utcnow() + timedelta(days=1)).isoformat() + "Z")])

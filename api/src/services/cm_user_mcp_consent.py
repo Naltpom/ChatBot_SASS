@@ -1,14 +1,3 @@
-"""Écran de consentement du MCP utilisateur de cm : pages HTML rendues par l'API (français ou anglais selon
-Accept-Language), demande d'autorisation signée, choix des apps et du niveau (docs/CM_MCP_UTILISATEUR.md).
-
-- La demande validée par /oauth/authorize est signée 10 min et liée à la personne (`sign_request`) ; le formulaire
-  la renvoie à /oauth/consent, qui exige aussi l'en-tête Origin de cm (`origin_ok`).
-- La page montre le nom déclaré du client (non vérifié), l'hôte de retour (« une application de cet ordinateur »
-  pour la boucle locale et un schéma privé), les apps ouvertes à la personne au canal mcp parmi celles demandées, et
-  le niveau.
-- Après le choix, une page 200 renvoie vers le client (`meta refresh` + lien) : le nginx de cm pose
-  `form-action 'self'`, que Chrome applique aussi à une redirection qui suit un formulaire.
-"""
 from __future__ import annotations
 
 from datetime import timedelta

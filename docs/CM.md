@@ -205,7 +205,7 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 2. **Modèle du compte** dans `api/src/models/cm.py` (table `mastodon_accounts`, sur le modèle de `ThreadsAccount`) et
    ajout de `"mastodon"` à `PLATFORMS` (et à `KIND_PLATFORMS` selon ses natures).
 3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
-   `2027_01_03_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
+   `2026_12_07_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
    nom en texte : rien à migrer.
 4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
    d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
@@ -655,7 +655,7 @@ que X % des inscrits » ; l'administration montre le temps médian et l'hésitat
 (`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
 ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
 (l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
-Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/waitlist.tsx`, `maintenance.tsx`
+Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/features/launch/WaitlistScreen.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
@@ -811,8 +811,8 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   de rubrique. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
   `?passkey=1`, `/reglages/assistant-ia`, `/reglages/connexions-ia`) mènent à la bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
-  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
-  `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
+  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `shared/cm-core/appearance.ts`).
+  App Android : interrupteur « Icône assortie à la couleur » (module natif).
 
 ## Apps et lanceur
 
@@ -935,12 +935,12 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
 
 Trois parcours cachés pour comparer des façons de s'inscrire avec des personnes invitées par le product owner. Il
 envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `noindex`. Les adresses sont dans
-**une seule constante**, `cm/src/parcours.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
+**une seule constante**, `cm/src/journeys.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
 `/parcours/discussion`. Une personne déjà connectée qui ouvre un de ces liens va sur `/planning`.
 Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
 `cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
 `models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
-`cm/src/parcours-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
+`cm/src/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
 `api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
 
 | Variable | Défaut | Effet |
@@ -965,7 +965,7 @@ la place utilisée dans la zone temporaire.
 **Parcours 1 « classique ».** L'inscription habituelle (`/inscription` puis `/bienvenue`), inchangée ; elle ne parle
 simplement pas de liste d'attente.
 
-**Parcours 2 « planifier ».** On programme d'abord, on s'inscrit après (`pages/parcours/Planifier.tsx`) :
+**Parcours 2 « planifier ».** On programme d'abord, on s'inscrit après (`pages/journeys/Schedule.tsx`) :
 1. vidéo, titre, légende, jour et heure (au moins 20 minutes plus tard : `cm_provisional.MIN_LEAD`) ; au clic, le
    compte provisoire est créé et la vidéo part dans la zone temporaire (les morceaux passent par la route habituelle
    `PUT /api/cm/posts/{id}/parts/{n}`) ;
@@ -1012,16 +1012,16 @@ par `cm_jobs.dispatch_target` (heure arrivée, « Publier maintenant », « Rée
 l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_post`). Refus : la cible passe en échec
 `signup_unfinished`, rien n'est envoyé. Seule exception : la publication de test du parcours « discussion ». Les routes de publication elles-mêmes sont fermées à la session provisoire.
 
-**Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/parcours/Discussion.tsx`), qui
+**Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/journeys/Discussion.tsx`), qui
 fait publier une vraie vidéo de test avant de créer le compte. Serveur : `services/cm_discussion.py`, routes
 `/api/cm/journeys/discussion/…` (`routers/cm_journeys_discussion.py`, ouvertes à la session provisoire comme tout
-`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/parcours-estimate.test.ts`,
-`cm/src/parcours-discussion.test.ts`.
+`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/journey-estimate.test.ts`,
+`cm/src/journey-discussion.test.ts`.
 1. Pour qui (ses comptes, ceux d'autres personnes), combien de comptes, quelles plateformes (TikTok, YouTube,
    Instagram : Facebook n'est pas branché). Le compte provisoire est créé à la première réponse.
 2. Place dans Google Drive : « 0 » ou « Je ne sais pas » montre l'offre au Go « bientôt » avec « Me prévenir »
    (`PUT /discussion/plan-notify`, `users.cm_plan_notify_at`, étape `plan_notify` comptée dans Bêta et lancement ;
-   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/parcours-estimate.ts` (logique pure, testée)
+   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/journey-estimate.ts` (logique pure, testée)
    lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
    `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
    (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
@@ -1061,7 +1061,7 @@ fait publier une vraie vidéo de test avant de créer le compte. Serveur : `serv
 8. Finalisation de « planifier » (compte, identité, Drive) avec le bandeau des minutes restantes ; la vidéo de test
    part dans le Drive.
 La conversation se déduit des réponses (`PUT /discussion/chat`, `cm_provisional_users.chat`, aussi gardées dans
-l'onglet) et de l'état du serveur (`cm/src/parcours-discussion.ts`) : elle reprend au même endroit après la connexion
+l'onglet) et de l'état du serveur (`cm/src/journey-discussion.ts`) : elle reprend au même endroit après la connexion
 chez la plateforme ou un rechargement. Temps écoulé : 410 `journey_expired`, puis l'écran « Le temps est écoulé ».
 Entonnoir : parcours ouvert, compte connecté, publication programmée, publication de test envoyée, commentaire vu,
 compte créé, Drive connecté.
@@ -1120,7 +1120,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   « Ajouter à un groupe » = `POST /api/cm/groups/add-accounts?org_id=` `{group_id | group_name, accounts}` (une
   transaction, résultat par compte `added | already | not_yours | not_found | full`, mêmes droits que
   `PATCH /groups/{id}` ; les comptes d'un autre propriétaire que le groupe sont écartés avant l'envoi et signalés) ;
-  « Reconnecter » = file guidée (`cm/src/pages/reconnect-logic.ts`, `mobile/src/features/accounts/reconnect-logic.ts`)
+  « Reconnecter » = file guidée (`shared/cm-core/reconnect.ts`)
   gardée en sessionStorage / AsyncStorage : une page d'autorisation par compte (chaque plateforme ne rend qu'un
   compte par connexion), « Compte 3 sur 12 — Passer / Arrêter », comptes que seul leur propriétaire peut
   reconnecter écartés et expliqués. Limite des démarrages OAuth : 20 par heure et par plateforme.
@@ -1442,7 +1442,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     valeur ouvre un champ, Entrée valide), **0** = « Rien à signaler », **Entrée** = classer et suivant, **S** = passer,
     **←** = précédent, **R** = répondre. Boutons et clavier seulement, pas de glissement. Lecture seule : consultable
     sans boutons. Liste vide : « Tout est classé ».
-  - Page **`/commentaires/etiquettes`** (pages/Etiquettes.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
+  - Page **`/commentaires/etiquettes`** (pages/Flags.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
     groupes (création, modification, ordre, archivage) ; Proposées (Valider, Refuser) ; « Classer à partir du » par
     défaut et par compte (tout l'historique, ou une date : `PUT /api/cm/flags/settings`).
   - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le

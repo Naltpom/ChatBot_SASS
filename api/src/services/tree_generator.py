@@ -1,10 +1,3 @@
-"""Génération d'un arbre de décision par IA, à partir d'un texte (FAQ, doc
-d'aide collé) ou d'une URL de page d'aide.
-
-Utilisé côté DASHBOARD (config-time, clé managée du SaaS) — jamais par le
-widget. Accessible à tous ; le treegen_limiter Redis (10/24h/org) côté router
-borne le COÛT provider (anti-abus), ce n'est pas un gating de plan.
-"""
 import json
 import logging
 import re
@@ -113,13 +106,6 @@ _OWNER_BRIEF_BLOCK = (
 
 
 def _build_system_prompt(owner_brief: Optional[str]) -> str:
-    """Prompt système Gemini selon la présence d'un brief propriétaire.
-
-    Sans brief -> `SYSTEM_PROMPT` inchangé (ton chaleureux par défaut, aucun nœud
-    typé : rétro-compat STRICTE). Avec brief -> ton/persona et mise en relation
-    pilotés par le propriétaire : on assouplit la règle « type » (handoff/lead
-    enfants autorisés, root toujours un menu) et on injecte les instructions
-    prioritaires."""
     brief = (owner_brief or "").strip()
     if not brief:
         return SYSTEM_PROMPT
@@ -154,15 +140,6 @@ _URL_RE = re.compile(r"^https?://", re.I)
 
 
 def _sanitize_tree(tree: dict) -> dict:
-    """Répare les arbres « presque valides » produits par l'IA avant validation.
-
-    Cas observé en prod : l'IA met parfois une URL externe dans le "next" d'une
-    option (ex. bouton « Voir la démo » -> https://…) au lieu d'un id de nœud.
-    validate_tree rejette alors TOUT l'arbre pour une seule option fautive et la
-    génération retombe sur l'ébauche par défaut. On replie plutôt ces liens dans
-    le message du nœud (markdown) et on retire les options pointant vers un nœud
-    inexistant — une génération par ailleurs correcte n'est plus jetée.
-    """
     nodes = tree.get("nodes")
     if not isinstance(nodes, dict):
         return tree
@@ -191,13 +168,6 @@ def _sanitize_tree(tree: dict) -> dict:
 
 
 async def fetch_page_text(url: str) -> str:
-    """Récupère une page d'aide (fetch SSRF-safe, redirections suivies) et en
-    extrait le texte brut.
-
-    Délègue à `kb_service.fetch_user_url` (porte unique anti-SSRF : https imposé,
-    rejet des IP non publiques, épinglage anti-rebinding, lecture bornée). Une
-    URL non https ou interne lève FetchError, traduite ici en
-    TreeGenerationError (message FR)."""
     # Import local (comme bots.py) : évite de charger kb_service/embeddings au
     # simple import de tree_generator (importé largement, dont par la démo).
     from src.services.kb_service import FetchError, fetch_user_url
@@ -253,13 +223,6 @@ async def generate_text_gemini(system_prompt: str, user_prompt: str,
 
 
 async def _generate_tree_gemini(source_text: str, system_prompt: str) -> str:
-    """Appel Gemini REST direct (generateContent) -> texte brut (JSON attendu).
-
-    Helper dedie : maxOutputTokens 4096 (un arbre depasse les 1024 de
-    _call_gemini), responseMimeType JSON, temperature 0. `system_prompt` est
-    l'instruction systeme assemblee (defaut ou augmentee du brief proprietaire).
-    Toute httpx.HTTPError (statut, reseau, timeout) est traduite en
-    TreeGenerationError FR."""
     api_key = settings.GEMINI_API_KEY
     if not api_key:
         raise TreeGenerationError("Génération indisponible : aucune clé IA configurée côté serveur")
@@ -305,14 +268,6 @@ async def _generate_tree_gemini(source_text: str, system_prompt: str) -> str:
 
 
 async def generate_tree(source_text: str, owner_brief: Optional[str] = None) -> dict:
-    """Texte source -> tree_json validé (Gemini uniquement).
-
-    `owner_brief` (optionnel) = consignes PRIORITAIRES du propriétaire du bot
-    (ton/persona voulu, demande de mise en relation conseiller en direct…),
-    DISTINCTES du contenu du site. Fourni -> il façonne le ton de TOUS les
-    messages et peut ajouter un nœud enfant handoff/lead (la racine reste un
-    menu). Absent -> comportement historique inchangé (ton chaleureux, aucun
-    nœud typé : rétro-compat stricte)."""
     source_text = source_text.strip()[:MAX_SOURCE_CHARS]
     if len(source_text) < 50:
         raise TreeGenerationError("Fournissez plus de contenu (FAQ, texte d'aide…) pour générer un arbre")

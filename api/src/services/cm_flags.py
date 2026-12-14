@@ -1,23 +1,3 @@
-"""Étiquettes des commentaires (docs/CM_FLAGS.md, lot 1) : catalogue, poses, règles. Toutes les règles métier sont ici
-(routers/cm_flags.py et les filtres de routers/cm_inbox.py n'en sont que l'accès HTTP ; le MCP du lot 3 les reprendra).
-
-- Catalogue : étiquettes système (fournies par Chapote, sans tiroir, posées et tenues à jour par
-  `ensure_system_flags`) + étiquettes du tiroir, chacune pour tous les comptes ou pour des comptes / groupes (groupes
-  suivis en direct, comme cm_keywords.rule_targets). Une routine (jeton de service) ne crée pas : elle propose
-  (`proposed`), dédoublonnée sur le libellé replié ; une étiquette refusée n'est jamais reproposée.
-- Poses : une requête atomique `INSERT … ON CONFLICT (comment_id, flag_id) DO UPDATE … WHERE …` (plusieurs workers,
-  routines qui rejouent leurs appels). Humain : (ré)active et confirme. IA : crée, ou met à jour sa propre pose non
-  confirmée ; jamais une ligne retirée par un humain (pierre tombale). Retrait humain = pierre tombale ; retrait IA =
-  ses propres poses non confirmées seulement, ligne supprimée.
-- Pose active = pas retirée, étiquette active ou proposée (une étiquette archivée ne s'affiche plus nulle part).
-- Mode de réponse d'un commentaire = le plus strict de ses étiquettes (never > suggest > auto).
-- Jamais d'étiquette sur un commentaire écrit par l'un des comptes connectés du tiroir (toutes plateformes : un
-  commentaire d'une plateforme est comparé aux comptes de cette plateforme, par author_id et pseudo en minuscules).
-- Porte : fonctionnalité « flags » du propriétaire du tiroir (Administration → Utilisateurs, services/cm_features.py :
-  exception de la personne, réglage global, sinon équipe Chapote). Toujours le propriétaire du tiroir, jamais la
-  personne du jeton de service, et toujours au canal app : un appel du MCP utilisateur suit la personne qui appelle,
-  jamais les réglages MCP du propriétaire.
-"""
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -644,10 +624,6 @@ def clean_items(items: Iterable[dict]) -> list[dict]:
 async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source: str, client: Optional[str],
                     user_id: Optional[int], none: bool = False, replace: bool = False,
                     cat: Optional[dict] = None, idents: Optional[dict] = None) -> None:
-    """Pose des étiquettes sur un commentaire (règles en tête du module). `none` : « rien à signaler » (classé sans
-    étiquette). `replace` (personne seulement) : retire les étiquettes actives absentes de la liste. Source « rule »
-    (automatisation, client « chain:<règle> ») : comme une IA, sans classer ni noter « Traité MCP ». Vérifie tout
-    avant d'écrire (FlagError : own_comment, unknown_flag). Ne valide pas (le routeur valide)."""
     if idents is None:
         idents = await own_identities(db, row_drawer(c))
     check_own(c, idents)
@@ -715,20 +691,10 @@ def service_reply(c: CmComment) -> bool:
         and act.get("type") in ("reply", "private_reply")
 
 
-def block_service_reply(c: CmComment) -> None:
-    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
-    automatisation ou un assistant du MCP utilisateur n'est jamais livrée (GET /routine/actions ne la rend plus ;
-    erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Le « Traité MCP » posé à la
-    demande de l'agent est retiré (rien n'est parti). Ne valide pas."""
-    from src.services import cm_inbox
-    cm_inbox.unmark_queued_agent(c)
-    c.pending_action = None
-    c.action_error = "reply_blocked_by_flag"
-
-
 async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
-    """block_service_reply, et pour une règle de mot-clé, l'envoi noté en échec (historique, état « failed ») :
-    services/cm_inbox.cancel_queued. Ne valide pas."""
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
+    automatisation ou un assistant du MCP utilisateur n'est jamais livrée (services/cm_inbox.cancel_queued : envoi
+    noté en échec, erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Ne valide pas."""
     from src.services import cm_inbox
     await cm_inbox.cancel_queued(db, c, "reply_blocked_by_flag")
 
@@ -801,7 +767,7 @@ async def comment_flags(db: AsyncSession, comment_ids: list[int]) -> dict[int, l
     return out
 
 
-def pose_out(cf: CmCommentFlag, f: CmFlag) -> dict:
+def applied_flag_out(cf: CmCommentFlag, f: CmFlag) -> dict:
     return {"key": f.key, "label": f.label, "color": f.color, "kind": f.kind, "source": cf.source, "client": cf.client,
             "confidence": cf.confidence, "value": cf.value, "confirmed": cf.confirmed_at is not None,
             "proposed": f.status == "proposed"}
@@ -865,7 +831,7 @@ async def with_flags(db: AsyncSession, items: list[dict]) -> list[dict]:
             continue
         at, own = info[c["id"]]
         mine = poses.get(c["id"], [])
-        c.update({"flags": [pose_out(cf, f) for cf, f in mine], "reply_mode": strictest(f.reply_mode for _, f in mine),
+        c.update({"flags": [applied_flag_out(cf, f) for cf, f in mine], "reply_mode": strictest(f.reply_mode for _, f in mine),
                   "classified_at": cm.iso(at), "own": own})
     return items
 
@@ -1000,11 +966,6 @@ async def summary(db: AsyncSession, tenant, accounts, days: int = 30) -> dict:
 # --------------------------------------------------------------------------
 
 async def erase_for_account(db: AsyncSession, platform: str, acc) -> None:
-    """Réglages du compte supprimés ; le compte sort des étiquettes qui le visaient. Les poses partent avec les
-    commentaires (ON DELETE CASCADE). Ne valide pas.
-
-    Contrairement aux règles de mots-clés, une étiquette sans compte ni groupe vise TOUS les comptes (flag_targets) :
-    une étiquette qui ne visait que ce compte est archivée (elle ne doit pas s'élargir au tiroir entier)."""
     await db.execute(delete(CmFlagSettings).where(CmFlagSettings.platform == platform, CmFlagSettings.account_id == acc.id))
     await _drop_target(db, row_drawer(acc), account=f"{platform}:{acc.id}")
 
@@ -1027,7 +988,7 @@ async def _drop_target(db: AsyncSession, drawer: tuple, *, account: Optional[str
 
 
 async def drop_group(db: AsyncSession, g: CmGroup) -> None:
-    """Groupe supprimé (routers/cm.delete_group, cm_account_data._drop_group) : il sort des étiquettes de son tiroir.
+    """Groupe supprimé (routers/cm_groups.delete_group, cm_account_data._drop_group) : il sort des étiquettes de son tiroir.
     Ne valide pas."""
     await _drop_target(db, row_drawer(g), group=g.id)
 
@@ -1037,11 +998,6 @@ async def drop_group(db: AsyncSession, g: CmGroup) -> None:
 # --------------------------------------------------------------------------
 
 async def on_account_moved(db: AsyncSession, platform: str, account_id: int, old_drawer: tuple, new_drawer: tuple) -> None:
-    """Appelé par move_account une fois les commentaires du compte passés dans le nouveau tiroir (même transaction ; ne
-    valide pas). Les poses d'étiquettes d'un autre tiroir sur ces commentaires sont supprimées (les étiquettes système
-    restent, avec leurs pierres tombales) ; un commentaire qui n'a plus aucune pose active redevient « À classer » ; le
-    compte sort des étiquettes de l'ancien tiroir ; les réglages de classement de ce compte dans l'ancien tiroir partent
-    (le nouveau tiroir applique les siens)."""
     if old_drawer == new_drawer:
         return
     comments = select(CmComment.id).where(CmComment.platform == platform, CmComment.account_id == account_id)

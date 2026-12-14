@@ -13,9 +13,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
-from src.routers import cm as cm_router
 from src.routers import cm_analytics as route
 from src.services import cm_analytics as ca
+from src.services import cm_deps
 
 SECRETS = {"POSTHOG_PERSONAL_API_KEY": "phx_SECRET_posthog_123456", "CLARITY_EXPORT_TOKEN": "clarity_SECRET_987654",
            "GOOGLE_API_KEY": "AIza_SECRET_google_555"}
@@ -35,13 +35,21 @@ def propre(monkeypatch):
     monkeypatch.setattr(settings, "POSTHOG_HOST", "https://eu.posthog.com")
     monkeypatch.setattr(settings, "ANALYTICS_SITE_URL", "https://cm.chapote.fr")
     monkeypatch.setattr(settings, "GSC_SITE_URL", "sc-domain:chapote.fr")
-    ca.vide_cache()
+    _vide()
 
     def interdit(req):
         raise AssertionError(f"appel imprévu : {req.url}")
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(interdit))
     yield
-    ca.vide_cache()
+    _vide()
+
+
+def _vide() -> None:
+    ca._cache.clear()
+    ca._verrous.clear()
+    ca._clarity_cache.clear()
+    ca._clarity_appels.update(jour=None, n=0)
+    ca._gsc_jeton.clear()
 
 
 def _cle_service() -> dict:
@@ -161,7 +169,7 @@ def _handler(posthog_status=200, vu=None):
 
 @pytest.mark.asyncio
 async def test_sources_non_configurees_sans_aucun_appel():
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     assert res["posthog"] == {"indisponible": "non configuré (POSTHOG_PROJECT_ID, POSTHOG_PERSONAL_API_KEY manquantes)"}
     assert res["clarity"] == {"indisponible": "non configuré (CLARITY_EXPORT_TOKEN manquante)"}
     assert res["vitesse"] == {"indisponible": "non configuré (GOOGLE_API_KEY manquante)"}
@@ -174,7 +182,7 @@ async def test_tout_configure_et_jetons_absents_de_la_reponse(monkeypatch):
     _tout_configurer(monkeypatch)
     vu = []
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(_handler(vu=vu)))
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     texte = json.dumps(res, ensure_ascii=False)
     for s in [*SECRETS.values(), "ya29.SECRET_gsc_token", "PRIVATE KEY"]:
         assert s not in texte
@@ -218,7 +226,7 @@ async def test_tout_configure_et_jetons_absents_de_la_reponse(monkeypatch):
 async def test_une_source_en_erreur_ne_casse_pas_les_autres(monkeypatch):
     _tout_configurer(monkeypatch)
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(_handler(posthog_status=401)))
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     assert res["posthog"]["indisponible"].startswith("PostHog : HTTP 401")
     assert SECRETS["POSTHOG_PERSONAL_API_KEY"] not in json.dumps(res)
     assert "metriques" in res["clarity"] and "total" in res["recherche"]
@@ -234,34 +242,34 @@ async def test_exception_reseau_et_delai(monkeypatch):
     def panne(req):
         raise httpx.ConnectError("boum", request=req)
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(panne))
-    res = await ca.collecte(2)
+    res = await ca.collect(2)
     assert res["clarity"] == {"indisponible": "erreur réseau (ConnectError)"}
     assert res["posthog"]["indisponible"].startswith("non configuré")
 
 
 def test_chemins_a_id_regroupes():
-    assert ca.normalise_chemin("/brouillon/123") == "/brouillon/:id"
-    assert ca.normalise_chemin("/brouillon/123/lancer?x=1") == "/brouillon/:id/lancer"
-    assert ca.normalise_chemin("/videos/0b7e6a52-3c1d-4e8f-9a2b-1c2d3e4f5a6b") == "/videos/:id"
-    assert ca.normalise_chemin("/p/12/34") == "/p/:id/:id"
-    assert ca.normalise_chemin("/planning") == "/planning"
-    assert ca.normalise_chemin("/") == "/"
-    assert ca.normalise_chemin(None) == "(inconnu)"
-    lignes = ca._fusionne([{"chemin": "/brouillon/1", "pages_vues": 3, "visiteurs": 2},
+    assert ca.normalize_path("/brouillon/123") == "/brouillon/:id"
+    assert ca.normalize_path("/brouillon/123/lancer?x=1") == "/brouillon/:id/lancer"
+    assert ca.normalize_path("/videos/0b7e6a52-3c1d-4e8f-9a2b-1c2d3e4f5a6b") == "/videos/:id"
+    assert ca.normalize_path("/p/12/34") == "/p/:id/:id"
+    assert ca.normalize_path("/planning") == "/planning"
+    assert ca.normalize_path("/") == "/"
+    assert ca.normalize_path(None) == "(inconnu)"
+    lignes = ca._merge([{"chemin": "/brouillon/1", "pages_vues": 3, "visiteurs": 2},
                            {"chemin": "/brouillon/2", "pages_vues": 4, "visiteurs": 1},
                            {"chemin": "/planning", "pages_vues": 5, "visiteurs": 5}], "chemin", ("pages_vues", "visiteurs"))
     assert lignes == [{"chemin": "/brouillon/:id", "pages_vues": 7, "visiteurs": 3},
                       {"chemin": "/planning", "pages_vues": 5, "visiteurs": 5}]
     # La requête HogQL regroupe aussi (même motif d'id).
-    assert ca.ID_SEGMENT in ca._sql_chemins("1")
+    assert ca.ID_SEGMENT in ca._sql_paths("1")
 
 
 def test_periode_heure_de_paris_et_changement_d_heure():
-    debut, fin, _ = ca.periode(1, datetime(2026, 3, 30, 8, 0, tzinfo=timezone.utc))
+    debut, fin, _ = ca.period(1, datetime(2026, 3, 30, 8, 0, tzinfo=timezone.utc))
     assert debut.isoformat() == "2026-03-29T00:00:00+01:00" and fin.isoformat() == "2026-03-30T00:00:00+02:00"
-    debut, fin, _ = ca.periode(7, datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc))
+    debut, fin, _ = ca.period(7, datetime(2026, 12, 3, 5, 0, tzinfo=timezone.utc))
     assert debut.isoformat() == "2026-11-26T00:00:00+01:00"
-    assert ca._fenetre(debut, fin).startswith("timestamp >= toDateTime('2026-11-25 23:00:00', 'UTC')")
+    assert ca._window(debut, fin).startswith("timestamp >= toDateTime('2026-11-25 23:00:00', 'UTC')")
 
 
 @pytest.mark.asyncio
@@ -271,11 +279,11 @@ async def test_cache_dix_minutes(monkeypatch):
     async def collecte(jours, maintenant=None):
         appels.append(jours)
         return {"n": len(appels)}
-    monkeypatch.setattr(ca, "collecte", collecte)
+    monkeypatch.setattr(ca, "collect", collecte)
     assert await ca.analytics(3) == {"n": 1}
     assert await ca.analytics(3) == {"n": 1}
     assert await ca.analytics(4) == {"n": 2}
-    assert await ca.analytics(99) == {"n": 3} and appels[-1] == ca.JOURS_MAX
+    assert await ca.analytics(99) == {"n": 3} and appels[-1] == ca.MAX_DAYS
     ca._cache[3] = (0, ca._cache[3][1])                     # expiré
     assert await ca.analytics(3) == {"n": 4}
 
@@ -291,13 +299,13 @@ async def test_clarity_cache_et_plafond_du_jour(monkeypatch):
         return httpx.Response(200, json=[])
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(handler))
     async with ca._client() as c:
-        await ca.collecte_clarity(c, 1)
-        await ca.collecte_clarity(c, 1)                     # cache
-        await ca.collecte_clarity(c, 10)                    # borné à 3 jours
+        await ca.collect_clarity(c, 1)
+        await ca.collect_clarity(c, 1)                     # cache
+        await ca.collect_clarity(c, 10)                    # borné à 3 jours
         assert vu == ["1", "3"]
         ca._clarity_cache.clear()
-        ca._clarity_appels["n"] = ca.CLARITY_MAX_PAR_JOUR
-        res = await ca.collecte_clarity(c, 2)
+        ca._clarity_appels["n"] = ca.CLARITY_MAX_PER_DAY
+        res = await ca.collect_clarity(c, 2)
     assert "quota Clarity" in res["indisponible"] and vu == ["1", "3"]
 
 
@@ -305,14 +313,14 @@ async def test_clarity_cache_et_plafond_du_jour(monkeypatch):
 async def test_clarity_429(monkeypatch):
     monkeypatch.setattr(settings, "CLARITY_EXPORT_TOKEN", SECRETS["CLARITY_EXPORT_TOKEN"])
     monkeypatch.setattr(ca, "_transport", httpx.MockTransport(lambda r: httpx.Response(429, text="Exceeded daily limit")))
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     assert res["clarity"] == {"indisponible": "Clarity : quota du jour dépassé (HTTP 429)"}
 
 
 @pytest.mark.asyncio
 async def test_cle_search_console_illisible(monkeypatch):
     monkeypatch.setattr(settings, "GSC_SERVICE_ACCOUNT_JSON", "pas du base64 !")
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     assert res["recherche"]["indisponible"].startswith("GSC_SERVICE_ACCOUNT_JSON illisible")
 
 
@@ -389,7 +397,7 @@ async def test_jeton_de_service(api):
         etat["db"] = FakeDB(Obj(id=3, is_superadmin=True, is_active=True))
         r = await client.get("/api/cm/admin/analytics?jours=7", headers=ok)
         assert r.status_code == 200 and r.json() == {"jours": 7}
-    assert cm_router._bearer is route.cm_router._bearer
+    assert route.cm_deps.bearer is cm_deps.bearer
 
 
 @pytest.mark.asyncio

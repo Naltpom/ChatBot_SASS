@@ -1,14 +1,3 @@
-"""Adaptateur TikTok.
-
-Code repris tel quel (Phase 2) de cm_service (comptes, options, vidéo, relevé), cm_jobs (envoi, suivi), cm_inbox
-(capacités), routers/tiktok + cm_provisional (révocation), routers/cm (_embed), cm_discussion (limites),
-cm_assistant_drafts (_clean_options) et routers/cm_manual (liens).
-
-Client appelé par attribut de module (`tt.user_info(...)`), jamais importé par nom de fonction (monkeypatch des
-tests : tt.publish_status, tt.revoke, tt._transport…). `tiktok_jobs.launch`, `cm_jobs.MAX_ACTIVE_POSTS` et
-`src.routers.tiktok.post_limiter` sont relus par attribut au moment de l'appel (import paresseux des routeurs et de
-cm_jobs).
-"""
 import re
 from typing import Any, Optional
 
@@ -38,9 +27,9 @@ DRAFT_FALLBACK_REASONS = ("unaudited_client_can_only_post_to_private_accounts", 
 DRAFT_FALLBACK_NOTICE = ("TikTok n'a pas accepté la publication directe (application pas encore validée) : "
                          "la vidéo est partie en brouillon dans l'app TikTok, à publier depuis le téléphone.")
 
-# Identifiant de la vidéo dans un lien complet (routers/cm_manual.video_id, routers/cm.mark_published).
+# Identifiant de la vidéo dans un lien complet (routers/cm_manual.video_id, routers/cm_targets.mark_published).
 _VIDEO_ID = re.compile(r"/video/(\d+)")
-# Lien TikTok accepté par la saisie manuelle (= routers/cm.TIKTOK_VIDEO_RE, même motif ; Phase 2 : le routeur
+# Lien TikTok accepté par la saisie manuelle (= services/cm_post_access.TIKTOK_VIDEO_RE, même motif ; Phase 2 : le routeur
 # ré-exporte cet objet, `TIKTOK_VIDEO_RE = platforms.tiktok.MANUAL_LINK_RE`). Gardé ici pour que le paquet
 # platforms n'importe pas les routeurs.
 MANUAL_LINK_RE = re.compile(r"^https://(?:www\.|m\.|vm\.|vt\.)?tiktok\.com/[^\s]*$")
@@ -104,7 +93,7 @@ class Adapter(PlatformAdapter):
         return acc.avatar_url
 
     def embed_url(self, video) -> Optional[str]:
-        # routers/cm._embed
+        # routers/cm_stats._embed
         return f"https://www.tiktok.com/embed/v2/{video.external_id}"
 
     # ---- État du compte (cm_service.stats_available / can_publish / account_view) -------------------------
@@ -347,7 +336,7 @@ class Adapter(PlatformAdapter):
         return out
 
     def manual_link_re(self) -> Optional[re.Pattern]:
-        # routers/cm_manual.LINKS["tiktok"] (= routers/cm.TIKTOK_VIDEO_RE, même motif).
+        # routers/cm_manual.LINKS["tiktok"] (= services/cm_post_access.TIKTOK_VIDEO_RE, même motif).
         return MANUAL_LINK_RE
 
     def video_id_from_url(self, url: str) -> Optional[str]:

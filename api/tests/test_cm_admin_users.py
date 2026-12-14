@@ -47,7 +47,7 @@ async def test_profile_apps_accounts_and_personal_quotas(db_app):
     boss = await _user(db, "boss@t.dev", superadmin=True)
     anna = await _user(db, "anna@t.dev")
     ig = await _ig_api(db, anna)
-    tt = await _tt_account(db, owner=anna)
+    await _tt_account(db, owner=anna)
     db.add(ThreadsAccount(owner_user_id=anna.id, threads_user_id="th-1", username="old", revoked_at=utcnow()))
     await _target(db, ig, "instagram", "story")
     await _target(db, ig, "instagram", "image")

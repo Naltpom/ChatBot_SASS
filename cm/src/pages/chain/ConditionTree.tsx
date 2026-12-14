@@ -4,7 +4,8 @@ import type { Path } from '../../core/chain-form.ts'
 import { t } from '../../i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { addNode, blockFor, nodeAt, removeNode, toggleGroup, toggleNot, type EditorState } from './editor-logic'
+import { appendAt, blockFor, brickOf, getAt, removeAt, switchGroup, toggleNot } from '../../core/chain-editor.ts'
+import type { EditorState } from './editor-logic'
 
 const BTN = 'btn btn-ghost btn-sm'
 
@@ -17,7 +18,7 @@ function NotButton({ ed, path, negated }: { ed: EditorState; path: Path; negated
 }
 
 function Node({ ed, path, negated = false }: { ed: EditorState; path: Path; negated?: boolean }) {
-  const node = nodeAt(ed.def, path) as ConditionNode
+  const node = getAt(ed.def, path) as ConditionNode
   if (isBlock(node)) {
     return (
       <SchemaForm ed={ed} path={path} actions={<>
@@ -32,11 +33,11 @@ function Node({ ed, path, negated = false }: { ed: EditorState; path: Path; nega
     <div className="col" style={{ gap: 8, padding: 12, border: '1px dashed var(--border-strong)', borderRadius: 14 }}>
       <div className="row" style={{ gap: 6 }}>
         {negated && <span className="chip-soft">{t('inversée')}</span>}
-        <button type="button" className="btn btn-sm" onClick={() => ed.change(toggleGroup(ed.def, path), true)}>
+        <button type="button" className="btn btn-sm" onClick={() => ed.change(switchGroup(ed.def, path), true)}>
           {op === 'all' ? t('Toutes ces conditions') : t('L’une de ces conditions')}
         </button>
         <NotButton ed={ed} path={path} negated={negated} />
-        <button type="button" className={`${BTN} btn-danger`} onClick={() => ed.change(removeNode(ed.def, path), true)}>{t('Retirer le groupe')}</button>
+        <button type="button" className={`${BTN} btn-danger`} onClick={() => ed.change(removeAt(ed.def, path), true)}>{t('Retirer le groupe')}</button>
       </div>
       <ConditionTree ed={ed} listPath={[...path, op]} />
     </div>
@@ -44,18 +45,18 @@ function Node({ ed, path, negated = false }: { ed: EditorState; path: Path; nega
 }
 
 export default function ConditionTree({ ed, listPath }: { ed: EditorState; listPath: Path }) {
-  const list = nodeAt(ed.def, listPath)
+  const list = getAt(ed.def, listPath)
   const nodes = Array.isArray(list) ? (list as ConditionNode[]) : []
   const add = (key: string) => {
-    const block = blockFor(ed.catalog, key)
-    if (block) ed.change(addNode(ed.def, listPath, block))
+    const brick = brickOf(ed.catalog, key)
+    if (brick) ed.change(appendAt(ed.def, listPath, blockFor(brick)))
   }
   return (
     <div className="col" style={{ gap: 10 }}>
       {nodes.map((node, i) => <Node key={`${ed.gen}-${i}-${'key' in node ? node.key : 'groupe'}`} ed={ed} path={[...listPath, i]} />)}
       <div className="row" style={{ gap: 8 }}>
         <BlockPicker catalog={ed.catalog} kind="condition" label={t('Ajouter une condition…')} onPick={add} />
-        <button type="button" className="btn btn-sm" onClick={() => ed.change(addNode(ed.def, listPath, { any: [] }))}>
+        <button type="button" className="btn btn-sm" onClick={() => ed.change(appendAt(ed.def, listPath, { any: [] }))}>
           {t('Ajouter un groupe « l’une de »')}
         </button>
       </div>

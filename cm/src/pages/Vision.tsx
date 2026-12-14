@@ -1,5 +1,5 @@
 // Page publique /vision, « Notre vision » (user story 62) : les réseaux que Chapote CM va ajouter, dans notre ordre de
-// priorité, sans date promise. Même mise en page et mêmes pastilles que /fonctionnalites (fonctionnalites.css, avec
+// priorité, sans date promise. Même mise en page et mêmes pastilles que /fonctionnalites (features.css, avec
 // les variables du site) ; vision.css n'ajoute que la liste.
 // Données : GET /api/cm/vision (lignes publiques, modifiées seulement depuis l'administration, /admin/vision).
 // PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs), qui ne peut pas appeler l'API : la page affiche
@@ -14,10 +14,10 @@ import { VISION_STATUT_LABEL, texteVision, visionDepart, type LigneVision, type 
 import { getLang, t } from '../i18n'
 import { localPath } from '../public-links'
 import '../landing.css'
-import '../fonctionnalites.css'
+import '../features.css'
 import '../vision.css'
 
-/** Teinte de la pastille de chaque état : celles de /fonctionnalites (fonctionnalites.css), « prévu » en couleur primaire. */
+/** Teinte de la pastille de chaque état : celles de /fonctionnalites (features.css), « prévu » en couleur primaire. */
 const PASTILLE: Record<VisionStatut, string> = {
   idea: 'fx-pas_prevu', planned: 'fx-prevu', in_progress: 'fx-developpement', done: 'fx-disponible', dropped: 'fx-impossible',
 }

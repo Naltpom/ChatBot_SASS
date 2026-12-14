@@ -1,22 +1,3 @@
-"""Execution des actions IA configurees par bot (Bot.actions_json).
-
-Cinq types :
-- capture_lead   : enregistre un Lead (source=ai) + notification email aux admins
-- webhook        : POST signe HMAC-SHA256 vers l'URL https du client
-- handoff        : passe la conversation en attente d'un conseiller (live chat)
-- create_ticket  : ouvre un ticket -> email structure (fallback log) aux admins
-                   de l'org ou a l'adresse to_email de l'action
-- calendar_slots : disponibilites Cal.com des 7 prochains jours (hote FIXE
-                   https://api.cal.com, pas de SSRF dynamique, cle Fernet)
-
-Securite webhook (ne PAS copier le precedent laxiste de fetch_page_text) :
-https uniquement, resolution DNS UNIQUE avec rejet des IP non publiques
-(anti-SSRF : prive/loopback/link-local/reserve/multicast), connexion EPINGLEE
-sur l'IP validee (anti DNS-rebinding TOCTOU : httpx ne re-resout pas l'hote,
-le Host HTTP et le SNI TLS — verification du certificat comprise — restent le
-hostname d'origine), aucun redirect suivi, timeout 10 s, reponse tronquee a
-2000 chars avant retour au modele.
-"""
 import json
 import logging
 import re
@@ -61,12 +42,6 @@ def _trunc(args: dict, key: str, maxlen: int) -> Optional[str]:
 
 
 async def _resolve_public_ip(url: str) -> str:
-    """Resolution + validation anti-SSRF via safe_fetch.resolve_public_ip
-    (logique UNIQUE : https://, resolution DNS unique, rejet des IP non
-    publiques via is_global, IPv4 d'abord). Seule la couche de message change
-    ici : la FetchError de safe_fetch est retraduite en ActionError avec le
-    libelle « webhook » (contrat d'erreur renvoye au modele en tool_result
-    is_error)."""
     try:
         return await resolve_public_ip(url)
     except FetchError as exc:
@@ -136,15 +111,6 @@ async def _capture_lead(args: dict, bot: Bot, db: Optional[AsyncSession],
 
 async def _handoff(bot: Bot, db: Optional[AsyncSession],
                    conversation_id: Optional[str]) -> dict:
-    """Action IA handoff : la conversation passe en attente d'un conseiller.
-
-    La transition + notifications vivent dans routers/widget.py
-    (trigger_handoff, source unique partagee avec POST /widget/handoff) —
-    import paresseux : ce module n'importe jamais widget au chargement (pas
-    de cycle, widget -> ai_service -> action_executor). Meme session db que
-    le router : l'objet Conversation du router voit la mutation, et la
-    reponse /message portera status='human_requested' (polling widget).
-    """
     if db is None or conversation_id is None:
         raise ActionError("Mise en relation indisponible dans ce contexte")
     from src.models.conversation import Conversation
@@ -229,10 +195,6 @@ async def _create_ticket(action: dict, args: dict, bot: Bot,
 
 
 def _compact_slots(data: dict, tz: str) -> dict:
-    """Compacte la reponse Cal.com en liste de creneaux pour le modele.
-    Fonction PURE (testable sans reseau), parsing TOLERANT : v2
-    {"data": {date: [{"start": iso}, ...]}}, v1 {"slots": {...}}, entrees
-    dict ("start"/"time") ou chaines ISO nues ; entree illisible ignoree."""
     raw = data.get("data")
     if not isinstance(raw, dict):
         raw = data.get("slots")

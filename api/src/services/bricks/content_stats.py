@@ -1,8 +1,3 @@
-"""Briques Content tirées des relevés : âge et paliers des vidéos, heure d'une cible, chiffre d'une vidéo.
-
-Un déclencheur `Poll` ne connaît pas les paramètres des automatisations : il émet des événements à des points fixes
-(âges `AGES`, paliers `STEPS`, écarts `OFFSETS`) que `evaluate` compare aux paramètres.
-"""
 from __future__ import annotations
 
 from collections import defaultdict

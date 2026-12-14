@@ -16,7 +16,7 @@ import pytest
 from src.core.database import get_db
 from src.core.security import get_current_user
 from src.main import app
-from src.services import safe_fetch, tree_generator
+from src.services import safe_fetch
 from src.services.tree_generator import MOCK_TREE
 
 

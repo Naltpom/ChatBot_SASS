@@ -148,8 +148,8 @@ Dans cet ordre, à chaque appel, sans cache :
 6. **Pseudonymisation** (§4) puis **bornage** de la réponse.
 
 Les requêtes SQL réutilisent celles des routes existantes (agrégats `func.sum`, `_latest_stats_bulk`).
-Elles seront sorties de `routers/cm.py` vers un service partagé, pour qu'une règle d'accès ne
-puisse pas diverger entre l'app et l'assistant.
+`_latest_stats_bulk` est dans `services/cm_account_stats.py`, commun à l'app et à l'assistant, pour qu'une règle
+d'accès ne puisse pas diverger entre les deux.
 
 ## 2. Le lien avec l'assistant chapote.fr
 

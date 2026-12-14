@@ -1,24 +1,3 @@
-"""cm.chapote.fr : cloche du site (centre de notifications), notifications du navigateur (Web Push) et réglages
-des notifications d'une personne (les mêmes sur tous ses appareils, services/cm_notif_prefs.py).
-
-- `GET /api/cm/notifications` : les 50 dernières notifications (`muted` : type coupé partout pour ce compte ;
-  `state` : `open` | `resolved` | `expired`, `closed_at`) et le nombre de non lues ouvertes que la personne veut
-  voir (pastille) ; sans celles d'une plateforme que le client ne sait pas afficher (services/cm_clients.py), ni dans
-  la liste ni dans la pastille. Relue par la cloche : note la langue du client et, depuis le site, l'activité récente
-  (pas de téléphone pendant qu'on est sur le site).
-- `POST /api/cm/notifications/read {ids?}` : marque lues celles-ci (ou toutes, sans `ids`).
-- `GET /api/cm/notifications/settings[?endpoint=]` : tout ce que la page Notifications affiche (voir `_settings`).
-  `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (`device_id` rendu par
-  GET /api/cm/mobile/push, jamais le jeton de l'app) : marque « Cet appareil » dans la liste.
-- `PATCH /api/cm/notifications/settings[?endpoint=]` : change les réglages (voir `SettingsIn`) ; rend la même
-  chose que GET.
-- `GET /api/cm/web-push/key` : clé publique VAPID (null = Web Push désactivé sur le serveur).
-- `PUT /api/cm/web-push {subscription, prefs?, locale?}` : enregistre ce navigateur (ou le met à jour). `prefs` :
-  ancien réglage par navigateur (anciennes pages encore ouvertes), traduit en réglages de la personne (canal
-  navigateur). Rend `{enabled, prefs, id, receive}` (`receive` : « Recevoir ici »).
-- `DELETE /api/cm/web-push?endpoint=` : ce navigateur ne reçoit plus rien (aussi à la déconnexion du site).
-Les notifications sont écrites par services/cm_push.py (même texte que sur le téléphone).
-"""
 import re
 from typing import Literal, Optional
 
@@ -35,12 +14,12 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
 from src.services import cm_notif_catalog as catalog
 from src.services import auth_sessions, cm_clients, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 from src.services import cm_access, cm_features, memberships
+from src.services.cm_deps import capture_clients, get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -146,7 +125,7 @@ def browser_label(user_agent: Optional[str]) -> str:
 async def _accounts(db: AsyncSession, user: User) -> list:
     """Comptes que la personne voit (tous ses espaces), sur les plateformes que le client sait afficher :
     [(plateforme, compte)]."""
-    from src.services import cm_access, memberships
+    from src.services import cm_access
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
     for adapter in platforms.ALL:
@@ -159,14 +138,6 @@ async def _accounts(db: AsyncSession, user: User) -> list:
 
 
 async def _settings(db: AsyncSession, user: User, request: Request, endpoint: Optional[str]) -> dict:
-    """Réglages pour la page Notifications :
-    - `types` : les types que la personne peut recevoir avec ses comptes (catalogue, dans sa langue), chacun avec
-      `channels` {phone, web[, email]} → {on, locked} (email seulement quand il est proposé) ;
-    - `categories` : ordre et libellés des rubriques ;
-    - `accounts` : ses comptes, avec leur exception (`mode`, `off`) et les types que chacun peut produire ;
-    - `devices` : `phones` (app) et `browsers` (Web Push), « Recevoir ici » (`enabled`) et `current` ;
-    - `email` : son adresse ; `language` : réglage du profil et langue effective des notifications ;
-    - `web_push` : notifications du navigateur activées sur le serveur."""
     from src.services import cm_service as cm
     lang = "en" if lang_of(request.headers) == "en" else None
     levels = await catalog.levels(db)
@@ -248,10 +219,6 @@ class DeviceIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    """Seulement ce qui change :
-    - `prefs` : {type: {phone?, web?, email?}} (réglage général, pour tous les appareils) ;
-    - `accounts` : {"instagram:9": {mode, off} | null} (null ou mode « default » : comme le réglage général) ;
-    - `devices` : [{kind: phone|browser, id, enabled}] (« Recevoir ici »)."""
     prefs: Optional[dict[str, ChannelsIn]] = Field(None, max_length=50)
     accounts: Optional[dict[str, Optional[AccountIn]]] = Field(None, max_length=500)
     devices: Optional[list[DeviceIn]] = Field(None, max_length=200)

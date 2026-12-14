@@ -1,11 +1,3 @@
-"""Écritures de Community sur un commentaire par une automatisation : étiqueter, retirer une étiquette, changer le
-statut. Le sujet est le commentaire du déclencheur (`trigger.comment.id`), relu dans le tiroir de l'exécution.
-
-- droit « edit » retiré sur le compte du commentaire : `access_removed` ;
-- étiqueter, retirer : porte des étiquettes fermée pour le tiroir du commentaire : `flags_off` ; poses en source
-  « rule » (`cm_flags.set_flags`, `cm_flags.remove_flag`) ; changer le statut : `cm_inbox_actions.perform`, au nom de
-  la règle (via « chain:<règle> »). L'essai rend les mêmes refus sans rien écrire, hors la mise à jour des étiquettes
-  système que peut valider la lecture du catalogue (`cm_flags.ensure_system_flags`)."""
 from __future__ import annotations
 
 from typing import Optional
@@ -70,10 +62,6 @@ async def _poses(ctx: b.RunContext, c: CmComment, keys: list[str]) -> dict[str, 
 
 
 async def _flag_plan(ctx: b.RunContext, params: dict) -> tuple[Optional[CmComment], dict, Optional[b.Outcome]]:
-    """(commentaire, arguments de `cm_flags.set_flags`, refus), sans rien écrire. Étiquettes du tiroir réservées à
-    d'autres comptes : écartées (toutes : `not_supported`). Toutes les autres déjà posées, ou retirées par une personne
-    (jamais reposées) : `already_present`, ou `removed` si l'une est une pierre tombale ; seules les autres sont posées
-    (une pose d'une autre règle garde son client)."""
     c, refused = await _writable(ctx, flags=True)
     if refused is not None:
         return c, {}, refused

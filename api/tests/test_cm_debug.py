@@ -8,7 +8,7 @@ from test_tiktok import Client, _user
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_debug_records_bad_state_and_lists_accounts(pg_session, cmenv, monkeypatch):
-    monkeypatch.setattr("src.routers.cm._require_ig", lambda: None)
+    monkeypatch.setattr("src.routers.cm_instagram._require_ig", lambda: None)
     u = await _user(pg_session, "a@t.dev")
     await _ig_api(pg_session, u)
     await pg_session.commit()
@@ -30,7 +30,6 @@ async def test_reattach_duplicate_reconnection_into_original_row(pg_session, cme
     """Reconnecté par erreur en double chez son propriétaire : la ligne d'origine reprend jetons et planning ; jamais
     la ligne d'une autre personne."""
     from datetime import timedelta
-    from sqlalchemy import select
     from src.core.time import utcnow
     from src.models.cm import CmPost, CmTarget, InstagramAccount
     from src.services.crypto import encrypt_secret

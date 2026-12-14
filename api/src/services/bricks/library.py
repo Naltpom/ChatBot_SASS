@@ -1,10 +1,3 @@
-"""Briques de la bibliothèque : déclencheur `library.asset.added`, nouvelle vidéo d'un dossier Drive relié, lu dans
-`cm_events` (émis par la relecture du dossier, jamais au premier relevé), et source de choix `library_sources`.
-
-Seule une vidéo ordinaire déclenche (`CmAsset.kind` vide) : une vidéo décrite par `infos.json` comme déjà publiée,
-programmée par l'outil, en réserve ou en attente de l'outil ne doit pas être publiée une 2ᵉ fois par une règle. Le
-dossier d'archives d'un Drive (`CmDriveLink.source_id`) n'en est jamais une source : il reçoit chaque vidéo publiée
-avant son `infos.json`, et elle serait republiée."""
 from __future__ import annotations
 
 from sqlalchemy import exists, select

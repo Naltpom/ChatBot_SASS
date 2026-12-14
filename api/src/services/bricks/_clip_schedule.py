@@ -1,19 +1,3 @@
-"""Exécution de `clip.clip.schedule` : un clip rendu de Clip Maker programmé dans le planning de cm, une publication
-par clip (référence `proto-cut/<projet>/<clip>`, celle de « Programmer les clips »), une cible par compte choisi au
-prochain créneau de clips libre (`protocut.autoschedule.free_slots`, mêmes règles que la programmation automatique).
-
-- Clip : l'élément d'une sortie `clips` de `clip.job.wait` (`{job_id, clip_id, …}`), projet de la personne de la règle
-  et clip rendu, sinon skipped `not_found`.
-- Déjà programmé (même référence, à la main ou étape rejouée) : ok `state: already`, rien de créé ; une publication
-  plus ancienne que le clip est celle d'un clip précédent du même numéro : failed avec le message de Clip Maker.
-- Textes : `caption` de l'étape s'il est donné, sinon `clip.texts`, sinon titre, légende et hashtags de la sélection
-  (`publish_kit.clean_texts`) ; jamais d'appel de Claude. Couverture `cover.jpg` du clip si elle existe.
-- TikTok en brouillon (`unattended_options` de l'adaptateur) ; les autres plateformes publient au créneau.
-- Création par `cm_post_create.create_video_post(launch=False)` dans une session à part : elle commite ou annule sa
-  transaction, ce qui expirerait les objets du moteur. Refus : limite par 24 h `quota`, espace ou compte
-  `access_removed` (skipped), sinon failed avec le message du service (stockage plein compris).
-
-Les heures de la plage (`from`, `to`) sont celles de Paris."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -23,7 +7,7 @@ from typing import Any, Optional, Union
 from src.core.database import AsyncSessionLocal
 from src.models.cm import CmPost
 from src.models.user import User
-from src.protocut import autoschedule, publications, publish_kit, store
+from src.clip import autoschedule, publications, publish_kit, store
 from src.services import cm_bricks as b
 # content_publish avant cm_post_create : importé en premier, cm_post_create ouvre le cycle existant
 # cm_post_create → cm_jobs → cm_chain_engine → cm_post_receive → cm_post_create et s'arrête à moitié chargé.

@@ -15,7 +15,7 @@ import {
   type KeywordSend, type RefKey, type RefKind,
 } from '../api'
 import type { Platform } from '../core/types.ts'
-import { getFlags, type Flag } from '../api/etiquettes'
+import { getFlags, type Flag } from '../api/flags'
 import { byVideo, CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
 import { keywordStateText } from './keyword-text'

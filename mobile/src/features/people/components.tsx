@@ -18,7 +18,7 @@ import {
 import {
   getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole, startOAuthInGroup,
   type ManagedGroup, type SharePerson, type Share,
-} from '../../lib/api-partage'
+} from '../../lib/api-sharing'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
 import { useChangedOrMount } from '../../lib/hooks'

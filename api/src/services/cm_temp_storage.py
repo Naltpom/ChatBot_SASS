@@ -1,20 +1,3 @@
-"""Zone temporaire des vidéos des comptes provisoires (parcours d'inscription, services/cm_provisional.py).
-
-- Où : `<CM_MEDIA_DIR>/parcours/`, dans le même volume privé que les vidéos programmées (jamais servi par nginx,
-  jamais sous UPLOAD_DIR). Fichiers en 0600, dossier en 0700.
-- Place : CM_TEMP_POOL_GB pour TOUS les comptes provisoires ensemble (réservée à la création de la publication,
-  avant l'envoi des octets, sous un verrou Postgres : deux départs simultanés ne dépassent jamais la place).
-  Zone pleine : refus poli (507), la personne peut réessayer plus tard. Pour qu'une seule personne ne bloque pas
-  les parcours de tous : une même adresse IP ne réserve pas plus de `ip_share()` (le quart de la zone, une vidéo
-  au moins), et un envoi arrêté (vidéo pas entière, aucun morceau depuis STALE_AFTER) rend sa place (publication
-  annulée).
-- Une seule vidéo par compte provisoire, avec les limites habituelles (CM_MAX_UPLOAD_MB) ; en choisir une autre
-  remplace la précédente.
-- La vidéo est une `CmPost` ordinaire dont `media_path` est dans la zone : l'envoi par morceaux
-  (PUT /api/cm/posts/{id}/parts/{n}) et la vérification du format (submit) sont ceux de toutes les publications.
-- Finalisation : `move_to_media` sort la vidéo de la zone (vers CM_MEDIA_DIR, même volume : simple renommage) ;
-  le rangement dans le Drive suit (cm_archive). Expiration : `discard`. Fichiers orphelins : `purge_orphans`.
-"""
 from __future__ import annotations
 
 import logging

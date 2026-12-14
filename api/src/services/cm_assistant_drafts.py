@@ -1,17 +1,3 @@
-"""Assistant Chapote CM : préparer une publication en discutant (brouillons, jamais de publication directe).
-
-Outils (appelés par cm_assistant.run_tool, mêmes contrôles que les outils de lecture : jeton, accord IA,
-périmètre, permissions du compte, choix de l'utilisateur) :
-- library_search : vidéos de la bibliothèque (dossiers Drive reliés ou partagés avec Chapote) par nom,
-  dossier ou légende ; recherche plein texte sans accents (pas besoin d'embeddings pour des noms de fichiers) ;
-- suggest_slots : créneaux libres par compte (planning, une heure d'écart, 15 minutes d'avance) classés par
-  les meilleures heures de publication du compte ;
-- account_style : style des dernières publications d'un compte (longueur de légende, hashtags, réglages) ;
-- create_draft : crée (ou met à jour) le brouillon « à valider » de la vidéo et renvoie deux liens construits
-  par le serveur : « Lancer la programmation » (signé, lié au brouillon et à l'utilisateur, invalide si le
-  brouillon change) et « Ouvrir le brouillon ». L'IA ne fait que relayer ces liens : un lien abîmé ne fait rien.
-Créer un brouillon demande « Peut publier » sur chaque compte et les permissions planning du compte.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -224,7 +210,7 @@ async def _account_tenant(db, ref) -> tuple[Optional[int], Optional[int]]:
 
 def _clean_options(platform: str, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:
     o = {k: v for k, v in (o or {}).items() if v is not None}
-    # Plateforme inconnue : forme Instagram (ancienne branche « sinon », défaut de PlatformAdapter), comme avant.
+    # Plateforme inconnue : forme Instagram (défaut de PlatformAdapter).
     adapter = platforms.find(platform) or platforms.get("instagram")
     return adapter.assistant_draft_options(o, kids, ai)
 

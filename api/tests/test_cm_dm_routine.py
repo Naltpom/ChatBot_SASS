@@ -173,7 +173,7 @@ async def test_dm_lookup_errors(pg_session, cmenv, graph, monkeypatch):
         base = f"/api/cm/inbox/dm/lookup?account_id={acc.id}&user_id=555"
         assert (await h.get(base + "&platform=facebook")).status_code == 400
         assert (await h.get(base + "&platform=facebook")).json()["detail"]["code"] == "platform_unsupported"
-        assert (await h.get(f"/api/cm/inbox/dm/lookup?account_id=999999&user_id=555")).status_code == 404
+        assert (await h.get("/api/cm/inbox/dm/lookup?account_id=999999&user_id=555")).status_code == 404
         assert (await h.get(f"/api/cm/inbox/dm/lookup?account_id={acc.id}")).status_code == 422          # user_id manquant
         assert (await c.as_(other).get(base)).status_code == 404                                         # pas son compte
         r = await c.as_(u).get(f"/api/cm/inbox/dm/lookup?account_id={routine.id}&user_id=555")

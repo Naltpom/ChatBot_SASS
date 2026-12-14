@@ -1,14 +1,3 @@
-"""Multi-tenant : User (personne) <-> Organization (client SaaS) via Membership.
-
-Une personne peut appartenir a PLUSIEURS organisations. Une organisation est
-toujours une equipe (la notion de type « perso » a disparu : un bot perso
-appartient directement a un user via Bot.owner_user_id, sans org).
-Roles : admin (tout gerer) / member (permissions fines PAR BOT : copy, test,
-appearance, context, security, inbox). Les superadmins (staff) voient tout.
-
-Invitation : membre invite par email sans compte existant -> rejoint
-automatiquement l'organisation a la creation de son compte.
-"""
 import math
 from datetime import date, datetime
 from typing import Annotated, Any
@@ -142,11 +131,6 @@ class Invitation(Base):
 
 
 class WebAuthnCredential(Base):
-    """Passkey (clé WebAuthn) enregistrée par un user — 2nd facteur / sans mdp.
-
-    Stocke l'identifiant public de la credential et sa clé publique COSE
-    (base64url), plus le compteur anti-rejeu (sign_count). Aucun secret : la
-    clé privée ne quitte jamais l'authenticator (Face ID / clé physique…)."""
     __tablename__ = "webauthn_credentials"
 
     id = Column(Integer, primary_key=True)
@@ -280,17 +264,6 @@ class UserOut(BaseModel):
     birth_date: date | None = None
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
-
-
-class BillingGroupingUpdate(BaseModel):
-    """Payload de mutation du format de facture (spec §4.2)."""
-    grouping: str = Field(pattern="^(per_bot|total|per_org)$")
-
-
-class TokenOut(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: UserOut
 
 
 class UserApp(Base):

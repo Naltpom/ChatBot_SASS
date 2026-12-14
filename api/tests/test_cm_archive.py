@@ -245,10 +245,10 @@ async def _post(h, ig, data, ref, title="Clair de lune", when=None, **extra):
 def test_statut_mapping():
     def t(s):
         return CmTarget(status=s)
-    assert cm_archive.post_statut([t("SCHEDULED"), t("PUBLISHED")]) == "prete"
-    assert cm_archive.post_statut([t("PUBLISHED"), t("CANCELLED")]) == "publiee"
-    assert cm_archive.post_statut([t("FAILED"), t("PUBLISHED")]) == "ratee"
-    assert cm_archive.post_statut([t("CANCELLED")]) == "annulee"
+    assert cm_archive.post_status([t("SCHEDULED"), t("PUBLISHED")]) == "prete"
+    assert cm_archive.post_status([t("PUBLISHED"), t("CANCELLED")]) == "publiee"
+    assert cm_archive.post_status([t("FAILED"), t("PUBLISHED")]) == "ratee"
+    assert cm_archive.post_status([t("CANCELLED")]) == "annulee"
     assert cm_archive.clean_name("A/B: c?") == "A B c"
 
 
@@ -441,7 +441,7 @@ async def test_connect_drive(pg_session, cmenv, wdrive, tiktok, monkeypatch):
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(u)
-        assert (await h.get("/api/cm/drive/archive")).json()["connected"] is False
+        assert (await pg_session.execute(select(CmDriveLink))).scalars().all() == []
         start = (await h.post("/api/cm/drive/oauth/start", json={})).json()["authorize_url"]
         assert "drive.file" in start and "drive-client" in start
         state = parse_qs(start.split("?", 1)[1])["state"][0]
@@ -460,7 +460,7 @@ async def test_connect_drive(pg_session, cmenv, wdrive, tiktok, monkeypatch):
         state2 = parse_qs(start2.split("?", 1)[1])["state"][0]
         assert (await h.post("/api/cm/drive/oauth/exchange", json={"code": "bad", "state": state2})).status_code == 400
         # Déconnexion : révocation chez Google et jeton supprimé de la base.
-        assert (await h.delete("/api/cm/drive/archive")).json()["connected"] is False
+        assert (await h.delete(f"/api/cm/drive/storages/{link.id}")).status_code == 200
         assert wdrive.revoked == ["1//refresh"]
         assert (await pg_session.execute(select(CmDriveLink))).scalars().all() == []
 
@@ -487,7 +487,6 @@ async def test_drive_token_refresh_and_revoked_access(pg_session, cmenv, wdrive,
         assert post.archive_state == "error" and "reconnectez" in post.archive["error"]
         await pg_session.refresh(link)
         assert link.revoked_at is not None and link.refresh_token_enc == ""
-        assert (await h.get("/api/cm/drive/archive")).json()["connected"] is False
 
 
 @pytest.mark.real_db

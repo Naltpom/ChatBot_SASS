@@ -1,39 +1,3 @@
-"""Purge des comptes e-mail jamais confirmés de la liste d'attente de cm, au ménage horaire (cm_jobs.housekeeping),
-juste avant `account_purge.purge_due`.
-
-Un compte n'est purgé que si tout est vrai (`eligible_sql`, puis `still_waiting` sur le compte verrouillé) :
-- cm en bêta privée (`cm_launch.available()` faux) et pas en maintenance ;
-- inscrit depuis cm (`signup_app`), par e-mail et mot de passe (`auth_source` « local »), adresse jamais confirmée
-  (`cm_launch.email_confirmed`), actif (`is_active`), ni fermé (`deletion_requested_at`), ni accès donné (`cm_access`),
-  ni accès bêta donné un jour par un admin, même retiré depuis (`cm_waitlist.invited_at`) ;
-- une seule adhésion : cm, en liste d'attente, rôle « member » ; ni staff de cm, ni admin d'une app, ni superadmin,
-  ni propriétaire de la plateforme ; `cm_launch.access_for` rend la liste d'attente (pas invité par un partage) ;
-- une ligne `cm_waitlist` dont l'échéance de confirmation (`cm_launch.confirm_deadline_sql`) est passée : un compte
-  sans ligne n'est jamais purgé ;
-- prévenu : questionnaire commencé (`step` ≥ 1), rappel de `confirm_reminders_due` envoyé il y a
-  `CONFIRM_REMIND_BEFORE` au moins ; questionnaire pas commencé (`step` 0), sans rappel ;
-- rien qui montre un usage réel ou une attente : équipe possédée ou rejointe, invitation dans une équipe, bot,
-  commande ou abonnement music (par compte ou par adresse), abonnement chapote.fr, client Stripe, compte réseau cm
-  (possédé ou connecté) ou transfert en attente vers son adresse, publication cm, groupe, Google Drive relié, compte
-  provisoire de parcours, clé d'accès (passkey) ou empreinte de l'app, double authentification, identité Apple ou
-  Google reliée, avis envoyé depuis l'app, exception de fonctionnalité (app ou mcp) posée par un admin, « MCP
-  disponible » éteint par un admin (l'activation d'un compte l'allume d'office : une ligne allumée ne compte pas),
-  extension WordPress ou client MCP reliés.
-
-Chaque compte retenu est fermé comme par « Supprimer mon compte » (`account_deletion.close_account`, sans e-mail),
-relu (un accès donné ou une confirmation pendant la fermeture le rouvre), puis purgé tout de suite par
-`account_purge.purge_user` (verrou, cascades). Une purge en échec laisse le compte fermé : `account_purge.purge_due`,
-qui suit dans le même ménage, le reprend, puis chaque heure, avec son alerte de repli. BATCH comptes au plus par
-passage, dans la limite du budget donné par le ménage. Aucun e-mail dans le cas normal ; journal sans adresse.
-
-Rappel (`confirm_reminders_due`, tâche de chaque minute de cm_jobs.waitlist_reminders) : « ton compte et ta place
-seront supprimés », une fois, aux comptes qui ont commencé le questionnaire et que cette purge supprimera.
-
-« Retirer » depuis /admin/beta (`remove`) : mêmes règles sans les conditions propres aux inscriptions e-mail jamais
-confirmées (inscrit depuis cm, par e-mail, adresse jamais confirmée, échéance passée, prévenu) et sans l'exclusion
-de l'identité Apple (un compte créé par Apple en a toujours une). Le compte est fermé comme par « Supprimer mon
-compte », sans e-mail, et `account_purge.purge_due` le purge au ménage suivant.
-"""
 from __future__ import annotations
 
 import logging
@@ -83,10 +47,6 @@ def _same_email(column) -> ColumnElement[bool]:
 
 
 def _activity_sql(apple: bool = True) -> list[ColumnElement[bool]]:
-    """Données qui montrent un usage réel du compte, chacune excluant la purge (sous-requêtes corrélées à users).
-    Une sous-requête par colonne, sans OR : Postgres en fait des anti-jointures, par l'index de la colonne ou par
-    hachage sur l'adresse en minuscules, au lieu de relire chaque table pour chaque compte. `apple` faux : l'identité
-    Apple reliée n'en fait pas partie."""
     uid = User.id
     by_user = [
         Organization.owner_user_id, Membership.user_id, Bot.owner_user_id, MusicOrder.user_id,
@@ -265,11 +225,6 @@ async def purge_due(db: AsyncSession, budget: float = PASS_BUDGET_SECONDS) -> in
 
 
 async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Rappel unique « ton compte et ta place seront supprimés », à partir de deux jours avant l'échéance de
-    confirmation, aux comptes qui ont commencé le questionnaire (`step` ≥ 1) et que cette purge supprimera : mêmes
-    règles (`rules_sql` puis `still_waiting`) évaluées deux jours plus tard. Une échéance passée sans rappel en reçoit
-    un aussi : la purge attend CONFIRM_REMIND_BEFORE après lui. Lien de confirmation vers cm, dans la langue de la
-    ligne. Rend le nombre d'envois."""
     if launch.available() or settings.CM_APP_MAINTENANCE:
         return 0
     now = now or utcnow()

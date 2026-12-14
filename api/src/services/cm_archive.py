@@ -1,29 +1,3 @@
-"""cm.chapote.fr : archivage des publications dans le Drive de l'espace : celles de l'outil (ref « compte/id »),
-et celles envoyées sans référence une fois publiées (`adopt`).
-
-Arborescence :
-  <compte>/<AAAA-MM>/<AAAA-MM-JJ HHhMM — Titre>/  « Titre.<ext> » (vidéo, image, story ou son : mp4, mov, jpg, png,
-                                                  webp, mp3, m4a), diapos d'un carrousel « Titre — 01.<ext> »…,
-                                                  « Titre.txt » (légende), couverture.jpg, infos.json
-  contes/<KHM-NNN — Titre>/                       « Titre — partie N.mp4 » (…txt, couverture — partie N.jpg), infos.json « parties »
-
-`archive.video_stale` : vidéo du post remplacée après son rangement, renvoyée au passage suivant (contenu du
-fichier de cm remplacé ; fichier de quelqu'un d'autre gardé, nouvelle vidéo rangée sous « Titre — nouvelle
-version.<ext> »).
-`archive.video_id` est le fichier principal, quelle que soit sa nature ; `archive.items` les diapos dans l'ordre,
-[{id, ours, bytes}] (`ours` : créé par cm, donc compté dans le stockage et supprimable par la conservation). Une
-publication texte, sondage, texte long ou fil n'a que sa légende et infos.json.
-
-Où écrire, dans l'ordre :
-  1. le dossier du compte déjà relié à cm (nom du dossier = <compte>), si le robot peut y déposer des fichiers
-     (`CmSource.can_upload`, essai réel : Google le refuse en général à un compte de service hors Drive partagé) ;
-  2. sinon le Drive connecté par l'utilisateur (`CmDriveLink`, droit « drive.file » : cm ne voit que ce qu'il crée),
-     dans « cm.chapote.fr (archives) » / <compte> / … ; ce dossier est partagé en lecture avec le robot et relié
-     à la bibliothèque, ce qui permet aussi de relire le fichier pour une nouvelle tentative.
-
-infos.json est réécrit à chaque changement de statut d'une cible (liens compris). Ces dossiers ne donnent jamais
-de brouillon « à valider » (infos.json porte compte + id : voir cm_library.classify). Aucun jeton n'est loggé.
-"""
 import asyncio
 import hashlib
 import json
@@ -330,7 +304,7 @@ def archive_ref(post: CmPost) -> str:
     return f"{(post.archive or {}).get('compte') or 'Chapote'}/post-{post.id}"
 
 
-async def _compte_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> str:
+async def _account_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> str:
     """Dossier de compte d'une publication sans référence : celui des publications à référence qui visent un
     même compte (ex. « ghost-hands » pour @ghosthands.music), sinon le nom du compte de la première cible."""
     accs = {(t.platform, t.account_id) for t in targets}
@@ -382,12 +356,6 @@ def _unarchived(post: CmPost) -> bool:
 
 
 async def adopt(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> bool:
-    """Publication dont les fichiers sont encore sur le serveur sans être en attente d'archivage : archivée dans
-    le Drive de l'espace, pour rester téléchargeable une fois effacée du serveur. Sans référence (app, API sans
-    `ref`) : une fois publiée, dans le dossier de compte retenu par `_compte_for`. Avec référence (image, carrousel,
-    story, son : pas mis en attente à leur création) : dès qu'une cible n'est pas annulée, jamais pour une vidéo de
-    la bibliothèque (déjà dans le Drive). Seulement si l'espace a un Drive d'archivage. True : mise en attente
-    d'archivage (fichiers gardés 7 j au plus)."""
     if post.archive_state or post.status in (POST_CANCELLED, POST_RECEIVING) or not _has_files(post):
         return False
     if post.ref:
@@ -399,7 +367,7 @@ async def adopt(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> bool
         return False
     a = dict(post.archive or {})
     if not post.ref:
-        a["compte"] = await _compte_for(db, post, targets)
+        a["compte"] = await _account_for(db, post, targets)
     a["kept_since"] = utcnow().isoformat() + "Z"
     post.archive, post.archive_state, post.archive_synced_at = a, "pending", None
     return True
@@ -412,15 +380,15 @@ def _local(dt):
 T_STATUT = {T_PUBLISHED: "publiee", T_INBOX: "publiee", T_FAILED: "ratee", T_CANCELLED: "annulee"}
 
 
-def _target_statut(t: CmTarget) -> str:
+def _target_status(t: CmTarget) -> str:
     return T_STATUT.get(t.status) or ("en_cours" if t.status in ("DISPATCHING", "PUBLISHING", "ROUTINE_CLAIMED") else "prete")
 
 
-def post_statut(targets: list[CmTarget]) -> str:
+def post_status(targets: list[CmTarget]) -> str:
     live = [t for t in targets if t.status != T_CANCELLED]
     if not live:
         return "annulee"
-    st = [_target_statut(t) for t in live]
+    st = [_target_status(t) for t in live]
     if all(s == "publiee" for s in st):
         return "publiee"
     if "ratee" in st and not {"prete", "en_cours"} & set(st):
@@ -436,10 +404,10 @@ def entry(post: CmPost, targets: list[CmTarget]) -> dict:
     published = [t.published_at for t in targets if t.published_at]
     plats: dict = {}
     for t in sorted(targets, key=lambda x: (x.status != T_CANCELLED, x.id)):
-        plats[t.platform] = {"statut": _target_statut(t), "url": t.url,
+        plats[t.platform] = {"statut": _target_status(t), "url": t.url,
                              "publie_le": _local(t.published_at).isoformat() if t.published_at else None}
     return {"compte": compte, "id": rid, "titre": post.title,
-            "heure": _local(first).isoformat() if first else None, "statut": post_statut(targets),
+            "heure": _local(first).isoformat() if first else None, "statut": post_status(targets),
             "publie_le": _local(max(published)).isoformat() if published else None, "plateformes": plats,
             "droits": post.rights, "droits_note": post.rights_note}
 
@@ -462,12 +430,6 @@ def _layout(post: CmPost, targets: list[CmTarget]) -> tuple[list[str], str, Opti
 
 
 class _Dest:
-    """Où et comment écrire. `via` :
-    - robot  : le robot dépose tout lui-même dans le dossier du compte (Drive partagé) ;
-    - mixte  : dossier du compte relié à cm (le robot y est Éditeur) mais le robot ne peut pas déposer de fichier :
-               le robot crée les dossiers, les fichiers sont déposés avec la connexion Drive de l'utilisateur dans
-               un dossier d'envoi, puis le robot les range à leur place ;
-    - oauth  : pas de dossier du compte : tout dans le dossier d'archives créé par cm (<racine>/<compte>/…)."""
     def __init__(self, via, base, prefix, user=None, robot=None, staging_parent=None):
         self.via, self.base, self.prefix = via, base, prefix
         self.user, self.robot, self.staging_parent = user, robot, staging_parent

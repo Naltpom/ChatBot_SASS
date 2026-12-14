@@ -4,8 +4,8 @@ Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événe
 [PROTO_CUT.md](PROTO_CUT.md) (projets, « Projets lancés par une automatisation », « Événements des projets »). Code :
 `api/src/services/bricks/clip.py` (déclarations), `api/src/services/bricks/_clip_start.py` (lancer),
 `api/src/services/bricks/_clip_wait.py` (attendre), `api/src/services/bricks/_clip_schedule.py` (programmer),
-`api/src/services/bricks/clip_templates.py` (modèle), `api/src/protocut/jobs.py` (démarrage d'un projet, empreinte,
-tiroir), `api/src/protocut/notify.py` (événements `clip.job.*`), `api/src/services/cm_chain_hooks.py` (mode signé
+`api/src/services/bricks/clip_templates.py` (modèle), `api/src/clip/jobs.py` (démarrage d'un projet, empreinte,
+tiroir), `api/src/clip/notify.py` (événements `clip.job.*`), `api/src/services/cm_chain_hooks.py` (mode signé
 exigé), `api/src/services/cm_bricks.py` (`Reason.CLIP_BLOCKED`) ; textes des raisons : `shared/cm-core/chain.ts`.
 
 ## 1. Disponibilité
@@ -42,7 +42,7 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
    sienne ;
 4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : `failed url_refused:<not_public|
    unresolvable|…>`, réservation retirée (`cm_events.withdraw`) ;
-5. `protocut.jobs.start` : projet de la personne de la règle, options des réglages de Clip Maker avec `review`,
+5. `clip.jobs.start` : projet de la personne de la règle, options des réglages de Clip Maker avec `review`,
    `clips` et `instructions`, bloc `chain = {rule_id, run_id, org_id, ref}` (`org_id` = tiroir de la règle : null
    pour le sien, -P pour celui de la personne P) ; une erreur retire la réservation si aucun projet n'a été créé.
 
@@ -114,7 +114,7 @@ Seuls les comptes sont à compléter. Le modèle lance Clip Maker : son webhook 
 ## 6. Déclencheurs
 
 `clip.job.review` (moments à valider), `clip.job.done` (clips prêts), `clip.job.blocked` (projet bloqué) : source
-`Outbox`, lignes de cm_events écrites par `protocut.notify` une fois par passage d'un projet (PROTO_CUT.md,
+`Outbox`, lignes de cm_events écrites par `clip.notify` une fois par passage d'un projet (PROTO_CUT.md,
 « Événements des projets »). Un événement ne vaut que dans son tiroir, toujours celui d'une personne comme les
 règles : la personne P du tiroir de l'automatisation qui a lancé le projet (`chain.org_id` = -P), sinon celle du
 tiroir de sa programmation automatique (-N, ou le propriétaire d'une équipe), sinon la personne propriétaire.

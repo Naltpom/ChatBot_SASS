@@ -1,19 +1,3 @@
-"""Client Google Drive du « robot » de Chapote CM (compte de service Google).
-
-Le robot n'a accès à RIEN par défaut : il voit seulement les dossiers que les utilisateurs
-lui partagent (comme à un collaborateur), avec le rôle choisi (Lecteur ou Éditeur). Aucune
-autorisation OAuth utilisateur, donc aucun accès au reste de leur Drive.
-
-- Jeton : JWT signé RS256 avec la clé du compte de service, échangé sur
-  oauth2.googleapis.com/token (grant jwt-bearer), valable 1 h, gardé en mémoire.
-- API Drive v3 : files.get, files.list (q « '<dossier>' in parents »), alt=media,
-  supportsAllDrives / includeItemsFromAllDrives (Drives partagés Workspace).
-- Un compte de service n'a pas d'espace de stockage : il lit tout ce qu'on lui partage, mais
-  ne peut CRÉER de fichier que dans un Drive partagé. Déplacer un fichier existant (rangement
-  dans « Publié ») demande le rôle Éditeur.
-
-Aucun jeton ni lien de téléchargement n'est loggé.
-"""
 import asyncio
 import base64
 import json

@@ -129,7 +129,7 @@ async def test_request_emails_in_each_recipient_language(pg_session, cmenv, tikt
     other = await _user(pg_session, "other@t.dev")
     me = await _user(pg_session, "me@t.dev")
     org = await _org(pg_session, boss, (other, "admin"))
-    acc = await _account(pg_session, org=org, by=boss, open_id="oid-1")
+    await _account(pg_session, org=org, by=boss, open_id="oid-1")
     pg_session.add_all([CmProfile(user_id=boss.id, language="en"), CmProfile(user_id=other.id, language="fr"),
                         CmProfile(user_id=me.id, language="en")])
     await pg_session.commit()

@@ -1,10 +1,3 @@
-"""Helpers partages des routers bots/inbox/kb : acces & permissions par bot,
-masquage des champs sensibles, et validation metier des champs riches
-(actions IA, serveurs MCP, triggers proactifs).
-
-Extrait de routers/bots.py pour casser le couplage : inbox.py et kb.py
-importent les helpers d'acces depuis ce module (et non plus depuis bots.py).
-Ce module ne doit JAMAIS importer routers.bots (cycle)."""
 import logging
 import re
 import zoneinfo
@@ -75,10 +68,6 @@ def _check_bot_perm(user: User, membership: "Membership | None", bot: Bot, perm:
 
 
 def _mask_bot_out(out: BotOut, user: User, membership: "Membership | None", bot: Bot) -> BotOut:
-    """Champs sensibles en LECTURE : handoff_webhook_url (un webhook entrant
-    Slack/Teams est un credential) n'est renvoyee qu'aux ayants droit de la
-    perm 'context' — la meme que pour l'ecrire (FIELD_PERMS). Les autres
-    members gardent le flag handoff_webhook_set (pose par from_bot)."""
     if user.is_superadmin or membership is None or membership.role == "admin":
         return out
     if "context" not in _member_perms(membership, bot):
@@ -87,11 +76,6 @@ def _mask_bot_out(out: BotOut, user: User, membership: "Membership | None", bot:
 
 
 def attach_week_stats(out: BotOut, bot_id: int, week: dict[int, dict]) -> BotOut:
-    """Recopie les compteurs hebdomadaires (msgs_7d / visitors_7d) issus de
-    usage_service.bots_week_stats* dans un BotOut de carte. Source unique du
-    mapping (utilise par les endpoints de liste de bots.py ; exposé pour
-    admin.py qui sert la meme structure). 0 par defaut si le bot n'a aucune
-    activite sur la fenetre."""
     stats = week.get(bot_id) or {}
     out.msgs_7d = stats.get("msgs_7d", 0)
     out.visitors_7d = stats.get("visitors_7d", 0)
@@ -236,11 +220,6 @@ def _project_action(action: dict) -> dict:
 
 
 def _merge_action_secrets(existing: list, incoming: list) -> list:
-    """Semantique des secrets (par type, table _ACTION_SECRET_KEYS) : envoyer
-    la cle en clair pour la (re)poser, l'omettre (ou None) pour conserver
-    celle deja stockee (chiffree) sous le MEME name (renommage sans ressaisie
-    = secret perdu, voulu). Chaque action est reconstruite via _project_action :
-    la cle chiffree n'est posable QUE par encrypt_secret() ou heritee."""
     by_name = {a.get("name"): a for a in (existing or [])}
     out = []
     for action in incoming:
@@ -313,15 +292,6 @@ def _check_triggers(triggers: Any) -> None:
 
 
 def _merge_mcp_secrets(existing: list, incoming: list) -> list:
-    """Projection stricte {name, url} + auth_token_encrypted : pose via
-    encrypt_secret(auth_token) si fourni, sinon herite de l'existant par NOM
-    et UNIQUEMENT a URL inchangee. Divergence voulue avec _merge_action_secrets :
-    un Bearer est un credential brut ENVOYE au serveur (contrairement au secret
-    HMAC webhook, jamais transmis) — sans ce verrou, un member 'context'
-    pourrait repointer l'URL vers un hote a lui et exfiltrer le jeton
-    write-only. Changer l'URL = ressaisir le jeton (le renommage l'invalide
-    deja, meme regle). Un auth_token_encrypted pose par le client est JETE
-    (meme raison que _project_action : seul encrypt_secret pose la cle)."""
     by_name = {s.get("name"): s for s in (existing or [])}
     out = []
     for server in incoming:

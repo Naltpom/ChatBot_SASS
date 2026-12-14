@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from src.core.config import settings
-from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token, require_superadmin
+from src.core.security import create_dashboard_token, require_superadmin
 
 from test_auth_sessions import (  # noqa: F401  (fixtures)
     _browser, _claims, _login, _login_2fa, _request_with, _totp_user, db_app, mails,

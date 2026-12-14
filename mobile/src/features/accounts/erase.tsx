@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { PLATFORM_LABEL } from '../../lib/api'
-import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../../lib/api-comptes'
+import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../../lib/api-accounts'
 import { t } from '../../lib/i18n'
 import { Button, Field, Icon, Label, Msg, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'

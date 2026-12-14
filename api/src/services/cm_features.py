@@ -1,41 +1,3 @@
-"""Fonctionnalités par utilisateur (Administration → Utilisateurs).
-
-Une seule question pour tout le code : `has(db, user, key)` — cette personne a-t-elle cette fonctionnalité ?
-Ordre de décision (aucune variable du serveur : tout se règle dans l'administration) :
-1. exception de la personne (`cm_user_features`, source « user ») ;
-2. réglage global « désactivée » (`cm_feature_defaults`, source « default ») : un plan ne rouvre pas une coupure ;
-3. plan de la personne, pour les clés `brick.*` seulement (`cm_user_plans`, source « plan ») : permise si le plan la
-   cite, fermée sinon ;
-4. réglage global « activée » (source « default ») ;
-5. règle automatique du registre (source « auto ») : équipe Chapote, superadmins…
-
-Chaque fonctionnalité appartient à une app (`app` : content, community, clip, chain) et a une nature (`kind`) :
-`access` ouvre l'app elle-même, `feature` règle une fonction à l'intérieur. Les natures de publication autres que la
-vidéo ont chacune la leur (`kind_<nature>`, POST_KIND_FEATURES) : la vidéo n'est jamais coupée. Chaque réseau a la
-sienne (`platform_<réseau>`, PLATFORM_FEATURES, appliquée par services/cm_platform_access.py) : ouverte à tous, sauf
-Twitch, fermé pour tous tant qu'on ne l'ouvre pas à la main.
-
-Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
-s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
-
-Fonctionnalités dynamiques : un module déclare par `source(fn)` une fonction relue à chaque appel qui rend ses
-fonctionnalités par clé (briques de Chain : `brick.<clé>`, enregistrées par cm_bricks). Elles restent hors de
-REGISTRY : l'administration les liste à part ; elles ont un réglage global et des exceptions par personne.
-
-Le plan d'une personne est lu une fois par `cache` (`user_plan`), partagé avec `cm_plans.plan_of` et `limit_of`.
-
-Canal « mcp » (MCP utilisateur, `has(..., channel="mcp")`), réglé à part (`cm_feature_defaults_mcp`,
-`cm_user_features_mcp`) et jamais plus ouvert que l'app (`decide_mcp`) :
-1. fonctionnalité fermée dans l'app (canal app ci-dessus) : fermée (source « app ») ;
-2. exception mcp de la personne (source « user ») ;
-3. réglage global mcp (source « default ») ;
-4. sinon ouverte, comme dans l'app (source « app »).
-Le MCP d'une personne ne sert que si son interrupteur « MCP disponible » est allumé (`cm_mcp_access`, `mcp_enabled`) :
-éteint sans ligne. L'activation d'un compte cm l'allume s'il n'a jamais été réglé (`enable_mcp_on_activation`) ; un
-admin l'éteint ou le rallume à la main (`set_mcp_access`), et une activation suivante ne rallume jamais un interrupteur
-éteint. Sans canal donné, `has` lit `CHANNEL` : « mcp » le temps d'un appel du pont du MCP utilisateur
-(services/cm_user_mcp_bridge.py), « app » partout ailleurs.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -146,7 +108,7 @@ REGISTRY: tuple[Feature, ...] = (
         app="content",
     ),
     # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). app_clip et clip_relay sont
-    # aussi exigés par l'API de Proto Cut (src/protocut/router.py).
+    # aussi exigés par l'API de Proto Cut (src/clip/router.py).
     Feature(
         key="app_content",
         label="App Content",

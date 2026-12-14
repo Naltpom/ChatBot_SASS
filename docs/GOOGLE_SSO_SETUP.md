@@ -87,7 +87,7 @@ docker compose -f docker-compose.prod.yml up -d --build app api
   l'**audience** (`aud == GOOGLE_CLIENT_ID`), l'émetteur et `email_verified`.
 - **Endpoint** `POST /api/auth/google` (`api/src/routers/auth.py`) : email connu → login ;
   inconnu → crée un **compte perso** (sans org, `auth_source="google"`), consomme les
-  invitations en attente, renvoie le même `TokenOut` que login/register.
+  invitations en attente, renvoie le même `UserOut` que login/register.
 
 Un compte créé via Google n'a **pas de mot de passe** utilisable (le changement de mot de
 passe lui est refusé : `auth_source != "local"`). S'il existait déjà un compte local avec

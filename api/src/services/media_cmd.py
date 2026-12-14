@@ -1,8 +1,5 @@
-"""Commandes ffmpeg et ffprobe sur des fichiers envoyés par les personnes.
-
-Chaque entrée n'a droit qu'aux protocoles listés : un fichier piégé ne peut pas ouvrir concat, subfile, data, pipe,
-ftp, gopher ni les flux réseau exotiques que ffmpeg suivrait sinon. http et https restent permis pour les liens
-présignés du magasin des médias (cm_post_store.ffmpeg_input)."""
+# Protocoles permis à chaque entrée : un fichier piégé ne peut pas ouvrir concat, subfile, data ni pipe ; http et https
+# servent aux liens présignés du magasin des médias.
 PROTOCOLS = "file,http,https,tcp,tls,crypto"
 
 

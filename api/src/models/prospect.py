@@ -1,13 +1,3 @@
-"""Prospects de l'outil de prospection commerciale (back-office superadmin).
-
-Une entreprise candidate trouvee via l'API publique recherche-entreprises
-(base SIRENE) : metadonnees legales (SIREN, NAF, ville), enrichissement
-best-effort du site web + email de contact, puis brouillon d'email de
-prospection redige par l'IA, relu et envoye manuellement par le superadmin.
-
-Aucune donnee de particulier : on ne cible que des contacts professionnels
-d'entreprises. Le superadmin peut effacer un prospect a tout moment (RGPD).
-"""
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
@@ -81,12 +71,6 @@ class Prospect(Base):
 
 
 class ProspectingProfile(Base):
-    """Profil cible persistant du superadmin (1 ligne par operateur).
-
-    Memorise le critere de recherche prefere (mode web ou annuaire SIRENE)
-    pour prefiller les champs de decouverte, et des notes libres injectees
-    dans le contexte de scoring IA (en plus du few-shot des decisions).
-    """
     __tablename__ = "prospecting_profiles"
 
     id = Column(Integer, primary_key=True)

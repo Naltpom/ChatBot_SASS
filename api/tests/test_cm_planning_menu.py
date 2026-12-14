@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget, CmVideo
-from src.routers import cm as cm_router
+from src.services import cm_account_stats
 from src.services import platforms
 
 from test_cm import cmenv  # noqa: F401  (fixture)
@@ -38,7 +38,7 @@ def _registry_metrics() -> dict[str, list[str]]:
 def test_front_registry_metrics_match_api():
     """Le repli des cartes (registre commun) ne doit jamais diverger de ce que l'API déclare."""
     assert _registry_metrics() == {a.name: list(a.stats_metrics) for a in platforms.ALL}
-    assert cm_router.METRICS == _registry_metrics()
+    assert cm_account_stats.METRICS == _registry_metrics()
 
 
 async def _post(db, owner, targets: list[tuple[str, int, str]], *, kind=None, items=None) -> tuple[CmPost, list[CmTarget]]:
@@ -71,7 +71,7 @@ async def test_calendar_and_config_give_kind_and_metrics(pg_session, cmenv, tikt
     async with Client(pg_session) as c:
         h = c.as_(u)
         r = await h.get("/api/cm/config")
-        assert r.status_code == 200 and r.json()["stats_metrics"] == cm_router.METRICS
+        assert r.status_code == 200 and r.json()["stats_metrics"] == cm_account_stats.METRICS
         assert r.json()["stats_metrics"]["facebook"] == ["followers", "views", "likes", "comments"]
         r = await h.get("/api/cm/calendar")
         assert r.status_code == 200, r.text

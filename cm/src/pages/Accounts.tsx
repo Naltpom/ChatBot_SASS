@@ -16,7 +16,7 @@ import {
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
   type AccountRequest, type ManagedAccount, getAllNetworks,
-} from '../api/comptes'
+} from '../api/accounts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -29,10 +29,10 @@ import { t } from '../i18n'
 import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,
-} from './accounts-logic'
+} from '../accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
-import type { ManagedGroup } from '../api/partage'
+import type { ManagedGroup } from '../api/sharing'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'
@@ -42,7 +42,7 @@ import {
   type NetworkFilter, type NetworkRow, type TwitchOffer,
 } from '../core/networks.ts'
 import type { TwitchAccount } from '../core/twitch.ts'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import { reconnectShow, type PodcastShow } from '../api/podcasts'
@@ -89,7 +89,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (reconnect-logic.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
+  // Reconnexion en lot (core/reconnect.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
   // Chaque relecture des comptes la met à jour ; la première après l'arrivée sur la page compte comme un retour.
   const [queue, setQueueState] = useState<ReconnectQueue | null>(() => loadQueue())
   const setQueue = (q: ReconnectQueue | null) => { saveQueue(q); setQueueState(q) }

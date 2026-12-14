@@ -1,20 +1,3 @@
-"""Pont du MCP utilisateur vers les routes de l'API cm : un outil appelle une route existante en mémoire, au nom d'une
-personne, et obtient la réponse que cette personne aurait avec sa session (mêmes contrôles, mêmes erreurs).
-
-- `bind(app)` au démarrage : l'app FastAPI appelée par httpx `ASGITransport`, sans réseau.
-- `call(user, method, path, allow=…)` : la route doit figurer dans la liste blanche `allow` de l'outil, couples
-  (méthode, motif) où `{nom}` vaut un segment de chemin ; tout autre chemin est refusé sans appel.
-- Pendant l'appel, `PRINCIPAL` (id de la personne, lu en premier par routers/cm.get_cm_user) et le canal « mcp » de
-  `cm_features.CHANNEL` sont posés dans un contexte copié, propre à la requête : le contexte de l'appelant n'est
-  jamais modifié, même sur une exception. Une requête externe ne peut pas les poser : aucun en-tête ne les lit.
-- La requête pontée ne porte ni cookie ni `Authorization` : la personne agit comme une session, jamais comme le jeton
-  de service des routines.
-- Langue de la personne (`lang` « en ») transmise comme le site, par X-Chapote-Lang : messages des routes traduits.
-- IP de l'appelant transmise comme le nginx de cm (X-Cm-Client-IP signé par CM_PROXY_KEY, lu par
-  user_apps.client_ip) et comme adresse du client ASGI.
-- Corps JSON (`json`) ou brut (`content` avec son `content_type`, ex. une image pour PUT /posts/{id}/cover).
-- Réponse JSON bornée (`max_bytes`) ; erreur HTTP → `BridgeError` dont `message` reprend le `detail` de la route.
-"""
 from __future__ import annotations
 
 import asyncio

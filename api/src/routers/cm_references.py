@@ -1,13 +1,3 @@
-"""cm.chapote.fr — références des publications (services/cm_references.py ; docs/CM.md « Références »,
-docs/CM_ROUTINES.md §3 bis). Cookie de session ou jeton de service (Bearer), comme le reste de /api/cm.
-
-  GET    /api/cm/references                    clés du tiroir : {id, key, label, kind, description, used_by_rules, missing_count}
-  POST   /api/cm/references                    créer une clé (201 ; 409 key_taken)
-  PATCH  /api/cm/references/{id}               libellé, description (la clé ne change jamais)
-  DELETE /api/cm/references/{id}               409 reference_in_use tant qu'un mot-clé la cite
-  PUT    /api/cm/references/values             valeurs en lot (≤ 500) : {key, value|null} + post_id | ref | {account, media_id}
-  GET    /api/cm/references/missing?key=       publications sans valeur (ref_prefix, status published|upcoming, pages)
-"""
 import logging
 from typing import Literal, Optional
 
@@ -20,14 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_CANCELLED, CmPost, CmRefKey, CmTarget
 from src.models.user import User
-from src.routers.cm import (
-    _account_by_slug,
-    _capture_account_scope,
-    _editable_post,
-    _ref_setter,
-    get_cm_user,
-)
-from src.routers.tiktok import Tenant, _tenant
+from src.services.cm_post_access import _ref_setter
+from src.services.cm_post_access import _editable_post
+from src.services.cm_posts import _account_by_slug
 from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_paging as paging
@@ -35,10 +20,12 @@ from src.services import cm_references as refs
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
+from src.services.cm_deps import capture_account_scope, get_cm_user
+from src.services.cm_tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger("cm.references")
 router = APIRouter(prefix="/api/cm", tags=["cm-references"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 
 def _err(e: refs.RefError, code: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:

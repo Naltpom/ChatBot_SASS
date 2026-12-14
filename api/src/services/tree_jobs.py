@@ -1,16 +1,3 @@
-"""Jobs éphémères de génération d'arbre (wizard) : progression temps réel pour
-le flux SSE.
-
-Cycle de vie = quelques dizaines de secondes (le temps de scraper les pages et
-d'appeler l'IA). AUCUNE persistance DB. L'état est partagé entre workers via
-Redis si REDIS_URL est définie (même client que rate_limit, decode_responses),
-sinon dict mémoire process (repli mono-worker, comme les rate-limiters). La
-tâche de fond ÉCRIT l'état ; l'endpoint SSE le LIT (poll ~0,4 s).
-
-La collecte du texte source (URLs + PDF) est factorisée ici (build_source_text)
-et réutilisée par l'endpoint synchrone /generate-from-sources ET par la tâche
-de fond du flux SSE.
-"""
 import asyncio
 import json
 import logging
@@ -100,10 +87,6 @@ def spawn(coro: Awaitable) -> None:
 
 
 def public_status(job: dict) -> dict:
-    """Projection PUBLIQUE d'un job pour le poll JSON (endpoints generate-status) :
-    status/stage/pct/tree_json/error, SANS les champs d'ownership (user_id/bot_id)
-    que l'appelant a déjà vérifiés. Partagée par les surfaces /api/account et
-    /api/embed."""
     return {
         "status": job.get("status"),
         "stage": job.get("stage"),
@@ -119,11 +102,6 @@ async def build_source_text(
     parsed: list[dict], pdf_blobs: list[bytes], context: Optional[str],
     on_progress: Optional[ProgressCb] = None,
 ) -> str:
-    """URLs (fetch_user_url anti-SSRF) + PDF (pdf_to_text) -> texte source borné.
-
-    `on_progress(libellé, pct)` est appelé avant chaque source (flux SSE) ; None
-    pour l'appel synchrone. Une source en échec (DNS/3xx/4xx/SSRF/PDF illisible)
-    est ignorée. Lève TreeGenerationError si rien d'exploitable (<50 c.)."""
     sections: list[tuple[str, str]] = []
     total = max(1, len(parsed) + len(pdf_blobs))
     done = 0

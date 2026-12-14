@@ -1,37 +1,3 @@
-"""Comptes provisoires des parcours d'inscription « planifier » et « discussion » (services/cm_journeys.py).
-
-Pourquoi : on peut programmer une vidéo (et connecter un compte TikTok, YouTube ou Instagram, ce qui demande un
-utilisateur cm) AVANT de s'inscrire. Le compte provisoire est une ligne `users` ordinaire + une ligne
-`cm_provisional_users` (models/cm_journey.py) ; il cesse d'être provisoire à la finalisation.
-
-Règles :
-- Création (`create`) au départ du parcours, limitée par adresse IP (routers/cm_journeys.py). Aucune adresse e-mail :
-  `p-<aléa>@provisoire.invalid` (jamais d'envoi : services/email_service.send_email les écarte), mot de passe
-  aléatoire jamais donné, `auth_source = "provisional"`.
-- Lié au navigateur : la seule façon d'y entrer est le cookie de session posé au départ (session `provisional`,
-  courte). Son jeton porte `prov` : `path_allowed` (lu par get_current_user et la garde cm) ne laisse passer que
-  ce dont le parcours a besoin ; tout le reste répond 403 (`X-Cm-Access: provisional`), y compris chapote.fr et
-  music.chapote.fr qui partagent le cookie. Pas de connexion ailleurs : mot de passe, Google, app mobile,
-  lien vers le navigateur et réinitialisation sont refusés tant que le compte n'est pas finalisé
-  (routers/auth.py, chemins hors liste).
-- Durée : 2 h depuis le départ (`PRE_WINDOW`), puis CM_JOURNEY_WINDOW_MINUTES (15) à partir de `start_window`
-  (parcours « planifier » : la programmation ; « discussion » : l'envoi de la publication de test).
-- Publication : `publish_refusal` est LE seul endroit qui décide si une publication peut partir pour un compte non
-  finalisé (cm_jobs.dispatch_target, et l'envoi des modules TikTok et YouTube). Refus, sauf la publication de test
-  du parcours « discussion » (`CmProvisional.test_post_id`, une seule).
-- Finalisation (`finalise`) : compte réclamé (e-mail + mot de passe ou Google : `claim_*`), étape d'identité faite
-  (âge minimum compris). La vidéo quitte la zone temporaire (cm_temp_storage) et part dans le stockage des médias
-  (rangée aussi dans le Drive si le tiroir en a relié un, comme les publications archivées), l'accès bêta est donné,
-  une session normale remplace la session provisoire, puis l'e-mail de confirmation habituel part.
-- Expiration (`purge_expired`, chaque minute dans cm_jobs.tick) : jetons des comptes connectés révoqués chez la
-  plateforme quand elle le permet (TikTok, Google ; Instagram : jetons effacés), Drive révoqué, vidéo supprimée,
-  puis le compte (et en cascade publication, comptes, sessions). L'étape « temps écoulé » reste dans les chiffres.
-  Une révocation en échec ne bloque jamais le ménage. Finalisation et ménage verrouillent la ligne du compte
-  provisoire (`locked`) : jamais un compte tout juste finalisé supprimé ; temps écoulé = trop tard pour finaliser
-  (et plus rien ne se prépare : 410 `journey_expired`).
-- Adresse seulement tapée (e-mail + mot de passe) : rendue dès que Google prouve ailleurs qu'elle appartient à
-  quelqu'un d'autre (`release_unproven_claim`), pour que personne ne bloque la connexion d'une autre personne.
-"""
 from __future__ import annotations
 
 import logging
@@ -47,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLED, CmDriveLink, CmPost, CmTarget
+from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys
@@ -187,10 +153,6 @@ def check_lead(journey: str, when: datetime) -> None:
 # ------------------------------------------------------------- publication ---
 
 async def publish_refusal(db: AsyncSession, user_ids: Iterable[Optional[int]], cm_post_id: Optional[int] = None) -> Optional[str]:
-    """None si la publication peut partir ; sinon le message du refus. SEUL endroit de la règle « publier exige un
-    compte finalisé » (appelé par cm_jobs.dispatch_target et par l'envoi des modules TikTok et YouTube, donc aussi
-    par « Publier maintenant », « Réessayer » et les nouvelles tentatives automatiques).
-    Exception : la publication de test du parcours « discussion » (CmProvisional.test_post_id), une seule."""
     ids = {i for i in user_ids if i}
     if not ids:
         return None
@@ -230,10 +192,6 @@ async def _email_free(db: AsyncSession, user: User, email: str) -> None:
 
 
 async def release_unproven_claim(db: AsyncSession, email: str, except_user_id: Optional[int] = None) -> bool:
-    """Google vient de prouver que l'appelant contrôle `email` : un compte provisoire qui l'avait seulement tapée
-    (e-mail + mot de passe, jamais vérifiée) la rend. Sinon n'importe qui bloquerait, pendant toute la durée d'un
-    parcours, la connexion Google et l'inscription de la vraie personne. Le compte provisoire garde ce qu'il a
-    préparé, sans adresse (« Votre compte » est à refaire). Rend True s'il y en avait un. Pas de commit."""
     from src.core.security import hash_password
 
     stmt = (select(User).join(CmProvisional, CmProvisional.user_id == User.id)
@@ -316,10 +274,6 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
 
 
 async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
-    """La vidéo programmée quitte la zone temporaire pour le magasin de médias : rend ce qui a été versé
-    (`cm_post_store.drop_sources` après le commit). Si le tiroir a relié un Drive, elle y sera aussi rangée
-    (cm_archive, au prochain passage de la tâche de fond) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les
-    publications archivées."""
     from src.services import cm_archive
     from src.services import platforms
 
@@ -411,10 +365,6 @@ async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
 
 
 async def delete_user(db: AsyncSession, user_id: int, *, expired: bool = True) -> bool:
-    """Supprime un compte provisoire et tout ce qu'il a créé. Committe. Rend False s'il n'y avait rien à faire :
-    déjà finalisé ou supprimé, ou (ménage, `expired`) temps pas écoulé.
-    Verrou de la ligne d'abord (voir `finalise`) ; le temps est ensuite marqué écoulé, ainsi une finalisation qui
-    arrive pendant les révocations (dont un commit peut lâcher le verrou) est refusée."""
     from src.services import cm_archive
 
     prov = await locked(db, user_id)

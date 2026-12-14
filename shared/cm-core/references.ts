@@ -137,21 +137,6 @@ export interface RefSlots {
    *  de la fiche. */
   cited_by_rules: boolean
 }
-export type RefSlotsQuery = { org_id?: number | null } & (
-  | { post_id: number; account?: never; media_id?: never; accounts?: never }
-  | { account: string; media_id: string; post_id?: never; accounts?: never }
-  | { accounts: readonly string[]; post_id?: never; account?: never; media_id?: never }
-)
-
-/** `accounts` vide donne `accounts=` : l'appelant ne demande pas les emplacements tant qu'aucun compte n'est choisi. */
-export function refSlotsPath(q: RefSlotsQuery): string {
-  const params: [string, string][] = q.post_id != null ? [['post_id', String(q.post_id)]]
-    : q.media_id != null ? [['account', q.account], ['media_id', q.media_id]]
-    : [['accounts', q.accounts.join(',')]]
-  if (q.org_id != null) params.push(['org_id', String(q.org_id)])
-  return `/api/cm/references/slots?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`
-}
-export const REF_VALUES_PATH = '/api/cm/references/values'
 
 /** Élément de l'écriture en lot : une seule cible, `post_id`, `ref`, ou `account` + `media_id` ; `value` null = effacée. */
 export interface RefValueItem {

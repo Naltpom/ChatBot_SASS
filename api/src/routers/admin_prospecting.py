@@ -1,10 +1,3 @@
-"""Back-office superadmin : outil de prospection commerciale.
-
-Cycle : recherche (API SIRENE, non persistee) -> import en base -> enrichissement
-best-effort (site + email) -> brouillon d'email IA -> edition manuelle -> envoi.
-L'envoi reste MANUEL (jamais d'envoi de masse automatique) et chaque email
-comporte l'identite de l'expediteur + une mention de desinscription (CNIL).
-"""
 import asyncio
 import logging
 from typing import Optional
@@ -42,10 +35,6 @@ _RGPD_CONTACT_EMAIL = "rgpd@chapote.fr"
 
 
 def _prospect_legal_footer(prospect: Prospect) -> str:
-    """Pied de page légal du cold email (information art. 14 RGPD : source des
-    données, finalité, droits, désinscription, contact). Construit PAR prospect
-    car il porte le lien de désinscription signé (token HMAC, non énumérable).
-    Ajouté à la copie SORTANTE uniquement (jamais persisté)."""
     link = optout_url(prospect.id)
     return (
         "—\n"
@@ -364,11 +353,6 @@ async def discover_web(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_superadmin),
 ):
-    """Decouverte web INTUITIVE (A LA DEMANDE) : une description libre de la cible
-    (ex. « restaurants à Versailles ») -> Brave Search -> pour chaque URL :
-    scraping + identification du nom de l'entreprise + scoring IA, en CONCURRENCE.
-    Dedoublonnage par host. Renvoie les prospects crees, tries fit_score
-    decroissant (non scores en dernier)."""
     q = body.query.strip()
     if not q:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -386,10 +370,6 @@ async def discover_web(
 async def _discover_from_queries(
     db: AsyncSession, user: User, queries: list[str], total: int, tag: str,
 ) -> list[Prospect]:
-    """Cœur partagé de la découverte web (servi par /discover-web et /auto) :
-    pour chaque requête -> Brave -> création des prospects (dédup par host),
-    puis enrichissement + scoring IA en concurrence (best-effort). Renvoie les
-    prospects créés triés par fit_score décroissant (non scorés en dernier)."""
     # Dedoublonnage par host : sites des prospects existants + set local.
     # On élague d'emblée les prospects SIRENE (website NULL) -> aucun host à dédup.
     websites = (await db.execute(
@@ -466,10 +446,6 @@ async def auto_discover(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_superadmin),
 ):
-    """Prospection 100% AUTOMATIQUE : l'IA génère elle-même les cibles (client
-    idéal de Chapote + profil de l'opérateur + ses décisions passées), cherche,
-    scrape et score. L'opérateur ne saisit RIEN — il ne fait que valider 👍/👎,
-    ce qui affine le ciblage suivant. Repli ICP déterministe sans clé IA."""
     if not settings.BRAVE_SEARCH_API_KEY:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,

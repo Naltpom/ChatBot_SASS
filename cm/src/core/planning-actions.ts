@@ -16,7 +16,7 @@
 //   4. affiche resultMessage(action, résultat, t) et relit le planning.
 // Les textes sont des clés FRANÇAISES passées à `t` (celui du projet) : leur anglais est dans cm/src/i18n/en/*.ts
 // et mobile/src/i18n/en/*.ts (PLANNING_TEXTS les liste toutes, pour les tests de traduction des projets).
-// Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, routers/cm.py CANCELLABLE, cm_manual.py BY_HAND).
+// Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, services/cm_post_schemas.py CANCELLABLE, cm_manual.py BY_HAND).
 import { PLATFORM_IDS, isOAuth, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
 import { mediaRemovedBlocked } from './post-preview.ts'
 import type { MediaRemoved } from './types.ts'
@@ -426,8 +426,8 @@ export function cardMetrics(platform: string, values: Partial<Record<StatMetric,
 }
 
 /** Chiffres MONTRÉS sur une carte de plateforme : ceux de cardMetrics, mais un chiffre pas encore relevé (null) n'est
- *  montré que pour les vues et les j'aime (« — ») ; commentaires, partages et enregistrements absents restent masqués,
- *  comme avant. Un chiffre que la plateforme ne fournit pas n'apparaît jamais. */
+ *  montré que pour les vues et les j'aime (« — ») ; commentaires, partages et enregistrements absents restent masqués.
+ *  Un chiffre que la plateforme ne fournit pas n'apparaît jamais. */
 export function shownMetrics(platform: string, values: Partial<Record<StatMetric, number | null | undefined>>,
   declared?: readonly string[] | null): ReturnType<typeof cardMetrics> {
   return cardMetrics(platform, values, declared).filter(m => m.value != null || m.metric === 'views' || m.metric === 'likes')

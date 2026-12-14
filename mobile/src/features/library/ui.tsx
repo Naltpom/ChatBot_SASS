@@ -2,7 +2,7 @@
 // liste de choix dépliable (à la place des <select> du site), cases, interrupteurs, tri, miniature protégée.
 import { Image } from 'expo-image'
 import { useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Switch, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import type { Order } from '../../lib/api'
 import { API_URL } from '../../lib/http'
 import { t } from '../../lib/i18n'
@@ -62,21 +62,6 @@ export function Choice({ label, hint, checked, onPress, radio, disabled, left }:
         {hint ? <Txt small muted>{hint}</Txt> : null}
       </View>
     </Pressable>
-  )
-}
-
-/** Interrupteur avec libellé (ex. « Ranger les vidéos publiées »). */
-export function ToggleRow({ label, hint, value, onChange, disabled }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  const { c } = useTheme()
-  return (
-    <Row style={{ minHeight: 44, alignItems: 'center', opacity: disabled ? 0.55 : 1 }} gap={space.md}>
-      <View style={{ flex: 1 }}>
-        <Txt>{label}</Txt>
-        {hint ? <Txt small muted>{hint}</Txt> : null}
-      </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} accessibilityLabel={label}
-        trackColor={{ true: c.primary, false: c.borderStrong }} />
-    </Row>
   )
 }
 

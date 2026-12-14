@@ -1,9 +1,3 @@
-"""Taux de change indicatifs (Banque centrale européenne, publication quotidienne).
-
-Servent seulement à afficher un équivalent « ≈ » à côté du prix en euros sur
-music.chapote.fr ; le montant réellement payé est fixé par Stripe (Adaptive Pricing).
-Cache mémoire de 6 h ; en cas d'échec, on garde les derniers taux connus.
-"""
 from __future__ import annotations
 
 import logging

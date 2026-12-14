@@ -1,14 +1,3 @@
-"""Outils d'écriture Community du MCP utilisateur : actions sur un commentaire, « Lu » en lot, étiquettes, règles de
-mots-clés, messages privés, commentaire d'appel, relecture. Chaque outil appelle la route de l'app par le pont, au nom
-de la personne et comme sa session (contrat : docs/CM_MCP_UTILISATEUR.md, « Outils Community »).
-
-L'appel ponté ne porte ni cookie ni jeton de service : les routes le traitent comme une personne (poses d'étiquettes
-« humaines »). Répondre, répondre en privé et masquer suivent en plus, au canal mcp, les gardes des automatisations
-(services/cm_inbox_actions.perform) : refus 409 `own_comment`, `already_replied`, `already_present`,
-`reply_blocked_by_flag` (étiquette « never »), `keyword_rule`, `send_uncertain`, sans paramètre pour passer outre. La
-porte des étiquettes du tiroir reste celle de son propriétaire au canal app (cm_flags.user_open) ; les outils
-d'étiquettes exigent en plus `flags` ouverte au canal mcp pour la personne qui appelle.
-"""
 from __future__ import annotations
 
 from typing import Annotated, Literal, Optional

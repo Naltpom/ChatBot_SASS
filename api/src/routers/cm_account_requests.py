@@ -1,20 +1,3 @@
-"""cm.chapote.fr — demander la reprise d'un compte relié à l'espace de quelqu'un d'autre.
-
-Quand on connecte un compte (TikTok, YouTube, Instagram) déjà relié ailleurs, l'API répond 409 avec un
-jeton de reprise (preuve que la personne contrôle le compte chez la plateforme). Plutôt que de prendre
-le compte tout de suite (POST /api/cm/accounts/claim, retiré : 410), le site et l'app envoient une DEMANDE :
-
-  POST   /api/cm/account-requests                 créer la demande (jeton de reprise, espace d'arrivée, mot)
-  GET    /api/cm/account-requests                 reçues (comptes de mes espaces) et envoyées
-  POST   /api/cm/account-requests/{id}/accept     un administrateur de l'espace actuel accepte : le compte part
-  POST   /api/cm/account-requests/{id}/decline    … ou refuse
-  DELETE /api/cm/account-requests/{id}            la personne qui demande annule
-  POST   /api/cm/account-requests/{id}/dispute    refus ou pas de réponse après 3 jours : réclamation au support
-
-Les administrateurs de l'espace actuel sont prévenus par e-mail, avec un lien vers /comptes?demande=<id> (le site
-affiche la demande en tête de la page Comptes) ; le support reçoit les réclamations.
-Le compte part avec son planning À VENIR ; l'historique reste dans l'ancien espace (comme un transfert).
-"""
 from datetime import timedelta
 from typing import Optional
 
@@ -30,14 +13,14 @@ from src.core.time import utcnow
 from src.models.cm import CmTransfer
 from src.models.cm_mobile import CmAccountRequest
 from src.models.user import Membership, Organization, User
-from src.routers.cm import get_cm_user
-from src.routers.tiktok import _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_service as cm
 from src.services import platforms
 from src.i18n import trf
 from src.services.email_service import SUPPORT_EMAIL, email_languages, send_account_email
 from src.services.rate_limit import RateLimiter
+from src.services.cm_deps import get_cm_user
+from src.services.cm_tenant import tenant as _tenant, tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=[Depends(cm_launch_gate)])
 

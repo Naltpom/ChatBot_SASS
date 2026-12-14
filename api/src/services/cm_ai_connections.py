@@ -1,17 +1,3 @@
-"""Connexions IA d'une personne à cm : serveur d'autorisation OAuth du MCP utilisateur (app « cm » du socle
-`mcp_oauth`), contrôles de la personne, liste, révocation et journal (docs/CM_MCP_UTILISATEUR.md).
-
-Une connexion est une famille de jetons : son identifiant public est le plus petit id de jeton de la famille, stable
-d'un rafraîchissement à l'autre. Scopes : `content:read`, `content:write`, `community:read`, `community:write` ;
-le consentement donne la lecture avec l'écriture.
-
-Interrupteur global (`global_enabled`, table `cm_mcp_settings`, sans ligne : éteint), réglé par un admin de cm : relu
-en base au plus toutes les `GLOBAL_CACHE_SECONDS` secondes par worker ; `set_global` vide le cache du worker qui écrit.
-
-Contrôles de la personne (`access_problem`), rejoués au consentement, à l'échange du code, au rafraîchissement et à
-chaque appel du MCP : interrupteur global, compte actif, âge minimum, accès à cm (liste d'attente, maintenance hors
-staff), interrupteur « MCP disponible ». Un refus ne révoque rien : la connexion revient dès que la cause disparaît.
-"""
 from __future__ import annotations
 
 import time

@@ -1,8 +1,3 @@
-"""Chiffrement des secrets clients (cles BYOK, secret reCAPTCHA) en base.
-
-Fernet symetrique avec ENCRYPTION_KEY de l'env. Les secrets ne sortent JAMAIS
-de l'API : ni dans les reponses dashboard (masques), ni cote widget.
-"""
 import logging
 from typing import Optional
 

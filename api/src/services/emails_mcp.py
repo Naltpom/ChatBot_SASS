@@ -1,22 +1,3 @@
-"""Serveur MCP distant d'emails.chapote.fr (SDK officiel `mcp`, FastMCP, Streamable HTTP).
-
-Monté sur /mcp dans l'app FastAPI (voir main.py) par `McpEndpoint`, une petite couche ASGI :
-1. module désactivé -> 404 ;
-2. jeton Bearer OAuth obligatoire (emails_oauth.verify_access) ; sinon 401 avec
-   `WWW-Authenticate: Bearer resource_metadata=…` (découverte OAuth par Claude) ;
-3. limite d'appels par connecteur (Redis, partagée entre workers) ;
-4. passage au gestionnaire Streamable HTTP du SDK, en mode SANS ÉTAT (`stateless`) et
-   réponses JSON : aucune session MCP gardée en mémoire, chaque requête se suffit, donc
-   n'importe quel worker uvicorn peut la servir (pas d'affinité de session à gérer
-   derrière le reverse proxy). L'en-tête Mcp-Session-Id n'est pas utilisé.
-
-Outils (paramètre `account` = slug d'une boîte, voir list_accounts) : lecture (list_accounts,
-list_folders, search_messages, search_all, get_message, get_thread, get_attachment),
-rédaction (create_draft, send_message si allow_send), rangement (mark, move, trash si
-allow_delete). Chaque appel est journalisé dans mcp_audit_log (outil, boîte, statut,
-durée ; jamais de contenu). Les erreurs renvoyées à Claude sont rédigées ici (MailError) :
-ni secret, ni trace d'exécution.
-"""
 from __future__ import annotations
 
 import functools

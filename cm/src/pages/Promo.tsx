@@ -8,9 +8,9 @@ import { usePopover } from '../components/popover'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { Article, Bilan, Blog, Calendrier, Ecrans, Fiche, Labo, Publications, Regles, TITRES, Tableau } from '../promo/pages'
-import { Icone } from '../promo/icones'
+import { Icon } from '../promo/icons'
 import { COMPTES } from '../promo/plan'
-import { ACTIONS, ENTREES, parId } from '../promo/suivi'
+import { ACTIONS, ENTREES, parId } from '../promo/tracking'
 import { NOMS, ORDRE } from '../promo/ui'
 import '../promo/promo.css'
 
@@ -46,7 +46,7 @@ function Actions() {
   return (
     <div className="pr-pop">
       <button ref={btn} type="button" className="pr-tb-btn" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
-        <Icone n="actions" /><span className="pr-tb-l">Actions</span><b className="pr-compteur">{restantes.length}</b>
+        <Icon n="actions" /><span className="pr-tb-l">Actions</span><b className="pr-compteur">{restantes.length}</b>
       </button>
       {ouvert && (
         <div ref={panel} popover={popover} className="pr-pop-panel" role="dialog" aria-label="Prochaines actions">
@@ -78,7 +78,7 @@ export default function Promo() {
   }
   const lien = ([k, nom, ic]: [string, string, string]) => (
     <NavLink key={k} to={`/promo${k ? '/' + k : ''}`} end={!k} className={({ isActive }) => isActive || (k === 'publications' && pathname.startsWith('/promo/p/')) ? 'on' : ''}>
-      <Icone n={ic} /><span>{nom}</span>{k === 'publications' && <small>{ENTREES.length}</small>}
+      <Icon n={ic} /><span>{nom}</span>{k === 'publications' && <small>{ENTREES.length}</small>}
     </NavLink>
   )
   return (
@@ -86,7 +86,7 @@ export default function Promo() {
       <aside className="pr-side" aria-label="Navigation de la promo">
         <div className="pr-side-h">
           <Link to="/promo" className="pr-brand"><BrandMark size={26} /><span>Promo<small>Chapote CM</small></span></Link>
-          <button type="button" className="pr-icone-btn pr-seul-mobile" onClick={() => setMenu(false)} aria-label="Fermer le menu"><Icone n="fermer" /></button>
+          <button type="button" className="pr-icone-btn pr-seul-mobile" onClick={() => setMenu(false)} aria-label="Fermer le menu"><Icon n="fermer" /></button>
         </div>
         <nav className="pr-nav">
           <p className="pr-nav-t">Pilotage</p>{PILOTAGE.map(lien)}
@@ -95,14 +95,14 @@ export default function Promo() {
         <div className="pr-side-b">
           <p className="pr-nav-t">Comptes</p>
           <ul className="pr-comptes">{ORDRE.map(p => <li key={p}><i className={`pr-point pr-${p}`} /><a href={COMPTES[p].url} target="_blank" rel="noreferrer" title={COMPTES[p].nom}>{NOMS[p]}</a><small>{COMPTES[p].nom.replace(/^\S+ /, '')}</small></li>)}</ul>
-          <Link to="/" className="pr-side-retour"><Icone n="sortie" taille={16} />Retour à l'app</Link>
+          <Link to="/" className="pr-side-retour"><Icon n="sortie" taille={16} />Retour à l'app</Link>
         </div>
       </aside>
       <div className="pr-voile" onClick={() => setMenu(false)} aria-hidden />
 
       <div className="pr-main">
         <header className="pr-tb">
-          <button type="button" className="pr-icone-btn pr-seul-mobile" onClick={() => setMenu(true)} aria-label="Ouvrir le menu"><Icone n="menu" /></button>
+          <button type="button" className="pr-icone-btn pr-seul-mobile" onClick={() => setMenu(true)} aria-label="Ouvrir le menu"><Icon n="menu" /></button>
           <div className="pr-fil">
             {fil.parent && <><Link to={`/promo/${fil.parent[0]}`}>{fil.parent[1]}</Link><span aria-hidden>/</span></>}
             <b>{fil.titre}</b>

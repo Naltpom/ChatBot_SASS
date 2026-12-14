@@ -1,25 +1,3 @@
-"""cm.chapote.fr — bibliothèque : vidéos des dossiers Google Drive partagés avec le robot.
-
-Même authentification et mêmes règles de tenant que routers/cm.py (session ou jeton de la
-routine ; `org_id` absent = espace perso ; ressource d'un autre tenant = 404).
-
-  GET    /api/cm/library/robot             adresse du robot à qui partager les dossiers
-  GET    /api/cm/sources                   dossiers reliés
-  POST   /api/cm/sources                   relier un dossier (lien) -> vérifié et relu tout de suite
-  PATCH  /api/cm/sources/{id}              groupe par défaut, rangement dans « Publié »
-  POST   /api/cm/sources/{id}/scan         relire maintenant
-  DELETE /api/cm/sources/{id}              retirer (publications à venir de ses vidéos annulées)
-  GET    /api/cm/assets                    vidéos (filtre dossier / état / recherche, pagination)
-  GET    /api/cm/assets/{id}
-  PATCH  /api/cm/assets/{id}               titre, légende
-  GET    /api/cm/assets/{id}/thumbnail     miniature (relayée depuis Drive)
-
-  GET    /api/cm/drive/archive         Drive d'archivage de l'espace (connexion drive.file)
-  POST   /api/cm/drive/oauth/start     -> adresse Google ; POST /api/cm/drive/oauth/exchange {code, state}
-  DELETE /api/cm/drive/archive         déconnecter (les fichiers déjà archivés restent dans le Drive)
-
-Publier une vidéo de la bibliothèque : POST /api/cm/posts avec `asset_id` (routers/cm.py).
-"""
 import uuid
 from datetime import timedelta
 from typing import Literal, Optional
@@ -38,8 +16,7 @@ from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmGroup, CmPost, CmProposal, CmSource
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, _same, get_cm_user
-from src.routers.tiktok import Tenant, _tenant, _tenant_of
+from src.services.cm_tenant import _same
 from src.services import cm_access
 from src.services import cm_archive
 from src.services import cm_service as cm
@@ -48,8 +25,10 @@ from src.services import cm_library as lib
 from src.services import gdrive_service as gd
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import ACCOUNT_SCOPE, capture_account_scope, get_cm_user, tenant_index
+from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
-router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 link_limiter = RateLimiter("rl:cmsrclink:", 30, 3600)
 scan_limiter = RateLimiter("rl:cmsrcscan:", 20, 3600)
@@ -553,10 +532,9 @@ async def _proposal_scope(db: AsyncSession, tenant: Tenant, group_id: Optional[i
     from sqlalchemy import cast
     from sqlalchemy.dialects.postgresql import ARRAY, JSONB
     from sqlalchemy import String as _S, literal
-    from src.routers.cm import _ACCOUNT_SCOPE, _tenant_index
-    if group_id is None and _ACCOUNT_SCOPE.get() is None and not getattr(tenant, "multi", False):
+    if group_id is None and ACCOUNT_SCOPE.get() is None and not getattr(tenant, "multi", False):
         return None
-    accounts, _ = await _tenant_index(db, tenant, group_id)
+    accounts, _ = await tenant_index(db, tenant, group_id)
     keys = [f"{p}:{a.id}" for p, a in accounts] or ["-"]
     return cast(CmProposal.accounts, JSONB).has_any(literal(keys, ARRAY(_S)))
 
@@ -681,7 +659,7 @@ async def launch_proposal(proposal_id: int, body: LaunchIn, db: AsyncSession = D
     Le lien est signé par le serveur, lié au brouillon et à la personne, et ne vaut plus si le brouillon a changé ;
     la publication passe par exactement les mêmes vérifications qu'une publication faite à la main."""
     import hmac as _hmac
-    from src.routers.cm import PostIn, TargetIn, create_post
+    from src.routers.cm_posts import PostIn, TargetIn, create_post
     from src.services.cm_assistant_drafts import launch_sig
     p = await db.get(CmProposal, proposal_id)
     if p is None:
@@ -738,14 +716,6 @@ drive_oauth_limiter = RateLimiter("rl:cmdriveoauth:", 20, 3600)
 _BAD_DRIVE_STATE = "Lien de connexion Google Drive invalide ou expiré : relancez « Connecter Google Drive »."
 
 
-@router.get("/drive/archive")
-async def drive_archive(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                        user: User = Depends(get_cm_user)):
-    tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")     # l'adresse Google reliée n'est montrée qu'aux administrateurs
-    return cm_archive.link_out(await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id))
-
-
 class DriveStartIn(BaseModel):
     org_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=60)     # nom du nouveau stockage (2e Drive, autre compte Google)
@@ -796,17 +766,6 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
     from src.services import cm_provisional
     await cm_provisional.on_drive_connected(db, user, request, response)
     return {**cm_archive.link_out(link), "org_id": tenant.space_id}
-
-
-@router.delete("/drive/archive")
-async def drive_disconnect(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                           user: User = Depends(get_cm_user)):
-    tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")
-    link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
-    if link is not None:
-        await cm_archive.disconnect(db, link)
-    return cm_archive.link_out(None)
 
 
 # --------------------------------------------------------------------------

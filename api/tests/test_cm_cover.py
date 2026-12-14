@@ -5,7 +5,6 @@ from urllib.parse import urlparse
 
 import pytest
 
-from src.core.time import utcnow
 from src.models.cm import CmTarget
 from src.services import cm_jobs
 from src.services import instagram_service as ig

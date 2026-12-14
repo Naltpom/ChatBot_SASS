@@ -34,11 +34,11 @@ Celles de la CI, plus `app/` (hors CI). Pour chaque partie touchée ; `npm ci` s
 
 | partie | commandes |
 |---|---|
-| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` ; `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; `node shared/bonnes-pratiques.mjs cliquet --base origin/master` (aussi dès que `cm/` ou `mobile/` change) |
+| shared | `node shared/sync.mjs` après toute modification de `shared/cm-core/`, puis `node shared/sync.mjs --check` ; `node shared/tools/check-arch.mjs` (aussi dès que `cm/` ou `mobile/` change) ; `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` ; `node shared/bonnes-pratiques.mjs cliquet --base origin/master` (aussi dès que `cm/` ou `mobile/` change) |
 | cm | `cd cm && npm ci --no-audit --no-fund && npm test && npm run i18n:check && npm run build && npm run lint` |
 | mobile | `cd mobile && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run i18n:check && npm run lint` ; si `app.config.js`, `app.json` ou `eas.json` change : `npx expo config --type public` et `APP_VARIANT=preview npx expo config --type public` (sans la variable, la config de production ne change pas) |
 | app | `cd app && npm test` ; si le build ou les dépendances changent : `bun install && bun run build` (tsc, vite, pré-rendu) |
-| api | `cd api && python -m pytest -q` (tests `real_db` sautés sans Postgres ; `REQUIRE_REAL_DB=1` en CI) |
+| api | `cd api && ruff check src tests && python -m pytest -q` (tests `real_db` sautés sans Postgres ; `REQUIRE_REAL_DB=1` en CI) |
 | music | `cd music && npm test && npm run build` |
 | emails | `cd emails && npm run build` |
 | e2e | `.env` écrit comme le job `e2e-full` de `.github/workflows/ci.yml` (sans écraser un `.env` existant), `docker compose up -d --build --wait`, attendre `curl -sf http://localhost:3001`, puis `cd e2e && npm install && npx playwright install chromium && npx playwright test` |

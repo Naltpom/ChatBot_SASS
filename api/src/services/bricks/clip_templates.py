@@ -1,7 +1,3 @@
-"""Modèle d'automatisation de Clip Maker : un lien de vidéo reçu par le webhook signé devient des clips programmés.
-
-Les comptes sont à choisir : aucun compte proposé ne peut savoir où la personne publie ses clips. La relecture des
-moments reste demandée, et TikTok part en brouillon (`clip.clip.schedule`)."""
 from __future__ import annotations
 
 from src.services import cm_bricks as b

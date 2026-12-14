@@ -1,24 +1,3 @@
-"""Intelligence de l'onboarding guidé du plugin WordPress (couche service).
-
-Tout est DÉTERMINISTE et sans état (aucune persistance, aucune migration) :
-
-1. `rank_wp_urls`     : classe des URLs de pages WP (liste fournie par le plugin)
-                        par pertinence pour la génération d'arbre — réutilise les
-                        indices de pages clés de prospecting_service.
-2. `sitemap_fallback` : repli quand le plugin n'a pas pu lister les pages —
-                        réutilise le résolveur de sitemap de kb_service
-                        (wp-sitemap.xml / sitemap_index.xml / sitemap.xml).
-3. `recommend`        : recommandation de palier IA + modules, PILOTÉE par le
-                        catalogue (jamais de prix/seuil codé en dur) et par les
-                        modules dérivés de l'arbre (tree_engine).
-4. `run_bot_generation` : variante mince de tree_jobs.run_generation — collecte
-                        le texte des URLs + génère l'arbre, publie la progression,
-                        NE sauve PAS sur le bot (le résultat est lu via
-                        generate-status). Élague selon `exclude_modules`.
-
-Aucun appel à prospecting_service.score_prospect (IA non déterministe) : la
-recommandation est une fonction pure du catalogue + de l'arbre.
-"""
 import logging
 from typing import Callable, Optional
 from urllib.parse import urlparse
@@ -84,11 +63,6 @@ def _score_url(site_host: Optional[str], url: str) -> Optional[tuple[int, str]]:
 
 
 def rank_wp_urls(site_url: str, urls: list[str]) -> list[dict]:
-    """Classe les URLs (dédupliquées, http(s), même hôte que site_url si connu)
-    par pertinence décroissante. Renvoie au plus _MAX_SUGGESTED entrées
-    {url, label, score, selected} ; les _SELECT_TOP premières sont pré-cochées.
-
-    Tri STABLE et déterministe : (score desc, url asc)."""
     site_host = _origin(site_url)
     scored: list[tuple[int, str, str]] = []
     seen: set[str] = set()
@@ -123,11 +97,6 @@ class _SitemapRef:
 
 
 async def sitemap_fallback(site_url: str) -> list[str]:
-    """URLs de pages HTML découvertes via le sitemap du site (best-effort) :
-    teste /wp-sitemap.xml (WordPress), /sitemap_index.xml puis /sitemap.xml, et
-    renvoie la première liste non vide (cap MAX_SITEMAP_PAGES côté kb_service).
-    Jamais d'exception : un sitemap inaccessible -> [] (l'appelant retombe sur
-    `source='none'`)."""
     host = _origin(site_url)
     if host is None:
         return []
@@ -157,10 +126,6 @@ async def sitemap_fallback(site_url: str) -> list[str]:
 # --------------------------------------------------------------------------
 
 def _pick_tier(catalog: dict, visitors: Optional[int]) -> tuple[str, int]:
-    """(id du palier IA recommandé, réponses incluses), PILOTÉ par les
-    `included_replies` réels du catalogue. Plus petit palier dont le quota couvre
-    `visitors` ; le plus grand si aucun ne suffit ; le plus petit si visitors est
-    None. Repli 'ai_starter'/0 si le catalogue n'expose aucun palier."""
     tiers = sorted(
         [t for t in (catalog.get("ai_tiers") or []) if t.get("id")],
         key=lambda t: (t.get("included_replies") or 0),
@@ -180,20 +145,6 @@ def _pick_tier(catalog: dict, visitors: Optional[int]) -> tuple[str, int]:
 def recommend(catalog: dict, tree: Optional[dict], description: Optional[str],
               visitors: Optional[int], mode: Optional[str],
               has_kb: bool = False) -> dict:
-    """Recommandation DÉTERMINISTE de formule pour un bot.
-
-    - required_modules : modules IMPOSÉS par l'arbre (handoff->inbox, lead->actions,
-      __ai__->ai ; appointment = socle, aucun module).
-    - recommended_ai_tier : palier piloté par les `included_replies` du catalogue
-      et le trafic estimé (`visitors`).
-    - recommended_modules : required ∪ {ai} (+ {rag} si le bot a une base de
-      connaissances `has_kb` — sinon la base ingérée à l'onboarding ne serait pas
-      exploitée, le RAG étant gaté au runtime par le module). L'IA est toujours
-      recommandée (la valeur du produit).
-    - recommended_byok : False (le managé est le défaut ; le BYOK est un opt-in
-      avancé, jamais recommandé automatiquement).
-    - expected_replies : réponses incluses du palier recommandé.
-    - reason : phrase lisible (FR)."""
     required = required_modules_for_tree(tree or {})
     tier_id, included = _pick_tier(catalog, visitors)
     recommended = set(required) | {MODULE_AI}
@@ -266,10 +217,6 @@ _MODULE_PITCH_LABELS = {
 async def generate_plan_pitch(bot_name: Optional[str], description: Optional[str],
                               recommended_modules: list[str], visitors: Optional[int],
                               expected_replies: int) -> Optional[str]:
-    """Paragraphe PERSONNALISÉ (généré par l'IA) expliquant pourquoi la formule
-    recommandée convient à CE commerce — à afficher au-dessus du configurateur.
-    Best-effort : renvoie None sur toute erreur / MOCK_AI / clé absente (l'offre
-    retombe alors sur les explications statiques de `recommend`)."""
     from src.services.tree_generator import generate_text_gemini
     mods = ", ".join(_MODULE_PITCH_LABELS.get(m, m) for m in recommended_modules)
     system = (
@@ -309,11 +256,6 @@ def _infer_type(url: str) -> str:
 
 
 async def _persist_generated_tree(job_id: str) -> None:
-    """Sauve l'arbre généré (publié dans le job) SUR LE BOT lié, pour que la vue
-    d'arbre du wizard, l'aperçu et la recommandation reflètent le contenu RÉEL
-    (sinon le bot garde l'arbre PAR DÉFAUT tant que l'éditeur n'a pas sauvé ->
-    incohérence vue ≠ éditeur). Best-effort : un échec n'invalide pas la génération
-    (le job reste la source de seed pour l'éditeur). Imports paresseux."""
     from src.core.database import AsyncSessionLocal
     from src.models.bot import Bot
     from src.services import tree_jobs
@@ -340,13 +282,6 @@ async def _persist_generated_tree(job_id: str) -> None:
 
 
 def _system_prompt_from_brief(brief: str) -> str:
-    """Construit le `system_prompt` d'un bot à partir du brief libre du propriétaire
-    (la description « rôle » saisie dans l'onboarding) : situe l'assistant
-    (« assistant de ce site »), intègre le ton/persona/rôle demandé, reste concis.
-
-    ⚠ NE duplique PAS le garde-fou de PÉRIMÈTRE serveur : `ai_service.
-    build_system_prompt` ajoute déjà un PÉRIMÈTRE STRICT prioritaire au runtime —
-    ce prompt n'est que la couche TON/RÔLE, qui coexiste avec lui."""
     brief = " ".join((brief or "").split())[:600]
     return (
         "Tu es l'assistant conversationnel de ce site web. Le propriétaire décrit "
@@ -357,14 +292,6 @@ def _system_prompt_from_brief(brief: str) -> str:
 
 
 async def _persist_system_prompt_from_brief(bot_id: int, brief: Optional[str]) -> None:
-    """Dérive et persiste le `system_prompt` du bot depuis le brief libre du
-    propriétaire (ton/persona voulu), pour que le mode IA réponde DANS ce ton (le
-    défaut du modèle Bot — « assistant utile et concis » — ignore le brief).
-
-    Opt-in & best-effort : un brief vide laisse le défaut INTACT (pas de
-    régression) et un échec n'invalide pas la génération déjà publiée (à côté de
-    `_persist_generated_tree`, jamais à sa place). Imports paresseux + session
-    dédiée (cf. `_persist_generated_tree`)."""
     cleaned = " ".join((brief or "").split())
     if not cleaned or not bot_id:
         return
@@ -394,14 +321,6 @@ async def _persist_system_prompt_from_brief(bot_id: int, brief: Optional[str]) -
 
 async def run_bot_generation(job_id: str, urls: list[str], context: Optional[str],
                              exclude_modules: Optional[list[str]] = None) -> None:
-    """Tâche de fond de l'onboarding : collecte le texte des URLs (build_source_text)
-    -> génère l'arbre (generate_tree) -> élague selon `exclude_modules` -> publie le
-    résultat dans le job (lu par generate-status) PUIS persiste l'arbre sur le bot.
-
-    Wrapper mince de tree_jobs.run_generation (pas de PDF) : même bande de
-    progression et même contrat d'erreur. Seule l'intelligence propre à
-    l'onboarding reste ici — typage des sources (_infer_type) + élagage par
-    modules exclus (post_process)."""
     from src.services import tree_jobs
 
     parsed = [{"url": (u or "").strip(), "type": _infer_type(u)} for u in (urls or []) if (u or "").strip()]
@@ -435,25 +354,6 @@ async def run_bot_generation(job_id: str, urls: list[str], context: Optional[str
 # --------------------------------------------------------------------------
 
 async def run_kb_ingestion(bot_id: int, urls: list[str]) -> None:
-    """Tâche de fond de l'onboarding : ingère le texte des pages choisies dans
-    la BASE DE CONNAISSANCES du bot (KB/RAG), pour que le mode IA libre réponde
-    DEPUIS le site au lieu d'inventer. Lancée EN PARALLÈLE de la génération
-    d'arbre (run_bot_generation) — embeddings LOCAUX, zéro coût externe, donc
-    toujours active (pas de gating module à l'ingestion ; la recherche RAG, elle,
-    reste gatée au runtime côté widget).
-
-    Best-effort & IDEMPOTENT : la dédup (par `ref`) ne saute QUE les URLs dont une
-    source est déjà RÉUSSIE ou EN COURS (ready/pending) — une URL dont la seule
-    source est en 'error' est RÉESSAYÉE en réutilisant la ligne existante (repassée
-    à 'pending') plutôt qu'en créant un doublon (respect du plafond
-    MAX_SOURCES_PER_BOT). Chaque URL est isolée — une page injoignable (FetchError)
-    bascule SA source en 'error' et n'interrompt pas les autres.
-
-    ⚠ ANTI-SSRF : le texte est récupéré via `fetch_user_url` (porte unique
-    anti-SSRF, avec le bypass DEV loopback pour le WP local), PUIS passé à
-    `ingest_source(text_content=…)` — la source 'url' n'est donc JAMAIS re-fetchée
-    par l'anti-SSRF (qui refuserait localhost en dev). En prod, `fetch_user_url`
-    applique l'anti-SSRF normal (https imposé, IP publiques uniquement)."""
     # Imports paresseux : kb_service charge le modèle d'embeddings au chargement
     # de module (cf. sitemap_fallback) — on n'y touche qu'au moment d'ingérer.
     from src.core.database import AsyncSessionLocal

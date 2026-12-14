@@ -1,24 +1,3 @@
-"""Stripe via l'API REST (httpx exclusivement, pas de SDK).
-
-Facturation MODULAIRE (spec §2.4). Le billing est actif dès que les DEUX clés
-sont posées (`billing_enabled()` = secret + webhook) ; les price IDs vivent
-dans `billing_products`.
-
-Catalogue piloté en base : `price_id_for_code(code, db)` / `code_for_price(...)`.
-Le Customer Stripe est attaché au User.
-
-MOCK_BILLING (spec §2.3) : quand `settings.MOCK_BILLING` est vrai, ce service
-N'ÉMET AUCUN appel sortant. Les fonctions retournent des URLs locales / des
-identifiants `*_mock_*` pour que les e2e vérifient l'activation sans Stripe.
-`verify_webhook_signature` reste INCHANGÉ (testé en vrai HMAC).
-
-Aucune TVA (franchise en base, art. 293 B du CGI) : `automatic_tax`,
-`tax_id_collection`, `billing_address_collection` NE SONT JAMAIS passés.
-`payment_method_types` n'est JAMAIS passé (dynamic payment methods).
-
-La verification de signature webhook (Stripe-Signature) est faite a la main :
-HMAC-SHA256 sur "{timestamp}.{corps brut}" avec STRIPE_WEBHOOK_SECRET.
-"""
 import hashlib
 import hmac
 import json
@@ -33,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import is_metered_code
-from src.models.billing import BillingProduct, BillingSubscription
+from src.models.billing import BillingSubscription
 from src.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -51,44 +30,11 @@ class StripeError(Exception):
 
 
 def billing_enabled() -> bool:
-    """Billing actif dès que secret + webhook sont posés (spec §6.1).
-
-    Les price IDs vivent dans `billing_products` (catalogue seedé). Clés absentes
-    ⇒ False ⇒ resolver ALL_UNLOCKED (invariant D0 : app 100 % gratuite)."""
     return bool(settings.STRIPE_SECRET_KEY and settings.STRIPE_WEBHOOK_SECRET)
 
 
 def metering_enabled() -> bool:
-    """Axe IA métré (Stripe Billing Meters) actif ET utilisable.
-
-    ANDe billing_enabled() : sans clés Stripe, métrage INERTE (overage dormant,
-    invariant D0). BILLING_METERING_ENABLED est True par défaut (feature mise en
-    place), mais inoffensif tant que le billing est OFF."""
     return billing_enabled() and settings.BILLING_METERING_ENABLED
-
-
-async def price_id_for_code(code: str, db: AsyncSession) -> Optional[str]:
-    """Price ID Stripe d'un code catalogue (lookup `billing_products`).
-
-    None si code inconnu, produit inactif ou price non seedé
-    (`seed_billing_catalog.py` pose stripe_price_id)."""
-    row = (await db.execute(
-        select(BillingProduct).where(
-            BillingProduct.code == code,
-            BillingProduct.is_active.is_(True),
-        )
-    )).scalar_one_or_none()
-    return row.stripe_price_id if row else None
-
-
-async def code_for_price(price_id: str, db: AsyncSession) -> Optional[str]:
-    """Inverse de price_id_for_code (sync webhook subscription.updated).
-
-    None si le price n'est dans aucun `billing_products`."""
-    row = (await db.execute(
-        select(BillingProduct).where(BillingProduct.stripe_price_id == price_id)
-    )).scalar_one_or_none()
-    return row.code if row else None
 
 
 async def _stripe_request(method: str, path: str,
@@ -111,13 +57,6 @@ async def _stripe_request(method: str, path: str,
 
 
 async def create_customer(user: User, email: Optional[str]) -> str:
-    """Cree le Customer Stripe du USER -> cus_... (l'appelant stocke et commit).
-
-    Le Customer est attaché au User (spec §1.1).
-    `metadata[user_id]` permet au webhook de remonter au payeur.
-    `invoice_settings[footer]` pose la mention légale de franchise en base
-    (art. 293 B du CGI) sur TOUTES les factures générées pour ce Customer.
-    MOCK_BILLING ⇒ identifiant local `cus_mock_<uuid>` (aucun appel sortant)."""
     if settings.MOCK_BILLING:
         return f"cus_mock_{uuid.uuid4().hex[:16]}"
     data = await _stripe_request("POST", "/customers", data={
@@ -141,40 +80,6 @@ async def create_checkout_session(
     success_url: Optional[str] = None,
     cancel_url: Optional[str] = None,
 ) -> str:
-    """Session de checkout abonnement -> URL de paiement hebergee par Stripe.
-
-    Plusieurs `line_items` (spec §2.4), 1 par produit (base + plan IA +
-    add-ons), chacun `[{"price": "price_...", "quantity": 1}]`.
-
-    INTRO 1er MOIS REMISÉ (modèle actuel) : plus d'essai gratuit. Le Checkout crée
-    un abonnement ACTIF immédiatement, dont la 1re facture est remisée par
-    `intro_coupon` (coupon Stripe `duration:once`, % borné par palier IA).
-    `payment_method_collection='if_required'` : la carte n'est demandée que s'il
-    reste un montant dû — donc demandée pour un plan payant (intro > 0 €), MAIS
-    sautée si un coupon 100 % ramène le dû à 0 € (parcours « offert » sans carte).
-    Aux renouvellements, le plein tarif s'applique (coupon `once` consommé).
-
-    Checkout ne propage AUCUN metadata par line_item ⇒ la cartographie complète
-    bot→modules est sérialisée dans `subscription_data[metadata][bots]` (JSON).
-    Le webhook `checkout.session.completed` / `subscription.updated` la relit.
-
-    Socle-inclusion (point 6) : ce service ne fabrique JAMAIS de line_item — il
-    pose tels quels les `line_items` que l'appelant a construits. La règle « base
-    facturé seul / inclus dès qu'un plan IA est pris » est donc appliquée en amont
-    (`billing._line_items_for_codes`) : aucune ligne `base` n'arrive ici quand un
-    plan IA est présent. Les prix unitaires des plans IA ne sont jamais modifiés.
-
-    PAS de TVA (franchise en base) : ni automatic_tax, ni tax_id_collection, ni
-    billing_address_collection. PAS de payment_method_types (dynamic methods).
-    `customer_update[name]=auto` met à jour le nom du Customer depuis le paiement.
-
-    `success_url`/`cancel_url` (P4) : SURCHARGENT les redirections par défaut (sur
-    APP_URL) quand fournis — sert à la surface EXTERNE (plugin WordPress) pour
-    ramener le client sur SON site après paiement. None (appels dashboard) ⇒
-    comportement historique inchangé (redirections APP_URL).
-
-    MOCK_BILLING ⇒ URL locale, aucun appel Stripe (l'entitlement est appliqué
-    directement par l'appelant / le routeur, simulant le webhook)."""
     if settings.MOCK_BILLING:
         # P4 : en MOCK, on redirige vers le success_url fourni (parcours plugin)
         # s'il existe, sinon l'URL locale dashboard historique (mock_session).
@@ -192,8 +97,8 @@ async def create_checkout_session(
         "subscription_data[metadata][user_id]": str(user_id),
         # Carte demandée SEULEMENT s'il reste un montant dû (if_required) : oui pour
         # un plan payant (intro 1er mois > 0 €), NON si un coupon 100 % ramène à 0 €
-        # (parcours « offert » sans carte). Compatible désormais car il n'y a plus
-        # d'essai à 0 € (qui aurait fait sauter la carte pour tout le monde).
+        # (parcours « offert » sans carte). Possible parce qu'aucun essai n'est à 0 €
+        # (il ferait sauter la carte pour tout le monde).
         "payment_method_collection": "if_required",
         # P4 : redirections surchargeables (plugin WordPress -> retour sur le site
         # client) ; fallback = comportement historique sur APP_URL si non fournies.
@@ -230,14 +135,6 @@ async def create_subscription(
     items: list[dict],
     metadata: Optional[dict[str, str]] = None,
 ) -> dict:
-    """Crée une subscription par API (subs 2..n des formats per_bot/per_org).
-
-    Contrairement au Checkout, `items[n][metadata][bot_id]` EST propagé vers les
-    subscription_items (privilégié dès la 2e sub). `items` =
-    [{"price": "price_...", "quantity": 1, "metadata": {"bot_id": "42",
-    "module": "mod_rag"}}].
-
-    PAS de TVA (automatic_tax non passé). MOCK_BILLING ⇒ objet sub factice."""
     if settings.MOCK_BILLING:
         return {"id": f"sub_mock_{uuid.uuid4().hex[:16]}", "status": "active",
                 "items": {"data": [{"id": f"si_mock_{uuid.uuid4().hex[:12]}",
@@ -259,31 +156,6 @@ async def update_subscription_items(
     target_items: list[dict],
     proration_behavior: str = "create_prorations",
 ) -> Optional[dict]:
-    """Aligne les items d'une sub sur la liste cible (ajout/retrait/quantité).
-
-    `target_items` = [{"id": "si_..."?, "price": "price_...", "quantity": 1,
-    "deleted": bool?, "metered": bool?, "metadata": {...}}]. Si la liste cible est
-    VIDE (0 item), Stripe refuse une sub sans item ⇒ on RÉSILIE (garde §2.4).
-
-    Un item MÉTRÉ (`metered=True`, usage_type metered : axe IA dépassement) N'ACCEPTE
-    PAS de `quantity` (Stripe 400 sinon) : on l'omet pour ces items. Les items
-    licenciés gardent `quantity` (défaut 1).
-
-    `proration_behavior` (best practice Stripe, point proration) :
-    - `always_invoice` : facture IMMÉDIATEMENT le prorata du temps restant (ajout
-      de module/upgrade « payant à la modif ») ;
-    - `none` : aucune proration ni facture intermédiaire — le prix PLEIN s'applique
-      à la prochaine échéance (utilisé PENDANT l'essai : les changements ne font que
-      remodeler ce qui sera facturé en fin d'essai) ;
-    - `create_prorations` : crée des lignes de prorata appliquées à la prochaine
-      facture (défaut historique, conservé pour les autres appelants : regrouping,
-      transfert de payeur).
-
-    Pour un RETRAIT de module sans crédit en fin de période, NE PAS supprimer
-    l'item ici : utiliser `schedule_subscription_downgrade` (le module reste actif
-    et facturé jusqu'à `current_period_end`).
-
-    MOCK_BILLING ⇒ no-op (retourne None)."""
     if not target_items:
         await cancel_subscription(subscription_id, prorate=True)
         return None
@@ -313,28 +185,6 @@ async def remove_bot_items_from_payer_subs(
     should_remove,
     log_prefix: str,
 ) -> None:
-    """Retire des subscriptions d'un payeur les items dont `should_remove(bot_id)`
-    est vrai (changement de payeur : move perso->équipe, transfert d'org).
-
-    Factorise le bloc dupliqué entre `routers/billing.billing_on_org_owner_change`
-    et `routers/bots._billing_on_move_payer_change` — seuls le prédicat et le
-    préfixe de log différaient. Sémantique :
-
-    - les items CONSERVÉS sont reconduits tels quels (si_id + price + quantity) ;
-      une ligne MÉTRÉE conservée (mtr_ai) est marquée `metered` -> AUCUNE quantity
-      (Stripe 400 sinon sur l'item metered) ;
-    - les items RETIRÉS sont envoyés EXPLICITEMENT `{id, deleted:true}` : sans
-      cela Stripe les CONSERVAIT sur la sub (seul le miroir local était amputé)
-      et continuait de facturer l'ancien payeur pour le bot parti ;
-    - 0 item conservé ⇒ cible vide ⇒ `update_subscription_items` RÉSILIE la sub
-      (Stripe refuse une sub sans item) ;
-    - le miroir local (`raw_items` / `status`) n'est mis à jour QUE si l'appel
-      Stripe a RÉUSSI : sur StripeError on loggue et on laisse le miroir INTACT
-      (sinon miroir amputé/canceled alors que Stripe facture toujours, et la
-      garde de résurrection bloquerait la resynchronisation).
-
-    Best-effort : la StripeError est avalée (un move/transfert ne doit jamais
-    échouer à cause du billing). Ne commit pas (l'appelant commit)."""
     subs = (await db.execute(
         select(BillingSubscription).where(
             BillingSubscription.user_id == payer_user_id)
@@ -380,31 +230,6 @@ async def schedule_subscription_downgrade(
     subscription_id: str,
     phase_items: list[dict],
 ) -> Optional[dict]:
-    """Programme un RETRAIT de module en FIN DE PÉRIODE, SANS crédit (règle
-    proration, point « removal = end-of-period, no credit »).
-
-    Le module retiré reste ACTIF et FACTURÉ jusqu'à `current_period_end` ; la
-    composition réduite (`phase_items`) ne prend effet qu'au renouvellement. On
-    s'appuie sur les Subscription Schedules Stripe (mécanisme natif de phases) :
-
-    1) `POST /v1/subscription_schedules {from_subscription}` : « libère » la sub
-       dans un schedule dont la phase courante reflète l'abonnement actuel
-       (Stripe la pose avec les bonnes dates `start_date`/`end_date`).
-    2) On relit le schedule pour récupérer la phase courante (items + bornes),
-       puis on RÉÉCRIT `phases` = [phase_courante (inchangée), phase_réduite] où
-       la 2e phase démarre exactement à la fin de la 1re (= fin de période) avec
-       `proration_behavior='none'` (aucune proration/crédit au passage de phase).
-       `end_behavior='release'` : à la fin du schedule la sub redevient autonome.
-
-    `phase_items` = [{"price": "price_...", "quantity": 1}] = la composition CIBLE
-    (après retrait). Un item MÉTRÉ (`metered=True`, usage_type metered : axe IA
-    dépassement) N'EMPORTE PAS de quantity (Stripe 400 sinon). Liste VIDE
-    interdite (une sub sans item est une résiliation : passer par
-    `cancel_at_period_end`). Idempotent côté appelant : ré-appeler réécrit
-    simplement la 2e phase.
-
-    MOCK_BILLING ⇒ no-op (retourne None) : la sémantique de report est simulée
-    côté routeur (entitlement « pending downgrade »)."""
     if settings.MOCK_BILLING:
         return None
     if not phase_items:
@@ -497,35 +322,6 @@ async def create_portal_session(customer_id: str) -> str:
     return data["url"]
 
 
-async def create_update_portal_session(customer_id: str, subscription_id: str,
-                                       price_id: str) -> str:
-    """Portail EPINGLE sur le changement vers `price_id` (flow
-    subscription_update_confirm) : le client ne peut pas y choisir un autre
-    price que celui deja valide par les garde-fous de l'appelant.
-
-    `price_id` est résolu par l'appelant via `price_id_for_code(code, db)`
-    (catalogue en base). MOCK_BILLING ⇒ URL locale."""
-    if settings.MOCK_BILLING:
-        return f"{settings.APP_URL}/app/billing?portal=mock"
-    if not price_id:
-        raise StripeError("Price Stripe manquant pour le changement d'abonnement")
-    # L'item de l'abonnement (si_...) est requis par le flow de confirmation
-    sub = await _stripe_request("GET", f"/subscriptions/{subscription_id}")
-    items = (sub.get("items") or {}).get("data") or []
-    if not items:
-        raise StripeError("Abonnement Stripe sans item")
-    data = await _stripe_request("POST", "/billing_portal/sessions", data={
-        "customer": customer_id,
-        "return_url": f"{settings.APP_URL}/app/billing",
-        "flow_data[type]": "subscription_update_confirm",
-        "flow_data[subscription_update_confirm][subscription]": subscription_id,
-        "flow_data[subscription_update_confirm][items][0][id]": items[0]["id"],
-        "flow_data[subscription_update_confirm][items][0][price]": price_id,
-        "flow_data[subscription_update_confirm][items][0][quantity]": "1",
-    })
-    return data["url"]
-
-
 async def create_cancel_portal_session(customer_id: str, subscription_id: str) -> str:
     """Portail EPINGLE sur la resiliation (retour au free) : le webhook
     customer.subscription.deleted appliquera le plan. MOCK_BILLING ⇒ URL locale."""
@@ -541,12 +337,6 @@ async def create_cancel_portal_session(customer_id: str, subscription_id: str) -
 
 
 async def cancel_subscription(subscription_id: str, prorate: bool = False) -> None:
-    """Resilie une subscription. `prorate=True` ⇒ proration de fin (crédit du
-    temps non consommé, regrouping §4.2) ; sinon résiliation immédiate sèche
-    (reconciliation anti double abonnement apres un second checkout).
-
-    L'appelant decide si une StripeError est bloquante (le webhook la loggue
-    sans bloquer, pour rester idempotent). MOCK_BILLING ⇒ no-op."""
     if settings.MOCK_BILLING:
         return
     params = {"prorate": "true"} if prorate else None
@@ -554,16 +344,6 @@ async def cancel_subscription(subscription_id: str, prorate: bool = False) -> No
 
 
 async def cancel_at_period_end(subscription_id: str) -> Optional[dict]:
-    """Programme la résiliation d'une sub en FIN DE PÉRIODE (règle 2, point 2).
-
-    POST /v1/subscriptions/{id} {cancel_at_period_end:true} : le bot reste actif
-    jusqu'à `current_period_end` (AUCUN remboursement, pas de proration), puis
-    Stripe émet `customer.subscription.deleted` -> le webhook recalcule l'état NET
-    et gate le bot. Contrairement à `cancel_subscription` (résiliation immédiate),
-    ce helper NE résilie PAS tout de suite.
-
-    Retourne l'objet subscription Stripe (porte `current_period_end`, epoch s) ou
-    None en MOCK_BILLING (aucun appel sortant)."""
     if settings.MOCK_BILLING:
         return None
     return await _stripe_request(
@@ -613,14 +393,6 @@ async def list_invoices(customer_id: Optional[str] = None, limit: int = 24) -> l
 async def update_product(product_id: str, name: Optional[str] = None,
                          active: Optional[bool] = None,
                          description: Optional[str] = None) -> dict:
-    """Met à jour un Product Stripe (POST /v1/products/{id}). Les Products sont
-    MUTABLES (contrairement aux Prices) : on édite `name` / `active` /
-    `description` en place.
-
-    `description` (texte commercial affiché sur le Product Stripe / Checkout) est
-    poussé tel quel quand fourni — None ⇒ champ non touché. `active=False` masque
-    le produit (le Price associé doit être désactivé à part, via
-    `deactivate_price`). MOCK_BILLING ⇒ no-op (retourne {})."""
     if settings.MOCK_BILLING:
         return {}
     data: dict[str, Any] = {}
@@ -638,17 +410,6 @@ async def update_product(product_id: str, name: Optional[str] = None,
 async def create_price(product_id: str, unit_amount: int, currency: str,
                        interval: str, code: str,
                        description: Optional[str] = None) -> dict:
-    """Crée un NOUVEAU Price récurrent (POST /v1/prices) pour un product existant.
-
-    Les Prices Stripe sont IMMUABLES : un changement de montant ne se fait JAMAIS
-    en place — on crée un nouveau Price (ce helper) puis on désactive l'ancien
-    (`deactivate_price`). `recurring[usage_type]=licensed` (les produits métrés ne
-    sont pas vendus en v1).
-
-    `description` n'est PAS un champ de Price (Stripe le porte sur le Product) :
-    quand fourni, on le pousse sur le Product parent (POST /v1/products/{id})
-    pour garder la description à jour lors d'un changement de prix. MOCK_BILLING
-    ⇒ identifiant local `price_mock_<uuid>`."""
     if settings.MOCK_BILLING:
         return {"id": f"price_mock_{uuid.uuid4().hex[:16]}"}
     if description is not None:
@@ -695,11 +456,6 @@ async def deactivate_price(price_id: str) -> dict:
 # sur-construction). MOCK_BILLING ⇒ objets factices / no-op (aucun appel sortant).
 
 async def create_meter(display_name: str, event_name: str) -> dict:
-    """Crée un Billing Meter Stripe (POST /v1/billing/meters).
-
-    `event_name` est UNIQUE : référencé par le Price métré (`recurring[meter]`) et
-    par les meter_events rapportés. Agrégation `sum` des `value` ; mapping vers le
-    Customer payeur via `payload[stripe_customer_id]`. MOCK_BILLING ⇒ id factice."""
     if settings.MOCK_BILLING:
         return {"id": f"mtr_mock_{uuid.uuid4().hex[:16]}", "event_name": event_name}
     return await _stripe_request("POST", "/billing/meters", data={
@@ -715,11 +471,6 @@ async def create_meter(display_name: str, event_name: str) -> dict:
 async def create_metered_price(product_id: str, unit_amount_decimal: str,
                                currency: str, interval: str, code: str,
                                meter_id: str) -> dict:
-    """Crée un Price MÉTRÉ (POST /v1/prices, recurring[usage_type]=metered).
-
-    `unit_amount_decimal` est une chaîne décimale en CENTIMES (ex. "1.5" = 1,5 c =
-    0,015 €) : `billing_scheme=per_unit` facture `value` × ce montant. Lié au Meter
-    `meter_id` (recurring[meter]). MOCK_BILLING ⇒ id factice."""
     if settings.MOCK_BILLING:
         return {"id": f"price_mock_{uuid.uuid4().hex[:16]}"}
     return await _stripe_request("POST", "/prices", data={
@@ -736,18 +487,6 @@ async def create_metered_price(product_id: str, unit_amount_decimal: str,
 
 async def report_meter_event(event_name: str, customer_id: str, value: int = 1,
                              identifier: Optional[str] = None) -> None:
-    """Rapporte un meter event (POST /v1/billing/meter_events) — usage métré.
-
-    `payload[stripe_customer_id]` mappe l'usage au Customer payeur ; `payload[value]`
-    porte la quantité (str). `identifier` (ex. "bot:{id}:{period}:{n}") déduplique
-    les events sur une fenêtre GLISSANTE de 24 h côté Stripe (PAS une idempotence
-    durable) ; l'appelant le choisit STRICTEMENT MONOTONE (n incrémente à chaque
-    dépassement) donc il ne se répète jamais — c'est le compteur local
-    reported_overage qui borne et fait foi, pas ce paramètre.
-
-    BEST-EFFORT côté APPELANT : un hoquet Stripe (StripeError) NE DOIT PAS casser la
-    réponse au visiteur — l'appelant avale l'exception ; le compteur local
-    reported_overage fait foi et permettra une réconciliation. MOCK_BILLING ⇒ no-op."""
     if settings.MOCK_BILLING:
         return
     data: dict[str, Any] = {
@@ -762,11 +501,6 @@ async def report_meter_event(event_name: str, customer_id: str, value: int = 1,
 
 def verify_webhook_signature(payload: bytes, sig_header: Optional[str], tolerance: int = 300,
                              secret: Optional[str] = None) -> dict:
-    """Verifie le header "Stripe-Signature: t=<epoch>,v1=<hex>[,v1=...]" puis
-    retourne l'evenement decode. Leve StripeError si signature absente,
-    perimee (anti-rejeu, tolerance en secondes) ou invalide.
-    `secret` : secret d'un autre endpoint (boutique music) ; défaut = celui de
-    l'abonnement Chapote (STRIPE_WEBHOOK_SECRET)."""
     secret = secret if secret is not None else settings.STRIPE_WEBHOOK_SECRET
     if not secret or not sig_header:
         raise StripeError("Signature de webhook absente")

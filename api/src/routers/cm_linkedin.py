@@ -1,19 +1,3 @@
-"""cm.chapote.fr — connexion d'un profil LinkedIn (publication sur le profil de la personne connectée).
-
-Mêmes règles que les autres plateformes (services/cm_oauth.py) : réseau ouvert pour la personne (403 `platform_off`),
-state signé à usage unique, un profil n'est connecté que dans UN espace, ligne déconnectée réactivée à la reconnexion
-(historique, groupes et publications à venir repris), propriétaire = la personne qui a connecté.
-
-- `POST   /api/cm/linkedin/oauth/start`      `{org_id?, group_id?}` → `{authorize_url}` (www.linkedin.com)
-- `POST   /api/cm/linkedin/oauth/exchange`   `{code, state}` (page /linkedin/callback de cm) → `{account, org_id}` :
-  code → jetons (accès de 60 jours, refresh token si LinkedIn l'accorde, chiffrés) → profil OpenID ; auteur
-  `urn:li:person:<sub>`.
-- `DELETE /api/cm/linkedin/accounts/{id}`    → `{ok, warning}` : jetons effacés, profil gardé « déconnecté ».
-
-Erreurs : 503 sans LINKEDIN_CLIENT_ID / LINKEDIN_CLIENT_SECRET, 429 trop de départs ou LinkedIn saturé, 400 state
-invalide ou autorisation refusée par LinkedIn, 502 LinkedIn injoignable ou réponse incomplète ; jamais 401 (le site y
-lirait une session expirée). Ni jeton, ni code, ni state n'est journalisé ou renvoyé.
-"""
 import logging
 from typing import Optional
 
@@ -25,7 +9,6 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.models.cm import LINKEDIN_AUTHOR_PERSON
 from src.models.user import User
-from src.routers.cm import _capture_account_scope
 from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_oauth
@@ -34,11 +17,12 @@ from src.services import linkedin_service as li
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.cm_deps import capture_account_scope
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/cm/linkedin", tags=["cm-linkedin"],
-                   dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 STATE_TTL_SECONDS = 600
 state_store = SingleUseTokens("rl:linkedinstate:", STATE_TTL_SECONDS)

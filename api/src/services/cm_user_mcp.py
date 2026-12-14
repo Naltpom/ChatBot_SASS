@@ -1,24 +1,3 @@
-"""Serveur MCP utilisateur de cm (« Chapote CM », https://cm.chapote.fr/mcp), SDK officiel `mcp` (FastMCP,
-Streamable HTTP, sans état, réponses JSON : n'importe quel worker sert n'importe quelle requête, aucun
-Mcp-Session-Id). Contrat : docs/CM_MCP_UTILISATEUR.md.
-
-`endpoint` (monté sur /api/cm/user-mcp, que le nginx de cm sert sous /mcp), à chaque requête :
-1. jeton Bearer de l'app cm (`cm_ai_connections.APP.verify_access`) ; sans jeton valide : interrupteur global coupé →
-   503 (erreur JSON-RPC au message clair, sans inviter à l'OAuth), sinon 401 + `WWW-Authenticate` (découverte) ;
-2. limite d'appels par connexion (Redis, partagée entre workers) ;
-3. état de la personne relu : contrôles de `cm_ai_connections.access_problem` (interrupteur global compris), apps
-   ouvertes au canal mcp (`app_<id>`), langue ; puis le gestionnaire du SDK.
-
-Déclarer un outil (`tool`) : app (`content`, `community`, ou None pour un outil commun), niveau (`read` ou `write`),
-description, annotations. La liste (`tools/list`) ne montre que les outils permis par le consentement (scope
-`<app>:<niveau>`) et dont l'app est ouverte au canal mcp. À l'appel, l'outil est refusé avec un message clair si la
-personne ne passe plus les contrôles, si le consentement ne le couvre pas ou si son app est fermée ; une route de
-l'app s'appelle par `bridge` (pont en mémoire, canal mcp, au nom de la personne) ; `note` donne l'objet écrit pour le
-journal. Chaque appel est journalisé dans `mcp_audit_log` (app « cm ») : outil, statut, code d'erreur, durée, nombre,
-objet ; jamais d'argument ni de contenu.
-
-Les outils métier vivent dans leurs propres modules, importés à la fin de ce fichier (`TOOL_MODULES`).
-"""
 from __future__ import annotations
 
 import functools
@@ -180,11 +159,6 @@ async def _audit(state: Optional[CallerState], tool_name: str, status: str, code
 def tool(*, app: Optional[str], level: Level, description: str, name: Optional[str] = None,
          destructive: bool = False, idempotent: Optional[bool] = None, open_world: bool = False,
          title: Optional[str] = None) -> Callable[[Callable[..., Awaitable[Any]]], Callable[..., Awaitable[Any]]]:
-    """Déclare un outil. `app` : « content », « community », ou None (outil commun, sans consentement d'app) ;
-    `level` : « read » (annotation readOnlyHint) ou « write » ; `destructive` : annule, retire ou supprime ;
-    `idempotent` : par défaut vrai en lecture, faux en écriture ; `open_world` : l'action sort de cm (publication,
-    réponse sur un réseau). Le schéma vient de la signature de la fonction (jamais d'identifiant de personne ni
-    d'espace) ; elle rend un dict, et lève `ToolError` pour un refus qu'elle décide elle-même."""
     if app is not None and app not in connections.APPS:
         raise ValueError(f"app {app!r} inconnue")
     if level not in ("read", "write"):

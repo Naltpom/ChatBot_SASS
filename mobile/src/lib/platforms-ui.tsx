@@ -6,7 +6,7 @@
 import type { ComponentType, ReactElement } from 'react'
 import { Pressable, Switch, Text, View } from 'react-native'
 import { setYoutubeAccount, PLATFORM_LABEL, type Account, type Config, type PostKind } from './api'
-import type { ManagedAccount } from './api-comptes'
+import type { ManagedAccount } from './api-accounts'
 import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from './format'
 import { locale, t } from './i18n'
 import { Field, Row, Txt } from '../ui/kit'

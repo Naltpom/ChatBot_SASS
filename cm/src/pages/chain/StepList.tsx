@@ -4,14 +4,15 @@ import { SLOT_LABEL, slotsOf, type Path } from '../../core/chain-form.ts'
 import { t } from '../../i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { addNode, blockFor, nodeAt, type EditorState } from './editor-logic'
+import { appendAt, blockFor, brickOf, getAt } from '../../core/chain-editor.ts'
+import type { EditorState } from './editor-logic'
 
 export default function StepList({ ed, listPath }: { ed: EditorState; listPath: Path }) {
-  const list = nodeAt(ed.def, listPath)
+  const list = getAt(ed.def, listPath)
   const steps = Array.isArray(list) ? (list as Block[]) : []
   const add = (key: string) => {
-    const block = blockFor(ed.catalog, key)
-    if (block) ed.change(addNode(ed.def, listPath, block))
+    const brick = brickOf(ed.catalog, key)
+    if (brick) ed.change(appendAt(ed.def, listPath, blockFor(brick)))
   }
   return (
     <div className="col" style={{ gap: 10 }}>

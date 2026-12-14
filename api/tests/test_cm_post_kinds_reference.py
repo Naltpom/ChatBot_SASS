@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from src.core.config import Settings, settings
-from src.routers.cm import PostIn
+from src.services.cm_post_schemas import PostIn
 from src.services import cm_podcast as pod
 from src.services import cm_posts
 from src.services import cm_service as cm

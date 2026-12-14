@@ -1,14 +1,10 @@
-"""Messages des routeurs cm, auth, 2FA, TikTok et YouTube (src/routers/*), en anglais.
-
-Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français.
-"""
 EN = {
     # ---- Libellés de comptes (services/cm_service.ACCOUNT_LABEL), utilisés dans les modèles ci-dessous
     "Compte TikTok": "TikTok account",
     "Chaîne YouTube": "YouTube channel",
     "Compte Instagram": "Instagram account",
 
-    # ---- routers/cm.py
+    # ---- routeurs cm (routers/cm*.py)
     "Compte invalide.": "Invalid account.",
     "Compte introuvable": "Account not found",
     "Jeton de service cm non configuré": "cm service token not configured",

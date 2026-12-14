@@ -1,15 +1,3 @@
-"""cm.chapote.fr — publication faite à la main, hors de la programmation.
-
-  POST /api/cm/targets/{id}/published-by-hand  {url?, published_at?}
-  PUT  /api/cm/targets/{id}/link                {url?}   lien d'une publication publiée, corrigé (vide = retiré)
-
-Pour une cible prévue (SCHEDULED), ratée (FAILED), en brouillon TikTok (INBOX) ou à publier à la main (MANUAL) : la personne a copié le texte et
-publié elle-même dans l'app du réseau. La cible passe « publiée » (lien facultatif, vérifié selon le réseau) et ne
-partira plus. La ligne est verrouillée pendant le changement : l'envoi programmé ne peut plus la prendre ensuite.
-Lien corrigé : l'identifiant de la vidéo suit le lien (TikTok, YouTube) ; la fiche vidéo de l'ancien identifiant est
-détachée (effacée si le réseau ne l'a jamais confirmée : aucun chiffre relevé).
-Routes ajoutées : POST /targets/{id}/published (brouillon TikTok seulement) ne change pas.
-"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,21 +9,20 @@ from src.services.cm_launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
-from src.routers.cm import (
-    PublishedIn, _capture_account_scope, _get_target, _target_out, _tenant_index, get_cm_user,
-    resolve_tiktok_link,
-)
+from src.services.cm_post_access import _get_target, _target_out, resolve_tiktok_link
+from src.services.cm_post_schemas import PublishedIn
 from src.services import cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
 from src.services import platforms
+from src.services.cm_deps import capture_account_scope, get_cm_user, tenant_index
 
-router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
+router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
 BY_HAND = (T_SCHEDULED, T_FAILED, T_INBOX, T_MANUAL)   # MANUAL : à publier à la main (cm_diffusion)
 
 # Façades de compatibilité (lues par clé) : lien accepté et exemple par plateforme, depuis les adaptateurs
-# (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est routers.cm.TIKTOK_VIDEO_RE).
+# (manual_link_re / manual_link_example ; TikTok, YouTube, Instagram ; LINKS["tiktok"] est services.cm_post_access.TIKTOK_VIDEO_RE).
 LINKS = {a.name: a.manual_link_re() for a in platforms.ALL if a.manual_link_re() is not None}
 EXAMPLE = {a.name: a.manual_link_example for a in platforms.ALL if a.manual_link_example}
 YT_ID = platforms.youtube.YT_ID
@@ -74,7 +61,7 @@ async def published_by_hand(target_id: int, body: PublishedIn = PublishedIn(), d
     t.fail_reason = t.error_message = None
     await cm_jobs._record_published(db, t, post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)
 
 
@@ -88,7 +75,7 @@ async def _checked_url(platform: str, raw: Optional[str]) -> Optional[str]:
     if url and rule is not None and not rule.match(url):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Lien non reconnu ({EXAMPLE.get(platform, 'https://…')}).")
     # Littéral gardé (contrat du registre, cm_manual:50) : seul TikTok a des liens courts (vm.tiktok.com/…) à
-    # résoudre, par routers.cm.resolve_tiktok_link.
+    # résoudre, par services.cm_post_access.resolve_tiktok_link.
     if url and platform == "tiktok" and "/video/" not in url:
         url = await resolve_tiktok_link(url) or url
     return url
@@ -127,5 +114,5 @@ async def fix_link(target_id: int, body: LinkIn, db: AsyncSession = Depends(get_
         await db.flush()
         await cm_jobs._record_published(db, t, post)
     await db.commit()
-    _, names = await _tenant_index(db, tenant)
+    _, names = await tenant_index(db, tenant)
     return _target_out(t, names)

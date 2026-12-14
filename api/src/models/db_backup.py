@@ -1,11 +1,3 @@
-"""Passages du service de copie de la base (`db-backup`) : une ligne par copie, écrite par ce service, lue par la
-surveillance de l'API (services/db_backups.py), qui n'a pas les clés du stockage.
-
-`status` : installed (point de départ de la surveillance, posé par la migration) | running | ok | failed | missing
-(aucune copie réussie dans le délai, ligne écrite par la surveillance). `restore_ok` : résultat du contrôle de
-restauration de la copie (null : pas encore contrôlée). `error` : message tronqué, sans mot de passe. `alerted_at` :
-e-mail d'alerte envoyé aux admins (au plus une fois par ligne).
-"""
 from sqlalchemy import BigInteger, Boolean, Column, DateTime, Index, Integer, String
 
 from src.core.database import Base

@@ -1,17 +1,3 @@
-"""cm : partage d'un groupe de comptes avec une personne (par e-mail), commun à toutes les routes qui partagent.
-
-- La personne invitée est prévenue : e-mail (FR / EN) qui dit qui invite, sur quel groupe, avec quel niveau, et le
-  lien vers la page Partage (inscription d'abord si elle n'a pas de compte : elle y revient ensuite) ; et
-  notification dans la cloche si elle a déjà un compte (type « invitation »).
-- L'invitation reste liée à l'adresse : elle apparaît dans Partage une fois connecté avec cette adresse.
-- Groupe « Accès de <e-mail> » : partager des comptes cochés (assistant « Donner accès », ancienne route de partage
-  d'un compte seul) les range dans ce groupe, réutilisé ensuite pour la même personne. C'est un groupe comme les
-  autres (visible et modifiable) : on ne partage plus un compte seul, on partage des groupes.
-- Partager un groupe de mon tiroir crée seulement le partage (cm_group_shares) ; le tiroir partagé est calculé par
-  services/cm_access.enrich à partir des partages acceptés.
-- Nom affiché : ce que les autres voient de moi (invitations, « Partagé avec moi », propriétaire d'un compte), c'est
-  le nom de mon compte (modifiable depuis la page Partage et Mon compte).
-"""
 from typing import Optional
 from urllib.parse import quote
 
@@ -24,7 +10,13 @@ from src.i18n import LANG, tr, trf
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
 from src.models.user import User
 from src.services import cm_access, cm_notif_prefs
+from src.services.cm_tenant import Tenant
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
+
+MAX_GROUPS = 50
+MAX_GROUP_ACCOUNTS = 200
+GROUP_COLORS = ("blue", "orange", "green", "purple", "pink", "teal", "amber", "slate", "red", "indigo", "cyan", "lime", "rose",
+                "sky", "emerald", "brown")
 
 ROLE_LABEL = {"admin": "Admin", "editor": "Peut publier", "viewer": "Lecture seule"}
 # Nom du groupe implicite, dans la langue de la personne qui partage (un nom de groupe n'est jamais traduit ensuite).
@@ -91,11 +83,6 @@ def invitation_link(share_id: int, registered: bool) -> str:
 
 async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: User, *, email: bool = True,
                             others: int = 0) -> None:
-    """Prévient la personne invitée : e-mail (en arrière-plan) et, si elle a un compte, cloche + téléphone +
-    navigateur selon ses réglages (type « invitation » du catalogue). Valide la session (services/cm_push.py
-    notify_person) : à appeler une fois le partage prêt. Langue : sa préférence si elle a un compte, sinon celle
-    de la personne qui invite. Renvoi groupé (routers/cm_sharing.py) : un seul e-mail (`email=False` pour les
-    autres partages), qui mentionne les `others` autres invitations en attente."""
     target = await user_by_email(db, s.email)
     lang = ((await email_languages(db, [s.email])).get(s.email) or "fr") if target is not None else LANG.get()
     who, role = display_name(by), tr(ROLE_LABEL[s.role], lang)
@@ -131,11 +118,6 @@ async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: U
 
 async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[str] = None, *,
                          default_name: Optional[str] = None) -> CmGroup:
-    """Groupe où ranger les comptes partagés avec `email` : le nom choisi (nouveau groupe) ; sinon `default_name` (le
-    nom du compte, quand un seul compte est partagé : règle des groupes de docs/CM_FUSION_SPEC.md), sinon « Accès de
-    <e-mail> » (ancienne route /shares). Sans nom choisi, un groupe de l'un de ces noms déjà partagé avec cette personne
-    est réutilisé (les comptes s'y ajoutent)."""
-    from src.routers.cm import GROUP_COLORS, MAX_GROUPS
     if tenant.org_id or tenant.owner_user_id is None:     # pas un tiroir (équipe chapote.fr) : aucun groupe cm
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Groupe introuvable")
     names = {lang: tpl.format(email)[:60] for lang, tpl in IMPLICIT_NAME.items()}
@@ -160,7 +142,6 @@ async def implicit_group(db: AsyncSession, tenant, email: str, name: Optional[st
 
 async def add_accounts(db: AsyncSession, g: CmGroup, keys) -> None:
     """Ajoute ces comptes (plateforme, id) au groupe (déjà vérifiés par l'appelant)."""
-    from src.routers.cm import MAX_GROUP_ACCOUNTS
     have = await cm_access._group_accounts(db, g.id)
     new = [k for k in dict.fromkeys(keys) if k not in have]
     if len(have) + len(new) > MAX_GROUP_ACCOUNTS:
@@ -168,3 +149,14 @@ async def add_accounts(db: AsyncSession, g: CmGroup, keys) -> None:
     for p, a in new:
         db.add(CmGroupAccount(group_id=g.id, platform=p, account_id=a))
     await db.flush()
+
+
+async def _visible_groups(db: AsyncSession, tenant: Tenant) -> list[CmGroup]:
+    """Groupes que cette personne voit (GET /groups, tableau « Par groupe » de /stats)."""
+    groups = (await db.execute(
+        select(CmGroup).where(tenant.where(CmGroup)).order_by(func.lower(CmGroup.name), CmGroup.id)
+    )).scalars().all()
+    if getattr(tenant, "multi", False):      # périmètre combiné : les groupes permis dans chaque espace
+        return [g for g in groups if any(cm_access._same_tenant(g, t) and cm_access.group_allowed(t, g.id)
+                                         for t in tenant.tenants)]
+    return [g for g in groups if cm_access.group_allowed(tenant, g.id)]

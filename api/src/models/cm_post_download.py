@@ -1,10 +1,3 @@
-"""Téléchargement en tâche de fond de la vidéo d'une publication créée depuis l'URL d'un fichier.
-
-Une ligne par publication. `origin` « chain » : créée et relue par l'étape Chain qui lance le téléchargement, qui y
-lit l'état et `reason_code` et relance une fois si `heartbeat_at` ne bouge plus. « direct » : publication créée par
-POST /posts avec `media_url`, terminée par la tâche de téléchargement elle-même, ou par le ménage si elle s'arrête
-(services/cm_post_receive.py). L'URL n'est jamais gardée.
-"""
 from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Integer, String
 
 from src.core.database import Base

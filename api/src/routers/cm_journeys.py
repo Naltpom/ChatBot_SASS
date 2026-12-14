@@ -1,21 +1,3 @@
-"""Parcours d'inscription cachés de cm.chapote.fr (règles : services/cm_journeys.py, cm_provisional.py,
-cm_temp_storage.py ; docs/CM.md « Parcours d'inscription »).
-
-- `POST /api/cm/journeys/{parcours}/start` : départ, limité par adresse IP. Déjà connecté (compte normal) :
-  `{"redirect": "/planning"}`. « classique » : marqueur signé pour l'inscription (`{"next": "/inscription"}`).
-  « planifier » / « discussion » : compte provisoire + sa session (cookie) ; déjà provisoire : on reprend.
-- `GET /me` : l'état du compte provisoire (temps restant, vidéo, comptes connectés, ce qui manque).
-  `DELETE /me` : tout effacer tout de suite (« Recommencer »).
-- `POST /video`, `PATCH /video` : la vidéo (une seule, zone temporaire), son titre, sa légende, son heure ; les
-  octets passent par `PUT /api/cm/posts/{id}/parts/{n}` comme toute publication.
-- `POST /schedule` : les comptes choisis, puis programmation (format vérifié) ; le temps laissé pour finaliser
-  commence (« planifier » : CM_JOURNEY_WINDOW_MINUTES). « discussion » : la publication de test, dans 3 minutes,
-  un seul compte, une seule fois (cm_discussion.test_time) ; ses 15 minutes commencent à son envoi.
-- `/discussion/…` (routers/cm_journeys_discussion.py) : la conversation du parcours « discussion ».
-- `POST /account` (e-mail + mot de passe) et `POST /account/google` : le compte provisoire prend son adresse.
-- `POST /finalise` : finalise si plus rien ne manque (adresse et identité).
-- `GET /admin` (superadmin) : les chiffres de chaque parcours pour « Bêta et lancement ».
-"""
 from datetime import datetime
 from typing import Any, Literal, Optional
 
@@ -32,7 +14,6 @@ from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
-from src.routers.cm import capture_clients, get_cm_user
 from src.services import cm_clients
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
@@ -42,8 +23,12 @@ from src.services import cm_temp_storage as temp
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.platforms import PlatformName
+from src.services.cm_post_schemas import TargetIn
+from src.services.cm_posts import _plan_targets
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
+from src.services.cm_deps import capture_clients, get_cm_user
+from src.services.cm_tenant import tenant as _tenant
 
 router = APIRouter(prefix="/api/cm/journeys", tags=["cm-journeys"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -73,7 +58,6 @@ async def _prov(db: AsyncSession, user: User, *, live: bool = True, lock: bool =
 
 
 async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
-    from src.routers.tiktok import _tenant
 
     tenant = await _tenant(db, user, None)
     accounts = await cm.tenant_accounts(db, tenant)
@@ -243,8 +227,7 @@ class ScheduleIn(BaseModel):
 async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Comptes choisis et heure : mêmes règles que toute publication (services/cm_posts._plan_targets, puis la vérification
     du format de submit), plus l'heure minimale du parcours. Lance le temps laissé pour finaliser."""
-    from src.routers import cm as cm_router
-    from src.routers.tiktok import _tenant
+    from src.routers import cm_posts as cm_posts_router
 
     # Ligne verrouillée jusqu'au premier commit : deux « Planifier » simultanés passent l'un après l'autre (au
     # parcours « discussion », le second trouve la publication de test déjà posée : une seule).
@@ -262,10 +245,9 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez le jour et l'heure de la publication.")
     provisional.check_lead(prov.journey, when)
     tenant = await _tenant(db, user, None)
-    wanted = [cm_router.TargetIn(platform=t.platform, account_id=t.account_id, options=t.options, scheduled_at=when)
+    wanted = [TargetIn(platform=t.platform, account_id=t.account_id, options=t.options, scheduled_at=when)
               for t in body.targets]
-    planned = await cm_router._plan_targets(db, tenant, wanted, post.title, post.caption or "", None, None,
-                                            post.video_size)
+    planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "", None, None, post.video_size)
     await db.execute(delete(CmTarget).where(CmTarget.post_id == post.id))
     for t, options, at in planned:
         db.add(CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id, scheduled_at=at,
@@ -275,7 +257,7 @@ async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: U
         prov.test_post_id = post.id
     await db.commit()
     try:
-        await cm_router.submit_post(post.id, db, user)     # format et durée vérifiés pour chaque compte, programmée
+        await cm_posts_router.submit_post(post.id, db, user)     # format et durée vérifiés pour chaque compte, programmée
     except Exception:
         if prov.journey == journeys.DISCUSSION:  # refusée (format, durée) : l'essai reste à faire
             await db.rollback()

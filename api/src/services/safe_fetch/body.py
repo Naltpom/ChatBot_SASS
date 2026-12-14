@@ -30,12 +30,6 @@ def _has_zlib_header(head: bytes) -> bool:
 
 
 class _BoundedDecoder:
-    """Decompresse par morceaux de `_STEP` octets au plus, directement dans le tampon de l'appelant.
-
-    gzip : membres concatenes decodes l'un apres l'autre, `_MAX_GZIP_MEMBERS` au plus (au-dela la lecture s'arrete
-    sur ce qui est decode) ; octets de fin qui ne commencent pas un membre ignores, octets de fin qui commencent par
-    l'en-tete gzip mais n'en sont pas un : ResponseRefused `content_encoding`.
-    deflate : zlib si l'en-tete zlib est valide, sinon deflate brut (serveurs qui oublient l'en-tete)."""
 
     def __init__(self, coding: str):
         self._gzip = coding != "deflate"
@@ -89,13 +83,6 @@ class _BoundedDecoder:
 
 
 async def _read_bounded(resp: httpx.Response, max_bytes: int) -> bytearray:
-    """Les `max_bytes` premiers octets du corps decode, lu en flux par `aiter_raw`, dans un seul tampon rendu tel quel
-    (`.decode`, `json.loads` et `_decoded` l'acceptent : pas de copie en `bytes`).
-
-    Codages decodes : identity (ou `none`), gzip, x-gzip, deflate ; tout autre codage, ou plusieurs empiles, leve
-    ResponseRefused `content_encoding` avant toute lecture, comme un flux compresse illisible. La lecture
-    s'arrete des que `max_bytes` octets sont decodes ou que plus de `max_bytes` octets bruts sont lus : la memoire
-    reste de l'ordre de `max_bytes` + 64 Kio + un morceau brut, quel que soit le taux de compression."""
     coding = _content_coding(resp)
     decoder = None if coding == "identity" else _BoundedDecoder(coding)
     out = bytearray()

@@ -1,21 +1,3 @@
-"""Ce qu'une personne peut publier : natures ouvertes (services/cm_features.py, clés `kind_*`) et quotas par compte.
-
-- Nature : contrôlée sur la personne qui publie, à chaque création (`cm_post_ready.plan`) et à chaque ajout de
-  cibles (`cm_posts.add_targets`) ; fermée : 403 `feature_off`. La vidéo n'est jamais fermée.
-- Quota (`CmQuota`) : nombre de publications par 24 h glissantes sur chaque compte cible, pour une plateforme et une
-  nature (`'*'` : toutes). Les quotas tiennent les limites des API des réseaux : les règles globales (`user_id`
-  vide) visent tout le monde, superadmins, admins de cm et routines compris. Une règle personnelle, posée sur le
-  propriétaire de l'espace des comptes, ne peut que baisser la limite.
-- Règles qui visent une cible : la plus précise des règles personnelles et la plus précise des règles globales (le
-  plus de champs précis, puis la plateforme précise avant la nature précise). Les deux s'appliquent : la limite
-  effective est la plus petite (`pick`, à égalité la globale). Sans règle : pas de limite.
-- Compte : cibles créées sur ce compte depuis 24 h, ni annulées ni en pause (elles ne partiront pas), de la nature de
-  la règle si elle en vise une. Une règle dépassée : 429 `quota_reached`. Contrôle à la création seulement : une cible
-  en pause qui reprend (services/cm_platform_access.py) repart sans nouveau contrôle, quitte à dépasser la limite.
-- Administration : `usage` donne, pour un compte et une nature, la limite effective, sa source et le nombre compté,
-  à partir des règles du propriétaire (`owner_rules`) et des comptes relevés en une requête (`used_by_account`).
-  `set_rules` écrit les règles d'une personne ou les règles globales.
-"""
 from __future__ import annotations
 
 from datetime import timedelta

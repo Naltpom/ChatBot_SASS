@@ -1,15 +1,3 @@
-"""Vérification d'un ID token Google (« Sign in with Google », flux ID token).
-
-Le front (Google Identity Services) obtient un JWT signé par Google et nous
-l'envoie. On vérifie ici :
-  1. la signature (RS256) contre les clés publiques Google (JWKS) ;
-  2. l'audience (`aud == GOOGLE_CLIENT_ID`) — c'est ce qui empêche de rejouer un
-     token émis pour une autre application ;
-  3. l'émetteur (`iss`) et `email_verified`.
-
-PyJWT (déjà utilisé pour nos propres JWT) valide du RS256 à partir d'une JWK, et
-httpx récupère les certificats. `jwt.decode` vérifie en plus `exp`/`iat` et l'audience.
-"""
 import httpx
 import jwt
 

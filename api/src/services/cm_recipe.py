@@ -1,27 +1,8 @@
-"""Brouillons automatiques : comprendre le rangement d'un dossier Drive, puis proposer chaque
-nouvelle vidéo comme brouillon à valider.
-
-Une « recette » (JSON, par dossier) dit où lire chaque information. Elle ne contient que des
-choix dans des listes fermées (jamais d'expression régulière fournie par l'IA) :
-
-    {"version": 1,
-     "account": {"from": "source" | "folder", "level": 1, "map": {"<nom de sous-dossier>": ["tiktok:12", "group:3"]}},
-     "when":    {"pattern": "ymd_hm" | "ymd" | "dmy_hm" | "dmy" | "compact" | "none", "default_time": "18:00",
-                 "timezone": "Europe/Paris"},
-     "title":   {"from": "folder" | "file" | "txt_first_line"},
-     "caption": {"from": "txt" | "none"},
-     "cover":   {"from": "image" | "none"}}
-
-L'analyse (une fois par dossier, à la demande) : Gemini 2.5 Flash reçoit SEULEMENT les chemins et
-noms de fichiers (jamais les vidéos) et la liste des comptes / groupes ; il choisit dans ces listes.
-Sans clé Gemini ou en cas d'erreur : règles déterministes. L'application de la recette à chaque
-vidéo est déterministe (pas d'IA par vidéo).
-"""
 import json
 import logging
 import re
 from collections import Counter
-from datetime import datetime, time, timedelta
+from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 

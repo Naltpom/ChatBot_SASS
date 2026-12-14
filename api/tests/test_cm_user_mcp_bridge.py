@@ -12,12 +12,12 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.main import app  # noqa: F401  (routes enregistrées, pont lié)
 from src.models.cm_mobile import CmUserIdentity
-from src.routers.cm import get_cm_actor
 from src.services import background, cm_features, cm_user_mcp_bridge as bridge, user_apps
 
 from test_cm import cmenv  # noqa: F401  (fixture)
 from test_cm_meta import _threads_acc, metaenv  # noqa: F401  (fixture)
 from test_tiktok import Client, _user
+from src.services.cm_deps import get_cm_actor
 
 ACCOUNTS = [("GET", "/api/cm/accounts")]
 POSTS = [("POST", "/api/cm/posts"), ("GET", "/api/cm/posts/{post_id}")]

@@ -1,32 +1,3 @@
-"""Réponses automatiques par mot-clé (onglet Commentaires → Mot-clé).
-
-Une règle = des mots (BETA, bêta…), des variantes du message privé ({pseudo} = la personne) et de la réponse
-publique, chacune tirée au hasard, les comptes et groupes de comptes visés (toujours choisis : jamais « tous les
-comptes »), ses déclencheurs (`triggers` : "comment", "dm") et un interrupteur « Auto ». Un commentaire correspond
-quand il contient l'un des mots en mot entier, sans tenir compte des majuscules ni des accents : « BETA », « beta »,
-« Bêta », « je veux la bêta ! » correspondent à BETA ; « alphabetaxx » non.
-
-Comptes visables, canaux, longueurs, fenêtres et débits viennent de l'adaptateur. Canaux d'un commentaire : message privé si la plateforme et la règle le permettent, puis réponse
-publique si la règle en a une ; sinon réponse publique seule ; rien à envoyer : état `no_public_reply`.
-
-Auto : dès l'arrivée du commentaire (webhook → auto_due) et à chaque tour de la tâche planifiée (cm_jobs) en repli,
-chaque personne qui a écrit le mot dans les PRIVATE_REPLY_DAYS derniers jours reçoit la réponse, une seule fois par
-règle et par déclencheur (cm_keyword_sends). Un envoi refusé est noté et n'est pas retenté : la personne reste dans la
-liste à contacter à la main.
-
-- `match` : « word » (défaut, ci-dessus) ou « exact » : le commentaire, sans @mentions, émojis, ponctuation, formules
-  de politesse (POLITE) ni mots d'une demande (FILLER), EST l'un des mots (« SHEET », « Sheet please »,
-  « mándame la partitura », « 楽譜をください » ; pas « what is this sheet music ») ; il peut enchaîner plusieurs mots
-  de la règle (« sheet pdf ») ; une règle a jusqu'à MAX_WORDS mots ;
-- `flags` : la règle se déclenche aussi sur un commentaire qui porte l'une de ces étiquettes (mots OU étiquette) ;
-- références : les messages citent {url_music}… (services/cm_references) ; sans valeur pour la publication du
-  commentaire, la variante n'est pas utilisable ; aucune variante utilisable : rien n'est envoyé, aucun envoi noté
-  (la règle enverra dès que la valeur sera posée) ;
-- `per_post` : une fois par personne ET par publication ;
-- un commentaire dont les étiquettes disent « personne ne répond » (reply_mode never) n'est jamais envoyé ;
-- liens music.chapote.fr du message privé : un code de suivi ?b=… propre à la personne, déclaré dans la boutique à
-  l'envoi (tracked_message ; l'aperçu et la liste à la main montrent le lien de la vidéo).
-"""
 import contextlib
 import functools
 import logging
@@ -606,11 +577,6 @@ class Scan:
 
 async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
                comment_ids: Optional[list[int]] = None, targets: Optional[list[tuple]] = None) -> Scan:
-    """Commentaires pas encore traités, de moins de PRIVATE_REPLY_DAYS jours, qui déclenchent la règle (mots selon son
-    mode, ou étiquette), une ligne par personne (et par publication si per_post), personnes déjà contactées, compte
-    lui-même et « never » exclus, premier texte rendu avec les références de la publication (sans texte possible :
-    écarté AVANT de compter dans `limit`, pour ne pas affamer les autres). `comment_ids` : seulement ceux-là (état
-    d'une page de commentaires)."""
     from src.services import cm_flags
     out = Scan()
     if "comment" not in triggers_of(r):
@@ -683,10 +649,6 @@ async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
 
 
 async def _done_keys(db: AsyncSession, r: CmKeywordRule) -> set[tuple]:
-    """Envois déjà notés pour cette règle, dans la portée ACTUELLE de la règle (per_post a pu changer) : une fois par
-    personne → (plateforme, compte, personne, '') pour tout envoi, quelle que soit sa portée ; par publication →
-    (plateforme, compte, personne, média), le média d'un envoi « une fois par personne » étant celui de son
-    commentaire."""
     from src.models.cm import CmComment as C
     rows = (await db.execute(
         select(CmKeywordSend.platform, CmKeywordSend.account_id, CmKeywordSend.author_key, CmKeywordSend.scope_key,
@@ -823,11 +785,6 @@ async def _reload(db: AsyncSession, *objs) -> None:
 
 async def tracked_message(db: AsyncSession, r: CmKeywordRule, send: CmKeywordSend, c: CmComment,
                           acc, message: str) -> str:
-    """Message privé dont les liens music.chapote.fr portent un code de suivi propre à la personne (?b=…), déclaré
-    dans la boutique comme POST /api/music/ingest/links (pseudo, source « cm_rule », référence de la publication) et
-    gardé sur la ligne d'envoi (un envoi repris réutilise son code). Message inchangé (lien de la vidéo) : sans lien
-    de la boutique, règle hors tiroir de la boutique (shop_drawer), message qui dépasserait DM_MAX avec le code, ou
-    déclaration impossible (le message n'est jamais bloqué). Après un échec en base, r, c et acc sont relus."""
     if not _music_urls(message):
         return message
     rule_id = send.rule_id
@@ -988,11 +945,6 @@ async def auto_due(db: AsyncSession, account_ids: Optional[Iterable[tuple[str, i
 
 
 def can_auto_send(platform: str, acc, kind: str = "private_reply") -> bool:
-    """La règle peut faire elle-même l'action `kind` (private_reply | reply) : par l'API (permission accordée), ou par
-    la routine quand c'est elle qui remonte les commentaires de ce compte (compte « routine », ou compte officiel sans
-    la permission de lire les commentaires : inbox.effective_caps le confie alors à la routine, comme inbox.act). Un
-    compte dont cm lit lui-même les commentaires sans pouvoir faire l'action n'a pas forcément de routine : rien n'est
-    tenté (l'envoi unique n'est pas consommé), la personne reste dans la liste à contacter à la main."""
     caps = inbox.capabilities(platform, acc)
     if caps.get(kind):
         return True
@@ -1019,10 +971,6 @@ def _rank(state: str) -> int:
 
 
 async def states(db: AsyncSession, comments: list[CmComment]) -> dict[int, dict]:
-    """{commentaire: {rule_id, state}} pour les commentaires concernés par une règle de leur tiroir.
-    state : will_send (règle « Auto », partira au prochain tour) | manual (règle sans « Auto ») |
-    missing_reference:<clé> | reply_never | already_sent | message_too_long | no_public_reply (rien ne partira) |
-    queued (en file pour la routine) | sent | failed:<erreur>. Plusieurs règles : la plus parlante (envoi existant d'abord)."""
     mine_all = [c for c in comments or []
                 if (a := platforms.find(c.platform)) is not None and "comment" in a.keyword_triggers]
     out: dict[int, dict] = {}

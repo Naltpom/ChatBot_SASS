@@ -1,22 +1,3 @@
-"""Miniature d'une publication gardée en base (`cm_post_previews`) : WebP inscrit dans 480×854, 60 Ko au plus, avec
-sa largeur et sa hauteur. Elle sert l'aperçu, et de miniature à une vidéo perdue partout ; jamais de fichier principal.
-
-Source, selon la nature (texte, sondage, texte long, fil : aucune) :
-- vidéo et story en vidéo : la couverture (serveur, archive du Drive, image du dossier de la bibliothèque), sinon
-  l'image de la vidéo du serveur à l'instant choisi (début de la vidéo sans instant) ;
-- image et story en photo : l'image (serveur, sinon archive du Drive) ;
-- carrousel : la première diapo (image, ou première image d'une vidéo du serveur ; image archivée) ;
-- son : la couverture, sinon l'image de son épisode de podcast ;
-- en dernier, la miniature relevée sur la plateforme.
-Une vidéo n'est jamais relue depuis le Drive pour cela.
-
-- `refresh` : (re)faite depuis la meilleure source ; `refresh_detached` : dans sa propre session, après la réponse
-  à la réception ou au remplacement du fichier ou de la couverture ; `refresh_later` : la même en tâche de fond,
-  sans l'attendre (création hors requête, brique de Chain).
-- `ensure` : celle en base, sinon faite tout de suite (GET /posts/{id}/preview, qu'un client ne demande que si
-  `preview.url` est donnée).
-- `backfill` : miniatures manquantes, `python -m src.services.cm_post_preview rattrapage` au déploiement.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -337,10 +318,6 @@ async def _refresh_once(db: AsyncSession, post_id: int) -> tuple[Optional[str], 
 
 
 async def refresh(db: AsyncSession, post_id: int) -> Optional[str]:
-    """(Re)fait la miniature depuis la meilleure source ; rend sa source, ou None (aucune source, publication pas
-    prête ou sans fichier : celle déjà en base reste). Un résultat périmé pendant le calcul est refait depuis les
-    nouvelles sources, STORE_TRIES fois en tout. La session ne doit avoir aucune écriture en attente ; commit
-    fait."""
     for _ in range(STORE_TRIES):
         source, stale = await _refresh_once(db, post_id)
         if not stale:

@@ -5,14 +5,14 @@
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
 import { ownerName } from './core/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
-import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './securite-logic'
+import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './security-logic'
 import { createContext, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
   logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
   type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
-import { getIdentity, type Identity } from './api/parcours'
+import { getIdentity, type Identity } from './api/journeys'
 import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
@@ -379,9 +379,6 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
   }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- key contient déjà le texte de fn, scope et deps ; fn est une fonction neuve à chaque rendu
   return { data, error, loading, reload: () => setTick(n => n + 1), setData }
 }
-
-/** Vide le cache (déconnexion). */
-export const clearCache = () => cache.clear()
 
 /** Ce que je peux faire. `canEdit` : publier sur au moins un compte affiché (ou le compte choisi) ;
  *  `canAdmin` : gérer le tiroir où j'agis (le mien : toujours ; celui d'une autre personne : jamais, le serveur

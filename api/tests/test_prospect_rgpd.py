@@ -26,7 +26,6 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.prospect import Prospect
 from src.models.user import User
-from src.services import prospecting_service
 from src.services.prospecting_service import (make_optout_token,
                                               parse_optout_token,
                                               purge_old_prospects)

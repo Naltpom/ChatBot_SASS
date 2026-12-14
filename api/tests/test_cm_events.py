@@ -466,7 +466,7 @@ async def test_add_targets_emits_scheduled_only_when_ready(pg_session, cmenv, ti
 async def test_create_from_asset_and_text_emit_scheduled_except_drafts(pg_session, cmenv):
     from types import SimpleNamespace
     from src.models.cm import CmAsset, CmSource
-    from src.routers import cm as cm_router
+    from src.routers import cm_posts as cm_posts_router
     from src.services.cm_tenant import Tenant
     u = await _user(pg_session, "a@t.dev")
     acc = await _account(pg_session, owner=u)
@@ -483,8 +483,8 @@ async def test_create_from_asset_and_text_emit_scheduled_except_drafts(pg_sessio
 
     made = []
     for draft in (False, True):
-        out = await cm_router._create_from_asset(pg_session, tenant, u, asset, "vidéo", "", planned(), draft=draft)
+        out = await cm_posts_router._create_from_asset(pg_session, tenant, u, asset, "vidéo", "", planned(), draft=draft)
         made.append(out["post"]["targets"][0]["id"])
-        out = await cm_router._create_text(pg_session, tenant, u, "texte", "Bonjour", planned(), None, {}, draft=draft)
+        out = await cm_posts_router._create_text(pg_session, tenant, u, "texte", "Bonjour", planned(), None, {}, draft=draft)
         made.append(out["post"]["targets"][0]["id"])
     assert await _scheduled(pg_session) == made[:2]

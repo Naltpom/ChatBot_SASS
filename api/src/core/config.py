@@ -549,10 +549,6 @@ class Settings(BaseSettings):
 
     @property
     def webauthn_origins(self) -> list[str]:
-        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), music.chapote.fr
-        (MUSIC_URL), plus emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
-        enregistrée sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine),
-        et inversement. En dev, RP ID « localhost » pour tous les ports."""
         origins = [self.webauthn_origin]
         if self.CM_URL and self.CM_URL.rstrip("/") not in origins:
             origins.append(self.CM_URL.rstrip("/"))
@@ -597,14 +593,6 @@ class Settings(BaseSettings):
 
     @property
     def demo_active(self) -> bool:
-        """La démo publique /demo est-elle réellement servie ?
-
-        En PRODUCTION elle EXIGE une clé Turnstile : l'endpoint est public et
-        dépense de l'IA, le captcha en est la vraie barrière anti-coût/anti-DoS.
-        Sans TURNSTILE_SECRET_KEY en prod -> démo DÉSACTIVÉE (404) plutôt
-        qu'exposée sans captcha (gate SOUPLE : ne coupe QUE la démo, jamais le
-        reste de l'API). En dev, le captcha est optionnel (verify_turnstile_token
-        laisse passer si la clé est absente)."""
         if not self.DEMO_ENABLED:
             return False
         if self.is_production and not self.TURNSTILE_SECRET_KEY:

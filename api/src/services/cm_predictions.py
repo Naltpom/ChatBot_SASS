@@ -1,21 +1,3 @@
-"""KPI prédictifs des publications (docs/CM_ROUTINES.md §12, docs/CM.md « Prévisions »).
-
-Une prévision = une mesure (vues, j'aime…, abonnés du compte) à un horizon (24 h, 72 h, 7 jours) en fourchette
-(bas, médiane, haut). Elle est écrite par le jeton de service (routines claude-cloud) ou par l'assistant MCP, jamais
-par une page du site ou de l'appli, et n'est jamais réécrite : chaque calcul S'AJOUTE (la plus récente d'une étape
-fait foi), si bien qu'on peut toujours comparer ce qui avait été prédit au réel.
-
-Étapes :
-- pre : avant la sortie (refusée une fois la publication sortie) ;
-- early : révisée après la sortie, avec ses premiers chiffres ;
-- backtest : calculée après coup pour une vidéo passée, avec seulement les données d'avant la sortie (`as_of` au
-  plus tard à la date de publication : refusée sinon, code `leak`).
-
-Réel : cm garde des relevés datés de chaque vidéo récente (cm_video_snapshots, record_snapshot) ; le vrai chiffre à
-l'horizon est lu dans le relevé le plus proche (interpolé entre deux relevés encadrants). Abonnés : évolution du
-compte (relevé quotidien cm_account_stats) entre la veille de la sortie et le jour de l'horizon, tous posts confondus.
-Pour une vidéo d'avant ces relevés, un backtest peut porter son propre chiffre observé (observed, âge, source).
-"""
 from __future__ import annotations
 
 import json

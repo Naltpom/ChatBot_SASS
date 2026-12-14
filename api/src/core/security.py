@@ -1,18 +1,11 @@
-"""Auth dashboard (session glissante de 30 jours, révocable) + sessions widget (JWT 30 min, scope restreint).
-
-Deux types de tokens, distingues par le claim `scope` :
-- scope="dashboard" : client SaaS connecte au back-office. Depuis les sessions en table
-  (services/auth_sessions.py), le JWT porte le `sid` de sa session : get_current_user refuse une session
-  révoquée ou expirée. Les jetons sans `sid` (émis avant, 24 h) restent valides jusqu'à leur expiration.
-- scope="widget"    : session ephemere d'un visiteur sur un site client,
-                      liee a un bot + un domaine + une conversation
-"""
 import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Optional
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 from passlib.context import CryptContext
@@ -21,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
+from src.core.errors import error_payload
 
 if TYPE_CHECKING:
     # Annotations seules : import differe (les modeles importent indirectement
@@ -61,13 +55,6 @@ def encode_scoped(claims: dict, ttl: timedelta) -> str:
 
 def create_dashboard_token(user_id: int, mfa: bool = False, sid: Optional[str] = None,
                            trusted: bool = False, ttl: Optional[timedelta] = None, prov: bool = False) -> str:
-    """JWT de session dashboard. `mfa=True` : session ouverte APRÈS un 2nd facteur validé
-    (TOTP, code de secours ou passkey) ; exigé par emails.chapote.fr (superadmin), où avoir
-    une 2FA configurée ne suffit pas : la session elle-même doit l'avoir franchie.
-    `sid` : session en table (services/auth_sessions.open_session, qui fixe `ttl`) ; `trusted` : session
-    ouverte sans second facteur grâce à un appareil de confiance. Sans `sid` : ancien jeton de 24 h.
-    `prov` : session d'un compte provisoire (parcours d'inscription, services/cm_provisional.py), limitée aux
-    routes du parcours par get_current_user et la garde cm."""
     claims = {"sub": str(user_id), "scope": "dashboard"}
     if prov:
         claims["prov"] = True
@@ -105,13 +92,6 @@ AUTH_COOKIE_NAME = "chapote_session"
 
 
 def set_auth_cookie(response: Response, token: str, max_age: Optional[int] = None) -> None:
-    """Pose le JWT dashboard dans le cookie de session httpOnly (durée = TTL du
-    JWT, `max_age` en secondes ; défaut : celle d'un ancien jeton de 24 h). Les connexions
-    passent par services/auth_sessions.open_session, qui l'appelle.
-
-    Une connexion par app (comptes Chapote, user story #33) : cookie limité au site (cm.chapote.fr,
-    music.chapote.fr, l'API de chapote.fr…). L'ancien cookie commun aux sous-domaines (domaine
-    settings.cookie_domain) est retiré : être connecté sur chapote.fr ne connecte plus à cm."""
     if settings.cookie_domain:
         response.delete_cookie(key=AUTH_COOKIE_NAME, path="/", samesite="lax", secure=settings.is_production,
                                domain=settings.cookie_domain)
@@ -294,7 +274,6 @@ ORIGIN_REFUSED = "Origine de la requête refusée"
 
 
 def _origin_of(url: str) -> str:
-    from urllib.parse import urlsplit
     parts = urlsplit(url or "")
     return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
 
@@ -328,8 +307,6 @@ def cookie_origin_allowed(request: Request) -> bool:
 async def check_cookie_origin(request: Request, call_next):
     """Middleware : refus 403 d'une requête qui modifie, porte le cookie et vient d'un autre site."""
     if not cookie_origin_allowed(request):
-        from fastapi.responses import JSONResponse
-        from src.core.errors import error_payload
         return JSONResponse(error_payload(403, ORIGIN_REFUSED), status_code=status.HTTP_403_FORBIDDEN)
     return await call_next(request)
 
@@ -375,10 +352,6 @@ async def user_has_any_factor(db: AsyncSession, user: "User") -> bool:
 
 
 async def require_verified_session(request: Request, db: AsyncSession, user: "User") -> None:
-    """Refuse (403 `twofa_session_required`) une session ouverte par un appareil de confiance SANS second facteur,
-    pour un compte qui a déjà un facteur. Sert à tout ce qui crée un facteur (clé d'accès, TOTP, empreinte) ou un
-    jeton qui ne porterait plus la marque `trusted` (téléphone, lien vers le navigateur) : sinon la confiance
-    serait « blanchie » en une session qui franchit la re-vérification exigée de l'administration."""
     if session_is_trusted_only(request) and await user_has_any_factor(db, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
 
@@ -398,16 +371,6 @@ async def require_superadmin(
     user: "User" = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Admin de chapote.fr (son administration : utilisateurs, facturation, prospection, modules TikTok / YouTube…).
-    Depuis les adhésions par app (services/memberships.py), être admin de chapote.fr ne donne rien sur cm, music ou
-    emails : chacune a sa propre dépendance (`memberships.require_admin(app)`). Le propriétaire de la plateforme
-    passe partout.
-
-    2FA OBLIGATOIRE (production, TWOFA_ENFORCE_ADMIN) : tant qu'aucun 2nd facteur n'est configuré, refus
-    `twofa_setup_required` (le front redirige vers l'enrôlement). Liste blanche : seule une session qui a franchi le
-    second facteur (claim `mfa`) passe ; appareil de confiance, jeton du téléphone, lien de l'app vers le navigateur,
-    ancien jeton sans `sid` : `twofa_session_required` -> re-vérification (POST /api/auth/2fa/step-up puis
-    /2fa/login/*) dans le site lui-même (chaque app a sa session)."""
     from src.services import memberships
     if not await memberships.is_admin_db(db, user, "chapote"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
@@ -462,15 +425,6 @@ async def require_org_admin(org_id: int, user: "User", db: AsyncSession):
 
 
 async def require_bot_access(bot: "Bot", user: "User", db: AsyncSession):
-    """Acces en LECTURE/usage a un bot, ownership polymorphe.
-
-    Retourne la Membership pertinente (None = « tous droits » : owner perso ou
-    superadmin non membre — _check_bot_perm/_mask_bot_out interpretent None
-    comme un acces total).
-    - Bot d'EQUIPE (organization_id) : delegue a require_org_access.
-    - Bot PERSO (owner_user_id) : seul l'owner (ou un superadmin) y accede,
-      404 anti-enumeration sinon. Le superadmin n'a pas de membership perso ->
-      None (tous droits)."""
     if _staff_bypass(user):
         return await get_membership(bot.organization_id, user, db) if bot.organization_id else None
     if bot.owner_user_id is not None:
@@ -494,18 +448,6 @@ async def require_bot_admin(bot: "Bot", user: "User", db: AsyncSession):
 
 
 async def require_billing_owner(bot: "Bot", user: "User", db: AsyncSession):
-    """Acces FACTURATION a un bot (spec §1.1 / §5.4, corrige C3) — scopée.
-
-    Le PAYEUR seul gere la facturation (un admin non-owner d'une org ne voit pas
-    la facturation, contrairement a require_org_admin) :
-    - Bot d'EQUIPE (organization_id) : SEUL l'owner de l'org (`Organization.
-      owner_user_id`) — pas les autres admins. 404 anti-enumeration si l'org est
-      introuvable ; 403 si le user est membre mais pas owner.
-    - Bot PERSO (owner_user_id) : SEUL l'owner. 404 anti-enumeration sinon.
-    - superadmin : court-circuite (acces total).
-
-    Retourne None (pas de membership pertinente : la facturation est une notion
-    de payeur, pas de role d'equipe)."""
     from src.models.user import Organization
 
     if _staff_bypass(user):
@@ -536,10 +478,6 @@ OAUTH_AUTH_CODE_EXPIRE_MINUTES = 5  # code d'autorisation (Authorization Code + 
 
 
 def create_oauth_token(user_id: int) -> tuple[str, str]:
-    """Access token JWT pour la surface EXTERNE (plugin). Scope 'plugin' (jamais
-    'dashboard'). Porte un `jti` (uuid4) qui lie l'access à la ligne OAuthToken du
-    pair (access_jti) : révoquer cette ligne (déconnexion / rotation) rejette
-    l'access IMMÉDIATEMENT (audit §3.4). Renvoie (token, jti)."""
     jti = uuid.uuid4().hex
     token = _encode(
         {"sub": str(user_id), "scope": "plugin", "jti": jti},
@@ -552,11 +490,6 @@ async def require_oauth_token(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ):
-    """Authentifie un appel de la surface EXTERNE (plugin) via un access token
-    scope='plugin'. Renvoie le User (is_active) — calque get_current_user — afin
-    que les routes /api/account/* réutilisent TELLES QUELLES require_billing_owner
-    / require_bot_access (même anti-énumération 404, zéro logique d'ownership
-    dupliquée)."""
     from src.models.oauth import OAuthToken
     from src.models.user import User
 
@@ -607,11 +540,6 @@ def create_embed_token(bot_id: int, user_id: int) -> str:
     )
 
 
-def verify_embed_token(token: str) -> dict:
-    """Décode un token d'éditeur embarqué valide (scope='embed') ou lève 401."""
-    return decode_token(token, expected_scope="embed")
-
-
 def create_widget_preview_token(bot_id: int, user_id: int) -> str:
     """Token d'aperçu widget (scope='widget_preview', ~15 min) : autorise le
     bootstrap/session du widget à bypasser origine+captcha pour CE bot."""
@@ -622,11 +550,6 @@ def create_widget_preview_token(bot_id: int, user_id: int) -> str:
 
 
 def verify_widget_preview_token(token: str) -> Optional[dict]:
-    """Décode un token d'aperçu widget (scope='widget_preview'). Renvoie le
-    payload, ou None si invalide/expiré/mauvais scope — le widget retombe alors
-    SILENCIEUSEMENT sur le comportement public (jamais de 4xx). Volontairement
-    NON levant (contrairement à decode_token) : un token d'aperçu périmé ne doit
-    pas casser une page publique, juste perdre le bypass d'aperçu."""
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
     except jwt.PyJWTError:
@@ -640,13 +563,6 @@ async def require_embed_token(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ) -> "tuple[Bot, User, Optional[Membership]]":
-    """Authentifie la surface EMBED (/api/embed) via un access token scope='embed'.
-    Renvoie (bot, user, membership) — le bot_id vient du TOKEN (aucun path param).
-    Réutilise require_bot_access pour l'anti-énumération 404 (même garde que le
-    dashboard) : un token 'embed' volé n'ouvre QUE le bot pour lequel il a été émis,
-    et seul un ayant droit du bot passe. Le `membership` retourné (None = accès
-    complet : owner perso / superadmin) est réutilisé par les handlers pour
-    _check_bot_perm, sans re-résoudre l'accès."""
     from src.models.bot import Bot
     from src.models.user import User
 

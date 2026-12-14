@@ -1,28 +1,3 @@
-"""Adaptateur Pages Facebook : ce qui distingue les Pages Facebook des autres plateformes de Chapote CM.
-
-Textes (+ lien), photos, posts à plusieurs photos (kind « carousel », 2 à 10 photos), stories (photo, ou vidéo de 3 à
-60 s) et vidéos (Reel ou vidéo classique) publiés sur une Page ; commentaires de la Page (lire,
-répondre, masquer, réponse privée Messenger) ; messages Messenger ; rappels Meta (désautorisation, suppression des
-données) vérifiés avec la clé de l'app Facebook (META_APP_SECRET, via fb.parse_signed_request), jamais celle d'une
-autre app. Jetons de Page : sans expiration (pas de rafraîchissement planifié).
-
-Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
-- cm_service : branches facebook de account_name, account_slug, account_avatar, stats_available, can_publish,
-  account_view, account_status, normalize_options, check_video_for, check_image_for ; `_sync_facebook` ;
-- cm_jobs : `_dispatch_facebook`, `_publish_facebook_now`, `_follow_facebook` (branche facebook de follow_target) ;
-- cm_inbox : branches facebook de `capabilities`, `_is_own`, `_fb_item`, `_sync_video`, `_token`, `act` (code
-  PENDING, réponse, masquage, réponse privée), `unhide` ;
-- routers/cm_inbox : `_me`, `_live_ids`, `_dm_token`, `conversations`, `conversation`, `wait_messages` (abonnement
-  de la Page), `send` ; services/cm_inbox_messages : partie Facebook de `dm_account` (permission Messenger) ;
-- services/cm_posts._plan_targets (texte vide, taille d'image) ; routers/cm_meta (`_signed_user` : clé de l'app Facebook,
-  `_revoke_meta_user` : profil effacé, `remove_facebook` : avertissement, `facebook_webhook_verify` : jeton).
-
-Client Meta (`facebook_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
-meta_graph._transport (et peuvent remplacer n'importe quel `fb.*`). cm_service, cm_jobs, cm_inbox et ig_live sont
-importés dans les fonctions (cycles d'import) et leurs valeurs (CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT, fail_target…)
-relues au moment de l'appel. Journalisation : mêmes messages, même logger (`src.services.cm_jobs`) ; jamais de jeton
-(seulement `e.log_ref()`).
-"""
 import logging
 from datetime import datetime
 from typing import Any, Optional
@@ -510,5 +485,5 @@ class Adapter(PlatformAdapter):
         return {k: o[k] for k in ("description", "caption", "title", "format") if k in o}
 
     # Défauts de la base conservés (comportement actuel) : embed_url (regex Instagram de l'ancienne branche
-    # « sinon » de routers/cm._embed), notif_mode, discussion_limits, manual_link_re,
+    # « sinon » de routers/cm_stats._embed), notif_mode, discussion_limits, manual_link_re,
     # video_id_from_url (None : Facebook absent de ces tables).

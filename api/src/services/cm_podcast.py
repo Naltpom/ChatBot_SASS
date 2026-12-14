@@ -1,22 +1,3 @@
-"""Podcasts par flux RSS : règles des émissions et des épisodes, audio, images, transcriptions.
-
-Une émission est le compte de la plateforme « podcast » du registre (services/platforms/podcast.py, qui prend ce
-module comme module client : is_enabled, PodcastError, ReconnectRequired, clear_tokens). Elle vit dans un tiroir comme
-les autres comptes ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
-personne inscrit une fois à la main sur chaque plateforme (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube
-Music, Podcast Index). Un épisode paraît dans le flux dès que son audio est prêt et que sa date de publication est
-passée. Un épisode naît d'une cible « podcast » d'une publication, à son heure (episode_for_target) ; les épisodes
-existants se modifient ou se retirent du flux dans les réglages de l'émission. Écoutes : services/cm_podcast_stats.py.
-
-Audio d'un épisode (`audio_state`) :
-- publication de nature « audio » (MP3 ou M4A) : gardé tel quel (le MP3 reçoit les tags ID3) ;
-- publication vidéo : son extrait par ffmpeg en MP3 128 kb/s, 44,1 kHz, stéréo, loudness −16 LUFS (loudnorm), tags
-  ID3 titre / émission / auteur / image ; un épisode existant venu d'un envoi direct ou du Drive se re-prépare de même ;
-- rangé dans CM_MEDIA_DIR/podcasts/<émission>/<guid>.mp3|m4a, gardé tant que l'épisode existe.
-
-Les règles partagées avec le site (catégories Apple, limites, plateformes d'inscription) sont aussi dans
-shared/cm-core/podcast.ts ; tests/test_cm_podcast.py vérifie que les deux listes sont identiques.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -852,11 +833,6 @@ async def episode_of_target(db: AsyncSession, target_id: int) -> Optional[CmPodc
 
 async def episode_for_target(db: AsyncSession, target, post, show: CmPodcastShow,
                              now: Optional[datetime] = None) -> tuple[CmPodcastEpisode, bool]:
-    """(épisode de la cible, préparation à lancer). L'épisode est retrouvé par `target_id`, sinon créé une seule fois
-    avec un guid neuf : une relance re-prépare le même épisode, jamais un deuxième. Son prêt, préparation en cours, ou
-    épisode retiré du flux par la personne : rien ne change. Sinon (nouveau, en échec, préparation interrompue) : textes
-    repris des options de la cible, son tiré du fichier du post, date de publication à maintenant, état
-    « processing » ; l'appelant lance alors start_processing après son commit. Pas de commit."""
     now = now or utcnow()
     fields = episode_fields(target.options, post.title, post.caption)
     ep = await episode_of_target(db, target.id)

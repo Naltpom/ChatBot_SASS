@@ -6,7 +6,6 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import delete, func, select, update
 
-from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings
 from src.models.cm_admin import CmFeatureDefault
@@ -299,7 +298,7 @@ async def test_set_remove_confirm_tombstone_and_sources(pg_session, flagsenv):
 async def test_own_comments_refused_even_from_another_account(pg_session, flagsenv):
     u = await _user(pg_session, "a@t.dev")
     gh = await _ig_routine(pg_session, owner=u)
-    en = await _ig_routine(pg_session, owner=u, username="easy.neuron")
+    await _ig_routine(pg_session, owner=u, username="easy.neuron")
     yt = await _yt_account(pg_session, owner=u, channel_id="UCghost")
     mine_same, mine_other, mine_yt, theirs, homonym, yt_homonym = await _add(
         pg_session,

@@ -1,26 +1,3 @@
-"""Orchestration du webhook Stripe.
-
-Le webhook est le module le PLUS revenue-critical du repo. Cette couche service
-porte TOUTE la logique métier de traitement d'un event Stripe subscription.* :
-
-- IDEMPOTENCE par `event.id` (court-circuit total si l'event a déjà été vu :
-  `billing_webhook_events`) — la projection a déjà été appliquée, on ne retouche
-  PAS le miroir ;
-- GARDE D'ORDRE : on ne régresse pas sur un event PLUS ANCIEN (champ Stripe
-  `created`) que le dernier déjà appliqué pour CETTE subscription (replay /
-  out-of-order) ;
-- GARDE DE RÉSURRECTION : un `.deleted` est TERMINAL — un event non-`.deleted`
-  arrivant après ne doit pas réactiver une sub déjà résiliée ;
-- MIROIR puis PROJECTION : `_sync_subscription_mirror` reflète l'abonnement dans
-  `billing_subscriptions` (source de l'état cible), PUIS `apply_subscription_event`
-  projette les entitlements. Cet ORDRE est critique (la projection lit le miroir).
-
-Le handler HTTP (routers/billing.py) se limite à : lire le corps BRUT, vérifier
-la signature, garde billing-OFF, puis déléguer ici. Le COMMIT DB est fait ICI
-(après mémorisation du `created`, dans la branche subscription.*).
-
-Ce module ne doit JAMAIS importer un router (sinon cycle d'import).
-"""
 import json
 import logging
 
@@ -42,11 +19,6 @@ logger = logging.getLogger("billing")
 
 
 async def process_webhook_event(db: AsyncSession, event: dict) -> dict:
-    """Traite un event Stripe déjà vérifié (signature OK, billing ON) et renvoie
-    le dict de réponse du webhook. Seules les branches subscription.* mutent
-    l'état ; les gardes d'idempotence/ordre/résurrection court-circuitent AVANT
-    tout `_sync`.
-    """
     event_type = event.get("type") or ""
 
     # Pour les events subscription.*, on reflète le miroir local AVANT de projeter
@@ -131,17 +103,6 @@ async def process_webhook_event(db: AsyncSession, event: dict) -> dict:
 
 
 async def _last_event_created_for_sub(db: AsyncSession, stripe_sub_id: str) -> int | None:
-    """Max du champ Stripe `created` (epoch s) parmi les events subscription.*
-    déjà traités pour CETTE subscription (garde d'ordre webhook).
-
-    Le `created` est mémorisé dans `BillingWebhookEvent.payload['created']` par
-    `process_webhook_event` après projection. Requête BORNÉE : on FILTRE par
-    subscription dans le JSON et on ne remonte que la ligne au `created` MAX
-    (`ORDER BY created DESC LIMIT 1`).
-
-    Accès JSON via les comparateurs GÉNÉRIQUES `as_string()`/`as_integer()` (et
-    non `.astext`, spécifique PG) — `payload['k'].as_string()` rend `->> 'k'` sur
-    Postgres tout en restant portable au type JSON générique du modèle."""
     created_int = BillingWebhookEvent.payload["created"].as_integer()
     return await db.scalar(
         select(created_int)
@@ -166,12 +127,6 @@ async def _payer_account_deleted(db: AsyncSession, sub_obj: dict) -> bool:
 
 
 async def _sync_subscription_mirror(db: AsyncSession, event: dict) -> None:
-    """Met à jour `billing_subscriptions` depuis l'objet subscription de l'event.
-
-    Reconstruit `raw_items` ([{si_id, price_id, code, bot_id, qty}]) depuis les
-    items Stripe + la cartographie `metadata[bots]` (Checkout) ou les
-    `item.metadata.bot_id` (subs créées par API). Le payeur est résolu via
-    `metadata[user_id]` puis `User.stripe_customer_id`."""
     sub_obj = (event.get("data") or {}).get("object") or {}
     stripe_sub_id = sub_obj.get("id")
     if not stripe_sub_id:

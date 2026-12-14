@@ -1,15 +1,3 @@
-"""Base de connaissances : extraction, chunking, ingestion, recherche hybride.
-
-Ingestion = tache de fond (asyncio.create_task depuis routers/kb.py) qui ouvre
-SA PROPRE session DB. En multi-worker prod la tache vit dans le worker qui a
-recu la requete : acceptable (statut persiste en base, le polling du dashboard
-fonctionne quel que soit le worker interroge).
-
-Recherche HYBRIDE : cosine pgvector (top 10) + FTS websearch_to_tsquery
-french_unaccent (top 10 — config unaccent+french_stem creee par la migration,
-« telephone » matche « téléphone »), fusion RRF. Degradation propre en FTS
-seul si le modele d'embeddings est indisponible.
-"""
 import asyncio
 import html
 import logging
@@ -52,10 +40,6 @@ def _normalize(raw: str) -> str:
 
 
 def chunk_text(raw: str) -> list[str]:
-    """Fenetre glissante ~CHUNK_SIZE chars avec recul au dernier separateur
-    naturel (paragraphe > ligne > phrase > espace) dans les 200 derniers
-    chars, overlap CHUNK_OVERLAP. Les fragments < MIN_CHUNK_CHARS sont
-    ignores."""
     cleaned = _normalize(raw)
     n = len(cleaned)
     chunks: list[str] = []
@@ -90,15 +74,6 @@ def html_to_text(page: str) -> str:
 
 
 async def fetch_user_url(url: str) -> str:
-    """Porte UNIQUE pour récupérer le contenu texte d'UNE URL fournie par
-    l'utilisateur (génération d'arbre par URL, démo « 1 URL -> chatbot »).
-
-    Tout passe par `safe_fetch.safe_get_follow` : https imposé, résolution DNS
-    unique + rejet des IP non publiques, épinglage anti DNS-rebinding, lecture
-    bornée à MAX_FETCH_BYTES, redirections suivies en re-validant chaque saut
-    (apex<->www / http->https). Centralise l'anti-SSRF : aucun chemin de fetch
-    d'URL utilisateur ne doit construire son propre client HTTP. Lève FetchError
-    (message FR) si l'URL est injoignable/privée/non https."""
     # Voie de secours DEV pour lire un WordPress LOCAL — TRIPLE garde : flag
     # ALLOW_PRIVATE_FETCH, environnement NON production, ET hôte d'origine en
     # loopback (localhost/127/::1). Tout autre hôte (y compris une IP privée
@@ -123,12 +98,6 @@ def _is_loopback_host(url: str) -> bool:
 
 
 async def _dev_fetch_local_url(url: str) -> str:
-    """⚠ DEV UNIQUEMENT — appelée seulement après la triple garde de
-    fetch_user_url (flag + hors-prod + hôte loopback). Lit un WP local en se
-    connectant à host.docker.internal (le conteneur API ne joint pas son propre
-    localhost) tout en gardant Host=origine (évite la redirection canonique WP).
-    follow_redirects DÉSACTIVÉ : chaque saut est re-validé loopback (un redirect
-    hors-loopback est refusé) et le schéma borné à http/https."""
     import httpx
     cur = url
     async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
@@ -161,15 +130,6 @@ def _local_name(tag: str) -> str:
 
 
 def parse_sitemap_urls(xml_content: str, sitemap_url: str) -> tuple[bool, list[str]]:
-    """(is_index, urls) : <loc> du sitemap, restreints au host du sitemap
-    (anti-pivot), cap MAX_SITEMAP_PAGES. is_index=True si la racine est un
-    <sitemapindex> (WordPress/Yoast) : les urls sont alors des SOUS-sitemaps.
-
-    Local-name EXACT 'loc' sous un parent <url>/<sitemap> direct : exclut
-    image:loc / video:loc (imbriques plus profond, autre namespace).
-    Defense XML sans defusedxml (dep non autorisee) : contenu borne a 2 Mo,
-    DOCTYPE/ENTITY rejetes explicitement (XXE/billion laughs), et l'expat de
-    Python 3.11 ne resout pas les entites externes."""
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", xml_content, re.IGNORECASE):
         return False, []
     sitemap_host = urlparse(sitemap_url).hostname
@@ -224,10 +184,6 @@ def pdf_to_text(data: bytes) -> tuple[str, int]:
 
 
 async def _resolve_sitemap_page_urls(source: KbSource) -> list[str]:
-    """URLs de pages HTML d'un sitemap (gere l'INDEX WordPress/Yoast : recursion
-    d'UN seul niveau, cap global MAX_SITEMAP_PAGES). Leve FetchError si le
-    sitemap racine est inaccessible ; les sous-sitemaps/pages en echec sont
-    seulement logges (n'invalident pas le sitemap entier)."""
     try:
         xml_content = await safe_get(source.ref, MAX_FETCH_BYTES)
     except FetchError as exc:
@@ -328,11 +284,6 @@ def _build_rows(source_id: int, bot_id: int,
 
 async def ingest_source(source_id: int, *, text_content: Optional[str] = None,
                         pdf_bytes: Optional[bytes] = None) -> None:
-    """Pipeline complet d'une source : extraction -> chunking -> embeddings
-    locaux -> insertion. Session DB DEDIEE (jamais celle de la requete).
-    Toute erreur attendue -> status='error' + message FR ; les chunks deja
-    inseres pour CETTE source sont purges pour garder le critere « il existe
-    des chunks » fiable."""
     async with AsyncSessionLocal() as db:
         source = await db.get(KbSource, source_id)
         if source is None:

@@ -1,8 +1,3 @@
-"""Partage et droits (cm) : messages des routes de partage, e-mail et notification d'invitation, page du lien, en anglais.
-
-Clé = texte français exact du code (services/cm_access.py, services/cm_share.py, routers/cm_team.py,
-routers/cm_sharing.py, routers/cm_invite_links.py, routers/cm.py) ; ``{}`` = une valeur, dans l'ordre du français.
-"""
 EN = {
     # ---- Droits (cm_access, groupes)
     "Seul le propriétaire de ce compte (la personne qui l'a connecté) peut faire cela.":

@@ -1,20 +1,3 @@
-"""Webhooks TikTok (chapote.fr) : TikTok prévient l'app d'un évènement au lieu d'attendre le prochain relevé.
-
-POST /api/tiktok/webhook : PUBLIC (appelé par TikTok), hors de la garde du lancement de cm. URL à déclarer dans le
-portail TikTok (app > Webhooks) : https://chapote.fr/api/tiktok/webhook.
-
-- Signature (https://developers.tiktok.com/docs/en/webhooks-verification) : en-tête `TikTok-Signature: t=<ts>,s=<hex>`,
-  HMAC-SHA256 de « {t}.{corps brut} » avec le client_secret de l'app qui envoie (production ou Sandbox, d'après
-  `client_key`). Signature fausse ou absente : 401, rien n'est traité.
-- Réponse 200 tout de suite ; le traitement part en tâche de fond. Livraison « au moins une fois » (rejeux jusqu'à
-  72 h) : chaque traitement est idempotent et ne croit pas le contenu sur parole, il redemande l'état à TikTok.
-  - post.publish.* (complete, failed, inbox_delivered, publicly_available, no_longer_publicaly_available) : statut
-    de la publication relu tout de suite (status/fetch), ce qui met aussi à jour la cible cm qui en dépend ;
-  - authorization.removed : rafraîchissement forcé du jeton ; si TikTok le refuse, le compte passe « à reconnecter »
-    et ses jetons sont effacés (même chemin qu'un refresh refusé). Un vieil évènement rejoué n'a donc aucun effet sur
-    un compte reconnecté depuis.
-  - autres évènements : ignorés.
-"""
 import hashlib
 import hmac
 import json

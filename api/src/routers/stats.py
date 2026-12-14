@@ -1,14 +1,3 @@
-"""Stats conversations par bot : messages/jour, visiteurs uniques (UUID widget,
-pas IP), repartition tree vs IA, volume de reponses IA servies.
-
-Acces : DIVERGENCE ASSUMEE avec routers/bots.py et routers/inbox.py — ici on
-n'utilise PAS _get_accessible_bot / _check_bot_perm mais require_bot_access
-(accès volontairement simplifié : lecture/usage globale du bot, pas de
-permission fine par onglet). Même choix que documenté dans inbox.py:3-6.
-
-Les routes ne font qu'authentifier puis déléguer les agrégations LOURDES à
-services/stats_service.py.
-"""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 

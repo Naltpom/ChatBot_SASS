@@ -1,14 +1,3 @@
-"""ChatBot SaaS — API.
-
-Surfaces :
-- /api/auth, /api/orgs, /api/bots, /api/stats : dashboard clients (CORS strict)
-- /api/admin/*                  : back-office superadmin (staff)
-- /api/widget/*                 : endpoints publics du widget embarque
-                                  (CORS ouvert, controle reel = whitelist de
-                                  domaines par bot + captcha + JWT session)
-- /widget.js, /widget-frame     : le script a embarquer + la page iframe
-- /uploads/*                    : images uploadees (avatars, lanceurs)
-"""
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -31,6 +20,8 @@ from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_bricks, cm_jobs, tiktok_jobs, youtube_jobs
 from src.routers import cm_mobile
+from src.routers import cm_accounts, cm_debug, cm_drafts, cm_groups, cm_instagram, cm_post_files, cm_post_uploads
+from src.routers import cm_posts, cm_routine, cm_routine_stories, cm_stats, cm_targets
 from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
 from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
@@ -52,8 +43,8 @@ from src.routers import cm_podcast as cm_podcast_router
 from src.routers import cm_launch as cm_launch_router
 from src.routers import cm_chain as cm_chain_router
 from src.routers import cm_chain_hooks as cm_chain_hooks_router
-# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/protocut/).
-from src.protocut.router import router as protocut_router
+# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/clip/).
+from src.clip.router import router as clip_router
 from src.routers import cm_twitch
 from src.routers import cm_linkedin
 from src.routers import cm_ai_connections as cm_ai_connections_router
@@ -71,7 +62,7 @@ logger = logging.getLogger(__name__)
 
 # Journal d'accès d'uvicorn : aucun paramètre d'URL n'est écrit (codes et state OAuth, ?k= des liens de
 # téléchargement, session_id de Stripe, jetons…) : seul le chemin reste, suivi de « ?… » s'il y en avait.
-def _sans_params(path: str) -> str:
+def _without_params(path: str) -> str:
     base, sep, _ = path.partition("?")
     return base + ("?…" if sep else "")
 
@@ -80,7 +71,7 @@ class _MasqueCles(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
-            record.args = args[:2] + (_sans_params(args[2]),) + args[3:]
+            record.args = args[:2] + (_without_params(args[2]),) + args[3:]
         return True
 
 
@@ -91,10 +82,8 @@ WIDGET_JS = Path("/app/widget/widget.js")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # IMPORTANT : l'app ne joue PLUS `alembic upgrade head` au démarrage.
-    # En multi-réplica/multi-worker, migrer au boot bloque le démarrage de TOUS
-    # les réplicas et provoque des courses. Les migrations sont désormais une
-    # ÉTAPE DE DÉPLOIEMENT DÉDIÉE, jouée UNE fois AVANT de (re)démarrer l'app :
+    # Pas d'`alembic upgrade head` au démarrage : avec plusieurs réplicas ou workers, migrer au boot bloque leur
+    # démarrage et provoque des courses. Les migrations sont une étape de déploiement jouée une fois avant l'app :
     #   - prod  : deploy.sh -> `docker compose run --rm api alembic upgrade head`
     #   - dev   : service one-shot `migrate` (docker-compose.yml), dont l'api
     #             dépend (service_completed_successfully)
@@ -219,12 +208,6 @@ def _is_embeddable(path: str) -> bool:
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """En-tetes de securite globaux : anti-sniffing, Referrer-Policy, HSTS (prod
-    seulement) sur TOUTES les routes ; anti-embarquement (X-Frame-Options DENY +
-    CSP frame-ancestors 'none') sur les routes NON-widget uniquement.
-
-    `setdefault` + branche embeddable preservent la CSP stricte propre que
-    widget_cors pose deja sur /uploads (default-src 'none')."""
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -287,20 +270,6 @@ async def widget_frame(key: str, preview_token: str | None = None,
                        color: str | None = None, color_text: str | None = None,
                        theme: str | None = None, header: str | None = None,
                        token_origin: str | None = None):
-    """Page hote pour l'integration iframe : le chat s'affiche ouvert, en
-    pleine zone. La securite reste identique (origin de l'iframe = l'API,
-    toujours accepte ; le referer de la page parente est verifie au handshake
-    via le header Referer transmis par le navigateur).
-
-    Aperçu (onboarding plugin WP) : `?preview_token=<jwt>` est reflété en
-    `data-preview-token` ; widget.js le joint à bootstrap/session pour bypasser
-    origine+captcha (session sans side-effects). Validé strictement (format JWT
-    compact base64url.base64url.base64url) avant réflexion (anti-XSS).
-
-    Apparence imposée par l'app hôte (WebView mobile, site à plusieurs couleurs) :
-    `?color=%23C93F17&color_text=%23ffffff&theme=dark` -> data-color /
-    data-color-text / data-theme de widget.js. Hex strict et liste fermée avant
-    réflexion ; toute autre valeur est ignorée (rendu du serveur)."""
     # Anti-XSS : `key` est reflete dans le HTML -> format pk_... strict ou rien
     if not re.fullmatch(r"pk_[A-Za-z0-9_-]{10,64}", key):
         return HTMLResponse("Bad request", status_code=400)
@@ -406,6 +375,18 @@ app.include_router(tiktok_webhook.router)
 app.include_router(admin_tiktok.router)
 app.include_router(youtube.router)
 app.include_router(cm.router)
+app.include_router(cm_accounts.router)
+app.include_router(cm_stats.router)
+app.include_router(cm_groups.router)
+app.include_router(cm_instagram.router)
+app.include_router(cm_debug.router)
+app.include_router(cm_posts.router)
+app.include_router(cm_post_uploads.router)
+app.include_router(cm_post_files.router)
+app.include_router(cm_drafts.router)
+app.include_router(cm_targets.router)
+app.include_router(cm_routine.router)
+app.include_router(cm_routine_stories.router)
 app.include_router(cm_library.router)
 # Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
 app.include_router(cm_flags_router.router)
@@ -433,7 +414,7 @@ app.include_router(cm_analytics_router.router)
 app.include_router(cm_vision_router.router)
 app.include_router(cm_podcast_router.router)
 app.include_router(cm_podcast_router.public_router)
-app.include_router(protocut_router)
+app.include_router(clip_router)
 app.include_router(cm_twitch.router)
 app.include_router(cm_linkedin.router)
 app.include_router(cm_launch_router.router)

@@ -1,22 +1,3 @@
-"""Accès d'une personne à chaque réseau : fonctionnalités `platform_<réseau>` de services/cm_features.py (réglage
-global et exception par personne, comme les autres fonctionnalités).
-
-- Connexion (départ OAuth, formulaire d'une émission, départ Twitch) : réseau fermé pour la personne, 403
-  `platform_off`. Les connexions de l'Espace client chapote.fr (équipes) n'y sont pas soumises.
-- Création de cibles (POST /posts, ajout de cibles, programmation d'un brouillon, Chain, Clip Maker) et action sur
-  une cible (modifier, publier maintenant, relancer) : réseau fermé pour la personne qui agit (une routine agit sous
-  la personne de son jeton), 403 `platform_off`.
-- Cibles programmées d'un compte dont le propriétaire perd le réseau ou la nature de la publication (`kind_<nature>`) :
-  en pause (`PAUSED`, motif `platform_off` ou `kind_off`), jamais envoyées, dès le réglage (`on_feature_changed`,
-  appelée par les routes de l'administration, une notification par personne) et au plus tard au moment de partir
-  (`pause_at_departure`). Droit revenu : reprises à leur heure si elle est encore devant, sinon en brouillon à
-  reprogrammer (motif `pause_expired`), jamais publiées en retard ; compte déconnecté entre-temps : en attente de sa
-  reconnexion. Un compte d'équipe (sans propriétaire personne) n'est jamais mis en pause.
-- Comptes déjà connectés : toujours listés, statistiques lisibles ; GET /accounts leur donne `can_post` faux et
-  `blocked_reason: "platform_off"`.
-
-Une plateforme sans fonctionnalité (plateforme factice des tests) est ouverte.
-"""
 from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional
@@ -79,11 +60,6 @@ async def owner_allowed(db: AsyncSession, owner_id: Optional[int], platform: str
     return owner is None or await allowed(db, owner, platform, cache, channel=cm_features.APP)
 
 
-async def access_map(db: AsyncSession, user, cache: Optional[dict] = None) -> dict[str, bool]:
-    """{réseau: ouvert ?} pour la personne, Twitch compris."""
-    return {name: await allowed(db, user, name, cache) for name in names()}
-
-
 def access_from_states(states: Mapping[str, dict]) -> dict[str, bool]:
     """Même chose à partir des états d'une personne (`cm_features.states_for`)."""
     return {name: bool(states[key]["on"]) for name, key in cm_features.PLATFORM_FEATURES.items()}
@@ -126,10 +102,6 @@ def _resume(t: CmTarget, post: CmPost, revoked: bool, now) -> None:
 
 async def sync_targets(db: AsyncSession, *, platform: Optional[str] = None, kinds: Optional[Iterable[str]] = None,
                        user_ids: Optional[list[int]] = None) -> dict[int, int]:
-    """Cibles des comptes (de ces propriétaires, ou de tous ; de ce réseau ; de ces natures) dont le propriétaire a
-    perdu ou retrouvé un droit : programmées à venir et droit perdu, en pause (`PAUSED`, motif `platform_off` ou
-    `kind_off`) ; en pause et droit revenu, reprises (`_resume`). Commit fait ; rend {propriétaire: cibles mises en
-    pause}."""
     now = utcnow()
     cache: dict = {}
     paused: dict[int, int] = {}
