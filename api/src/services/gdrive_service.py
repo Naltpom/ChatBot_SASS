@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 import httpx
-from jose import jwt
+import jwt
 
 from src.core.config import settings
 
@@ -173,6 +173,24 @@ async def get_folder(folder_id: str) -> dict:
     if meta.get("trashed"):
         raise DriveError("trashed")
     return meta
+
+
+async def ancestors(folder_id: str, limit: int = 20) -> list[str]:
+    """Dossiers parents, du plus proche au plus lointain, tant que le robot peut les lire."""
+    out: list[str] = []
+    current = folder_id
+    while len(out) < limit:
+        try:
+            parents = (await _api("GET", f"/files/{current}", params={"fields": "parents"})).get("parents") or []
+        except DriveError as e:
+            if e.code == "rate_limited":
+                raise
+            break
+        if not parents or parents[0] in out:
+            break
+        current = parents[0]
+        out.append(current)
+    return out
 
 
 async def list_children(folder_id: str) -> list[dict]:

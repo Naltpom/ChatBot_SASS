@@ -182,3 +182,26 @@ async def test_invite_page_language(pg_session, cmenv, tiktok):
         assert "Join “Contes”" in (await c.http.get("/api/cm/join", params={"t": token, "lang": "en"})).text
         bad = await c.http.get("/api/cm/join", params={"t": "faux"}, headers={"Accept-Language": "en"})
         assert bad.status_code == 404 and "Link expired" in bad.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_invite_link_dies_with_its_creator_rights(pg_session, cmenv, tiktok):
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    c_ = await _user(pg_session, "c@t.dev")
+    a1 = await _account(pg_session, owner=a, open_id="la1")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        g = (await c.as_(a).post("/api/cm/groups", json={"name": "Contes",
+                                                        "accounts": [{"platform": "tiktok", "account_id": a1.id}]})).json()
+        admin_link = (await c.as_(a).post(f"/api/cm/groups/{g['id']}/invite-link", json={"role": "admin"})).json()
+        assert (await c.as_(b).post(f"/api/cm/invite-links/{admin_link['token']}/accept")).status_code == 200
+        r = await c.as_(b).post(f"/api/cm/groups/{g['id']}/invite-link", json={"role": "editor"})
+        assert r.status_code == 200, r.text
+        token = r.json()["token"]
+        assert (await c.as_(c_).get(f"/api/cm/invite-links/{token}")).status_code == 200
+        share = next(s for s in (await c.as_(a).get(f"/api/cm/groups/{g['id']}/shares")).json() if s["email"] == "b@t.dev")
+        assert (await c.as_(a).delete(f"/api/cm/groups/{g['id']}/shares/{share['id']}")).status_code == 200
+        assert (await c.as_(c_).get(f"/api/cm/invite-links/{token}")).status_code == 404
+        assert (await c.as_(c_).post(f"/api/cm/invite-links/{token}/accept")).status_code == 404

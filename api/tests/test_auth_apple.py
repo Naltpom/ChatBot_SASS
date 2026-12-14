@@ -5,6 +5,7 @@ Jetons signés par une clé RSA de test, clés publiques d'Apple simulées par h
 sur une vraie base jetable (real_db)."""
 import base64
 import hashlib
+import json
 import logging
 import secrets
 import time
@@ -15,7 +16,7 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from jose import jwt
+import jwt
 from sqlalchemy import Update, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
@@ -182,8 +183,9 @@ async def test_unreadable_token_and_bad_kid_never_reach_apple(apple):
     with pytest.raises(apple_oauth.AppleAuthError, match="illisible"):
         await apple_oauth.verify_apple_id_token("pas-un-jeton", NONCE)
     now = int(time.time())
-    forged = jwt.encode({"sub": "x", "exp": now + 60}, _pem(_KEY), algorithm="RS256", headers={"kid": ["a"]})
-    with pytest.raises(apple_oauth.AppleAuthError, match="identifiant de clé"):
+    forged = _with_header(jwt.encode({"sub": "x", "exp": now + 60}, _pem(_KEY), algorithm="RS256"),
+                          {"alg": "RS256", "kid": ["a"]})
+    with pytest.raises(apple_oauth.AppleAuthError, match="illisible"):
         await apple_oauth.verify_apple_id_token(forged, NONCE)
     with pytest.raises(apple_oauth.AppleAuthError, match="identifiant de clé"):
         await apple_oauth.verify_apple_id_token(token(kid="k" * 101), NONCE)
@@ -492,10 +494,16 @@ async def test_new_account_name_without_given_name(db_app, apple):
     assert ident.is_private_email is True
 
 
+def _with_header(signed: str, header: dict) -> str:
+    """Jeton dont l'en-tête est remplacé : PyJWT refuse de signer un `kid` qui n'est pas du texte."""
+    raw = base64.urlsafe_b64encode(json.dumps(header).encode()).decode().rstrip("=")
+    return raw + signed[signed.index("."):]
+
+
 def _forged_kid_token() -> str:
     claims = {"iss": apple_oauth.APPLE_ISS, "aud": BUNDLE, "sub": "s-x", "exp": int(time.time()) + 600,
               "nonce": hashlib.sha256(NONCE.encode()).hexdigest(), "email": "x@t.dev", "email_verified": True}
-    return jwt.encode(claims, _pem(_KEY), algorithm="RS256", headers={"kid": ["a"]})
+    return _with_header(jwt.encode(claims, _pem(_KEY), algorithm="RS256"), {"alg": "RS256", "kid": ["a"]})
 
 
 _REJECTED = {

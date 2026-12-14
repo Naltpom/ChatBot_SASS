@@ -38,20 +38,20 @@ export const pushUnsupported = (): string | null => {
   return null
 }
 
-async function api<T>(method: 'GET' | 'PUT', body?: Record<string, unknown>): Promise<T> {
+async function api<T>(method: 'READ' | 'PUT', body?: Record<string, unknown>): Promise<T> {
   const token = currentDevice()
   if (!token) throw new ApiError(401, t('Connectez-vous.'))
-  const url = `${API_URL}/api/cm/mobile/push` + (method === 'GET' ? `?refresh_token=${encodeURIComponent(token)}` : '')
-  const res = await fetch(url, {
+  const read = method === 'READ'
+  const res = await fetch(`${API_URL}/api/cm/mobile/push${read ? '/read' : ''}`, {
     // Plateformes annoncées à chaque enregistrement : le téléphone ne reçoit que les notifications qu'il sait ouvrir.
-    method, credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Chapote-Lang': getLang(), [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE },
-    body: method === 'PUT' ? JSON.stringify({ refresh_token: token, locale: getLang(), ...body }) : undefined,
+    method: read ? 'POST' : 'PUT', credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Chapote-Lang': getLang(), [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE },
+    body: JSON.stringify(read ? { refresh_token: token } : { refresh_token: token, locale: getLang(), ...body }),
   })
   if (!res.ok) throw new ApiError(res.status, t('Réglage des notifications impossible'))
   return await res.json() as T
 }
 
-export const getPush = () => api<PushState>('GET')
+export const getPush = () => api<PushState>('READ')
 export const setPushPrefs = (prefs: Partial<PushPrefs>) => api<PushState>('PUT', { prefs })
 export const disablePush = () => api<PushState>('PUT', { push_token: '' })
 /** « Recevoir ici » sans toucher au jeton : un téléphone coupé reste réactivable depuis le site. */

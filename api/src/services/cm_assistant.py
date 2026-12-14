@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -184,7 +184,7 @@ def verify_token(token: str) -> dict:
         raise AssistantDenied("Jeton assistant absent.", "no_token")
     try:
         claims = jwt.decode(token, settings.CM_ASSISTANT_TOKEN_KEY, algorithms=[TOKEN_ALG], audience=mcp_url())
-    except JWTError:
+    except jwt.PyJWTError:
         raise AssistantDenied("Jeton assistant invalide ou expiré.", "bad_token")
     if (claims.get("scope") != TOKEN_SCOPE or claims.get("bot") != settings.CM_ASSISTANT_BOT_KEY
             or claims.get("origin") != cm_host() or not str(claims.get("sub", "")).isdigit()):

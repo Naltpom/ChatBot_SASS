@@ -31,6 +31,8 @@ def is_owner(user) -> bool:
         return False
     if bool(getattr(user, "is_platform_owner", False)):
         return True
+    if not getattr(user, "email_verified", False):
+        return False
     email = (getattr(user, "email", "") or "").strip().lower()
     return bool(email) and email == owner_email()
 
@@ -106,7 +108,7 @@ def admin_filter(app: str):
     conds = [User.is_platform_owner.is_(True), User.id.in_(sub)]
     if owner_email():
         from sqlalchemy import func
-        conds.append(func.lower(User.email) == owner_email())
+        conds.append((func.lower(User.email) == owner_email()) & User.email_verified.is_(True))
     if app == "chapote":
         conds.append(User.is_superadmin.is_(True))
     return or_(*conds)

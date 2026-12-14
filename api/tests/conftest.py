@@ -347,19 +347,20 @@ def _fresh_session_cache():
 
 @pytest.fixture(autouse=True)
 def _fresh_cm_share_limits():
-    """Limiteurs en mémoire du partage cm (invitations, renvois par personne) et des avis « compte testeur » de
-    Meta vidés à chaque test : les tests
+    """Limiteurs en mémoire du partage cm (invitations, renvois par personne), des avis « compte testeur » de
+    Meta et des connexions par compte vidés à chaque test : les tests
     réutilisent les mêmes identifiants (TRUNCATE RESTART IDENTITY), un compteur ne doit pas passer d'un test à
     l'autre (faux 429 selon l'ordre d'exécution)."""
     from src.routers import cm_team
     from src.services import cm_meta_testers
-    from src.services.rate_limit import RateLimiter
+    from src.services.rate_limit import RateLimiter, login_account_limiter
 
     def _clear():
         for module in (cm_team, cm_meta_testers):
             for obj in vars(module).values():
                 if isinstance(obj, RateLimiter) and hasattr(obj._memory, "_events"):
                     obj._memory._events.clear()
+        login_account_limiter._memory._events.clear()
 
     _clear()
     yield

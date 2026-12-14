@@ -8,13 +8,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, Request, Response, status
-from jose import JWTError, jwt
-from sqlalchemy import func, select
+import jwt
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
+from src.models.emails import McpOAuthToken
+from src.models.oauth import OAuthToken
 from src.services.user_apps import app_from_request, client_ip
 
 SESSION_IDLE = timedelta(days=30)          # sans activité pendant 30 jours : reconnexion
@@ -166,7 +168,7 @@ def session_claims(request: Optional[Request]) -> Optional[dict]:
         return None
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     return payload if payload.get("scope") == "dashboard" else None
 
@@ -352,7 +354,6 @@ async def _drop_web_push(db: AsyncSession, user_id: int, *, session_ids: Optiona
     """Abonnements web push des sessions fermées : un navigateur déconnecté (perdu, volé) ne reçoit plus rien,
     textes des messages compris. `session_ids` : ceux de ces sessions ; sinon tous ceux de la personne sauf ceux
     de `keep_session` (abonnements anciens sans session compris : le navigateur gardé se réabonne tout seul)."""
-    from sqlalchemy import delete, or_
 
     from src.models.cm_notifications import CmWebPushSubscription
 
@@ -415,6 +416,18 @@ async def revoke_browser(db: AsyncSession, request: Request) -> int:
             n += 1
     await db.commit()
     return n
+
+
+async def revoke_api_grants(db: AsyncSession, user_id: int) -> None:
+    """Retire les accès donnés à des applications (extension WordPress, connecteurs MCP de cm et d'emails) : à
+    reprendre quand le mot de passe a pu être connu d'un autre (changement, réinitialisation, adoption par le
+    fournisseur SSO). Ne commite pas."""
+
+    now = utcnow()
+    await db.execute(update(OAuthToken).where(OAuthToken.user_id == user_id, OAuthToken.is_revoked.is_(False))
+                     .values(is_revoked=True, revoked_at=now))
+    await db.execute(update(McpOAuthToken).where(McpOAuthToken.user_id == user_id, McpOAuthToken.revoked_at.is_(None))
+                     .values(revoked_at=now))
 
 
 async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Request]) -> int:
@@ -566,7 +579,6 @@ async def list_devices(db: AsyncSession, user_id: int, request: Optional[Request
 # ------------------------------------------------------------------ purge ---
 
 async def purge_expired(db: AsyncSession) -> None:
-    from sqlalchemy import delete, or_
 
     now = utcnow()
     await db.execute(delete(UserSession).where(UserSession.created_at < now - max(RECENT_WINDOW, SESSION_MAX)))

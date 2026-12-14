@@ -205,6 +205,9 @@ def _event_of(data: dict) -> Emitted:
                    dedup=data.get("dedup"))
 
 
+MAX_CALLS_PER_RUN = 1000
+
+
 @dataclass
 class _Play:
     """Étapes d'une exécution ; une étape rend None pour continuer, sinon (statut, raison) qui finit l'exécution."""
@@ -219,6 +222,7 @@ class _Play:
     idx: int = 0
     again: Optional[dict] = None
     retry_step: Optional[CmChainStep] = None
+    calls: int = 0
 
     async def trigger_vars(self, definition: dict) -> None:
         trigger, params, _ = resolve(definition["trigger"], self.catalog)
@@ -270,6 +274,10 @@ class _Play:
             if brick.effect == "external" and not self.ctx.dry and self.ctx.deadline is not None \
                     and time.monotonic() >= self.ctx.deadline:
                 return self.defer(path, again or {})
+            # Boucles imbriquées : une exécution peut multiplier les étapes, le tick partagé reste borné.
+            self.calls += 1
+            if self.calls > MAX_CALLS_PER_RUN:
+                return "failed", Reason.QUOTA
             outcome = await self.call(brick, params, again, path)
             self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output, outcome.attempts)
             for kind, object_id in outcome.produced:

@@ -380,6 +380,7 @@ POST /api/cm/mobile/step-up
 POST /api/cm/mobile/logout
 GET /api/cm/mobile/devices
 DELETE /api/cm/mobile/devices/{device_id}
+POST /api/cm/mobile/push/read
 GET /api/cm/mobile/push
 PUT /api/cm/mobile/push
 POST /api/cm/mobile/web-link

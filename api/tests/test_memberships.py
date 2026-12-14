@@ -33,9 +33,9 @@ def db_app(pg_session, monkeypatch):
     app.dependency_overrides.pop(get_db, None)
 
 
-async def _user(db, email, *, superadmin=False, apps=None) -> User:
+async def _user(db, email, *, superadmin=False, apps=None, verified=True) -> User:
     u = User(email=email, hashed_password="x", name=email.split("@")[0].capitalize(), is_superadmin=superadmin,
-             is_active=True)
+             is_active=True, email_verified=verified)
     db.add(u)
     await db.flush()
     for app_, (st, role) in (apps or {}).items():
@@ -190,3 +190,14 @@ async def test_one_session_per_app_and_logout_everywhere(db_app, monkeypatch):
     open_ = (await db_app.execute(select(UserSession).where(UserSession.user_id == u.id,
                                                             UserSession.revoked_at.is_(None)))).scalars().all()
     assert open_ == []
+
+
+async def test_owner_email_unconfirmed_gives_nothing(db_app):
+    squatter = await _user(db_app, "owner@chapote.test", verified=False)
+    await memberships.load(db_app, squatter, refresh=True)
+    assert not memberships.is_owner(squatter)
+    assert not any(memberships.is_admin(squatter, a) for a in ("chapote", "cm", "music", "emails"))
+    ids = (await db_app.execute(select(User.id).where(memberships.admin_filter("cm")))).scalars().all()
+    assert squatter.id not in ids
+    async with _client(squatter, "cm") as c:
+        assert (await c.get("/api/auth/me")).json()["is_platform_owner"] is False
