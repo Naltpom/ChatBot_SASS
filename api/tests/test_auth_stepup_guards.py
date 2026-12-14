@@ -136,3 +136,22 @@ async def test_passkey_login_limiters_use_signed_client_ip(db_app, monkeypatch):
         # IP forgée sans la bonne clé : l'adresse vue par uvicorn.
         await a.post("/api/auth/2fa/passkey/begin", headers={"X-Cm-Proxy-Key": "wrong", "X-Cm-Client-IP": "3.3.3.3"})
     assert seen == ["1.1.1.1", "2.2.2.2", "10.0.0.1"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_trusted_session_cannot_remove_a_passkey(db_app, mails):
+    from src.models.user import WebAuthnCredential
+
+    db = db_app
+    user, secret = await _totp_user(db, "boss5@test.dev")
+    cred = WebAuthnCredential(user_id=user.id, credential_id="k1", public_key="p", sign_count=0, name="Clé")
+    db.add(cred)
+    await db.commit()
+    async with _browser() as a:
+        await _trusted_only(a, "boss5@test.dev", secret)
+        r = await a.delete(f"/api/auth/2fa/webauthn/credentials/{cred.id}")
+        assert r.status_code == 403 and r.json()["detail"] == "twofa_session_required"
+    async with _browser() as b:
+        await _login_2fa(b, "boss5@test.dev", secret, remember=False)
+        assert (await b.delete(f"/api/auth/2fa/webauthn/credentials/{cred.id}")).status_code == 200
