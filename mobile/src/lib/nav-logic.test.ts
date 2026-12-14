@@ -360,14 +360,11 @@ test('flèche d’un écran posé : titre de l’onglet affiché dessous, « Ret
   for (const name of [undefined, '', '(tabs)', 'settings', 'toString', 'constructor']) assert.equal(tabBackTitle(name), 'Retour', String(name))
 })
 
-test('flèche d’un écran posé : mêmes titres que les onglets de app/(tabs)/_layout.tsx', () => {
-  const src = readFileSync(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8')
-  const declared = new Map<string, string>()
-  for (const m of src.matchAll(/<Tabs\.Screen name="([^"]+)" options=\{\{ title: (?:t\('([^']+)'\)|APPS\.(\w+)\.name)/g)) {
-    declared.set(m[1], m[2] ?? APPS[m[3] as keyof typeof APPS].name)
-  }
-  assert.deepEqual(sorted([...declared.keys()]), sorted([...TAB_NAMES]))
-  for (const [name, title] of declared) assert.equal(TAB_TITLES[name as keyof typeof TAB_TITLES], title, name)
+test('flèche d’un écran posé : les onglets prennent leur titre dans TAB_TITLES, traduit sauf nom d’app', () => {
+  const src = readFileSync(new URL('../shell/TabsLayout.tsx', import.meta.url), 'utf8')
+  assert.match(src, /title: raw \? TAB_TITLES\[name\] : t\(TAB_TITLES\[name\]\)/)
+  assert.equal(TAB_TITLES.clip, APPS.clip.name)
+  assert.equal(TAB_TITLES.chain, APPS.chain.name)
 })
 
 test("onglet sous un écran posé : celui du groupe (tabs) juste sous l'écran de cette clé, rien sous un autre écran ni seul dans la pile", () => {

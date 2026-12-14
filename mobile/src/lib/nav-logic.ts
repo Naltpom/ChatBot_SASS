@@ -1,4 +1,4 @@
-// Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts
+// Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/shell/nav.ts
 // et cm/src/home-nav.ts).
 import {
   APPS, homeApp, launcherCurrentApp, launcherHas, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs,
@@ -65,7 +65,7 @@ export function launcherRowA11y(app: string, usage: string, n: number): Phrase {
 
 /** Écrans où le Drive compte (Planning, Bibliothèque, Nouvelle publication, Brouillons, Comptes) : seuls à ouvrir
  *  l'écran « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage…), rien. Même règle que le site
- *  (cm/src/nav.ts, `driveMatters`). `segments` : ceux d'expo-router. */
+ *  (cm/src/shell/nav.ts, `driveMatters`). `segments` : ceux d'expo-router. */
 export function drivePromptHere(segments: readonly string[]): boolean {
   const [a, b] = segments
   if (a === '(tabs)') return b == null || b === 'index' || b === 'library' || b === 'drafts'

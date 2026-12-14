@@ -67,7 +67,7 @@ changent, mettre à jour ces fichiers puis relancer le script.**
 
 ### Toutes les pages de cm (React)
 
-Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell.tsx`
+Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell/Shell.tsx`
 (`Shell`), à côté des routes :
 
 ```tsx
