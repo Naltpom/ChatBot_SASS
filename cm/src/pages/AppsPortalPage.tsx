@@ -6,7 +6,7 @@ import {
   APPS, DEFAULT_APPS_PREFS, homeApp, launcherApps, launcherNewApps, launcherSeenAfterPortal, showLauncher,
   type AppId, type AppsPrefs,
 } from '../core/socle/apps.ts'
-import { AppMark, useAppsPrefs } from '../components/Launcher'
+import { AppMark, useAppsPrefs } from '../shell/Launcher'
 import { BrandMark } from '../ui/ui'
 import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'

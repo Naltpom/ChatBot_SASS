@@ -1,86 +1,71 @@
-// Règles de la coque, sans React (testées : nav.test.ts) : titre de la page dans la barre du haut, retour
-// sur téléphone, pastille de l'avatar. Les libellés sont en français ; la coque les traduit avec t().
-import { SECTIONS } from './pages/settings/sections.ts'
-import { APPS } from './core/socle/apps.ts'
+// Règles de la coque, sans React (testées : nav.test.ts) : titre de la page dans la barre du haut et dans l'onglet,
+// retour sur téléphone, pastille de l'avatar. Titres et retours viennent des manifestes des apps (apps/index.ts) ;
+// les libellés sont en français, la coque les traduit avec t().
+import { matchPath } from 'react-router-dom'
+import { APPS } from '../apps/index.ts'
+import type { AppManifest, AppRoute } from '../apps/define.ts'
 
-const CLIP_ROOT = APPS.clip.siteHome
-
-const TITLES: [string, string][] = [
-  ['/nouvelle', 'Nouvelle publication'],
-  ...SECTIONS.map(s => [`/reglages/${s.id}`, s.short ?? s.label] as [string, string]),
-  ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
-  ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
-  ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
-  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'], [CLIP_ROOT, 'Clip Maker'],
-  ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
-  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'],
-  ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
-  ['/admin', 'Administration'],
+/** Adresses de la coque elle-même (hors apps) : portail, accueil, pages de connexion. */
+const SHELL: AppRoute[] = [
+  { path: '/apps', title: 'Tes apps', tabTitle: 'Tes apps' }, { path: '/', tabTitle: 'Planning' },
+  { path: '/bienvenue', tabTitle: 'Bienvenue' }, { path: '/politique-ia', tabTitle: 'Politique IA' },
+  { path: '/connexion', tabTitle: 'Connexion' }, { path: '/inscription', tabTitle: 'Créer un compte' },
+  { path: '/mot-de-passe-oublie', tabTitle: 'Mot de passe oublié' }, { path: '/confirmer-email', tabTitle: 'Confirmer mon adresse e-mail' },
+  { path: '/avis', tabTitle: 'Donner mon avis' },
 ]
+
+interface Entry { route: AppRoute; path: string; app: AppManifest | null; rank: number }
+
+const join = (base: string, path: string) => (path.startsWith('/') ? path : `${base.replace(/\/$/, '')}/${path}`)
+const rankOf = (path: string) => path.split('/').filter(Boolean)
+  .reduce((n, seg) => n + (seg === '*' ? 0 : seg.endsWith('?') ? 1 : seg.startsWith(':') ? 2 : 3), 0)
+
+function flatten(routes: AppRoute[], app: AppManifest | null, base = ''): Entry[] {
+  return routes.flatMap(route => {
+    const path = route.index ? base : join(base, route.path ?? '')
+    return [{ route, path, app, rank: rankOf(path) }, ...flatten(route.children ?? [], app, path)]
+  })
+}
+const ENTRIES = [...flatten(SHELL, null), ...APPS.flatMap(app => flatten(app.routes, app))].sort((a, b) => b.rank - a.rank)
+
+/** Adresses de routes qui couvrent `path` (elle-même ou une adresse au-dessus), de la plus précise à la moins précise. */
+function covering(path: string): Entry[] {
+  return ENTRIES.filter(e => e.path !== '/' && !(e.path.endsWith('/*') && path.replace(/\/$/, '') === e.path.slice(0, -2))
+    && matchPath({ path: e.path, end: false }, path))
+}
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`)
-
-const isAdmin = (path: string) => under(path, '/admin')
-
-/** Adresse d'une automatisation (/chain/12) : identifiant variable, hors de la table des préfixes. */
-const CHAIN_ITEM = /^\/chain\/(?!new(\/|$))[^/]+/
-/** Éditeur d'une automatisation (/chain/12/edit). */
-const CHAIN_EDIT = /^(\/chain\/(?!new\/)[^/]+)\/edit\/?$/
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Projet de Clip Maker (/clip-maker/<id>). */
-const CLIP_ITEM = new RegExp(`^${escapeRegExp(CLIP_ROOT)}/[^/]+`)
+const hidden = (e: Entry, superadmin: boolean) => !superadmin && !!e.app?.superadminOnly
 
 /** Titre de la page (en français), ou null pour une adresse inconnue. L'administration, pour qui n'est pas
  *  superadmin (`superadmin` faux), est une adresse inconnue : ni titre ni retour (la page dit « Page introuvable »). */
 export function pageTitle(path: string, superadmin = true): string | null {
-  if (!superadmin && isAdmin(path)) return null
-  if (CHAIN_EDIT.test(path)) return 'Modifier l’automatisation'
-  if (CHAIN_ITEM.test(path)) return 'Automatisation'
-  return TITLES.find(([p]) => under(path, p))?.[1] ?? null
+  const e = covering(path).find(c => c.route.title)
+  return !e || hidden(e, superadmin) ? null : e.route.title ?? null
 }
 
-/** Adresse /admin/proto-cut[/<id>] (notifications, favoris) : la même page de Clip Maker, requête et ancre gardées. */
-export function clipMakerPath(path: string, search = '', hash = ''): string {
-  return `${path.replace(/^\/admin\/proto-cut(?=\/|$)/, CLIP_ROOT)}${search}${hash}`
-}
-
-/** Adresse d'une émission de podcast reçue d'un lien (/podcasts/<id>) : sa fiche dans Mes réseaux ; id illisible :
- *  la page Mes réseaux. */
-export function podcastShowPath(id: string | undefined): string {
-  return id && /^\d{1,10}$/.test(id) ? `/comptes?compte=podcast:${id}` : '/comptes'
+/** Titre de l'onglet pour cette adresse exacte, ou null. */
+export function tabTitle(path: string): string | null {
+  return ENTRIES.find(e => e.route.tabTitle && matchPath({ path: e.path, end: true }, path))?.route.tabTitle ?? null
 }
 
 /** Page « dans » une autre sur téléphone : la flèche de retour remplace le logo. */
 export function backTo(path: string, superadmin = true): string | null {
-  if (path === '/nouvelle') return '/planning'
-  if (path.startsWith('/reglages/')) return '/reglages'
-  if (under(path, '/commentaires/etiquettes')) return '/commentaires'
-  const edit = CHAIN_EDIT.exec(path)
-  if (edit) return edit[1]
-  if (path.startsWith('/chain/')) return '/chain'
-  // Clip Maker est une app : sa racine n'a pas de retour, un projet revient à la liste des projets.
-  if (CLIP_ITEM.test(path)) return `${CLIP_ROOT}?onglet=projets`
-  if (path.startsWith('/admin/')) {
-    if (!superadmin) return null
-    const parts = path.replace(/\/+$/, '').split('/')
-    // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
-    return parts.length > 3 ? parts.slice(0, 3).join('/') : '/admin'
+  for (const e of covering(path)) {
+    const { back } = e.route
+    const to = back === undefined ? e.app?.backOf?.(path) ?? null
+      : typeof back === 'string' ? back : back(matchPath({ path: e.path, end: false }, path)?.params ?? {})
+    if (to !== null) return hidden(e, superadmin) ? null : to
   }
   return null
 }
 
-const BACK_LABELS: [string, string][] = [
-  ['/planning', 'Retour au planning'], ['/reglages', 'Retour aux réglages'], ['/commentaires', 'Retour aux commentaires'],
-  ['/chain', 'Retour aux automatisations'], [`${CLIP_ROOT}?onglet=projets`, 'Retour aux projets'],
-  ['/admin', 'Retour à l’administration'], ['/admin/user-stories', 'Retour aux user stories'],
-  ['/admin/nouveautes', 'Retour aux nouveautés'], ['/admin/legal', 'Retour aux textes légaux'],
-  ['/admin/utilisateurs', 'Retour aux utilisateurs'],
-]
-
 /** Libellé accessible de la flèche de retour (en français) : il nomme la page où elle mène, ou dit seulement
  *  « Retour » pour une destination sans nom connu. */
 export function backLabel(back: string): string {
-  if (/^\/chain\/(?!new$)[^/]+$/.test(back)) return 'Retour à l’automatisation'
-  return BACK_LABELS.find(([to]) => to === back)?.[1] ?? 'Retour'
+  const exact = APPS.map(a => a.backLabels?.[back]).find(Boolean)
+  if (exact) return exact
+  const e = ENTRIES.find(x => matchPath({ path: x.path, end: true }, back))
+  return e?.route.backLabel ?? 'Retour'
 }
 
 /** Ce qui attend, par ligne du menu « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */

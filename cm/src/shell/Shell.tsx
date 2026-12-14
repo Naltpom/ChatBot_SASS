@@ -1,159 +1,72 @@
 // Coque du site et de l'app : routes, pages chargées à la demande et état d'affichage (session, langue, zone). Rendue
 // par main.tsx dans le navigateur et par prerender.tsx au build (pages publiques, que le navigateur hydrate) : rien ici
 // ne s'exécute au chargement du module ni ne lit le navigateur pendant le premier rendu d'une page de la vitrine.
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { LoadError } from './components/LoadError'
-import ChapoteAssistant from './components/ChapoteAssistant'
-import { ConfirmHost } from './ui/confirm'
-import { BrandMark, Skeleton } from './ui/ui'
-import { useSession } from './lib/session'
-import { syncAppearance } from './lib/palette'
-import { enLoaded, followPath, getLang, loadEn, showLang, t } from './lib/i18n'
-import { SECTIONS } from './pages/settings/sections'
-import { aiSettingsWebPath } from './core/apps/espace/settings/ai-settings.ts'
-import { isNewAccount } from './onboarding'
-import { JOURNEY_PATHS, journeyOfPath, type Journey } from './journeys'
-import { clipMakerPath, podcastShowPath } from './nav'
-import { isOAuth, PLATFORM_IDS } from './core/socle/platforms.ts'
-import { POST_KINDS_PAGE } from './core/socle/post-kinds-page.ts'
-import { isLegalPath, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
-import { EN_PAGES, frAddress, queryLang } from './public-pages'
-import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from './guides/guides'
-import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/socle/apps.ts'
-import { useAppsPrefs } from './components/Launcher'
-import { setUser } from './lib/analytics'
-import ConsentBanner from './components/ConsentBanner'
-import { consentWindowAllowed } from './consent-logic'
-import { safeNextPath } from './next-path'
-import { AfterHydration, endHydration, useAfterHydration, useIsoLayoutEffect } from './hydration'
-import { zoneExit, type Zone } from './app-base'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { LoadError } from '../components/LoadError'
+import ChapoteAssistant from '../components/ChapoteAssistant'
+import { ConfirmHost } from '../ui/confirm'
+import { BrandMark, Skeleton } from '../ui/ui'
+import { useSession } from '../lib/session'
+import { syncAppearance } from '../lib/palette'
+import { enLoaded, followPath, getLang, loadEn, showLang, t } from '../lib/i18n'
+import { isNewAccount } from '../onboarding'
+import { JOURNEY_PATHS, journeyOfPath, type Journey } from '../journeys'
+import { tabTitle } from './nav'
+import { isOAuth, PLATFORM_IDS } from '../core/socle/platforms.ts'
+import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
+import { isLegalPath, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from '../legal/platform-legal'
+import { EN_PAGES, frAddress, queryLang } from '../public-pages'
+import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from '../guides/guides'
+import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from '../core/socle/apps.ts'
+import { useAppsPrefs } from './Launcher'
+import { setUser } from '../lib/analytics'
+import ConsentBanner from '../components/ConsentBanner'
+import { consentWindowAllowed } from '../consent-logic'
+import { safeNextPath } from '../next-path'
+import { AfterHydration, useIsoLayoutEffect } from '../hydration'
+import { zoneExit, type Zone } from '../app-base'
+import { lazyPage } from './lazy-page'
+import { appRoutes } from './routes'
 
-
-// Une page = un morceau de JavaScript chargé à la demande : la landing ne charge pas l'app,
-// l'app ne charge pas la landing.
-// Après une mise en ligne, les anciens morceaux de l'appli n'existent plus : une page ouverte avant
-// ne peut plus charger un écran (écran blanc). On recharge alors la page, une fois, sur la nouvelle version.
-const RELOAD_KEY = 'cm.reloaded-for-update'
-type Page<P> = ComponentType<P> & { preload: () => Promise<void> }
-function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): Page<P> {
-  const Lazy = lazy(async () => {
-    try {
-      const mod = await load()
-      try { sessionStorage.removeItem(RELOAD_KEY) } catch { /* stockage indisponible */ }
-      return mod
-    } catch (e) {
-      let already = false
-      try { already = sessionStorage.getItem(RELOAD_KEY) === '1'; sessionStorage.setItem(RELOAD_KEY, '1') } catch { /* idem */ }
-      if (!already && typeof window !== 'undefined') {
-        window.location.reload()
-        return new Promise<{ default: ComponentType<P> }>(() => {})   // la page se recharge
-      }
-      throw e
-    }
-  }) as unknown as ComponentType<P>
-  // Page chargée avant le premier rendu (hydratation, main.tsx) : rendue sans suspension, sinon une mise à jour de la
-  // session pendant l'hydratation ferait redessiner la page. Choix figé au montage : pas de remontage ensuite.
-  let preloaded: ComponentType<P> | null = null
-  function Page(props: P) {
-    const [Ready] = useState(() => preloaded)
-    // Page hydratée : fin de l'hydratation (réglages réels), puis un nouveau rendu de la page avec eux.
-    useIsoLayoutEffect(() => { if (Ready) endHydration() }, [Ready])
-    useAfterHydration(() => true, false)
-    return Ready ? <Ready {...props} /> : <Lazy {...props} />
-  }
-  Page.preload = async () => { preloaded = (await load()).default }
-  return Page
-}
 
 // Cadre de l'app (menus, comptes, notifications) : jamais chargé par un visiteur des pages publiques. Session connue :
 // demandé dès le départ, en même temps que la page, plutôt qu'après elle.
-export const loadLayout = () => import('./components/Layout')
+export const loadLayout = () => import('./Layout')
 const Layout = lazyPage(loadLayout)
-const HomePage = lazyPage(() => import('./pages/Home'))
-const Login = lazyPage(() => import('./pages/auth/Login'))
-const Welcome = lazyPage(() => import('./pages/Welcome'))
-const Register = lazyPage(() => import('./pages/auth/Register'))
-const Forgot = lazyPage(() => import('./pages/auth/Forgot'))
-const ConfirmEmail = lazyPage(() => import('./pages/auth/ConfirmEmail'))
-const Planning = lazyPage(() => import('./pages/Planning'))
-const Composer = lazyPage(() => import('./pages/Composer'))
-const OpenDraft = lazyPage(async () => ({ default: (await import('./pages/DraftLink')).OpenDraft }))
-const LaunchDraft = lazyPage(async () => ({ default: (await import('./pages/DraftLink')).LaunchDraft }))
-const Stats = lazyPage(() => import('./pages/Stats'))
-const Videos = lazyPage(() => import('./pages/Videos'))
-const Accounts = lazyPage(() => import('./pages/Accounts'))
-const Library = lazyPage(() => import('./pages/Library'))
-const People = lazyPage(() => import('./pages/People'))
-const Drafts = lazyPage(() => import('./pages/Drafts'))
-const Comments = lazyPage(() => import('./pages/Comments'))
-const FlagsPage = lazyPage(() => import('./pages/Flags'))
-const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
-const Callback = lazyPage(() => import('./pages/Callback'))
-const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
-const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
-const Legal = lazyPage(() => import('./pages/Legal'))
-const LegalNoticePage = lazyPage(() => import('./pages/LegalNotice'))
-const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
+const HomePage = lazyPage(() => import('../pages/Home'))
+const Login = lazyPage(() => import('../pages/auth/Login'))
+const Welcome = lazyPage(() => import('../pages/Welcome'))
+const Register = lazyPage(() => import('../pages/auth/Register'))
+const Forgot = lazyPage(() => import('../pages/auth/Forgot'))
+const ConfirmEmail = lazyPage(() => import('../pages/auth/ConfirmEmail'))
+const Legal = lazyPage(() => import('../pages/Legal'))
+const LegalNoticePage = lazyPage(() => import('../pages/LegalNotice'))
+const PlatformLegal = lazyPage(() => import('../pages/PlatformLegal'))
 // Guide ouvert directement : son texte arrive avec la page, pas après elle.
 const Guide = lazyPage(async () => {
-  const shownText = typeof window === 'undefined' ? null : import('./guides/guide-texts').then(g => g.loadTextAt(window.location.pathname))
-  const [page] = await Promise.all([import('./pages/Guide'), shownText])
+  const shownText = typeof window === 'undefined' ? null : import('../guides/guide-texts').then(g => g.loadTextAt(window.location.pathname))
+  const [page] = await Promise.all([import('../pages/Guide'), shownText])
   return page
 })
-const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
-const Contact = lazyPage(() => import('./pages/Contact'))
+const GuidesIndex = lazyPage(() => import('../pages/GuidesIndex'))
+const Contact = lazyPage(() => import('../pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration.
-const FeaturesPage = lazyPage(() => import('./pages/Features'))
+const FeaturesPage = lazyPage(() => import('../pages/Features'))
 // Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration.
-const Vision = lazyPage(() => import('./pages/Vision'))
+const Vision = lazyPage(() => import('../pages/Vision'))
 // Page publique « Connecteur MCP » (pré-rendue) : le MCP utilisateur expliqué, liste des outils comprise.
-const McpConnectorPage = lazyPage(() => import('./pages/McpConnector'))
-const PostTypesPage = lazyPage(() => import('./pages/PostTypes'))
-const Settings = lazyPage(() => import('./pages/Settings'))
-const SettingsHome = lazyPage(async () => ({ default: (await import('./pages/Settings')).SettingsHome }))
-const Account = lazyPage(() => import('./pages/settings/Account'))
-const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
-const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
-const Security = lazyPage(() => import('./pages/settings/Security'))
-const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
-const AiSettings = lazyPage(() => import('./pages/settings/AiSettings'))
-const Help = lazyPage(() => import('./pages/settings/Help'))
-const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
-const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
-const ChainRules = lazyPage(() => import('./pages/chain/RulesPage'))
-const ChainRule = lazyPage(() => import('./pages/chain/RulePage'))
-const ChainEditor = lazyPage(() => import('./pages/chain/RuleEditorPage'))
-const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
-const Promo = lazyPage(() => import('./pages/Promo'))
-const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
-const Admin = lazyPage(() => import('./pages/admin/Admin'))
-const AdminHome = lazyPage(async () => ({ default: (await import('./pages/admin/Admin')).AdminHome }))
-const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
-const AdminDiffusion = lazyPage(() => import('./pages/admin/Diffusion'))
-const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
-const AdminNews = lazyPage(() => import('./pages/admin/News'))
-const AdminStories = lazyPage(() => import('./pages/admin/Stories'))
-const Waitlist = lazyPage(() => import('./pages/Waitlist'))
-const Maintenance = lazyPage(() => import('./pages/Maintenance'))
-const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
-const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
-const AdminUserProfile = lazyPage(() => import('./pages/admin/UserProfile'))
-const AdminQuotas = lazyPage(() => import('./pages/admin/Quotas'))
-const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
-const AdminFeaturesPage = lazyPage(() => import('./pages/admin/Features'))
-const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
-const AdminChain = lazyPage(() => import('./pages/admin/Chain'))
-// Clip Maker : pages à part (src/clip/), pour qui a l'app Clip (`apps.clip` de /config).
-const ClipMaker = lazyPage(() => import('./clip/ClipMaker'))
-const ClipMakerJob = lazyPage(() => import('./clip/ClipMakerJob'))
-// Re-vérification par le second facteur quand l'API de Proto Cut la demande, comme dans l'administration.
-const ClipGate = lazyPage(async () => ({ default: (await import('./pages/admin/shared')).AdminGate }))
-const ChainTemplatesCatalog = lazyPage(() => import('./pages/chain/TemplatesCatalogPage'))
-const JourneyClassic = lazyPage(() => import('./pages/journeys/Classic'))
-const JourneySchedule = lazyPage(() => import('./pages/journeys/Schedule'))
-const JourneyDiscussion = lazyPage(() => import('./pages/journeys/Discussion'))
-const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/journeys/shared')).JourneyCallback }))
+const McpConnectorPage = lazyPage(() => import('../pages/McpConnector'))
+const PostTypesPage = lazyPage(() => import('../pages/PostTypes'))
+const AppsPortal = lazyPage(() => import('../pages/AppsPortalPage'))
+const AiPolicy = lazyPage(() => import('../pages/AiPolicy'))
+const Promo = lazyPage(() => import('../pages/Promo'))
+const Waitlist = lazyPage(() => import('../pages/Waitlist'))
+const Maintenance = lazyPage(() => import('../pages/Maintenance'))
+const JourneyClassic = lazyPage(() => import('../pages/journeys/Classic'))
+const JourneySchedule = lazyPage(() => import('../pages/journeys/Schedule'))
+const JourneyDiscussion = lazyPage(() => import('../pages/journeys/Discussion'))
+const JourneyCallback = lazyPage(async () => ({ default: (await import('../pages/journeys/shared')).JourneyCallback }))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
@@ -179,28 +92,10 @@ function PageLoading() {
   return <div className="col" aria-busy="true"><Skeleton h={40} style={{ maxWidth: 260 }} /><div className="kpis"><Skeleton h={104} n={4} /></div><Skeleton h={220} /></div>
 }
 
-const CLIP_ROOT = APPS.clip.siteHome
-
-const TITLES: Record<string, string> = {
-  '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
-  ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
-  '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
-  '/admin/quotas': 'Quotas des comptes',
-  '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
-  '/admin/chain': 'Chain Maker : briques et plans', '/admin/chain/plans': 'Plans de Chain Maker',
-  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', [CLIP_ROOT]: 'Clip Maker',
-}
-
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
 function ToLogin() {
   const { pathname, search } = useLocation()
   return <Navigate to={`/connexion?suite=${encodeURIComponent(pathname + search)}`} replace />
-}
-
-/** Lien vers une émission (/podcasts/<id>) : sa fiche dans Mes réseaux. */
-function PodcastShowRedirect() {
-  return <Navigate to={podcastShowPath(useParams().id)} replace />
 }
 
 /** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. /oauth/… est servi
@@ -247,17 +142,6 @@ function AppGate() {
   return launcherHas(config.apps, app) ? <Outlet /> : <Navigate to="/" replace />
 }
 
-/** Clip Maker : cadre de l'administration et re-vérification par le second facteur quand l'API la demande. */
-function ClipFrame() {
-  return <ClipGate><div className="admin"><Outlet /></div></ClipGate>
-}
-
-/** /admin/proto-cut[/<id>] : la même page sous /clip-maker. */
-function ClipMakerRedirect() {
-  const { pathname, search, hash } = useLocation()
-  return <Navigate to={clipMakerPath(pathname, search, hash)} replace />
-}
-
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
@@ -288,7 +172,8 @@ export function Shell({ zone }: { zone: Zone }) {
     const base = basePath(pathname)
     if (zone === 'site') return
     if ((base === '/' && !me) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
-    document.title = `${TITLES[base] ? t(TITLES[base]) + ' · ' : ''}Chapote CM`
+    const title = tabTitle(base)
+    document.title = `${title ? t(title) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode, zone])
 
   // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
@@ -482,81 +367,9 @@ function Pages({ me, ready, zone }: { me: boolean; ready: boolean; zone: Zone })
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Suspense fallback={<Splash />}><Layout fallback={<PageLoading />} /></Suspense>}>
         <Route path="/" element={<Home />} />
-        <Route element={<AppGate />}>
-          <Route path="/planning" element={<Planning />} />
-          <Route path="/nouvelle" element={<Composer />} />
-          <Route path="/brouillon/:id" element={<OpenDraft />} />
-          <Route path="/brouillon/:id/lancer" element={<LaunchDraft />} />
-          <Route path="/stats" element={<Stats />} />
-          <Route path="/videos" element={<Videos />} />
-          <Route path="/videos/:id" element={<VideoSheet />} />
-          <Route path="/brouillons" element={<Drafts />} />
-          <Route path="/commentaires" element={<Comments />} />
-          <Route path="/commentaires/etiquettes" element={<FlagsPage />} />
-          <Route path="/chain" element={<ChainRules />} />
-          <Route path="/chain/:id" element={<ChainRule />} />
-          <Route path="/chain/new" element={<ChainEditor />} />
-          <Route path="/chain/:id/edit" element={<ChainEditor />} />
-          <Route element={<ClipFrame />}>
-            <Route path={CLIP_ROOT} element={<ClipMaker />} />
-            <Route path={`${CLIP_ROOT}/:id`} element={<ClipMakerJob />} />
-          </Route>
-        </Route>
-        {/* Réglages : sommaire et rubriques (pages/Settings.tsx). */}
-        <Route path="/reglages" element={<Settings />}>
-          <Route index element={<SettingsHome />} />
-          <Route path="compte" element={<Account />} />
-          <Route path="preferences" element={<Preferences />} />
-          <Route path="apps" element={<AppsSettings />} />
-          <Route path="notifications" element={<NotificationSettings />} />
-          <Route path="securite" element={<Security />} />
-          <Route path="stockage" element={<StorageSettings />} />
-          <Route path="ia" element={<AiSettings />} />
-          <Route path="assistant-ia" element={<Navigate to={aiSettingsWebPath('chatbot')} replace />} />
-          <Route path="connexions-ia" element={<Navigate to={aiSettingsWebPath('mcp')} replace />} />
-          <Route path="aide" element={<Help />} />
-          <Route path="*" element={<Navigate to="/reglages" replace />} />
-        </Route>
-        <Route path="/comptes" element={<Accounts />} />
-        <Route path="/accounts" element={<Navigate to="/comptes" replace />} />
-        <Route path="/bibliotheque" element={<Library />} />
-        <Route path="/partage" element={<People />} />
-        <Route path="/invitations" element={<Navigate to="/partage" replace />} />
-        <Route path="/personnes" element={<Navigate to="/partage" replace />} />
-        <Route path="/podcasts" element={<Navigate to="/comptes" replace />} />
-        <Route path="/podcasts/:id" element={<PodcastShowRedirect />} />
-        <Route path="/stats/podcasts" element={<Navigate to="/stats" replace />} />
-        <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
-        <Route path="/quoi-de-neuf" element={<WhatsNew />} />
-        <Route path="/admin/proto-cut" element={<ClipMakerRedirect />} />
-        <Route path="/admin/proto-cut/:id" element={<ClipMakerRedirect />} />
-        <Route path="/admin" element={<Admin />}>
-          <Route index element={<AdminHome />} />
-          <Route path="diffusion" element={<AdminDiffusion />} />
-          <Route path="notifications" element={<AdminNotifications />} />
-          <Route path="legal/:kind?" element={<AdminLegal />} />
-          <Route path="nouveautes/:id?" element={<AdminNews />} />
-          <Route path="utilisateurs" element={<AdminUsers />} />
-          <Route path="utilisateurs/attente" element={<AdminBeta />} />
-          <Route path="utilisateurs/:id" element={<AdminUserProfile />} />
-          <Route path="quotas" element={<AdminQuotas />} />
-          <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
-          <Route path="user-stories/:id?" element={<AdminStories />} />
-          <Route path="rgpd" element={<AdminRgpd />} />
-          <Route path="fonctionnalites" element={<AdminFeaturesPage />} />
-          <Route path="vision" element={<AdminVision />} />
-          <Route path="automates" element={<ChainTemplatesCatalog />} />
-          <Route path="chain" element={<AdminChain />} />
-          <Route path="chain/plans" element={<AdminChain tab="plans" />} />
-          <Route path="*" element={<Navigate to="/admin" replace />} />
-        </Route>
-        <Route path="/equipe" element={<Navigate to="/partage" replace />} />
-        <Route path="/register" element={<Navigate to="/partage" replace />} />
+        {appRoutes(<AppGate />)}
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         <Route path={EN_PAGES.feedback} element={<Navigate to="/reglages/aide?avis=1" replace />} />
-        {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
-        <Route path="/drive/callback" element={<DriveCallback />} />
-        <Route path="/twitch/callback" element={<TwitchCallback />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

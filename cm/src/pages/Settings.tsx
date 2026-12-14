@@ -21,7 +21,7 @@ import { aiInSummary, aiPageGate, isAiSettingsPage, siteAiTabs } from './setting
 import type { AiSettingsTab } from '../core/apps/espace/settings/ai-settings.ts'
 import { myDrawer } from '../core/socle/spaces.ts'
 import { APPS, showLauncher, type AppsPrefs } from '../core/socle/apps.ts'
-import { useAppsPrefs } from '../components/Launcher'
+import { useAppsPrefs } from '../shell/Launcher'
 
 // Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·
 // Orange »), sinon trois « Automatique » à la suite ne veulent rien dire.

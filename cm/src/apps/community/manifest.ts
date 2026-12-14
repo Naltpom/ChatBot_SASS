@@ -1,0 +1,10 @@
+import { defineApp } from '../define.ts'
+
+export default defineApp({
+  id: 'community',
+  gated: true,
+  routes: [
+    { path: '/commentaires', page: () => import('../../pages/Comments'), title: 'Commentaires', tabTitle: 'Commentaires', backLabel: 'Retour aux commentaires' },
+    { path: '/commentaires/etiquettes', page: () => import('../../pages/Flags'), title: 'Étiquettes', tabTitle: 'Étiquettes', back: '/commentaires' },
+  ],
+})

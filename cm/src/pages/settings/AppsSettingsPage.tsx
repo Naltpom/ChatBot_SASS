@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../core/socle/apps.ts'
-import { AppMark, useAppsPrefs } from '../../components/Launcher'
+import { AppMark, useAppsPrefs } from '../../shell/Launcher'
 import { Icon, Msg, Skeleton } from '../../ui/ui'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
