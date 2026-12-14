@@ -166,7 +166,7 @@ async def _consume_challenge(challenge_key: str) -> None:
 
 
 async def _require_verified_session(request: Request, db: AsyncSession, user: User) -> None:
-    """Ajout d'une méthode de vérification (clé d'accès, TOTP, empreinte) à un compte qui en a déjà une : refusé
+    """Ajout ou retrait d'une méthode de vérification (clé d'accès, TOTP, empreinte) sur un compte qui en a une : refusé
     dans une session ouverte par un appareil de confiance SANS second facteur (403 `twofa_session_required`,
     re-vérifier par /step-up). Voir core.security.require_verified_session."""
     await require_verified_session(request, db, user)
@@ -435,8 +435,10 @@ async def webauthn_list(user: User = Depends(get_current_user), db: AsyncSession
 
 
 @router.delete("/webauthn/credentials/{cred_id}")
-async def webauthn_delete(cred_id: int, user: User = Depends(get_current_user),
+async def webauthn_delete(cred_id: int, request: Request, user: User = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
+    # Sinon une session de confiance retirerait toutes les clés, puis enrôlerait la sienne comme premier facteur.
+    await _require_verified_session(request, db, user)
     cred = (await db.execute(select(WebAuthnCredential).where(
         WebAuthnCredential.id == cred_id, WebAuthnCredential.user_id == user.id))).scalar_one_or_none()
     if cred is None:
