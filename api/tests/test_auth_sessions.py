@@ -738,3 +738,33 @@ async def test_english_client_keeps_every_cookie_of_the_response(db_app, mails):
         names = [h.split("=", 1)[0] for h in r.headers.get_list("set-cookie")]
         assert AUTH_COOKIE_NAME in names and auth_sessions.TRUSTED_COOKIE in names
         assert (await a.get("/api/auth/me")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_password_reset_revokes_plugin_and_mcp_grants(db_app, mails, monkeypatch):
+    from src.core.security import create_password_reset_token
+    from src.models.emails import McpOAuthClient, McpOAuthToken
+    from src.models.oauth import OAuthToken
+    from src.routers import auth as auth_router
+    monkeypatch.setattr(auth_router, "send_account_email", lambda *a, **k: None)
+    db = db_app
+    user = await _seed_user(db, email="grants@test.dev")
+    client = McpOAuthClient(client_id="client-g", redirect_uris=[])
+    db.add(client)
+    await db.flush()
+    db.add_all([
+        McpOAuthToken(client_pk=client.id, user_id=user.id, family_id="f-g", access_hash="b" * 64,
+                      access_expires_at=utcnow() + timedelta(hours=1)),
+        OAuthToken(user_id=user.id, client_id="chapote_wp", refresh_token_hash="c" * 64,
+                   expires_at=utcnow() + timedelta(days=90)),
+    ])
+    await db.commit()
+    async with _browser() as c:
+        r = await c.post("/api/auth/password/reset",
+                         json={"token": create_password_reset_token(user.id, user.hashed_password),
+                               "new_password": "Encore-un-mdp-42"})
+        assert r.json() == {"changed": True}
+    db.expire_all()
+    assert (await db.execute(select(McpOAuthToken))).scalar_one().revoked_at is not None
+    assert (await db.execute(select(OAuthToken))).scalar_one().is_revoked is True
