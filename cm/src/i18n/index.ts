@@ -3,7 +3,8 @@
 // Le français est la langue source : chaque texte est écrit en français dans le code et passé à t().
 //   t('Nouvelle publication')                    → « New post » en anglais
 //   t('{n} comptes', { n: 3 })                   → « 3 accounts » ; {n} est remplacé dans les deux langues
-// Les traductions anglaises sont dans i18n/en/*.ts (un fichier par partie du site, même clé = le texte français).
+// Les traductions anglaises sont dans i18n/en/*.ts (un fichier par partie du site, même clé = le texte français),
+// réunies par i18n/en.ts et chargées par loadEn() avant tout affichage en anglais.
 // Texte absent du dictionnaire : affiché en français (scripts : `npm run i18n:check` liste les manquants).
 //
 // Réglage, langue de l'adresse et locale : lang-state.ts.
@@ -13,14 +14,22 @@ export {
   applyLang, followPath, getLang, locale, resolve, settingLang, showLang, systemLang, withLang, type Lang, type LangPref,
 } from './lang-state.ts'
 
-const files = import.meta.glob('./en/*.ts', { eager: true, import: 'default' }) as Record<string, Record<string, string>>
-const EN: Record<string, string> = Object.assign({}, ...Object.values(files))
+let EN: Record<string, string> | null = null
+let pending: Promise<void> | null = null
+
+export const enLoaded = (): boolean => EN !== null
+
+export function loadEn(): Promise<void> {
+  pending ??= import('./en.ts').then(m => { EN = m.default })
+  return pending
+}
 
 // Modèles : une clé avec {nom} reconnaît aussi un texte déjà rempli (« Vidéo trop longue (3 min au plus). »
 // trouve « Vidéo trop longue ({max} au plus). ») : utile pour les messages construits dans les fichiers de logique.
 let patterns: [RegExp, string, string[]][] | null = null
 const found = new Map<string, string | null>()
 function lookup(fr: string): string | undefined {
+  if (!EN) return undefined
   const hit = EN[fr]
   if (hit !== undefined) return hit
   if (found.has(fr)) return found.get(fr) ?? undefined

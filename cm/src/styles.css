@@ -1434,6 +1434,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .consent-head { display: flex; align-items: center; gap: 12px; }
 .consent-head svg { flex: none; }
 .consent-text { margin: 0; font-size: 15px; line-height: 1.5; }
+.consent-text a { text-decoration: underline; }
 /* Refuser aussi simple qu'Accepter : même largeur et même hauteur, côte à côte. */
 .consent-btns { display: flex; gap: 8px; }
 .consent-btns .btn { flex: 1 1 0; min-width: 0; }

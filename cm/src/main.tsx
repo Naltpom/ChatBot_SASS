@@ -1,14 +1,14 @@
 import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import Layout, { LoadError } from './components/Layout'
+import { LoadError } from './components/LoadError'
 import ChapoteAssistant from './components/ChapoteAssistant'
 import { ConfirmHost } from './components/confirm'
 import { BrandMark, Skeleton } from './components/ui'
 import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
-import { followPath, showLang, t } from './i18n'
+import { enLoaded, followPath, getLang, loadEn, settingLang, showLang, t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
@@ -58,6 +58,10 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
   })
 }
 
+// Cadre de l'app (menus, comptes, notifications) : jamais chargé par un visiteur des pages publiques. Session connue :
+// demandé dès le départ, en même temps que la page, plutôt qu'après elle.
+const loadLayout = () => import('./components/Layout')
+const Layout = lazyPage(loadLayout)
 const Accueil = lazyPage(() => import('./pages/Accueil'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
@@ -154,6 +158,7 @@ const OWN_TITLE = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/
   POST_KINDS_PAGE])
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
+if (hadSession()) void loadLayout().catch(() => {})
 
 function Splash() {
   return <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }} role="status" aria-label={t('Chargement')}><BrandMark size={40} /></div>
@@ -255,6 +260,10 @@ function Shell({ zone }: { zone: Zone }) {
   const fromQuery = queryLang(pathname, search)
   followPath(pathname, fromQuery)
   useLayoutEffect(showLang, [pathname, fromQuery])
+  // Passage d'une page française à une page anglaise : son dictionnaire est chargé avant qu'elle s'affiche.
+  const [, setEnReady] = useState(false)
+  const awaitingEn = getLang() === 'en' && !enLoaded()
+  useEffect(() => { if (awaitingEn) void loadEn().then(() => setEnReady(true)) }, [awaitingEn])
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
     ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist'
@@ -291,7 +300,7 @@ function Shell({ zone }: { zone: Zone }) {
     document.documentElement.classList.toggle('cm-session', ready && !sessionError ? !!me : hadSession())
   }, [ready, me, sessionError])
 
-  if (exitTo) return <Splash />
+  if (exitTo || awaitingEn) return <Splash />
 
   // La vitrine, et la connexion d'un visiteur sans session connue, s'affichent tout de suite, sans attendre l'API.
   if (!ready && zone === 'app' && (hadSession() || !isPublic(pathname))) return <Splash />
@@ -433,7 +442,7 @@ function Pages({ me, ready, zone }: { me: boolean; ready: boolean; zone: Zone })
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
-      <Route element={<Layout fallback={<PageLoading />} />}>
+      <Route element={<Suspense fallback={<Splash />}><Layout fallback={<PageLoading />} /></Suspense>}>
         <Route path="/" element={<Home />} />
         <Route element={<AppGate />}>
           <Route path="/planning" element={<Planning />} />
@@ -523,7 +532,7 @@ if (start.pathname !== window.location.pathname) {
 
 const root = document.querySelector('#root')
 if (!root) throw new Error('#root')
-createRoot(root).render(
+const render = () => createRoot(root).render(
   <StrictMode>
     <SessionProvider>
       <BrowserRouter basename={start.zone === 'app' ? APP_BASE : undefined}>
@@ -532,3 +541,6 @@ createRoot(root).render(
     </SessionProvider>
   </StrictMode>,
 )
+// En anglais (réglage ou adresse), le dictionnaire avant le premier rendu : la page pré-rendue reste affichée d'ici là.
+if (getLang() === 'en' || settingLang() === 'en') void loadEn().then(render, render)
+else render()
