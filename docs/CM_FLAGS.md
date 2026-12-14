@@ -71,7 +71,7 @@ Corrections après lecture du code (02/12/2026) :
 
 ## 2. Modèle de données (lot 1)
 
-Migration `2027_01_11_c1a0de5e5529_cm_comment_flags.py` (down `c1a0de5e5528`), écrite à la main, parité stricte avec
+Migration `2026_12_07_c1a0de5e5529_cm_comment_flags.py` (down `c1a0de5e5528`), écrite à la main, parité stricte avec
 `models/cm.py`.
 
 ### `cm_flags` — les étiquettes
