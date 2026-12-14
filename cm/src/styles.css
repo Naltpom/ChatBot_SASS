@@ -969,6 +969,8 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .legal h2 { font-size: 18px; margin: 28px 0 8px; }
 .legal ul { padding-left: 20px; }
 .legal li { margin: 4px 0; }
+/* Liens dans un texte : soulignés, la couleur seule ne les distingue pas assez (contraste avec le texte). */
+.legal :is(p, li, td) a, .msg a, .consent-text a { text-decoration: underline; }
 .legal code { font-size: 13px; overflow-wrap: anywhere; }
 
 /* Inscription v2 : étapes (la 1re déjà en cours), rappel de la démo, erreurs par champ, critère coché, chargement. */

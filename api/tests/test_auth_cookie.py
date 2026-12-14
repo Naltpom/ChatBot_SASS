@@ -9,7 +9,7 @@ Scénarios :
   renvoie PAS le token dans le corps (juste l'UserOut) ;
 - une requête authentifiée via ce cookie (/api/auth/me) passe ;
 - /api/auth/logout efface le cookie -> /api/auth/me redevient 401 ;
-- sans cookie -> 401 ;
+- sans cookie -> 401 ; avec `optional=true`, 204 ;
 - un cookie forgé contenant un JWT dashboard valide authentifie aussi.
 
 Lancement : pytest tests/test_auth_cookie.py -q  (depuis api/).
@@ -98,6 +98,23 @@ async def test_me_without_cookie_is_401(client, seeded_db):
     async with client as c:
         resp = await c.get("/api/auth/me")
     assert resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_optional_me_without_cookie_is_204(client, seeded_db):
+    async with client as c:
+        resp = await c.get("/api/auth/me?optional=true")
+    assert resp.status_code == 204
+    assert resp.content == b""
+
+
+@pytest.mark.asyncio
+async def test_optional_me_still_reads_the_session(client, seeded_db):
+    async with client as c:
+        c.cookies.set(AUTH_COOKIE_NAME, create_dashboard_token(1))
+        assert (await c.get("/api/auth/me?optional=true")).json()["id"] == 1
+        c.cookies.set(AUTH_COOKIE_NAME, "invalide")
+        assert (await c.get("/api/auth/me?optional=true")).status_code == 401
 
 
 @pytest.mark.asyncio

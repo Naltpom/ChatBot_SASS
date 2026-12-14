@@ -2,29 +2,33 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppMark } from '../../components/Launcher'
 import { APPS, type AppId } from '../../core/apps.ts'
 import { t } from '../../i18n/index.ts'
+import { useAfterHydration } from '../../hydration'
 import type { EtatDemo } from './home-logic.ts'
 import DemoCommentaires from '../home/DemoComments'
 import DemoPlanning from '../home/DemoPlanning'
 import './features.css'
 
-/** Sans observateur ou en mouvement réduit (et au pré-rendu), la démo est posée dans son état final. */
+/** Sans observateur ou en mouvement réduit (et au pré-rendu, jusqu'à la reprise de la page), la démo est posée dans
+ *  son état final. */
 const animable = () => typeof IntersectionObserver !== 'undefined' && !matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** La démo se joue une fois, quand sa fenêtre est assez à l'écran pour être suivie. */
 function useJoue() {
   const fenetre = useRef<HTMLDivElement>(null)
-  const [etat, setEtat] = useState<EtatDemo>(() => (typeof window !== 'undefined' && animable() ? 'repos' : 'fin'))
+  const anime = useAfterHydration(animable, false)
+  const [joue, setJoue] = useState(false)
   useEffect(() => {
     const el = fenetre.current
-    if (!el || !animable()) return
+    if (!el || !anime) return
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return
-      setEtat('joue')
+      setJoue(true)
       io.disconnect()
     }, { threshold: 0.6 })
     io.observe(el)
     return () => io.disconnect()
-  }, [])
+  }, [anime])
+  const etat: EtatDemo = !anime ? 'fin' : joue ? 'joue' : 'repos'
   return { fenetre, etat }
 }
 

@@ -76,3 +76,24 @@ test('applyLang change le réglage même quand une langue est imposée par l’a
   assert.deepEqual(writes, ['reload'])
   assert.equal(s.getLang(), 'fr')
 })
+
+test('pinBuildSettings : réglage et locale du build pendant l’hydratation, les vrais ensuite', async () => {
+  const s = await loaded
+  s.applyLang('en', false)
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-GB', userAgent: 'Mozilla/5.0' }, configurable: true })
+  try {
+    assert.equal(s.settingLang(), 'en')
+    assert.equal(s.withLang('en', s.locale), 'en-GB')
+    s.pinBuildSettings(true)
+    assert.equal(s.settingLang(), 'fr')
+    assert.equal(s.withLang('en', s.locale), 'en-US')
+    assert.equal(s.withLang('fr', s.locale), 'fr-FR')
+    s.pinBuildSettings(false)
+    assert.equal(s.settingLang(), 'en')
+  } finally {
+    s.pinBuildSettings(false)
+    s.applyLang('fr', false)
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav)
+  }
+})

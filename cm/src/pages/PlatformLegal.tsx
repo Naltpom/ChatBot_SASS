@@ -1,8 +1,8 @@
 // Page de confidentialité d'un réseau (/legal/<réseau>-confidentialite, en anglais /en/legal/<réseau>-privacy),
 // lisible sans compte dans tous les modes.
 // Registre et règles : legal/platform-legal.ts. Texte d'origine seulement : rien n'est publié par l'API pour ces pages.
-import { useEffect, type ReactNode } from 'react'
-import ReactMarkdown from 'react-markdown'
+import { useEffect, useMemo, type ReactNode } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
@@ -10,9 +10,7 @@ import LegalFooter from '../components/LegalFooter'
 import { accessNotice, headingId, legalFiles, platformLegalBySlug } from '../legal/platform-legal'
 import { getLang, t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
-
-// Lus au build : le pré-rendu et la première peinture ont le texte sans attendre de requête.
-const TEXTS = import.meta.glob<string>('../legal/platforms/*.md', { query: '?raw', import: 'default', eager: true })
+import { useLegalText } from '../legal/use-legal-text'
 
 const textOf = (children: ReactNode): string =>
   (Array.isArray(children) ? children : [children]).map(c => (typeof c === 'string' ? c : '')).join('')
@@ -35,8 +33,19 @@ export default function PlatformLegal({ route = 'fr' }: { route?: Lang }) {
   useEffect(() => { showPage(title, hash) }, [title, hash])
 
   const files = entry && legalFiles(entry.network)
-  const text = files && TEXTS[`../legal/${getLang() === 'en' ? files.en : files.fr}`]
+  const text = useLegalText(files && (getLang() === 'en' ? files.en : files.fr))
   const notice = entry && accessNotice(entry.network)
+  // Mêmes composants d'un rendu à l'autre : un nouveau rendu de la page ne recrée pas le texte (page hydratée).
+  const markdown = useMemo<Components>(() => ({
+    h1: ({ children }) => <>
+      <h1>{children}</h1>
+      {notice && <p className="msg msg-info">{t(notice)}</p>}
+    </>,
+    h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
+    h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
+    a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link>
+      : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+  }), [notice])
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
       <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -45,16 +54,7 @@ export default function PlatformLegal({ route = 'fr' }: { route?: Lang }) {
       </header>
       <main className="legal" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
         {text ? (
-          <ReactMarkdown components={{
-            h1: ({ children }) => <>
-              <h1>{children}</h1>
-              {notice && <p className="msg msg-info">{t(notice)}</p>}
-            </>,
-            h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
-            h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
-            a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link>
-              : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
-          }}>{text}</ReactMarkdown>
+          <ReactMarkdown components={markdown}>{text}</ReactMarkdown>
         ) : (
           <>
             <h1>{t('Page introuvable')}</h1>

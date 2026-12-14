@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import {
   DESCRIPTION_MAX, GUIDE_SECTIONS, GUIDES, guideFaq, guideFile, guideHeadline, guideJsonLd, guidePages, isGuidePath,
-  pageAlternates, pageBySlug, plainText, relatedPages, sectionPath, servedIndexes, TITLE_MAX, type Guide,
+  pageAlternates, pageBySlug, pathPage, plainText, relatedPages, sectionPath, servedIndexes, TITLE_MAX, type Guide,
 } from './guides.ts'
 import { publicEntries, sitemapXml } from '../public-pages.ts'
 
@@ -218,4 +218,12 @@ test('JSON-LD : Article de l’organisation Chapote, fil d’Ariane, FAQPage seu
   const ldEn = guideJsonLd(SITE, en, '# T\n\nText.', { home: 'Home', section: 'Guides' })
   assert.deepEqual(types(ldEn), ['Organization', 'Article', 'BreadcrumbList'])
   assert.equal((ldEn['@graph'][1] as Record<string, unknown>).inLanguage, 'en-US')
+})
+
+test('pathPage : la page servie à une adresse, barre finale comprise', () => {
+  const page = pages[0]
+  assert.equal(pathPage(pages, page.path), page)
+  assert.equal(pathPage(pages, `${page.path}/`), page)
+  assert.equal(pathPage(pages, `${sectionPath(page.guide.kind, page.lang)}/inconnue`), null)
+  assert.equal(pathPage(pages, '/privacy'), null)
 })

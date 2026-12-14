@@ -5,7 +5,7 @@
 // ouvre la feuille « Moi » (Mes réseaux, Partage, Bibliothèque, Réglages…).
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, Brouillons) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
-// L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
+// L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans shell.tsx).
 // À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from './Storage'
@@ -28,6 +28,7 @@ import { useNewsUnseen } from '../news'
 import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
 import { AppVersion } from './AppVersion'
+import { LoadError } from './LoadError'
 import { GroupAvatar } from './GroupAvatar'
 import { Launcher, useAppsPrefs, useLauncherUpkeep } from './Launcher'
 import { useFlagsOn } from './Flags'
@@ -273,19 +274,6 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
       </div>
     )
   }
-}
-
-/** Lecture indispensable en échec (réseau, serveur en panne) : message et « Réessayer », sans déconnecter. */
-export function LoadError({ onRetry }: { onRetry: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false)
-  const retry = () => { setBusy(true); onRetry().finally(() => setBusy(false)) }
-  return (
-    <div className="card col" role="alert" style={{ gap: 10, alignItems: 'flex-start' }}>
-      <h2 style={{ margin: 0 }}>{t('Chargement impossible')}</h2>
-      <p className="small muted" style={{ margin: 0 }}>{t('Chapote CM ne répond pas pour le moment. Vérifiez votre connexion puis réessayez.')}</p>
-      <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy} onClick={retry}>{t('Réessayer')}</button>
-    </div>
-  )
 }
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {

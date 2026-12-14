@@ -1,18 +1,31 @@
-// Textes des guides et pages servies, lus au build : le pré-rendu et la première peinture ont le texte sans requête.
-import { guideFile, guideHeadline, guidePages, type GuidePage } from './guides'
+// Textes des guides et pages servies. Au build, seul le titre H1 de chaque article entre dans le JavaScript
+// (requête `?h1`, plugin de vite.config.ts) : listes, fil d'Ariane et pages servies. Le texte d'un article est un
+// morceau à part, chargé par la page qui l'affiche ; le pré-rendu les charge tous avant d'écrire les pages.
+import { guideFile, guideHeadline, guidePages, pathPage, type GuidePage } from './guides'
+import { textCache } from './text-cache'
 
-const TEXTS = import.meta.glob<string>('./articles/*.md', { query: '?raw', import: 'default', eager: true })
+/** Ligne du titre H1 de chaque article, '' s'il n'en a pas ; null pour un fichier vide. */
+const HEADINGS = import.meta.glob<string | null>('./articles/*.md', { query: '?h1', import: 'default', eager: true })
+const TEXTS = textCache(import.meta.glob<string>('./articles/*.md', { query: '?raw', import: 'default' }))
 
-const textOfFile = (file: string): string | null => {
-  const md = TEXTS[`./articles/${file}`]
-  return md?.trim() ? md : null
-}
+const keyOf = (page: GuidePage) => `./articles/${guideFile(page.guide, page.lang)}`
 
 /** Pages du registre dont le texte existe. */
-export const PAGES: readonly GuidePage[] = guidePages(file => textOfFile(file) !== null)
+export const PAGES: readonly GuidePage[] = guidePages(file => HEADINGS[`./articles/${file}`] != null)
 
-export const pageText = (page: GuidePage): string => textOfFile(guideFile(page.guide, page.lang)) ?? ''
+/** Texte déjà chargé d'une page, ou null. */
+export const pageText = (page: GuidePage): string | null => TEXTS.get(keyOf(page))
+
+export const loadPageText = (page: GuidePage): Promise<string> => TEXTS.load(keyOf(page))
+
+/** Texte de la page servie à l'adresse `pathname` (aucun si ce n'est pas un guide). */
+export async function loadTextAt(pathname: string): Promise<void> {
+  const page = pathPage(PAGES, pathname)
+  if (page) await loadPageText(page)
+}
+
+export const loadAllPageTexts = () => Promise.all(PAGES.map(loadPageText))
 
 /** Nom affiché d'une page dans les listes et le fil d'Ariane : son titre H1, sans le suffixe « · Chapote CM » du
  *  titre de l'onglet. */
-export const pageHeadline = (page: GuidePage): string => guideHeadline(pageText(page)) ?? page.title
+export const pageHeadline = (page: GuidePage): string => guideHeadline(HEADINGS[keyOf(page)] ?? '') ?? page.title

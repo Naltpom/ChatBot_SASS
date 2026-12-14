@@ -11,7 +11,8 @@
 //   dist/app.html              → la coquille vide d'origine, en noindex : repli de nginx pour toutes les autres adresses
 // Chaque page : <html lang>, <title>, description, lien canonique, hreflang, Open Graph, JSON-LD, CSS de la page
 // (manifeste de Vite) ; en-têtes calculés par src/prerender.tsx (PAGE_META).
-// Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
+// Dans le navigateur, main.tsx reprend ce contenu (hydrateRoot) quand son premier rendu est le même (même page, même
+// langue), sinon le remplace (createRoot).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -47,20 +48,25 @@ const jsonLdScript = ld => `<script type="application/ld+json">${JSON.stringify(
 const shownText = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
 const escShown = text => esc(text).replace(/'/g, '&#x27;')
 
-/** CSS et morceau JS d'une page chargée à la demande (et de ses imports statiques), hors point d'entrée. */
-function assetsOf(src) {
-  const css = new Set(), seen = new Set()
+/** CSS et morceaux JS des modules d'une page chargée à la demande (et de leurs imports statiques), hors point d'entrée et ses
+ *  imports, que index.html charge déjà : tout part en même temps que le point d'entrée, pas après lui. */
+const entry = Object.values(manifest).find(c => c.isEntry)
+const fromEntry = new Set(entry?.imports ?? [])
+function assetsOf(...srcs) {
+  const css = new Set(), js = [], seen = new Set()
   const walk = key => {
     const c = manifest[key]
-    if (!c || seen.has(key) || c.isEntry) return
+    if (!c || seen.has(key) || c.isEntry || fromEntry.has(key)) return
     seen.add(key)
     for (const f of c.css || []) css.add(f)
+    js.push(c.file)
     for (const k of c.imports || []) walk(k)
   }
-  walk(src)
-  const file = manifest[src]?.file
-  if (!file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
-  return { css: [...css], js: file }
+  for (const src of srcs) {
+    if (!manifest[src]?.file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
+    walk(src)
+  }
+  return { css: [...css], js }
 }
 
 // La coquille d'origine, avant d'écraser index.html, en noindex : nginx la sert pour toute adresse sans page
@@ -72,7 +78,7 @@ writeFileSync(join(dist, 'app.html'), replaceOnce(template, /\s*<\/head>/, `\n  
 for (const [route, page] of Object.entries(PAGES)) {
   const m = PAGE_META[route]
   if (!m) throw new Error(`prerender : pas de titre pour ${route}`)
-  const body = render(route)
+  const body = await render(route)
   if (body.length < 500) throw new Error(`prerender : ${route} presque vide (${body.length} caractères)`)
   // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
   const shown = m.faq?.length ? shownText(body) : ''
@@ -83,7 +89,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   if (cookieIds > 1) throw new Error(`prerender : /privacy porte ${cookieIds} id="cookies"`)
   const url = SITE + (route === '/' ? '/' : route)
   const { lang, alternates } = m
-  const { css, js } = assetsOf(page.src)
+  const { css, js } = assetsOf(page.src, ...(page.also ?? []))
   const head = [
     `<link rel="canonical" href="${url}" />`,
     ...alternates.map(a => `<link rel="alternate" hreflang="${a.hreflang}" href="${SITE}${a.path}" />`),
@@ -105,7 +111,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta name="twitter:description" content="${esc(m.description)}" />`,
     ...(m.jsonLd ? [jsonLdScript(m.jsonLd)] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
-    `<link rel="modulepreload" crossorigin href="/${js}" />`,
+    ...js.map(f => `<link rel="modulepreload" crossorigin href="/${f}" />`),
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')
   let html = template
@@ -114,7 +120,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   html = replaceOnce(html, /<meta name="description" content="[^"]*"\s*\/>/, `<meta name="description" content="${esc(m.description)}" />`, 'meta description')
   html = replaceOnce(html, /\s*<\/head>/, `\n${head}\n  </head>`, "</head>")
   if (html.includes('name="robots"')) throw new Error(`prerender : ${route} porte une balise robots`)
-  html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root"><div data-prerender="${route}">${body}</div></div>`, '<div id="root">')
+  html = replaceOnce(html, /<div id="root"><\/div>/, `<div id="root" data-prerender="${route}">${body}</div>`, '<div id="root">')
   const out = route === '/' ? join(dist, 'index.html') : join(dist, route.slice(1), 'index.html')
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, html)

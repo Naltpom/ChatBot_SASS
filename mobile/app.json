@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chapote CM",
     "slug": "chapote-cm",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "scheme": "chapotecm",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -91,7 +91,7 @@
           ]
         }
       ],
-      "versionCode": 14
+      "versionCode": 15
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -99,6 +99,7 @@
     "plugins": [
       "expo-router",
       "./plugins/with-alias-links",
+      "./plugins/with-splash-icon",
       [
         "expo-alternate-app-icons",
         [

@@ -28,7 +28,12 @@ let forced: Lang | null = typeof window !== 'undefined' ? pathLang(window.locati
 
 export const getLang = (): Lang => forced ?? lang
 /** Langue du réglage (ou du navigateur), sans celle qu'impose l'adresse de la page : celle que l'API enregistre. */
-export const settingLang = (): Lang => lang
+export const settingLang = (): Lang => (pinned ? 'fr' : lang)
+
+// Hydratation d'une page pré-rendue (main.tsx) : réglage et locale du build (français, fr-FR ou en-US), pour un
+// premier rendu identique au HTML ; les vrais ensuite.
+let pinned = false
+export function pinBuildSettings(on: boolean) { pinned = on }
 
 /** `<html lang>` dans la langue affichée. */
 export function showLang() {
@@ -62,7 +67,7 @@ export function withLang<T>(l: Lang, fn: () => T): T {
 
 /** Locale des dates et nombres : celle du navigateur si elle est dans la langue choisie, sinon fr-FR / en-US. */
 export function locale(): string {
-  const n = nav()
+  const n = pinned ? 'fr-FR' : nav()
   const l = getLang()
   return n.toLowerCase().startsWith(l) ? n : l === 'fr' ? 'fr-FR' : 'en-US'
 }

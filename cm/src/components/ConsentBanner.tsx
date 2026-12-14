@@ -56,7 +56,7 @@ function ConsentWindow() {
       </div>
       <p id="consent-text" className="consent-text">
         {t('Des cookies de mesure (PostHog, Microsoft Clarity) nous aident à voir comment Chapote CM est utilisé, pour l’améliorer. Refuser ne vous prive de rien.')}{' '}
-        <Link to="/privacy#cookies">{t('En savoir plus')}</Link>
+        <Link to="/privacy#cookies">{t('Voir la politique des cookies')}</Link>
       </p>
       <div className="consent-btns">
         <button type="button" className="btn" onClick={() => setConsent('non')}>{t('Refuser')}</button>
