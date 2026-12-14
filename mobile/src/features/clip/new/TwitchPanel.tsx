@@ -1,15 +1,15 @@
 // « Nouveau », source Twitch : chaîne, Clips ou Streams ; clips faits par tout le monde en grille de vignettes à cocher
 // (un projet par clip, 10 au plus), la barre « n clips choisis · Continuer » étant posée en bas par l'onglet. Règles
-// dans core/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
+// dans core/apps/clip/jobs/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
 import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
-import { fmtCount, fmtTime } from '../../../core/clip.ts'
-import { TWITCH_ERROR_LABEL, twitchName } from '../../../core/twitch.ts'
+import { fmtCount, fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
+import { TWITCH_ERROR_LABEL, twitchName } from '../../../core/socle/twitch.ts'
 import {
   TWITCH_CLIPS_FULL, TWITCH_CLIPS_MAX, TWITCH_DEFAULT_PERIOD, TWITCH_PERIODS, canCheckClip, type TwitchClip, type TwitchLaunch, type TwitchPeriod,
-} from '../../../core/clip-twitch.ts'
+} from '../../../core/apps/clip/jobs/clip-twitch.ts'
 import { t } from '../../../lib/i18n'
 import { Avatar, Button, Empty, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

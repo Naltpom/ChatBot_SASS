@@ -9,11 +9,11 @@ import { fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { uploadCover } from '../../lib/upload'
-import { isRotationCancelled } from '../../core/storage.ts'
+import { isRotationCancelled } from '../../core/socle/storage.ts'
 import {
   YT_CATEGORIES, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT, chosenFormat, formatChoices, fromApi,
   defaults, onlineEditable, toApi, visibilityChoices, youtubeProblems, type YouTubeFormatChoice, type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
-} from '../../core/youtube.ts'
+} from '../../core/socle/youtube.ts'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { askRotation } from '../storage/parts'
@@ -25,7 +25,7 @@ import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, studioFieldsShown, timeProblem, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView, type YouTubeTargetView,
-} from '../../core/youtube-target.ts'
+} from '../../core/apps/content/composer/youtube-target.ts'
 
 type Ask = { title: string; message: string; ok: string; destructive?: boolean }
 type Act = (fn: () => Promise<unknown>, ask?: Ask) => Promise<void>

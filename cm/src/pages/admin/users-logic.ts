@@ -4,9 +4,9 @@ import type {
   AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature,
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
-import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
-import { mcpChoiceOf, mcpLocked, type McpFeatureState } from '../../core/mcp-access.ts'
-import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
+import type { AdminStorageMonth, MediaType } from '../../core/socle/types.ts'
+import { mcpChoiceOf, mcpLocked, type McpFeatureState } from '../../core/socle/mcp-access.ts'
+import { overrideValue, type OverrideChoice } from '../../core/socle/network-admin.ts'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'

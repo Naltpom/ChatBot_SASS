@@ -4,7 +4,7 @@ import {
   THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_POLL_CHOICE_COUNTER, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
   threadsKindProblems, threadsPollChoiceLength, type ThreadsKindInput,
 } from './threads-kinds.ts'
-import type { PostKind } from './platforms.ts'
+import type { PostKind } from '../../../socle/platforms.ts'
 
 const limits = threadsKindLimits(null)
 const input = (extra: Partial<ThreadsKindInput> = {}): ThreadsKindInput =>

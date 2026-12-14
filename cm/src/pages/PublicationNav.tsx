@@ -1,7 +1,7 @@
 // Rangée de la fiche Publication du planning : publication précédente et suivante, « k sur N », touches ← → dans la
 // fiche et glisser de côté sur téléphone. Règles (liste, touches, zones qui gardent leur glisser) : publication-nav.ts.
 import { useEffect, useId, useLayoutEffect, useRef, type RefObject } from 'react'
-import { swipeDirection, type SwipeDirection } from '../core/planning-nav.ts'
+import { swipeDirection, type SwipeDirection } from '../core/apps/content/planning/planning-nav.ts'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
 import { useOpenEdits } from './publication-editing'

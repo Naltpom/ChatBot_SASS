@@ -1,8 +1,8 @@
 // Dépenses de Claude : total par modèle et par outil, 30 derniers jours, par personne, et les projets qui ont coûté.
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { MODEL_LABEL, fmtUsd, type CostUser, type Costs } from '../../../core/clip.ts'
-import { costUserLabel } from '../../../core/clip-access.ts'
+import { MODEL_LABEL, fmtUsd, type CostUser, type Costs } from '../../../core/apps/clip/jobs/clip.ts'
+import { costUserLabel } from '../../../core/apps/clip/jobs/clip-access.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

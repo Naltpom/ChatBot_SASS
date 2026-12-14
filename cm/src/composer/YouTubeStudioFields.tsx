@@ -2,7 +2,7 @@
 // licence, langues, date d'enregistrement, intégration, statistiques, placement de produit, contenu synthétique,
 // abonnés prévenus, playlists et premier commentaire, fichiers de sous-titres, et ce que l'API ne permet pas de régler.
 import { Icon } from '../components/ui'
-import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_NOTIFY_FROZEN_HINT, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../core/youtube.ts'
+import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_NOTIFY_FROZEN_HINT, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../core/socle/youtube.ts'
 import { t } from '../i18n'
 import { Check } from './parts'
 import type { CaptionPick, YouTubeOpts } from './youtube-options'

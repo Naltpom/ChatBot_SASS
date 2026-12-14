@@ -14,7 +14,7 @@ import {
 import { uploadGroupAvatar } from '../../lib/upload'
 import {
   avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
-} from '../../core/groups.ts'
+} from '../../core/socle/groups.ts'
 import {
   getShares, giveAccess, putShare, removeEverywhere, removeShare, resendPerson, resendShare, setPersonRole, startOAuthInGroup,
   type ManagedGroup, type SharePerson, type Share,

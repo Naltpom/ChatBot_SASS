@@ -1,7 +1,7 @@
 // Coût de Claude pour un projet (ou au total) : montant, puis détail par modèle et par outil.
 import { View } from 'react-native'
-import { costRows, type CostRow } from '../../../core/clip-jobs.ts'
-import { fmtUsd } from '../../../core/clip.ts'
+import { costRows, type CostRow } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { fmtUsd } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Row, Txt } from '../../../ui/kit'
 import type { CostCardProps } from '../contracts'

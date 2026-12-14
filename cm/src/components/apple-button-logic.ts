@@ -1,6 +1,6 @@
 // Sign in with Apple JS du bouton « Continuer avec Apple » : adresse du script, préparation d'une demande et lecture de
 // la réponse d'Apple. Contrat avec le serveur (corps de POST /api/auth/apple, annulation) : core/sso.ts.
-import { appleFullName, toHex } from '../core/sso.ts'
+import { appleFullName, toHex } from '../core/socle/sso.ts'
 
 const APPLE_SCRIPT_BASE = 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/'
 

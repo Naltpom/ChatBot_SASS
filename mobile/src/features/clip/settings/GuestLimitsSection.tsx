@@ -2,8 +2,8 @@
 // sortie de chaque champ et appliquées par l'API dès la requête suivante.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { GUEST_LIMITS, guestLimitValue } from '../../../core/clip-access.ts'
-import type { GuestLimitKey, Settings } from '../../../core/clip.ts'
+import { GUEST_LIMITS, guestLimitValue } from '../../../core/apps/clip/jobs/clip-access.ts'
+import type { GuestLimitKey, Settings } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Field, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'

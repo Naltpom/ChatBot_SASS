@@ -4,7 +4,7 @@ import {
   CHAIN_TEXTS, REASON_DETAIL_TEXT, REASON_TEXT, blocksOf, cardState, chainRuleRunsPath, chainRulePath, failureReason, hasToFill, missingBricks, parseReason, reasonLabel,
   reasonText, ruleCard, ruleSummary, runStatusLabel, sortRules, type Brick, type Catalog, type Definition, type Rule,
 } from './chain.ts'
-import type { Translate } from './planning-actions.ts'
+import type { Translate } from '../../../socle/planning-actions.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 

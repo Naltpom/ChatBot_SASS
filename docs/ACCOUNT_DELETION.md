@@ -6,10 +6,10 @@ jours par le ménage horaire de l'API. Aucun e-mail n'est envoyé dans le cas no
 rgpd@chapote.fr ne sert qu'en repli.
 
 Code : `DELETE /me` de `api/src/routers/auth.py`, `api/src/services/account_deletion.py` (refus, revérification,
-fermeture, Apple), `api/src/services/account_purge.py` (purge), `shared/cm-core/account-deletion.ts` (délais, adresse,
+fermeture, Apple), `api/src/services/account_purge.py` (purge), `shared/cm-core/apps/espace/settings/account-deletion.ts` (délais, adresse,
 textes et suites d'un échec, communs au site et à l'app), `deleteAccount` de `cm/src/api.ts` et
 `mobile/src/lib/api.ts`. Les délais de 7 jours et de 15 minutes sont écrits côté serveur et dans
-`shared/cm-core/account-deletion.ts` (`DELETION_DAYS`, `REAUTH_MINUTES`) ; un test de l'API vérifie qu'ils sont égaux.
+`shared/cm-core/apps/espace/settings/account-deletion.ts` (`DELETION_DAYS`, `REAUTH_MINUTES`) ; un test de l'API vérifie qu'ils sont égaux.
 
 ## 1. Route
 
@@ -41,7 +41,7 @@ sont en anglais avec l'en-tête `X-Chapote-Lang: en`.
 La revérification passe avant les refus 4 à 6 : qui n'a que le cookie n'apprend rien du compte (admin, abonnement,
 équipe). Les refus 403 ne déconnectent pas : un 401 voudrait dire « session perdue ».
 
-Lire le code côté client : `deletionErrorCode(e)` et `deletionErrorOutcome(e)` de `shared/cm-core/account-deletion.ts`
+Lire le code côté client : `deletionErrorCode(e)` et `deletionErrorOutcome(e)` de `shared/cm-core/apps/espace/settings/account-deletion.ts`
 prennent l'`ApiError` du site ou de l'app (`data.code`, sinon `message`).
 
 ## 3. Revérification

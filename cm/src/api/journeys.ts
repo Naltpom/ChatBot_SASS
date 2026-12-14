@@ -4,7 +4,7 @@ import { call, type Account, type Platform } from '../api'
 import type { Journey } from '../journeys'
 import type { Answers } from '../journey-discussion'
 import type { PlatformLimits } from '../journey-estimate'
-import type { Identity } from '../core/types-accounts.ts'
+import type { Identity } from '../core/socle/types-accounts.ts'
 export type { Identity }
 
 export const getIdentity = () => call<Identity>('/api/cm/mobile/identity')

@@ -4,7 +4,7 @@ import {
   PROFILE_TABS, appsExceptionCount, appsOpenCount, gridQuotaChanges, kindFeatures, networkQuotaGrid, networksOpenCount, parseProfileTab,
   parseQuotaCell, personalRuleCount, profileTabSummary, quotaRuleDraft,
 } from './admin-profile.ts'
-import type { AdminNetwork, AdminNetworkQuota } from './network-admin.ts'
+import type { AdminNetwork, AdminNetworkQuota } from '../../../socle/network-admin.ts'
 
 const feat = (key: string, on = true, override: boolean | null = null) => ({ key, on, override })
 

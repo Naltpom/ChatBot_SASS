@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip, Cut } from '../../../core/clip.ts'
-import { derushPreset } from '../../../core/clip-derush.ts'
+import type { Clip, Cut } from '../../../core/apps/clip/jobs/clip.ts'
+import { derushPreset } from '../../../core/apps/clip/editor/clip-derush.ts'
 import { CUT_MIN_PX, cutAt, cutBoxes, derushKey, derushStale, rhythmOptions } from './derush-logic.ts'
 
 const cut = (start: number, end: number, o: Partial<Cut> = {}): Cut => ({ start, end, kind: 'silence', reason: '', active: true, ...o })

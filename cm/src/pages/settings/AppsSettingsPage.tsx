@@ -2,7 +2,7 @@
 // dans l'app mobile). Rubrique présente seulement avec le lanceur (au moins 2 apps).
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../core/apps.ts'
+import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../core/socle/apps.ts'
 import { AppMark, useAppsPrefs } from '../../components/Launcher'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { useSession } from '../../session'

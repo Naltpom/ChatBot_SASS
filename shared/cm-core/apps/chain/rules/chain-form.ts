@@ -7,8 +7,8 @@ import {
   type ParamSchema, type VarType,
 } from './chain.ts'
 import { HOOK_TRIGGER, URL_CALL } from './chain-hooks.ts'
-import { isPlatform } from './platforms.ts'
-import type { Translate } from './planning-actions.ts'
+import { isPlatform } from '../../../socle/platforms.ts'
+import type { Translate } from '../../../socle/planning-actions.ts'
 
 export type FieldKind = 'text' | 'number' | 'integer' | 'boolean' | 'enum' | 'choice' | 'list' | 'date' | 'duration' | 'json'
 type ItemKind = 'text' | 'number' | 'integer'

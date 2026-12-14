@@ -8,7 +8,7 @@ import { renderToReadableStream } from 'react-dom/server.browser'
 import { StaticRouter } from 'react-router-dom/server'
 import { SessionProvider } from './session'
 import { FAQ } from './landing/faq'
-import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
+import { POST_KINDS_PAGE } from './core/socle/post-kinds-page.ts'
 import { legalEnPath, legalPath, PLATFORM_LEGAL } from './legal/platform-legal'
 import { GUIDE_SECTIONS, guideFaq, guideFile, guideJsonLd, sectionJsonLd, servedIndexes } from './guides/guides'
 import { loadAllPageTexts, PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
@@ -36,11 +36,11 @@ export const PAGES: Record<string, { src: string; also?: string[] }> = {
   '/avis': { src: 'src/pages/Contact.tsx' },
   // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
   '/fonctionnalites': { src: 'src/pages/Features.tsx' },
-  // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
+  // Contenu de repli (core/apps/accueil/landing/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
   '/vision': { src: 'src/pages/Vision.tsx' },
-  // Liste des outils complète (core/mcp-tools.ts), lue au build.
+  // Liste des outils complète (core/apps/accueil/landing/mcp-tools.ts), lue au build.
   '/connecteur-mcp': { src: 'src/pages/McpConnector.tsx' },
-  // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
+  // Toutes les plateformes du référentiel (core/apps/content/composer/post-kinds.ts), sans appel à l'API.
   [POST_KINDS_PAGE]: { src: 'src/pages/PostTypes.tsx' },
   ...Object.fromEntries(PLATFORM_LEGAL.flatMap(p => [legalPath(p.slug), legalEnPath(p.network)].map(path => [path, { src: 'src/pages/PlatformLegal.tsx' }]))),
   // Guides et pages « alternative » : seulement celles dont le texte existe (guides/guide-texts.ts).

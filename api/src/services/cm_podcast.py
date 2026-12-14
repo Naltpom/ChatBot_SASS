@@ -30,7 +30,7 @@ from src.services.background import spawn_background
 
 logger = logging.getLogger("cm.podcast")
 
-# Règles (mêmes valeurs que shared/cm-core/podcast.ts)
+# Règles (mêmes valeurs que shared/cm-core/apps/content/composer/podcast.ts)
 
 TITLE_MAX = 255
 SUBTITLE_MAX = 255

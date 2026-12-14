@@ -1,9 +1,9 @@
 // Onglet Montage du studio : cadrage 9:16 du clip (Visage, Qui parle, Fixe, Cible, Flou, Calques). Fixe, Cible et les
 // zones prises des calques se règlent sur la source, que l'aperçu montre à la demande ; les calques ont leur panneau.
 import { View } from 'react-native'
-import type { Layout } from '../../../core/clip.ts'
-import { EDIT_LAYOUTS, editLayout } from '../../../core/clip-editor.ts'
-import { framePanel, framePanelKind } from '../../../core/clip-frame-plan.ts'
+import type { Layout } from '../../../core/apps/clip/jobs/clip.ts'
+import { EDIT_LAYOUTS, editLayout } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { framePanel, framePanelKind } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'

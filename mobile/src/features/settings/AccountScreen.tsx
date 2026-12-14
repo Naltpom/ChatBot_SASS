@@ -12,8 +12,8 @@ import { NavRow } from './parts'
 import { DeleteAccountSheet } from '../DeleteAccountSheet'
 import { t } from '../../lib/i18n'
 import { errorInfo } from '../../lib/session-logic'
-import { passwordSection } from '../../core/sso.ts'
-import { DELETION_DAYS } from '../../core/account-deletion.ts'
+import { passwordSection } from '../../core/socle/sso.ts'
+import { DELETION_DAYS } from '../../core/apps/espace/settings/account-deletion.ts'
 
 const send = <T,>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 

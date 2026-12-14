@@ -11,7 +11,7 @@ import { useUnread } from '../../lib/unread'
 import { countText } from '../../ui/AppTabBar'
 import { Icon, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { APPS, launcherApps, type AppId } from '../../core/apps.ts'
+import { APPS, launcherApps, type AppId } from '../../core/socle/apps.ts'
 import { rememberOpenedApp, useAppsPrefs } from './prefs'
 
 /** Ce que fait chaque app, sous son nom. */

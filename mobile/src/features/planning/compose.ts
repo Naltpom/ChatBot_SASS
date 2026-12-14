@@ -8,8 +8,8 @@ import {
   THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsKindProblemTexts, threadsKindRecap, threadsKindTargetOptions, withoutOwnText,
   type ThreadsKindState,
 } from './threads-kind.ts'
-import { postBlockedReason } from '../../core/networks.ts'
-import { POST_KIND_ORDER, POST_KINDS, kindAvailability, type KindAccount, type KindReason } from '../../core/post-kinds.ts'
+import { postBlockedReason } from '../../core/socle/networks.ts'
+import { POST_KIND_ORDER, POST_KINDS, kindAvailability, type KindAccount, type KindReason } from '../../core/apps/content/composer/post-kinds.ts'
 import { attachmentAccountProblems, attachmentProblem, isAttachmentKind, type AttachedFile } from './compose-files.ts'
 import type { PickedVideo } from './compose-pickers'
 

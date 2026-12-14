@@ -5,7 +5,7 @@ import {
   deletionFallsBackToEmail, deletionMethod, deletionNeedsPassword, deletionOutcome, deletionReauthHint, deletionRequest,
   deletionWarning,
 } from './account-deletion.ts'
-import type { Translate } from './planning-actions.ts'
+import type { Translate } from '../../../socle/planning-actions.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 

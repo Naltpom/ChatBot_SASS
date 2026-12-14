@@ -2,7 +2,7 @@
 // idée touchée remplit la consigne.
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
-import { costUsd, fmtUsd, type Source, type SuggestCost } from '../../../core/clip.ts'
+import { costUsd, fmtUsd, type Source, type SuggestCost } from '../../../core/apps/clip/jobs/clip.ts'
 import { ApiError } from '../../../lib/http'
 import { t } from '../../../lib/i18n'
 import { Button, Msg, Txt } from '../../../ui/kit'

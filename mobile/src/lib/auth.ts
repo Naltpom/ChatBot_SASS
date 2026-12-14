@@ -14,7 +14,7 @@ import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './
 import { appReturnUrl, base64url, normalizePair, pairCodeAsked, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 import { appleSignIn, type AppleModule } from './apple'
-import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/sso.ts'
+import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/socle/sso.ts'
 import { t } from './i18n'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'

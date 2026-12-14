@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { CHAIN_TEXTS, type Brick, type Catalog, type Definition, type Rule, type Template } from '../../core/chain.ts'
-import { CHAIN_FORM_TEXTS } from '../../core/chain-form.ts'
+import { CHAIN_TEXTS, type Brick, type Catalog, type Definition, type Rule, type Template } from '../../core/apps/chain/rules/chain.ts'
+import { CHAIN_FORM_TEXTS } from '../../core/apps/chain/rules/chain-form.ts'
 import { offeredTemplates, replaceRule, templateHref } from './rules-logic.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.

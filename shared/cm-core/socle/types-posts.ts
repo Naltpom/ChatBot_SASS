@@ -37,7 +37,7 @@ export interface Post {
   /** Fichier principal : type, et lisible sur le serveur, dans la bibliothèque ou dans le Drive. Diapos d'un carrousel
    *  (`items`) et miniature gardée en base (`preview`). Absents si l'API ne les rend pas : replis de core/post-preview.ts. */
   mime_type?: string | null; media_available?: boolean; items?: PostMediaItem[]; preview?: PostPreviewImage | null
-  /** Fichier retiré du stockage et actions qui relisent le média (core/post-preview.ts, mediaRemovedState). */
+  /** Fichier retiré du stockage et actions qui relisent le média (core/socle/post-preview.ts, mediaRemovedState). */
   media_removed?: MediaRemoved | null; can_retry?: boolean | null; can_add_targets?: boolean | null; can_download?: boolean | null
   blocked_reason?: string | null
 }

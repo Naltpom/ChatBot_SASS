@@ -1,10 +1,10 @@
 // Traductions des textes de « Notre vision » passés à t() par variable (`npm run i18n:check` ne les voit pas) :
-// libellés des états (core/vision.ts), titres de la rubrique (pages/admin/shared.tsx, nav.ts, shell.tsx).
+// libellés des états (core/apps/accueil/landing/vision.ts), titres de la rubrique (pages/admin/shared.tsx, nav.ts, shell.tsx).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { VISION_STATUT_LABEL } from './core/vision.ts'
+import { VISION_STATUT_LABEL } from './core/apps/accueil/landing/vision.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname

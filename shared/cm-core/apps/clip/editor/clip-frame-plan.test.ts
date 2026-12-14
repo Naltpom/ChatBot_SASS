@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip, FramePlan, Layer } from './clip.ts'
+import type { Clip, FramePlan, Layer } from '../jobs/clip.ts'
 import { OUT_H, OUT_W, compositionFrame, cropBox, screenFrame, takenPx } from './clip-compose.ts'
 import { FRAME_PLAN_CASES } from './clip-frame-plan.cases.ts'
 import {

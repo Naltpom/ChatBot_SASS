@@ -1,7 +1,7 @@
 // Clip Maker : règles du studio (revue clip par clip d'un projet), communes au site et à l'app : brouillons locaux
 // fusionnés avec les réponses du serveur, bornes d'un moment, textes, notes et frises. Libellés en français.
-import { snapTime } from './clip.ts'
-import type { Clip, ClipStatus, DraftClip, Kpis, Layout, MontageCheck, MontageKpi, Options, PlatformId, Style, Tone, Word } from './clip.ts'
+import { snapTime } from '../jobs/clip.ts'
+import type { Clip, ClipStatus, DraftClip, Kpis, Layout, MontageCheck, MontageKpi, Options, PlatformId, Style, Tone, Word } from '../jobs/clip.ts'
 
 /** Clip validé, en file ou en création : le serveur le tient, le studio ne le change plus. */
 export const LOCKED: ReadonlySet<ClipStatus> = new Set<ClipStatus>(['todo', 'running'])

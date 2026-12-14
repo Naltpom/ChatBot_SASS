@@ -5,7 +5,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import {
   APPS, DEFAULT_APPS_PREFS, homeApp, launcherApps, launcherNewApps, launcherSeenAfterPortal, showLauncher,
   type AppId, type AppsPrefs,
-} from '../core/apps.ts'
+} from '../core/socle/apps.ts'
 import { AppMark, useAppsPrefs } from '../components/Launcher'
 import { BrandMark } from '../components/ui'
 import { useSession } from '../session'

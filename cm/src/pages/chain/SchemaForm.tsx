@@ -1,13 +1,13 @@
 // Un bloc de l'éditeur : sa brique, sa phrase et un champ par paramètre de son schéma ; un type inconnu devient un
 // champ JSON.
 import { useId, useState, type ReactNode } from 'react'
-import { blockSentence, isToFill, type Block } from '../../core/chain.ts'
+import { blockSentence, isToFill, type Block } from '../../core/apps/chain/rules/chain.ts'
 import {
   DURATION_UNITS, blockVariables, fieldsOf, isVariable, jsonText, parseJson, splitDuration, type Field, type Path, type Variable,
-} from '../../core/chain-form.ts'
+} from '../../core/apps/chain/rules/chain-form.ts'
 import { Icon } from '../../components/ui'
 import { t } from '../../i18n'
-import { apiPath, brickOf, getAt, moveAt, removeAt, setParamAt, withVariable } from '../../core/chain-editor.ts'
+import { apiPath, brickOf, getAt, moveAt, removeAt, setParamAt, withVariable } from '../../core/apps/chain/rules/chain-editor.ts'
 import { fieldKey, fromLocalInput, localInput, optionValue, parseScalar, serverAt, type EditorState } from './editor-logic'
 import VariableMenu from './VariableMenu'
 

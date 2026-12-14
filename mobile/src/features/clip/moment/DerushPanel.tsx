@@ -2,11 +2,11 @@
 // l'IA et coût, puis les coupes (DerushCuts). Le calcul n'enregistre rien : les coupes partent avec le brouillon.
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { fmtUsd, type Clip, type Cut, type Derush, type DerushChoice, type DerushResult, type DerushRhythm } from '../../../core/clip.ts'
+import { fmtUsd, type Clip, type Cut, type Derush, type DerushChoice, type DerushResult, type DerushRhythm } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   AI_NOTE, BREATH_RANGE, DERUSH_HINT, SETTING_LABEL, SILENCE_RANGE, TOO_SHORT, changeSetting, derushBody, derushPreset, derushValues,
   finalDuration, fmtSec, isDerushOn, tooShortAfterCuts, type DerushValues,
-} from '../../../core/clip-derush.ts'
+} from '../../../core/apps/clip/editor/clip-derush.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Chip, Icon, Msg, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

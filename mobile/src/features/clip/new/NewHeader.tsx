@@ -2,9 +2,9 @@
 // sujet », tuiles de source.
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { looksLikeUrl } from '../../../core/clip.ts'
-import type { QuotaLine } from '../../../core/clip-access.ts'
-import { NEW_SOURCE_LABEL, type NewSource, type NewSourceView } from '../../../core/clip-home.ts'
+import { looksLikeUrl } from '../../../core/apps/clip/jobs/clip.ts'
+import type { QuotaLine } from '../../../core/apps/clip/jobs/clip-access.ts'
+import { NEW_SOURCE_LABEL, type NewSource, type NewSourceView } from '../../../core/apps/clip/jobs/clip-home.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

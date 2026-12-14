@@ -3,6 +3,10 @@
 // Content et Community forment la maison ; chaque app disponible compte pour une : Content et Community en font deux.
 // Sans `apps` dans /api/cm/config : la maison seule, sans lanceur. Sans aucune app de la maison : la maison complète,
 // jamais une barre vide.
+import { CONTENT } from '../apps/content/app.ts'
+import { COMMUNITY } from '../apps/community/app.ts'
+import { CLIP } from '../apps/clip/app.ts'
+import { CHAIN } from '../apps/chain/app.ts'
 
 export type AppId = 'content' | 'community' | 'clip' | 'chain'
 export type AppIcon = 'calendar' | 'comment' | 'video' | 'bolt'
@@ -24,24 +28,7 @@ export interface AppDef {
 
 export const APP_IDS: readonly AppId[] = ['content', 'community', 'clip', 'chain']
 
-export const APPS: Readonly<Record<AppId, AppDef>> = {
-  content: {
-    id: 'content', name: 'Content Manager', color: '#c93f17', icon: 'calendar', siteHome: '/planning',
-    appHome: { route: '/' }, featureKey: 'app_content', kind: 'app', maison: true, access: 'members',
-  },
-  community: {
-    id: 'community', name: 'Community Manager', color: '#1d4ed8', icon: 'comment', siteHome: '/commentaires',
-    appHome: { route: '/inbox' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
-  },
-  clip: {
-    id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/clip-maker',
-    appHome: { route: '/clip' }, featureKey: 'app_clip', kind: 'app', maison: false, access: 'invited',
-  },
-  chain: {
-    id: 'chain', name: 'Chain Maker', color: '#047857', icon: 'bolt', siteHome: '/chain',
-    appHome: { route: '/chain' }, featureKey: 'app_chain', kind: 'app', maison: false, access: 'cm_admins',
-  },
-}
+export const APPS: Readonly<Record<AppId, AppDef>> = { content: CONTENT, community: COMMUNITY, clip: CLIP, chain: CHAIN }
 
 /** Champ `apps` de GET /api/cm/config. */
 export type AppsConfig = Record<AppId, boolean>

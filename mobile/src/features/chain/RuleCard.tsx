@@ -6,7 +6,7 @@ import { t } from '../../lib/i18n'
 import { Button, Card, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Pill, SwitchRow } from '../admin/ui'
-import { ruleCard, type Catalog, type Rule } from '../../core/chain.ts'
+import { ruleCard, type Catalog, type Rule } from '../../core/apps/chain/rules/chain.ts'
 
 export function RuleCard({ rule, catalog, onOpen, onToggle, onReactivate }: {
   rule: Rule

@@ -11,7 +11,7 @@ import {
 import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
-import { ownerName } from '../core/spaces.ts'
+import { ownerName } from '../core/socle/spaces.ts'
 import { errorInfo, normalizeSel, selectionDrawer } from './session-logic'
 import { useChanged } from './hooks'
 

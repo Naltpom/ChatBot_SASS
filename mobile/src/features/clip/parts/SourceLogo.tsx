@@ -1,6 +1,6 @@
 // Logo d'une source de vidéo de Clip Maker : YouTube, Twitch, fichier importé, autre lien.
 import Svg, { Path } from 'react-native-svg'
-import type { JobOrigin } from '../../../core/clip-home.ts'
+import type { JobOrigin } from '../../../core/apps/clip/jobs/clip-home.ts'
 import { Icon, PlatformLogo } from '../../../ui/kit'
 import { useTheme } from '../../../ui/theme'
 

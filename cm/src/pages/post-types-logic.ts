@@ -1,11 +1,11 @@
 // Page publique /types-de-publication, sans React (testée : post-types-logic.test.ts) : une section par type de
-// core/post-kinds.ts, et pour chacune toutes les plateformes du référentiel avec les phrases de `formatRule`, la même
+// core/apps/content/composer/post-kinds.ts, et pour chacune toutes les plateformes du référentiel avec les phrases de `formatRule`, la même
 // mise en forme que la fenêtre (i) du site et de l'app. La page ne dit pas ce qui est ouvert aujourd'hui :
 // /fonctionnalites le dit.
-import { isPlatform, type Platform, type PostKind } from '../core/platforms.ts'
+import { isPlatform, type Platform, type PostKind } from '../core/socle/platforms.ts'
 import {
   POST_KIND_ORDER, formatRule, kindDescription, kindLabel, kindPlatforms, uploadRules, type KindRule, type RuleFormat,
-} from '../core/post-kinds.ts'
+} from '../core/apps/content/composer/post-kinds.ts'
 
 /** Une phrase de règle traduite ; `byAccount` : la limite réelle dépend du compte (mention à part, `BY_ACCOUNT`). */
 export interface RuleLine { text: string; byAccount: boolean }

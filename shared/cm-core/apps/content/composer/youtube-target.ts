@@ -5,7 +5,7 @@ import {
   canReplaceVideo, fromApi, isLongVideo, longVideosOn, onlineEditable, studioUrl, uploadStatuses, uploadStep, youtubeUpload,
   type YouTubeCaptionRow, type YouTubeConfig, type YouTubeField, type YouTubeItemStatus, type YouTubePlaylistRow,
   type YouTubeUpload, type YouTubeUploadStep, type YouTubeVisibility,
-} from './youtube.ts'
+} from '../../../socle/youtube.ts'
 
 export interface YouTubeTargetInput {
   status: string; scheduled_at: string; external_id?: string | null; options: Record<string, unknown> | null | undefined

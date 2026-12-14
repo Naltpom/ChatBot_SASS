@@ -6,9 +6,9 @@
 import { call } from './http'
 import { connexionDebut, connexionEchec } from './analytics'
 import type { CmRole, Platform } from './api'
-import { oauthPath, platformDef } from '../core/platforms.ts'
-import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/types-sharing.ts'
-import type { GiveResult, LinkPreview, ManagedGroup } from '../core/types-sharing.ts'
+import { oauthPath, platformDef } from '../core/socle/platforms.ts'
+import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/socle/types-sharing.ts'
+import type { GiveResult, LinkPreview, ManagedGroup } from '../core/socle/types-sharing.ts'
 export type { GiveResult, LinkPreview, ManagedGroup }
 export type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe }
 

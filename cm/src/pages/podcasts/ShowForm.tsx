@@ -1,13 +1,13 @@
 // Formulaire d'une émission de podcast : sa création connecte le compte de la plateforme Podcast (Mes réseaux →
 // Connecter un compte → Podcast), sa modification règle l'émission depuis la fiche du compte (propriétaire seulement).
-// Règles communes avec l'app et le serveur : core/podcast.ts ; appels : api/podcasts.ts.
+// Règles communes avec l'app et le serveur : core/apps/content/composer/podcast.ts ; appels : api/podcasts.ts.
 import { useState } from 'react'
 import { createShow, putShowImage, updateShow, type ShowInput } from '../../api/podcasts'
 import { Icon, Msg, Sheet } from '../../components/ui'
 import {
   APPLE_CATEGORIES, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, imageSideOk, showProblems, slugify,
   type Category, type PodcastShow, type ShowType,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 import { getLang, t } from '../../i18n'
 import './podcasts.css'
 

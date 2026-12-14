@@ -4,7 +4,7 @@
 import { File } from 'expo-file-system'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { cookieLines } from '../../../core/clip-jobs.ts'
+import { cookieLines } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Button, Card, Field, Row, Txt } from '../../../ui/kit'

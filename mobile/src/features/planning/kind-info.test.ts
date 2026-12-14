@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Config } from '../../lib/api'
-import { kindRules, type RuleFormat } from '../../core/post-kinds.ts'
+import { kindRules, type RuleFormat } from '../../core/apps/content/composer/post-kinds.ts'
 import { gridKinds, kindCards, offeredKinds } from './compose.ts'
 import { kindInfo, ruleLine } from './kind-info.ts'
 

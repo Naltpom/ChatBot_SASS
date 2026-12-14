@@ -2,8 +2,8 @@
 // de l'IA à accepter ou refuser, puis les coupes par sorte, chacune activable, avec la durée coupée.
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { fmtTime, type Clip, type Cut } from '../../../core/clip.ts'
-import { CUT_KIND_LABEL, cutGroups, dropCut, fmtSec, offTopicProposals, setCutActive } from '../../../core/clip-derush.ts'
+import { fmtTime, type Clip, type Cut } from '../../../core/apps/clip/jobs/clip.ts'
+import { CUT_KIND_LABEL, cutGroups, dropCut, fmtSec, offTopicProposals, setCutActive } from '../../../core/apps/clip/editor/clip-derush.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

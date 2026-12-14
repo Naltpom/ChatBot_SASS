@@ -1,7 +1,7 @@
 // Onglet Montage : points touchés sur l'image de l'aperçu ramenés en parts 0-1 (`frame.image`), et modifications de la
 // composition que produisent les gestes et les boutons du panneau. Sans interface.
-import { clamp, fitSrc, newLayer, srcAt } from '../../../core/clip-compose.ts'
-import type { Box, Candidate, Clip, Composition, Layer } from '../../../core/clip.ts'
+import { clamp, fitSrc, newLayer, srcAt } from '../../../core/apps/clip/editor/clip-compose.ts'
+import type { Box, Candidate, Clip, Composition, Layer } from '../../../core/apps/clip/jobs/clip.ts'
 
 /** Taille à l'écran (points) de l'image de la vidéo dans l'aperçu. */
 export interface Area { w: number; h: number }

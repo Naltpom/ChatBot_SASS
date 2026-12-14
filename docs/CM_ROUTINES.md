@@ -1548,7 +1548,7 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 **E. Versions d'essai d'un Reel côte à côte** : `GET /posts/{id}/variants/stats`, `id` étant la publication
 principale ou l'une de ses versions d'essai (`variant_of`) : même réponse dans les deux cas. Pas d'autre paramètre
 (l'espace est celui de la publication, `org_id` inutile). Code : `routers/cm_posts.py` (`post_variants_stats`),
-`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/trial-compare.ts` ;
+`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/apps/content/composer/trial-compare.ts` ;
 tests `api/tests/test_cm_trials.py`. La fiche de publication du site et de l'app lit la même route.
 ```json
 {"main_id": 812, "versions": [
@@ -1640,7 +1640,7 @@ Sonde : `GET /config` → `podcast: true`, `post_kinds.video` contient `podcast`
 `https://cm.chapote.fr/podcast/<slug>.xml` (RSS 2.0 + `itunes` + `podcast` (Podcasting 2.0) + `content`). Pas d'OAuth
 ni de jeton : la « connexion » est la création de l'émission. On inscrit le flux **une fois, à la main**, sur Spotify
 for Creators, Apple Podcasts Connect, Deezer for Podcasters, Amazon Music for Podcasters, YouTube Studio (Créer →
-Nouveau podcast → flux RSS) et Podcast Index (liens et étapes dans `shared/cm-core/podcast.ts`) ; elles relèvent
+Nouveau podcast → flux RSS) et Podcast Index (liens et étapes dans `shared/cm-core/apps/content/composer/podcast.ts`) ; elles relèvent
 ensuite d'elles-mêmes chaque épisode qui entre dans le flux. Un épisode naît d'une **cible podcast** d'une
 publication, comme un Reel naît d'une cible Instagram.
 
@@ -1729,7 +1729,7 @@ publication, comme un Reel naît d'une cible Instagram.
 
 Les automatisations de Chain Maker (docs/CM_CHAIN.md, « API ») avec `Authorization: Bearer <CM_SERVICE_TOKEN>` : 401
 sans jeton ou s'il est faux ; 403 `chain_forbidden` si le compte du jeton (`CM_SERVICE_USER_EMAIL`) n'est pas admin de
-CM avec le droit `app_chain`. Mêmes réponses que le site (`Rule`, `Run`, `Catalog` de `shared/cm-core/chain.ts`),
+CM avec le droit `app_chain`. Mêmes réponses que le site (`Rule`, `Run`, `Catalog` de `shared/cm-core/apps/chain/rules/chain.ts`),
 dans le tiroir du compte du jeton seulement : un `org_id` qui désigne un autre tiroir rend 403 `chain_forbidden`
 (liste, catalogue, création) ou 404 `rule_not_found`.
 

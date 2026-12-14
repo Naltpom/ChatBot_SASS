@@ -1,5 +1,5 @@
 // Cas de référence des plans de cadrage rendus, pour les tests seulement (shared, page de l'aperçu de l'app).
-import type { Clip, Composition, FramePlan } from './clip.ts'
+import type { Clip, Composition, FramePlan } from '../jobs/clip.ts'
 import { frameSettings } from './clip-frame-plan.ts'
 
 const clipBase = (id: string, patch: Partial<Clip>): Clip => ({

@@ -1,5 +1,5 @@
 """Proto Cut, programmation automatique des clips (option `auto_schedule`) : placement dans les créneaux de clips libres
-(mêmes créneaux que daySlots de shared/cm-core/clip.ts, seuls les clips comptent, maintenant + 20 min, fuseau du
+(mêmes créneaux que daySlots de shared/cm-core/apps/clip/jobs/clip.ts, seuls les clips comptent, maintenant + 20 min, fuseau du
 projet), publication créée par clip (référence, une cible par compte, textes dans les options, miniature Instagram et
 TikTok), jamais deux fois, refus gardés sur le clip, clip à revoir jamais programmé. Vraie base jetable, vraie vidéo
 (ffmpeg), Claude simulé."""

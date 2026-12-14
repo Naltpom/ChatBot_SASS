@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip, Composition, Layer } from './clip.ts'
+import type { Clip, Composition, Layer } from '../jobs/clip.ts'
 import { FRAME_CASES } from './clip-compose.cases.ts'
 import {
   OUT_H, OUT_W, TRACK_NOTE, borderShape, boxDrawn, centerX, compositionFrame, cropBox, drawBox, effectAt, fitSrc,

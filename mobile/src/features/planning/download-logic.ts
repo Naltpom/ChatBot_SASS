@@ -1,7 +1,7 @@
 // Fiche d'une publication, logique propre à l'app : taille du cadre de l'aperçu, et file du bouton Télécharger (état
 // de chaque fichier, essais bornés, où ranger chaque fichier, texte du bandeau). Pur : PostPreview affiche, download.ts
 // fait les appels et les enregistrements.
-import { downloadStatus, type DownloadFile, type DownloadPlan, type PreviewLayout, type TextRef } from '../../core/post-preview.ts'
+import { downloadStatus, type DownloadFile, type DownloadPlan, type PreviewLayout, type TextRef } from '../../core/socle/post-preview.ts'
 
 /** Part de la hauteur de l'écran que l'aperçu ne dépasse pas : la suite de la fiche reste visible. */
 const FRAME_MAX_SCREEN = 0.6

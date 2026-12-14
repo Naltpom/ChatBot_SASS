@@ -6,14 +6,14 @@ import { t, locale } from '../../lib/i18n'
 // de l'avatar ; les brouillons, dans la barre de Content.
 // Admins de CM : « Administration » (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne
 // rubrique.
-import { myDrawer } from '../../core/spaces.ts'
+import { myDrawer } from '../../core/socle/spaces.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { getAiPublic } from '../../lib/api'
 import { getAiConnections } from '../../lib/api-ai-connections'
-import { aiConnectionsSummary, aiConnectionsView, type McpText } from '../../core/mcp-access.ts'
+import { aiConnectionsSummary, aiConnectionsView, type McpText } from '../../core/socle/mcp-access.ts'
 import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
 import { settingsTarget } from '../../lib/settings-route'

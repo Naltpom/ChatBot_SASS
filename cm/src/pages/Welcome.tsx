@@ -17,7 +17,7 @@ import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
-import { platformDef } from '../core/platforms.ts'
+import { platformDef } from '../core/socle/platforms.ts'
 import NetworksBanner from '../landing/NetworksBanner'
 
 /** Type de compte attendu (clé i18n du registre commun). */

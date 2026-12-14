@@ -1,5 +1,5 @@
 // Proto Cut : mise en page par calques d'un moment (cadrage « compose », rendu par api/src/clip/compose.py).
-// - drawFrame : dessine sur l'aperçu 9:16 le plan d'image de core/clip-compose.ts (même image que le rendu ffmpeg).
+// - drawFrame : dessine sur l'aperçu 9:16 le plan d'image de core/apps/clip/editor/clip-compose.ts (même image que le rendu ffmpeg).
 // - BoxEditor : zones déplaçables (milieu) et redimensionnables (coin), sur la source (zone prise) ou sur l'aperçu (place).
 // - ComposePanel : modèles, montage proposé par l'IA, liste des calques (ordre = empilement), forme, bord, suivi,
 //   fenêtre d'affichage et effets.
@@ -8,11 +8,11 @@ import { Icon, Msg, Seg } from '../components/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Box, Clip, Composition, Layer, Shape, Template } from './api'
-import { fmtTime } from '../core/clip.ts'
+import { fmtTime } from '../core/apps/clip/jobs/clip.ts'
 import {
   BGS, EFFECTS, SHAPES, borderShape, boxDrawn, clamp, drawBox, moveBox, resizeBox, srcAt, trackPatch, windowOf,
   type Frame, type Rect,
-} from '../core/clip-compose.ts'
+} from '../core/apps/clip/editor/clip-compose.ts'
 
 function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, [x, y, w, h]: Rect, radius: number, path: [number, number][] | null) {
   ctx.beginPath()

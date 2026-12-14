@@ -1,7 +1,7 @@
 // Fiche courte d'une vidéo : vignette, titre, chaîne, durée, vues, j'aime, licence.
 import { Image } from 'expo-image'
 import { View } from 'react-native'
-import { fmtCount, fmtTime, isFreeLicense, licenseLabel } from '../../../core/clip.ts'
+import { fmtCount, fmtTime, isFreeLicense, licenseLabel } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

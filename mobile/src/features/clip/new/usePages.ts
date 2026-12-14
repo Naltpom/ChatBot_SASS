@@ -1,6 +1,6 @@
 // Liste Twitch paginée : première page à l'ouverture, suivantes par `more`. `fetch` doit rester stable.
 import { useEffect, useState } from 'react'
-import type { TwitchPage } from '../../../core/clip-twitch.ts'
+import type { TwitchPage } from '../../../core/apps/clip/jobs/clip-twitch.ts'
 import { twitchErrorText } from './twitch-text'
 
 export function usePages<T>(fetch: (after: string | null) => Promise<TwitchPage<T>>) {

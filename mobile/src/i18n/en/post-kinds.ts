@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Types de publication : libellés, descriptions, notes et modèles de phrase de core/post-kinds.ts, passés à t() par
+// Types de publication : libellés, descriptions, notes et modèles de phrase de core/apps/content/composer/post-kinds.ts, passés à t() par
 // variable (contrôlés par lib/post-kinds-i18n.test.ts).
 const EN: Record<string, string> = {
   'Vidéo': 'Video',

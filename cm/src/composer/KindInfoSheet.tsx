@@ -2,8 +2,8 @@
 // ne peuvent pas recevoir ce type.
 import { useId } from 'react'
 import { PLATFORM_LABEL, type Account, type PostKind } from '../api'
-import { BY_ACCOUNT, formatRule, type RuleFormat } from '../core/post-kinds.ts'
-import { isPlatform } from '../core/platforms.ts'
+import { BY_ACCOUNT, formatRule, type RuleFormat } from '../core/apps/content/composer/post-kinds.ts'
+import { isPlatform } from '../core/socle/platforms.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Sheet } from '../components/ui'
 import { num } from '../format'

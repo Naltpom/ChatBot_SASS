@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scoreTone, type Clip, type Word } from './clip.ts'
+import { scoreTone, type Clip, type Word } from '../jobs/clip.ts'
 import {
   CLIP_STATE, DEFAULT_PLACEMENT, EDIT_LAYOUTS, LOCKED, adviceOf, applyPatch, bestPlatform, captionGroupSize, clampBounds, dragBounds,
   durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft, parseHashtags, payload,

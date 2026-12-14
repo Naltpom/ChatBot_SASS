@@ -4,7 +4,7 @@ import {
   ACCES, ACCES_META, ATTENTES, AUDIT_TIKTOK, CASES, COMPARATIF, ETATS, FAIT, FONCTIONS, INFO_PLATEFORMES, META, PLATEFORMES, RANG,
   TRANSVERSES, VUES, affichage, comparatif, statutCm, textes, vueBeta, vueDe, vueSelon, type Case, type VueClient,
 } from './features.ts'
-import { PLATFORM_IDS } from './platforms.ts'
+import { PLATFORM_IDS } from '../../../socle/platforms.ts'
 
 const toutes = () => FONCTIONS.flatMap(f => PLATEFORMES.map(pl => ({ f: f.id, pl, c: CASES[f.id][pl] as Case })))
 

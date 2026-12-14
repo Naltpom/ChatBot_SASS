@@ -1,5 +1,5 @@
 // Cas de référence de l'aperçu d'un clip, pour les tests seulement (site, app, page de l'aperçu).
-import type { Clip } from './clip.ts'
+import type { Clip } from '../jobs/clip.ts'
 
 const clipBase = (id: string, patch: Partial<Clip>): Clip => ({
   id, start: 10, end: 40, title: 'Moment', hook: 'Regardez bien', reason: '', score: 80, caption: '', hashtags: [],

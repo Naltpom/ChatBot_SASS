@@ -4,15 +4,15 @@
 // médias : api/src/routers/cm_admin_storage.py.
 import { ApiError, call } from '../api'
 import { getLang, t } from '../i18n'
-import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
-import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
-import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type McpGlobal } from '../core/mcp-access.ts'
+import type { LigneVisionAdmin, VisionPublique } from '../core/apps/accueil/landing/vision.ts'
+import { adminUserPlatformsPath, type AdminNetwork } from '../core/socle/network-admin.ts'
+import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type McpGlobal } from '../core/socle/mcp-access.ts'
 import type {
   AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
-} from '../core/types.ts'
-import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/types-admin.ts'
-import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind } from '../core/types-admin.ts'
-import type { AdminLegal, AdminProfile, UserStoryDetail } from '../core/types-admin.ts'
+} from '../core/socle/types.ts'
+import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/socle/types-admin.ts'
+import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind } from '../core/socle/types-admin.ts'
+import type { AdminLegal, AdminProfile, UserStoryDetail } from '../core/socle/types-admin.ts'
 export type { AdminLegal, AdminProfile, UserStoryDetail }
 export type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind }
 export type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort }

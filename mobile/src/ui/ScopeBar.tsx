@@ -18,9 +18,9 @@ import { showDialog } from './dialog'
 import { t } from '../lib/i18n'
 import { useChanged } from '../lib/hooks'
 import { GroupAvatar, GroupAvatarOf } from './GroupAvatar'
-import { launcherHas } from '../core/apps.ts'
-import { myDrawer } from '../core/spaces.ts'
-import { driveVisible } from '../core/storage.ts'
+import { launcherHas } from '../core/socle/apps.ts'
+import { myDrawer } from '../core/socle/spaces.ts'
+import { driveVisible } from '../core/socle/storage.ts'
 
 /** Texte de la sélection : « Tous », nom du groupe, « 3 groupes », nom du compte. */
 function useSelLabel(): string {

@@ -3,7 +3,7 @@
 // Sans interface ; libellés en français, traduits par le t() de chaque projet.
 import { CLIP_BASE, fmtSize, fmtTime } from './clip.ts'
 import type { Job, Options, QuotaLimitKey, Tone } from './clip.ts'
-import { twitchErrorLabel, type TwitchAccount } from './twitch.ts'
+import { twitchErrorLabel, type TwitchAccount } from '../../../socle/twitch.ts'
 
 // --------------------------------------------------------------------------- contrat
 

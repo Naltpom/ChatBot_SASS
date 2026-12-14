@@ -1,14 +1,14 @@
 // Émission de podcast dans l'app (compte de la plateforme podcast, fiche dans Mes réseaux) : modification d'un épisode,
 // fichier son d'une publication « Son », image et formulaire de l'émission, droits, relecture des épisodes en
-// préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le site sont dans core/podcast.ts ; les
+// préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le site sont dans core/apps/content/composer/podcast.ts ; les
 // textes rendus sont des clés françaises, traduites par l'écran (t()).
 import {
   AUDIO_EXTENSIONS, CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL,
   IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, SUBCATEGORY_FR, episodeProblems, imageSideOk, listingUrlOk, showProblems,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 import type {
   Category, Directory, DirectoryId, EpisodeState, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 
 /** Corps de POST et PATCH /api/cm/podcasts : champs de l'émission, tous facultatifs en modification. */
 export type ShowInput = Partial<Pick<PodcastShow, 'org_id' | 'slug' | 'title' | 'subtitle' | 'description' | 'author'

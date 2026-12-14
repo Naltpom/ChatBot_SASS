@@ -16,14 +16,14 @@ import { useChanged } from '../hooks'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { askRotation } from '../components/Storage'
 import { t } from '../i18n/index.ts'
-import { isRotationCancelled } from '../core/storage.ts'
+import { isRotationCancelled } from '../core/socle/storage.ts'
 import * as api from './api'
 import type { Clip, Job } from './api'
-import { coverage, dayKey, planSeries, postText } from '../core/clip.ts'
+import { coverage, dayKey, planSeries, postText } from '../core/apps/clip/jobs/clip.ts'
 import {
   SERIES_MIN_RANGE_MIN, SERIES_PROBLEM, clipFileName, localInput, notBefore, orderClips, parseSeriesPrefs, postRef, scheduleHint, seriesProblems,
   toMin, type SeriesPrefs,
-} from '../core/clip-jobs.ts'
+} from '../core/apps/clip/jobs/clip-jobs.ts'
 
 const PREFS = 'pc.series'
 const VIDEO_PLATFORMS = new Set(['tiktok', 'youtube', 'instagram', 'facebook'])

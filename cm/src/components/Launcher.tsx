@@ -1,4 +1,4 @@
-// Lanceur des apps (Content, Community, Clip, Chain) : affiché seulement à partir de 2 apps (core/apps.ts).
+// Lanceur des apps (Content, Community, Clip, Chain) : affiché seulement à partir de 2 apps (core/socle/apps.ts).
 // Ordinateur : l'app ouverte en haut de la barre latérale, qui ouvre le menu des apps. Téléphone : la pastille de l'app
 // ouverte dans l'en-tête, avec une flèche, qui ouvre la feuille « Tes apps ».
 // Commentaires non lus : un point sur la pastille hors de Community (sa Boîte a déjà la pastille), et leur nombre sur
@@ -11,7 +11,7 @@ import { getAppsPrefs, patchAppsPrefs } from '../api'
 import {
   APPS, homeCount, launcherApps, launcherHas, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
   type AppId, type AppsPrefs,
-} from '../core/apps.ts'
+} from '../core/socle/apps.ts'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { t } from '../i18n'

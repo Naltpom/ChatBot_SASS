@@ -18,7 +18,7 @@ import {
 import { stepUpCancelled, useStepUp } from '../../components/StepUp'
 import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
-import { passwordSection } from '../../core/sso.ts'
+import { passwordSection } from '../../core/socle/sso.ts'
 import { fmtAgo } from '../../format'
 import { locale, t } from '../../i18n'
 import { qrMatrix, qrPath } from '../../qr'

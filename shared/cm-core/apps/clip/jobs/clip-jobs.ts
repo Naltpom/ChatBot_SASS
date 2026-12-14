@@ -5,7 +5,7 @@ import type {
   AiReview, AiSettings, AutoPlatform, AutoSchedule, Clip, ClipAutoSchedule, ClipPublication, ClipTexts, CostSummary, Job, JobStatus,
   JobSummary, Lang, LaunchSettings, Options, PublicationCounts, PublicationState, ReviewProblemKind, SearchQuery, Segment, Source, TikTokPrivacy, Tone,
 } from './clip.ts'
-import { isPlatform, platformDef } from './platforms.ts'
+import { isPlatform, platformDef } from '../../../socle/platforms.ts'
 
 // --------------------------------------------------------------------------- recherche
 

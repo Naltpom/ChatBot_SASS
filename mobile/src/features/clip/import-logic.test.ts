@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chunkAt, nextStep, startImport, type ImportAction, type ImportEvent, type ImportState } from './import-logic.ts'
-import { IMPORT_MAX_FAILS } from '../../core/clip.ts'
+import { IMPORT_MAX_FAILS } from '../../core/apps/clip/jobs/clip.ts'
 
 const MIB = 1024 * 1024
 const CHUNK = 9 * MIB

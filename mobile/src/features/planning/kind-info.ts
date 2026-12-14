@@ -1,11 +1,11 @@
 // Fenêtre (i) d'un type de publication : description, plateformes ouvertes par le serveur avec leurs règles, et comptes
 // de la personne, grisés s'ils ne peuvent pas recevoir ce type. Les phrases viennent du référentiel partagé.
 import type { Account, Config, PostKind } from '../../lib/api'
-import { isPlatform, platformDef } from '../../core/platforms.ts'
+import { isPlatform, platformDef } from '../../core/socle/platforms.ts'
 import {
   BY_ACCOUNT, formatRule, kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules,
   type KindRule, type RuleFormat,
-} from '../../core/post-kinds.ts'
+} from '../../core/apps/content/composer/post-kinds.ts'
 import { kindAllows, unavailable } from './compose.ts'
 
 export interface RuleLine { text: string; byAccount: string | null }

@@ -1,7 +1,7 @@
 // Types de publication que la personne peut choisir avec ses comptes, sans le référentiel des types (post-kinds.ts) :
 // le motif d'un type grisé ne dépend que du registre des réseaux.
-import { canPost, type PostRight } from './networks.ts'
-import { PLATFORMS, isPlatform, platformDef, type PostKind } from './platforms.ts'
+import { canPost, type PostRight } from '../../../socle/networks.ts'
+import { PLATFORMS, isPlatform, platformDef, type PostKind } from '../../../socle/platforms.ts'
 
 /** Identifiants de réseaux dans l'ordre du registre ; un réseau inconnu de ce front vient après, ordre gardé. */
 export function registryOrder(ids: readonly string[]): string[] {

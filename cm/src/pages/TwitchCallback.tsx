@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { exchangeTwitchOAuth } from '../api'
 import { Loading, Msg } from '../components/ui'
 import { t } from '../i18n'
-import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_RETURN_PATH, readTwitchCallback, twitchErrorLabel } from '../core/twitch.ts'
+import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_RETURN_PATH, readTwitchCallback, twitchErrorLabel } from '../core/socle/twitch.ts'
 
 export default function TwitchCallback() {
   const navigate = useNavigate()

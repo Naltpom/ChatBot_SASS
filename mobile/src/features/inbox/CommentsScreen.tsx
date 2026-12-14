@@ -30,8 +30,8 @@ import { t } from '../../lib/i18n'
 import { useChanged } from '../../lib/hooks'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../keywords/keywords'
-import { drawerChoices } from '../../core/accounts.ts'
-import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../core/keyword-targets.ts'
+import { drawerChoices } from '../../core/socle/accounts.ts'
+import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../core/socle/keyword-targets.ts'
 
 export type CommentsView = 'todo' | 'keyword' | 'messages'
 type Tab = CommentsView

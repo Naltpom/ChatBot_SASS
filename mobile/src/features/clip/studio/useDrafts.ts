@@ -2,8 +2,8 @@
 // enregistrés seuls une seconde après la dernière modification.
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import type { Clip, Job } from '../../../core/clip.ts'
-import { applyPatch, mergeServerClips, payload } from '../../../core/clip-editor.ts'
+import type { Clip, Job } from '../../../core/apps/clip/jobs/clip.ts'
+import { applyPatch, mergeServerClips, payload } from '../../../core/apps/clip/editor/clip-editor.ts'
 import { clipError, saveDraft } from '../api'
 import { AUTOSAVE_START, SAVE_DELAY_MS, autosave, canSend, hasUnsaved, saveStatus, type SaveStatus } from './autosave-logic'
 

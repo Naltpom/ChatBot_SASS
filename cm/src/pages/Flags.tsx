@@ -12,8 +12,8 @@ import { PLATFORM_LABEL, type Account } from '../api.ts'
 import {
   approveFlag, createFlag, getFlags, getFlagSettings, putFlagSettings, rejectFlag, updateFlag, type Flag, type FlagSettings,
 } from '../api/flags'
-import { accountKey, drawerChoices } from '../core/accounts.ts'
-import { dayKey } from '../core/dates.ts'
+import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
+import { dayKey } from '../core/socle/dates.ts'
 import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL, REPLY_LABEL, useFlagsOn, useIsAdmin } from '../components/Flags'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { can } from '../platforms'

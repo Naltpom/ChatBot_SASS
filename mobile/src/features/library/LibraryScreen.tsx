@@ -16,8 +16,8 @@ import { AddFolderSheet, AssetCard, SourceCard } from './components'
 import { useAuthHeaders, useDebounced, usePaged } from './hooks'
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from './logic'
 import { Select, SortBar } from './ui'
-import { myDrawer } from '../../core/spaces.ts'
-import { driveVisible } from '../../core/storage.ts'
+import { myDrawer } from '../../core/socle/spaces.ts'
+import { driveVisible } from '../../core/socle/storage.ts'
 
 // Espace entre les cartes, et entre la grille et ce qui l'entoure : chaque cellule a la moitié d'une rangée de large et
 // porte cet espace dans sa marge intérieure, côté voisine et au-dessus.

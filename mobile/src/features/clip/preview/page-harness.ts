@@ -1,8 +1,8 @@
 // Outillage des tests de la page de l'aperçu (page.test.ts, page-plan.test.ts) : la page exécutée sur un faux canvas, et
 // la comparaison de ses appels de dessin au plan attendu (0,5 px près). Ce module passe par tsc, qui n'a pas les types de
 // Node : l'exécution du script (node:vm) et les assertions restent dans les tests.
-import type { Clip, Composition, FramePlan, Layer } from '../../../core/clip.ts'
-import { borderShape, type Frame, type Rect } from '../../../core/clip-compose.ts'
+import type { Clip, Composition, FramePlan, Layer } from '../../../core/apps/clip/jobs/clip.ts'
+import { borderShape, type Frame, type Rect } from '../../../core/apps/clip/editor/clip-compose.ts'
 import { PREVIEW_HTML } from './page.ts'
 
 export const W = 360, H = 640

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import { Link } from 'react-router-dom'
 import { ApiError, getCommentsPage, getInboxAccounts, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { getFlagSummary, type Flag } from '../api/flags'
-import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } from '../core/flags.ts'
+import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } from '../core/socle/flags.ts'
 import { CommentCard } from './CommentCard'
 import { errText, flagLabel, flagValueLabel, loadCatalog, saveCommentFlags } from './Flags'
 import { keepListFields } from './comment-merge'

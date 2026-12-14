@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// KPI prédictifs du planning (features/planning/Forecast.tsx, libellés de core/forecast.ts, bouton « Prévisions »).
+// KPI prédictifs du planning (features/planning/Forecast.tsx, libellés de core/socle/forecast.ts, bouton « Prévisions »).
 const EN: Record<string, string> = {
   'Prévisions': 'Forecasts',
   'Pas encore de prévision pour cette publication.': 'No forecast for this post yet.',

@@ -1,7 +1,7 @@
 // Variables compatibles avec un champ : sorties du déclencheur et des étapes précédentes.
 import { t } from '../../../lib/i18n'
 import { Card, Sheet, Txt } from '../../../ui/kit'
-import { varTypeLabel, type Variable } from '../../../core/chain-form.ts'
+import { varTypeLabel, type Variable } from '../../../core/apps/chain/rules/chain-form.ts'
 
 export function VariableSheet({ vars, onPick, onClose }: {
   vars: Variable[] | null

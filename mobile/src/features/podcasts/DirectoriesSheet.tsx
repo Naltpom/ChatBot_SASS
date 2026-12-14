@@ -4,7 +4,7 @@
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { DIRECTORIES, type Directory, type DirectoryId, type PodcastShow } from '../../core/podcast.ts'
+import { DIRECTORIES, type Directory, type DirectoryId, type PodcastShow } from '../../core/apps/content/composer/podcast.ts'
 import { saveListing } from './api'
 import { CopyFeed } from './CopyFeed'
 import { listingInput } from './logic.ts'

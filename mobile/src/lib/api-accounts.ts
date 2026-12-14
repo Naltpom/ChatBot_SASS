@@ -2,10 +2,10 @@
 import { type Account, type Me } from './api'
 import { call } from './http'
 import { comptesVus } from './analytics'
-import { accountsAllPath, erasePath, networksAllPath } from '../core/api-paths.ts'
-import { splitNetworks, type TwitchAccountRow } from '../core/networks.ts'
-import type { ErasePosts, ErasePreview, EraseResult } from '../core/types-accounts.ts'
-import type { ManagedAccount } from '../core/types-accounts.ts'
+import { accountsAllPath, erasePath, networksAllPath } from '../core/socle/api-paths.ts'
+import { splitNetworks, type TwitchAccountRow } from '../core/socle/networks.ts'
+import type { ErasePosts, ErasePreview, EraseResult } from '../core/socle/types-accounts.ts'
+import type { ManagedAccount } from '../core/socle/types-accounts.ts'
 export type { ManagedAccount }
 export type { ErasePosts, ErasePreview, EraseResult }
 

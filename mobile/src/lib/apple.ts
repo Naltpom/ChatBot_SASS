@@ -1,7 +1,7 @@
 // Connexion avec Apple sur iPhone. Le module natif se charge seulement sur iOS, au moment voulu : une mise à jour OTA
 // peut arriver sur une build qui ne l'a pas ; Expo rend alors un module de repli dont isAvailableAsync dit non, et le
 // bouton ne s'affiche pas. Le try/catch couvre un chargement ou un appel qui lèverait quand même.
-import { appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, toHex, type AppleConfig, type AppleLoginBody } from '../core/sso.ts'
+import { appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, toHex, type AppleConfig, type AppleLoginBody } from '../core/socle/sso.ts'
 
 export type AppleModule = typeof import('expo-apple-authentication')
 

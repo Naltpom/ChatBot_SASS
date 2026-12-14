@@ -3,12 +3,12 @@
 // fichier (publication annulée si l'envoi échoue), puis retenue sur le clip. Le fichier du cache est effacé ensuite,
 // quoi qu'il arrive.
 import { File } from 'expo-file-system'
-import { clipFileName, postRef } from '../../../core/clip-jobs.ts'
-import { postText, type Clip, type Job } from '../../../core/clip.ts'
+import { clipFileName, postRef } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { postText, type Clip, type Job } from '../../../core/apps/clip/jobs/clip.ts'
 import { ApiError, createPost, deletePost, PLATFORM_LABEL, submitPost, type Account } from '../../../lib/api'
 import { appComposer, type Opts } from '../../../lib/platforms'
 import { t } from '../../../lib/i18n'
-import { isRotationCancelled } from '../../../core/storage.ts'
+import { isRotationCancelled } from '../../../core/socle/storage.ts'
 import { askRotation } from '../../storage/parts'
 import { uploadParts } from '../../../lib/upload'
 import { clipScheduled } from '../api'

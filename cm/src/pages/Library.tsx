@@ -5,8 +5,8 @@
 import { StorageCard } from '../components/Storage'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { myDrawer } from '../core/spaces.ts'
-import { driveVisible } from '../core/storage.ts'
+import { myDrawer } from '../core/socle/spaces.ts'
+import { driveVisible } from '../core/socle/storage.ts'
 import {
   addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,
   removeIdentity, removeSource, scanSource, type Asset, type AssetState, type Identities, type Source,

@@ -1,8 +1,8 @@
 // Clip Maker : géométrie de l'aperçu 9:16 d'un clip, commune au site et à l'app, alignée sur le rendu
 // (api/src/clip/compose.py). Aucun dessin ici : `screenFrame` et `compositionFrame` rendent un plan d'image (zones
 // source et place en pixels, fond, forme, opacité) que chaque écran dessine tel quel. Boîtes en parts 0-1.
-import { cropFrac, fmtTime } from './clip.ts'
-import type { Box, Clip, Composition, Effect, Layer, Shape, TrackResult } from './clip.ts'
+import { cropFrac, fmtTime } from '../jobs/clip.ts'
+import type { Box, Clip, Composition, Effect, Layer, Shape, TrackResult } from '../jobs/clip.ts'
 
 export const OUT_W = 1080, OUT_H = 1920
 /** Durée des effets d'entrée et de sortie (s) et course du glissé (part de la hauteur). */

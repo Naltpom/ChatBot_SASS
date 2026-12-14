@@ -3,10 +3,10 @@
 import { File } from 'expo-file-system'
 import { call } from '../../lib/http'
 import { putBytes } from '../../lib/upload'
-import type { DirectoryId, PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
+import type { DirectoryId, PodcastEpisode, PodcastShow, PodcastStats } from '../../core/apps/content/composer/podcast.ts'
 import type { EpisodeInput, ShowInput } from './logic.ts'
 
-export type { PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
+export type { PodcastEpisode, PodcastShow, PodcastStats } from '../../core/apps/content/composer/podcast.ts'
 export type { EpisodeInput, ShowInput } from './logic.ts'
 
 export type ShowWithEpisodes = PodcastShow & { episodes: PodcastEpisode[] }

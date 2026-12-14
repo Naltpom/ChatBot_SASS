@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning et
-// affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS) et de
-// shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS, MEDIA_REMOVED_TEXTS) ; ceux déjà traduits ailleurs ne sont pas
+// affichage par nature, textes de shared/cm-core/socle/planning-actions.ts (PLANNING_TEXTS) et de
+// shared/cm-core/socle/post-preview.ts (POST_PREVIEW_TEXTS, MEDIA_REMOVED_TEXTS) ; ceux déjà traduits ailleurs ne sont pas
 // répétés ici.
 const EN: Record<string, string> = {
   'Ouvrir': 'Open',

@@ -36,7 +36,7 @@ export interface Comment {
   agent?: CommentAgent | null
   /** Références de la publication du commentaire ({url_music: …}). */
   video_refs?: Record<string, string>
-  /** Règle de mot-clé qui le concerne et son état (core/references.ts → keywordState). */
+  /** Règle de mot-clé qui le concerne et son état (core/socle/references.ts → keywordState). */
   keyword?: { rule_id: number; state: string } | null
   /** Liste « À contacter » d'une règle : message prêt à envoyer (rendu par le serveur), ou null si des références
    *  manquent (`missing_refs`). */
@@ -57,7 +57,7 @@ export interface KeywordRule {
   per_post?: boolean
   /** Références citées par ses messages ({url_music}…). */
   references?: string[]
-  /** Absent : les commentaires seulement (core/keyword-targets.ts → ruleTriggers). */
+  /** Absent : les commentaires seulement (core/socle/keyword-targets.ts → ruleTriggers). */
   triggers?: string[]
 }
 

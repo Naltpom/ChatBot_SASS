@@ -22,7 +22,7 @@ import { useAuthHeaders, usePaged } from '../library/hooks'
 import { archivedNote, proposalWhen, recipeSavedNote } from '../library/logic'
 import { RecipeSheet } from '../library/RecipeSheet'
 import { AuthImage } from '../library/ui'
-import { isTextLayout, previewLayout } from '../../core/post-preview.ts'
+import { isTextLayout, previewLayout } from '../../core/socle/post-preview.ts'
 import { showDialog } from '../../ui/dialog'
 
 /** Un brouillon à moi : miniature en base, titre, comptes en logos, heure prévue, Programmer / Supprimer ; toucher la

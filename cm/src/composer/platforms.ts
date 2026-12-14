@@ -1,12 +1,12 @@
 // Registre du Composer (Nouvelle publication, parcours qui planifient) : une entrée par plateforme du registre commun
-// (core/platforms.ts) avec ses réglages (défauts, lecture et écriture des options de l'API, réglages communs repris),
+// (core/socle/platforms.ts) avec ses réglages (défauts, lecture et écriture des options de l'API, réglages communs repris),
 // ses problèmes bloquants, son récapitulatif, ses limites d'image et de carrousel, son panneau d'options, ses
 // conditions à accepter et sa place dans les parcours. Le reste du site est dans src/platforms.ts ; celui-ci n'est
 // chargé qu'avec les pages qui publient (ses panneaux pèsent).
 // Ajouter une plateforme : son module (composer/<id>.tsx, sur le modèle des autres) et une entrée ici.
 import type { Config } from '../api'
 import type { MediaLimits } from '../compose-kinds'
-import { PLATFORM_IDS, type Platform } from '../core/platforms.ts'
+import { PLATFORM_IDS, type Platform } from '../core/socle/platforms.ts'
 import type { ComposerDef } from './parts'
 import { facebookComposer, type FacebookOpts } from './facebook'
 import { instagramComposer, type InstaOpts } from './instagram'

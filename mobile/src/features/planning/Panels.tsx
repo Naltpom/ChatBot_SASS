@@ -18,11 +18,11 @@ import {
 import {
   chosenFormat, formatAsked, formatChoices, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
   type YouTubeFormat, type YouTubeFormatChoice, type YouTubeVisibility,
-} from '../../core/youtube.ts'
+} from '../../core/socle/youtube.ts'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { Check, Choice } from './ui'
 import { useSession } from '../../lib/session'
-import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '../../core/podcast.ts'
+import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '../../core/apps/content/composer/podcast.ts'
 import type { PodcastOpts } from '../../lib/platforms'
 import { FramePicker } from './FramePicker'
 import { isThreadsTextKind } from './threads-kind'

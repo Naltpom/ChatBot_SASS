@@ -1,6 +1,6 @@
 // Administration → profil d'une personne, onglet « Quotas » : grille des règles personnelles (réseau ouvert × nature,
 // par compte et par 24 h, une seule saisie sur la fiche), puis l'utilisation des comptes connectés en lecture seule.
-// Règles : core/admin-profile.ts et core/network-admin.ts.
+// Règles : core/apps/admin/users/admin-profile.ts et core/network-admin.ts.
 import { useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { setUserQuotas, type AdminProfile, type QuotaAccount } from '../../lib/api-admin'
@@ -8,8 +8,8 @@ import { t } from '../../lib/i18n'
 import { PLATFORM_LABEL } from '../../lib/api'
 import { Button, Card, Label, Msg, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { networkQuotaFallback, networkQuotaKey, type AdminNetwork, type AdminNetworkQuota } from '../../core/network-admin.ts'
-import { gridQuotaChanges, networkQuotaGrid, parseQuotaCell, quotaRuleDraft } from '../../core/admin-profile.ts'
+import { networkQuotaFallback, networkQuotaKey, type AdminNetwork, type AdminNetworkQuota } from '../../core/socle/network-admin.ts'
+import { gridQuotaChanges, networkQuotaGrid, parseQuotaCell, quotaRuleDraft } from '../../core/apps/admin/users/admin-profile.ts'
 import { kindLabel, quotaSource, quotaTone, quotaValue } from './logic'
 import { NetworkLogo, hairline, useToneColor } from './ui'
 import { adminCall, adminError } from './stepup'

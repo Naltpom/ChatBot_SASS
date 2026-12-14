@@ -8,11 +8,11 @@ import { Avatar, Icon } from '../components/ui'
 import { TIKTOK_PRIVACY } from '../format'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
-import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../core/clip.ts'
+import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../core/apps/clip/jobs/clip.ts'
 import {
   AUTO_PLATFORMS, AUTO_PROBLEM, NO_KEY, SERIES_PROBLEM, accountKey, autoSchedulePayload, autoScheduleProblems, deviceTimeZone, parseAutoPrefs,
   storedAutoPrefs, tiktokChoices, type AutoPrefs,
-} from '../core/clip-jobs.ts'
+} from '../core/apps/clip/jobs/clip-jobs.ts'
 import { store, stored } from './home-parts'
 
 const AUTO_PREFS = 'pc.auto'

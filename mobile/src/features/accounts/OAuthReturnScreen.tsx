@@ -1,7 +1,7 @@
 // Retour d'une connexion TikTok / YouTube / Instagram / Drive ouvert directement dans l'app (lien
 // Android /<plateforme>/callback sur cm.chapote.fr ou chapote.fr) : l'échange du code se fait avec la session de
 // l'app, puis on revient à l'écran d'où la connexion a été lancée.
-// Reconnexion en lot en cours (core/reconnect.ts) : le résultat est noté dans la file ; l'écran
+// Reconnexion en lot en cours (core/apps/espace/accounts/reconnect.ts) : le résultat est noté dans la file ; l'écran
 // Comptes enchaîne avec le compte suivant au retour.
 // Instagram ou Threads refusé par Meta pendant la phase de test : étapes pour accepter l'invitation de testeur, pseudo
 // à envoyer aux admins (features/accounts/tester-help.tsx) ; une erreur rendue par Meta au retour leur est signalée.
@@ -14,11 +14,11 @@ import { useSession } from '../../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
 import { t } from '../../lib/i18n'
-import { current, finished, recordFailure, recordReturn } from '../../core/reconnect.ts'
+import { current, finished, recordFailure, recordReturn } from '../../core/apps/espace/accounts/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { compteConnecte, connexionEchec } from '../../lib/analytics'
 import { callbackPage } from '../../lib/oauth-return-logic'
-import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/meta-testers.ts'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/apps/espace/accounts/meta-testers.ts'
 import { TesterHelp } from './tester-help'
 
 type P = Platform | 'drive'

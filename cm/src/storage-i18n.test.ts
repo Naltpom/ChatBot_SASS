@@ -1,10 +1,10 @@
-// Textes du stockage Chapote (shared/cm-core/storage.ts) passés à t() par variable : `npm run i18n:check` ne les voit
+// Textes du stockage Chapote (shared/cm-core/socle/storage.ts) passés à t() par variable : `npm run i18n:check` ne les voit
 // pas.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { STORAGE_TEXTS } from './core/storage.ts'
+import { STORAGE_TEXTS } from './core/socle/storage.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname

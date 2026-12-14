@@ -1,12 +1,12 @@
 // Page publique /types-de-publication : chaque type de publication, sa description, les plateformes qui l'acceptent et
-// leurs conditions, tirés de core/post-kinds.ts (post-types-logic.ts). Mise en page et classes de
+// leurs conditions, tirés de core/apps/content/composer/post-kinds.ts (post-types-logic.ts). Mise en page et classes de
 // /connecteur-mcp et /fonctionnalites. PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs).
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { BY_ACCOUNT, type RuleFormat } from '../core/post-kinds.ts'
+import { BY_ACCOUNT, type RuleFormat } from '../core/apps/content/composer/post-kinds.ts'
 import { num } from '../format'
 import { t } from '../i18n/index.ts'
 import { localPath } from '../public-links'

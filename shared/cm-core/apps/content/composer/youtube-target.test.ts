@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import {
   YT_CAPTION_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT, YT_NOTIFY_FROZEN_HINT, YT_PLAYLIST_STATE_TEXT, YT_UPLOAD_STEP_TEXT, YT_UPLOAD_STEPS,
   defaults, fromApi, toApi, youtubeProblems, type YouTubeConfig, type YouTubeOpts,
-} from './youtube.ts'
+} from '../../../socle/youtube.ts'
 import {
   UNPUBLISH_PATCH, frozenOpts, studioFieldsShown, timeProblem, withRelease, withoutFrozen, youtubeEditProblems, youtubeEditStart as editStart,
   youtubeTargetPatch as targetPatch, youtubeTargetView, type YouTubeEditState, type YouTubeTargetCtx, type YouTubeTargetInput,
@@ -180,7 +180,7 @@ test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure
 })
 
 test('étapes, réglage figé, états, messages et refus de YouTube écrits par l’API traduits en anglais', () => {
-  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  const dir = new URL('../../../../i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }

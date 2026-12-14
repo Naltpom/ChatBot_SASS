@@ -26,7 +26,7 @@ import { useLoad, useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { GroupAvatar, GroupAvatarOf } from '../components/GroupAvatar'
-import { canLeaveAll, sharedGroupDescription } from '../core/groups.ts'
+import { canLeaveAll, sharedGroupDescription } from '../core/socle/groups.ts'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null

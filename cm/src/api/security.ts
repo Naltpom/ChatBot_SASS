@@ -4,7 +4,7 @@
 import { call, type Me, type TwoFAChallenge } from '../api.ts'
 export { get2fa, type Passkey, type TwoFAStatus } from '../api.ts'
 import { createPasskey, signWithPasskey } from '../webauthn'
-import type { SessionRow, TrustedRow } from '../core/types-security.ts'
+import type { SessionRow, TrustedRow } from '../core/socle/types-security.ts'
 export type { SessionRow, TrustedRow }
 
 const send = <T>(method: string, path: string, body?: unknown) =>

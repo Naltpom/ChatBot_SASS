@@ -1,8 +1,8 @@
 // Story et document de la Nouvelle publication : un seul fichier choisi sur le téléphone et envoyé tel quel. Le fichier
-// est contrôlé d'après le référentiel des types (core/post-kinds.ts) : sa nature à l'étape 1, puis pour chaque compte
+// est contrôlé d'après le référentiel des types (core/apps/content/composer/post-kinds.ts) : sa nature à l'étape 1, puis pour chaque compte
 // les formats, la durée et le poids que son réseau accepte. Textes : clés i18n, valeurs déjà écrites (modèles).
 import type { PostKind } from '../../lib/api'
-import { POST_KIND_RULES, type LimitValue } from '../../core/post-kinds.ts'
+import { POST_KIND_RULES, type LimitValue } from '../../core/apps/content/composer/post-kinds.ts'
 import type { MediaFile } from '../../lib/platforms.ts'
 
 /** Natures faites d'un seul fichier : une story (photo ou vidéo) ou un document PDF. */

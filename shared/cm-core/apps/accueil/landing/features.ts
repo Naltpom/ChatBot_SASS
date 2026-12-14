@@ -12,7 +12,7 @@
 //     les développements en cours finis (`attente` dit ce qui manque encore ; jamais de date promise).
 // Les textes sont en français (clés de traduction du site : cm/src/i18n/en/features.ts, contrôlées par
 // cm/src/features-i18n.test.ts). Règles de cohérence : features.test.ts.
-import type { Platform } from './platforms.ts'
+import type { Platform } from '../../../socle/platforms.ts'
 
 /** Accès de l'app Meta « Chapote Publisher ». « standard » : seuls les comptes qui ont un rôle sur l'app (les nôtres)
  *  publient ; un client ne peut connecter ni Instagram, ni Threads, ni Facebook. Passer à « avance » seulement quand

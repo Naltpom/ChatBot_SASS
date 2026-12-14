@@ -2,18 +2,18 @@
 // chaque réseau en liste dense (Défaut / Activé / Désactivé, exception de la fonctionnalité platform_<réseau>), puis
 // les natures permises (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux). Les natures
 // viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas. Règles :
-// core/network-admin.ts et core/admin-profile.ts. « MCP disponible » allumé : sous chaque réseau et chaque nature, son
+// core/socle/network-admin.ts et core/admin-profile.ts. « MCP disponible » allumé : sous chaque réseau et chaque nature, son
 // réglage MCP (features/admin/mcp.tsx), qui ne touche jamais le réglage App.
 import { Fragment, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { setUserFeature, type ProfileApp, type UserFeature } from '../../lib/api-admin'
-import type { FeatureChannel } from '../../core/mcp-access.ts'
+import type { FeatureChannel } from '../../core/socle/mcp-access.ts'
 import { t } from '../../lib/i18n'
 import { Card, Label, Msg, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { kindNetworkLabels, kindScopeText, networkAccessSource, overrideChoice, overrideValue, type AdminNetwork, type OverrideChoice } from '../../core/network-admin.ts'
-import { kindFeatures } from '../../core/admin-profile.ts'
-import { platformFeatureKey } from '../../core/networks.ts'
+import { kindNetworkLabels, kindScopeText, networkAccessSource, overrideChoice, overrideValue, type AdminNetwork, type OverrideChoice } from '../../core/socle/network-admin.ts'
+import { kindFeatures } from '../../core/apps/admin/users/admin-profile.ts'
+import { platformFeatureKey } from '../../core/socle/networks.ts'
 import { choiceOf, enabledOf, featureSource, kindLabel, type Choice } from './logic'
 import { CompactChoice, NetworkLogo, hairline, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'

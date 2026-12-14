@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import type { Brick, Catalog, Definition, Rule } from '../../../core/chain.ts'
+import type { Brick, Catalog, Definition, Rule } from '../../../core/apps/chain/rules/chain.ts'
 import {
   CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf, type Field,
-} from '../../../core/chain-form.ts'
-import { appendAt, blockFor, checkDraft, draftOk, getAt, locateApiError, moveAt, numberInput, pathKey, pickable, removeAt, ruleDraft, setParamAt, switchGroup, templateDraft, toggleNot, withVariable } from '../../../core/chain-editor.ts'
+} from '../../../core/apps/chain/rules/chain-form.ts'
+import { appendAt, blockFor, checkDraft, draftOk, getAt, locateApiError, moveAt, numberInput, pathKey, pickable, removeAt, ruleDraft, setParamAt, switchGroup, templateDraft, toggleNot, withVariable } from '../../../core/apps/chain/rules/chain-editor.ts'
 import { EDITOR_TEXTS, dateInput, dateText, listInput, ruleIdParam, toggleChoice } from './editor-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.

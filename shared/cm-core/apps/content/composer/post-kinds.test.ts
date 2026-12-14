@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PLATFORM_IDS, type PostKind } from './platforms.ts'
+import { PLATFORM_IDS, type PostKind } from '../../../socle/platforms.ts'
 import {
   BY_ACCOUNT, DURATION_TEXTS, KIND_GLYPHS, LIMIT_KEYS, LIMIT_UNITS, POST_KIND_ORDER, POST_KIND_RULES,
   POST_KINDS, POST_KINDS_PAGE, POST_KINDS_TEXTS, RULE_COMBINED, RULE_TEXTS, SIZE_TEXTS, formatBytes, formatDuration,

@@ -1,8 +1,8 @@
 // Vue « Clip créé » du studio : l'aperçu de la vidéo d'origine suit le clip.mp4 du lecteur (instant converti en temps
 // de la source, coupes du dérush comprises ; lecture, pause, déplacement et fin).
 import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
-import type { Clip } from '../../../core/clip.ts'
-import { clipToSource } from '../../../core/clip-frame-plan.ts'
+import type { Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { clipToSource } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import type { PreviewHandle } from '../contracts'
 import { createFollower, followKey, type Follower } from './follow-logic.ts'
 

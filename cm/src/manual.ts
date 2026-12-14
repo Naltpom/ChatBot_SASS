@@ -1,5 +1,5 @@
 // Publier soi-même : lien attendu par réseau et textes à copier (même logique que l'app mobile). Motifs, exemples et
-// textes propres : registres des plateformes (platforms.ts, core/platforms.ts).
+// textes propres : registres des plateformes (platforms.ts, core/socle/platforms.ts).
 import type { Target } from './api'
 import { cmPlatform, isPlatform, platformDef, PLATFORM_IDS, publishedLinkOf } from './platforms'
 

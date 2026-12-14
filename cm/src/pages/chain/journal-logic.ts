@@ -3,8 +3,8 @@
 import {
   reasonText, ruleSummary, runStatusLabel,
   type CardTone, type Catalog, type Rule, type RuleVersion, type Run, type RunStatus, type Step,
-} from '../../core/chain.ts'
-import type { Translate } from '../../core/planning-actions.ts'
+} from '../../core/apps/chain/rules/chain.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
 
 /** Date et heure lisibles, fournies par la page (format du navigateur). */
 export type FormatDate = (iso: string) => string

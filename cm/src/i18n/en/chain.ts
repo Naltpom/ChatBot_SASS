@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker (pages/chain/), textes de
-// shared/cm-core/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS) et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux
+// shared/cm-core/apps/chain/rules/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS) et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux
 // déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'raison inconnue ({code})': 'unknown reason ({code})',

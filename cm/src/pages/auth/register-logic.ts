@@ -1,6 +1,6 @@
 // Règles de l'inscription par e-mail et contexte joint à la création d'un compte, sans React (testées dans
 // register-logic.test.ts).
-import { signupContext, type SignupContext, type SignupGuard, type SignupOrigin } from '../../core/sso.ts'
+import { signupContext, type SignupContext, type SignupGuard, type SignupOrigin } from '../../core/socle/sso.ts'
 
 /** Refus de l'anti-robot de POST /api/auth/register (400, `detail.code`). */
 export type SignupRefusal = 'signup_rejected' | 'captcha_failed'

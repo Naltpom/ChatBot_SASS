@@ -1,10 +1,10 @@
 // Connexion Instagram ou Threads refusée pendant la phase de test de l'app Meta : étapes pour accepter l'invitation
 // de testeur, lien vers la page d'invitation, nouvel essai, et pseudo à envoyer aux admins quand Chapote ne le
-// connaît pas (règles : core/meta-testers.ts).
+// connaît pas (règles : core/apps/espace/accounts/meta-testers.ts).
 import { useState } from 'react'
 import { PLATFORM_LABEL } from '../api'
 import { reportTesterFailure } from '../api/accounts'
-import { cleanTesterUsername, TESTER_INVITE_URL, TESTER_USERNAME_MAX, type TesterPlatform } from '../core/meta-testers.ts'
+import { cleanTesterUsername, TESTER_INVITE_URL, TESTER_USERNAME_MAX, type TesterPlatform } from '../core/apps/espace/accounts/meta-testers.ts'
 import { t } from '../i18n'
 import { Msg } from './ui'
 

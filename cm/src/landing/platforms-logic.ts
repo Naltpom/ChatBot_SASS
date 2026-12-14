@@ -1,11 +1,11 @@
 // État de chaque réseau pour les pages publiques (accueil, démo, connexion, premiers pas) : un seul module, pour que
 // ces pages ne se contredisent jamais ni ne contredisent /fonctionnalites. Les pages publiques montrent la vue d'une
 // personne de la bêta (`betaNetworkStates`). Libellés : clés françaises à passer à t().
-import { PLATFORM_IDS, platformDef, type Platform } from '../core/platforms.ts'
+import { PLATFORM_IDS, platformDef, type Platform } from '../core/socle/platforms.ts'
 import {
   ACCES_LABEL, ACCES_META, AUDIT_TIKTOK, INFO_PLATEFORMES, META, PLATEFORMES, validationsDe, vueBeta,
   type Acces, type Reseau, type Vue, type VueClient,
-} from '../core/features.ts'
+} from '../core/apps/accueil/landing/features.ts'
 
 /** Validations de plateforme dont dépend ce qu'un client peut faire. */
 export interface Approvals { meta: typeof ACCES_META; tiktok: typeof AUDIT_TIKTOK }

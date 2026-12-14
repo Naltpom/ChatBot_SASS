@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Brick, Catalog, Definition } from '../../core/chain.ts'
-import { blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf } from '../../core/chain-form.ts'
-import type { Translate } from '../../core/planning-actions.ts'
-import { appendAt, apiPath, blankDraft, blockFor, brickOf, moveAt, getAt, pickable, removeAt, sameDraft, setAt, setParamAt, setParams, templateDraft, switchGroup, toggleNot, withVariable } from '../../core/chain-editor.ts'
+import type { Brick, Catalog, Definition } from '../../core/apps/chain/rules/chain.ts'
+import { blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf } from '../../core/apps/chain/rules/chain-form.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
+import { appendAt, apiPath, blankDraft, blockFor, brickOf, moveAt, getAt, pickable, removeAt, sameDraft, setAt, setParamAt, setParams, templateDraft, switchGroup, toggleNot, withVariable } from '../../core/apps/chain/rules/chain-editor.ts'
 import { fieldErrors, fieldKey, parseScalar, serverError, shownInline, trialExamples } from './editor-logic.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))

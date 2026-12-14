@@ -1,7 +1,7 @@
 // Page de l'aperçu 9:16 du studio, chargée dans une WebView : une <video> cachée (proxy.mp4) redessinée à chaque image
 // sur un <canvas>, comme l'aperçu du site. Hermes compile le JS de l'app en bytecode, `Function.toString` ne rend donc
-// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/clip-compose.ts, `planFrame` de
-// core/clip-frame-plan.ts) et les plages coupées par le dérush (`activeSpans`, `skipTarget` de core/clip-derush.ts) sont
+// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/apps/clip/editor/clip-compose.ts, `planFrame` de
+// core/apps/clip/editor/clip-frame-plan.ts) et les plages coupées par le dérush (`activeSpans`, `skipTarget` de core/apps/clip/editor/clip-derush.ts) sont
 // réécrits ici à la main, et page.test.ts et page-plan.test.ts les comparent sur des cas fixes. Pendant la lecture d'un
 // moment, les plages coupées sont sautées. Aucun script distant (CSP), aucune requête hors des médias.
 // Messages reçus par `window.__cm` : {type:'load', src} | {type:'state', clip, mode, plan, muted, t?} |

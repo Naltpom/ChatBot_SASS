@@ -1,5 +1,5 @@
-// Registre des plateformes du SITE : une entrée par plateforme du registre commun (src/core/platforms.ts, copie de
-// shared/cm-core/platforms.ts), avec ce qui est propre au site : couleur (variable CSS de styles.css), logo, motif
+// Registre des plateformes du SITE : une entrée par plateforme du registre commun (src/core/socle/platforms.ts, copie de
+// shared/cm-core/socle/platforms.ts), avec ce qui est propre au site : couleur (variable CSS de styles.css), logo, motif
 // du lien publié à la main, textes de connexion et de nouvelles permissions, fiche du compte, planning, messages.
 // Les textes sont des fonctions qui appellent t() : clés françaises existantes, traduites à l'affichage (et vues
 // par `npm run i18n:check`).
@@ -8,7 +8,7 @@
 // d'options, problèmes, récapitulatif) : séparé pour ne charger ses panneaux qu'avec les pages qui publient, car ce
 // registre-ci est lu partout (logos du menu, cloche, page d'accueil pré-rendue).
 //
-// Ajouter une plateforme au site : une entrée dans shared/cm-core/platforms.ts (puis `node shared/sync.mjs`), une
+// Ajouter une plateforme au site : une entrée dans shared/cm-core/socle/platforms.ts (puis `node shared/sync.mjs`), une
 // ici, une dans src/composer/platforms.ts, et sa couleur dans styles.css (variable --{id} claire et sombre, .dot-{id}).
 //
 // Même forme que le registre de l'app (mobile/src/lib/platforms.ts, APP_PLATFORMS) : color, logo, publishedLink
@@ -21,9 +21,9 @@
 import type { ComponentType } from 'react'
 import type { Account, Config } from './api'
 import { t } from './i18n'
-import { isPlatform, platformDef, type Platform } from './core/platforms.ts'
-import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/podcast.ts'
-import { threadsKindDetails } from './core/threads-kinds.ts'
+import { isPlatform, platformDef, type Platform } from './core/socle/platforms.ts'
+import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/apps/content/composer/podcast.ts'
+import { threadsKindDetails } from './core/apps/content/composer/threads-kinds.ts'
 import { num } from './format'
 import {
   facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, linkedinLogo, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
@@ -34,7 +34,7 @@ import {
 export {
   ACCOUNT_KEY_RE, can, commentUrl, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, PLATFORM_IDS, platformOfKey, platformsWhere,
   type Capability, type ConfigFlag, type Platform, type PlatformDef, type PlatformWith, type PostKind, type ProfileRef, type TextKey,
-} from './core/platforms.ts'
+} from './core/socle/platforms.ts'
 
 /** Options d'une cible telles que l'API les rend (planning). */
 type TargetOptions = Record<string, unknown>

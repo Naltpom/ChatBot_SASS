@@ -16,7 +16,7 @@ import { t } from '../i18n'
 import {
   confirmationOf, planningActions, refreshAction, resultMessage, runSteps, stepsOf, subjectFromItems, withPost,
   type PlanningAction, type PlanningActionId,
-} from '../core/planning-actions.ts'
+} from '../core/socle/planning-actions.ts'
 import { cardKey, execWith, menuItemsOf, rightsOf } from './planning-menu.ts'
 import { shortTitle, type Group_ } from './PlanningParts'
 

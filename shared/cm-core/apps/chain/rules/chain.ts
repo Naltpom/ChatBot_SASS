@@ -1,8 +1,8 @@
 // Chain Maker : types de l'API des automatisations, chemins, phrase d'une automatisation et état de sa carte, communs
 // au site (cm/) et à l'app (mobile/). Contrat du catalogue : docs/CM_CHAIN.md. Les textes rendus sont des clés
 // françaises passées au `t` du projet ; CHAIN_TEXTS les liste pour les tests de traduction des projets.
-import { isPlatform, platformDef } from './platforms.ts'
-import { listNames, type Translate } from './planning-actions.ts'
+import { isPlatform, platformDef } from '../../../socle/platforms.ts'
+import { listNames, type Translate } from '../../../socle/planning-actions.ts'
 
 export type BrickKind = 'trigger' | 'condition' | 'action'
 export type BrickEffect = 'none' | 'notify' | 'write' | 'publish' | 'external'

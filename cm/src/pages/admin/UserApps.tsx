@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { setUserFeature, setUserMcpFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
 import { Msg } from '../../components/ui'
 import { getLang, t } from '../../i18n'
-import { isNetworkFeatureKey } from '../../core/network-admin.ts'
+import { isNetworkFeatureKey } from '../../core/socle/network-admin.ts'
 import { McpCell, errorText, useAdmin } from './shared'
 import { APP_LABEL, choiceOf, enabledOf, featureLabel, sourceText, type Choice } from './users-logic'
 

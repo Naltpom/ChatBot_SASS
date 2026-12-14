@@ -1,7 +1,7 @@
 // Bandeau des notes sous l'aperçu : moment, montage, meilleur réseau et vues estimées ; le toucher ouvre l'analyse.
 import { Pressable, StyleSheet, View } from 'react-native'
-import { fmtCount, type Clip } from '../../../core/clip.ts'
-import { PLATFORM, bestPlatform, montageScore, scoreToneStrict } from '../../../core/clip-editor.ts'
+import { fmtCount, type Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { PLATFORM, bestPlatform, montageScore, scoreToneStrict } from '../../../core/apps/clip/editor/clip-editor.ts'
 import { t } from '../../../lib/i18n'
 import { Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

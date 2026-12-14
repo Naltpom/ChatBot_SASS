@@ -6,7 +6,7 @@ import {
   mcpNoteValue, mcpPickValue, memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
   quotaTone, quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
-import type { McpFeatureState } from '../../core/mcp-access.ts'
+import type { McpFeatureState } from '../../core/socle/mcp-access.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
   key: 'flags', label: 'Étiquettes', description: '', auto: '', default: null, users_on: 0, users_off: 0, ...o,

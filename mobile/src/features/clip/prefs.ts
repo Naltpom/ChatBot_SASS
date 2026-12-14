@@ -1,7 +1,7 @@
 // Choix de Clip Maker gardés sur le téléphone (source de « Nouveau », filtres de recherche, dernière liste, zones des
 // applis, série, programmation automatique).
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import type { NEW_SOURCE_KEY } from '../../core/clip-home.ts'
+import type { NEW_SOURCE_KEY } from '../../core/apps/clip/jobs/clip-home.ts'
 
 export type PrefKey = typeof NEW_SOURCE_KEY | 'clip.filters' | 'clip.current' | 'clip.safe' | 'clip.series' | 'clip.auto'
 

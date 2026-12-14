@@ -1,18 +1,18 @@
 // Clip Maker (/clip-maker) : appels à /api/cm/admin/proto-cut/… pour qui a l'app Clip, réglages et dépenses réservés
 // aux admins de CM (contrat : docs/PROTO_CUT.md). Prototype à part : rien d'autre dans cm n'utilise ces appels.
 import { call } from '../api.ts'
-import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, derushPath, importRetryDelay, proxyPath, thumbPath } from '../core/clip.ts'
+import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, derushPath, importRetryDelay, proxyPath, thumbPath } from '../core/apps/clip/jobs/clip.ts'
 import type {
   Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source, Status,
   SuggestCost, Template, Transcript, TrackResult, UploadStart, UploadState,
-} from '../core/clip.ts'
-import type { derushBody } from '../core/clip-derush.ts'
-import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../core/clip-twitch.ts'
+} from '../core/apps/clip/jobs/clip.ts'
+import type { derushBody } from '../core/apps/clip/editor/clip-derush.ts'
+import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../core/apps/clip/jobs/clip-twitch.ts'
 import type {
   TwitchClip, TwitchClipJobs, TwitchClipJobsBody, TwitchPage, TwitchPeriod, TwitchStorage, TwitchStorageAccount, TwitchVideo, TwitchVodJobBody,
-} from '../core/clip-twitch.ts'
+} from '../core/apps/clip/jobs/clip-twitch.ts'
 
-export type * from '../core/clip.ts'
+export type * from '../core/apps/clip/jobs/clip.ts'
 
 const BASE = CLIP_BASE
 const send = <T>(method: string, path: string, body?: unknown) =>

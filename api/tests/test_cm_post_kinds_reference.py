@@ -1,4 +1,4 @@
-"""Référentiel des types de publication (shared/cm-core/post-kinds.ts) comparé à l'API : types que POST /posts accepte,
+"""Référentiel des types de publication (shared/cm-core/apps/content/composer/post-kinds.ts) comparé à l'API : types que POST /posts accepte,
 plateformes de chaque type (`platforms.kind_platforms()`) et chaque limite chiffrée, constante par constante. Un écart
 fait échouer ce test en nommant le type, la plateforme et la limite. Sans base de données."""
 import json
@@ -25,7 +25,7 @@ from src.services import youtube_service as yt
 from src.services.platforms import podcast as pod_adapter
 
 ROOT = Path(__file__).resolve().parents[2]
-REFERENCE_TS = ROOT / "shared/cm-core/post-kinds.ts"
+REFERENCE_TS = ROOT / "shared/cm-core/apps/content/composer/post-kinds.ts"
 REFERENCE = REFERENCE_TS.relative_to(ROOT)
 GLOBAL = ("*", "*")
 FIX = f"corrigez la ligne de {REFERENCE}, puis `node shared/sync.mjs`"

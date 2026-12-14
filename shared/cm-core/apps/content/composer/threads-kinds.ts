@@ -1,6 +1,6 @@
 // Natures texte de Threads (sondage, texte long, fil) : limites, problèmes de saisie et options envoyées, mêmes règles
 // que l'API (api/src/services/platforms/threads.py), pour bloquer l'envoi avant son refus.
-import { threadsLength, type PostKind } from './platforms.ts'
+import { threadsLength, type PostKind } from '../../../socle/platforms.ts'
 
 export const THREADS_POLL_CHOICES_MIN = 2
 export const THREADS_POLL_CHOICES_MAX = 4

@@ -1,8 +1,8 @@
 // Réglages du calque choisi : nom, forme, zoom, bordure, suivi de l'élément, fenêtre d'affichage, effets.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
-import { EFFECTS, SHAPES, clamp, srcAt, trackPatch, windowOf } from '../../../core/clip-compose.ts'
-import type { Effect, Layer, Shape } from '../../../core/clip.ts'
+import { EFFECTS, SHAPES, clamp, srcAt, trackPatch, windowOf } from '../../../core/apps/clip/editor/clip-compose.ts'
+import type { Effect, Layer, Shape } from '../../../core/apps/clip/jobs/clip.ts'
 import { locale, t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Button, Card, Field, Row, Seg, Txt } from '../../../ui/kit'

@@ -1,7 +1,7 @@
 // Comparaison des versions d'essai d'un Reel Instagram (fiche de publication du site et de l'app) : réponse de
 // GET /api/cm/posts/{id}/variants/stats, ordre des lignes, meilleure valeur et mise en forme, sans interface.
 // Contrat de la route : docs/CM_ROUTINES.md §11.
-import type { Fmt } from './stats.ts'
+import type { Fmt } from '../../../socle/stats.ts'
 
 /** Derniers chiffres relevés d'une version. `null` : Instagram ne l'a pas donné (différent de 0). */
 export interface TrialStats {

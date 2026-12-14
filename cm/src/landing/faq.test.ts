@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_IDS, platformDef } from '../core/platforms.ts'
+import { PLATFORM_IDS, platformDef } from '../core/socle/platforms.ts'
 import { FAQ } from './faq.ts'
 import { betaNetworkStates } from './platforms-logic.ts'
 

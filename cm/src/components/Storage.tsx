@@ -1,13 +1,13 @@
 // Stockage de mon tiroir : stockage Chapote (jauge, phrase « sans limite », médias qui partiraient en premier, durée de
 // conservation des médias publiés), puis mes Google Drive, seulement pour un tiroir qui en a déjà relié un
-// (`driveVisible`, core/storage.ts), et bandeau presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on
-// me partage relèvent du stockage de leur propriétaire (`myDrawer`, core/spaces.ts). Dépôt refusé ou qui demande de
+// (`driveVisible`, core/socle/storage.ts), et bandeau presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on
+// me partage relèvent du stockage de leur propriétaire (`myDrawer`, core/socle/spaces.ts). Dépôt refusé ou qui demande de
 // faire de la place : `depositError`, `askRotation`.
-import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
 import {
   driveVisible, isRotationCancelled, parseRetentionField, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions,
   retentionValue, rotationList, rotationNotice, storageFullText, storageGauge, type RotationQuestion,
-} from '../core/storage.ts'
+} from '../core/socle/storage.ts'
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {

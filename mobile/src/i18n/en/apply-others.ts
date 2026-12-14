@@ -1,4 +1,4 @@
-// Traductions anglaises : « Appliquer aussi aux autres plateformes » (shared/cm-core/apply-others.ts, APPLY_OTHERS_TEXTS).
+// Traductions anglaises : « Appliquer aussi aux autres plateformes » (shared/cm-core/apps/content/composer/apply-others.ts, APPLY_OTHERS_TEXTS).
 const EN: Record<string, string> = {
   'Appliquer aussi aux autres plateformes': 'Also apply to the other platforms',
   'Le texte, le titre, l’heure et l’image de la miniature modifiés ici ; le texte commun de la publication suit.':

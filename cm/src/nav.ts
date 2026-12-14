@@ -1,7 +1,7 @@
 // Règles de la coque, sans React (testées : nav.test.ts) : titre de la page dans la barre du haut, retour
 // sur téléphone, pastille de l'avatar. Les libellés sont en français ; la coque les traduit avec t().
 import { SECTIONS } from './pages/settings/sections.ts'
-import { APPS } from './core/apps.ts'
+import { APPS } from './core/socle/apps.ts'
 
 const CLIP_ROOT = APPS.clip.siteHome
 

@@ -1,14 +1,14 @@
 // Traductions des textes Twitch passés à t() par variable (`npm run i18n:check` ne les voit pas) : états, erreurs par
-// code et messages du retour de core/twitch.ts, libellés des clips, streams, copies et passages de core/clip-twitch.ts.
+// code et messages du retour de core/socle/twitch.ts, libellés des clips, streams, copies et passages de core/clip-twitch.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_ERROR_LABEL, readTwitchCallback, twitchStatusView } from './core/twitch.ts'
+import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_ERROR_LABEL, readTwitchCallback, twitchStatusView } from './core/socle/twitch.ts'
 import {
   CLIP_TWITCH_ERROR_LABEL, TWITCH_CLIPS_FULL, TWITCH_PERIODS, TWITCH_TYPE_LABEL, accountCopiesLine, checkPassage, copyView, expiryLine,
   TWITCH_FETCH_ADMIN_ONLY, launchTitle, refusedLine, storageLine, videoUsable, type TwitchClip, type TwitchCopyState, type TwitchVideo,
-} from './core/clip-twitch.ts'
+} from './core/apps/clip/jobs/clip-twitch.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname
@@ -16,7 +16,7 @@ const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
 for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 
-test('chaque libellé de core/twitch.ts a sa traduction anglaise', () => {
+test('chaque libellé de core/socle/twitch.ts a sa traduction anglaise', () => {
   const errors = ['?error=server_error', '?code=1'].map(readTwitchCallback).map(r => (r.kind === 'error' ? r.text : ''))
   const textes = [
     twitchStatusView({ status: 'ok' }).label, twitchStatusView({ status: 'reconnect' }).label,
@@ -25,7 +25,7 @@ test('chaque libellé de core/twitch.ts a sa traduction anglaise', () => {
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])
 })
 
-test('chaque libellé de core/clip-twitch.ts a sa traduction anglaise', () => {
+test('chaque libellé de core/apps/clip/jobs/clip-twitch.ts a sa traduction anglaise', () => {
   const now = Date.parse('2026-12-06T12:00:00Z')
   const states: TwitchCopyState[] = ['none', 'queued', 'downloading', 'ready', 'expired', 'skipped_disk', 'error', 'removed']
   const copy = { bytes: 1e9, keep_until: '2026-12-10T13:00:00Z', progress: null, note: null }

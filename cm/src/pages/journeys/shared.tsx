@@ -8,7 +8,7 @@ import { ApiError, exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM
 import { reportTesterFailure } from '../../api/accounts'
 import { FacebookPagePicker, RefusedPages } from '../../components/FacebookPagePicker'
 import { TesterHelp } from '../../components/TesterHelp'
-import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/meta-testers.ts'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/apps/espace/accounts/meta-testers.ts'
 import { getJourney } from '../../api/journeys'
 import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../journeys'

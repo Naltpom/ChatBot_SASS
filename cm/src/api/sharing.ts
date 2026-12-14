@@ -5,10 +5,10 @@
 // personne N). Les anciennes routes (/shares, PATCH /people, /people/remove) restent sur le serveur pour les
 // anciennes versions de l'app ; le site ne les appelle plus.
 import { call, type CmRole, type Platform } from '../api.ts'
-import { oauthPath, platformDef } from '../core/platforms.ts'
+import { oauthPath, platformDef } from '../core/socle/platforms.ts'
 import { track } from '../analytics'
-import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/types-sharing.ts'
-import type { GiveResult, InviteLink, LinkPreview, ManagedGroup } from '../core/types-sharing.ts'
+import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/socle/types-sharing.ts'
+import type { GiveResult, InviteLink, LinkPreview, ManagedGroup } from '../core/socle/types-sharing.ts'
 export type { GiveResult, InviteLink, LinkPreview, ManagedGroup }
 export type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe }
 

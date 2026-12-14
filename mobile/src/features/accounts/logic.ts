@@ -2,11 +2,11 @@
 // filtres, sections, sélection en lot, groupes) viennent du module partagé (src/core, copie de shared/cm-core) ;
 // ici seulement ce qui est propre à l'app.
 import type { Account, Config, Group, Platform } from '../../lib/api'
-import { PLATFORM_ORDER } from '../../core/accounts.ts'
+import { PLATFORM_ORDER } from '../../core/socle/accounts.ts'
 import { APP_PLATFORMS, configEnabled, isOAuth, PLATFORM_IDS, platformDef, type ConfigFlag } from '../../lib/platforms.ts'
-import { networkClosed } from '../../core/networks.ts'
+import { networkClosed } from '../../core/socle/networks.ts'
 
-export * from '../../core/accounts.ts'
+export * from '../../core/socle/accounts.ts'
 
 export const akey = (p: Platform, id: number) => `${p}:${id}`
 

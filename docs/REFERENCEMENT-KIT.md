@@ -14,8 +14,8 @@ soumettre.
 
 ## 0. Ce qu'on peut dire, et ce qu'on ne dit jamais
 
-Sources de vérité : `cm/src/core/features.ts` (état par réseau), `cm/src/core/post-kinds.ts`,
-`cm/src/landing/` (vue bêta, FAQ), `cm/src/public-head.ts` (JSON-LD), `cm/src/legal/*.md`, `cm/src/core/mcp-tools.ts`,
+Sources de vérité : `cm/src/core/apps/accueil/landing/features.ts` (état par réseau), `cm/src/core/apps/content/composer/post-kinds.ts`,
+`cm/src/landing/` (vue bêta, FAQ), `cm/src/public-head.ts` (JSON-LD), `cm/src/legal/*.md`, `cm/src/core/apps/accueil/landing/mcp-tools.ts`,
 `cm/src/pages/McpConnector.tsx`. Si l'une change, ce kit change avec elle avant toute nouvelle soumission. Par
 décision de Nathan, la communication publique ne reprend pas l'état de l'audit de TikTok ni celui de la validation de
 Meta, même quand ces sources en parlent : les comptes de la bêta ont Instagram, Threads et Facebook complets, et TikTok
@@ -516,14 +516,14 @@ Chapote CM is a social media scheduler built in France. You upload a video or wr
 
 | Élément | Valeur | Source |
 |---|---|---|
-| Adresse | `https://cm.chapote.fr/mcp` | `cm/src/core/mcp-access.ts` (`mcpConnectorUrl`), `api/src/core/config.py` (`cm_user_mcp_resource`) |
+| Adresse | `https://cm.chapote.fr/mcp` | `cm/src/core/socle/mcp-access.ts` (`mcpConnectorUrl`), `api/src/core/config.py` (`cm_user_mcp_resource`) |
 | Transport | **Streamable HTTP**, sans état, réponses JSON | `api/src/services/cm_user_mcp.py` (`StreamableHTTPSessionManager(json_response=True, stateless=True)`) |
 | Relais | nginx de cm : `/mcp` → API `/api/cm/user-mcp` | `cm/nginx.conf` |
 | Authentification | OAuth 2.1 : découverte RFC 9728 et RFC 8414, inscription dynamique RFC 7591, PKCE S256, révocation | `api/src/routers/cm_user_mcp_oauth.py` |
 | Découverte | `https://cm.chapote.fr/.well-known/oauth-protected-resource/mcp`, `https://cm.chapote.fr/.well-known/oauth-authorization-server/mcp` | idem |
 | Portées | `content:read`, `content:write`, `community:read`, `community:write` | idem |
-| Outils | 59 outils (Content Manager, Community Manager, `my_access`) | `cm/src/core/mcp-tools.ts` |
-| Nom court des clients | `chapote-cm` | `cm/src/core/mcp-access.ts` (`MCP_SERVER_NAME`) |
+| Outils | 59 outils (Content Manager, Community Manager, `my_access`) | `cm/src/core/apps/accueil/landing/mcp-tools.ts` |
+| Nom court des clients | `chapote-cm` | `cm/src/core/socle/mcp-access.ts` (`MCP_SERVER_NAME`) |
 
 Vérifié en production : `POST https://cm.chapote.fr/mcp` sans jeton répond 401 avec
 `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`, et la

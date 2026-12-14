@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { threadsKindLimits } from '../core/threads-kinds.ts'
+import { threadsKindLimits } from '../core/apps/content/composer/threads-kinds.ts'
 import {
   addChoice, addSuite, canAddChoice, canAddSuite, emptyThreadsKind, moveSuite, removeChoice, removeSuite, setChoice,
   setSuite, threadsKindFromOptions, threadsKindMessages, threadsKindPatch, threadsKindRecap, threadsKindTargetOptions,

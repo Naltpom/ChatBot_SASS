@@ -2,7 +2,7 @@
 // (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
 import { useState } from 'react'
 import { dateLocale, dateOrder, fromParts, longDate } from '../compose'
-import { partsOf, type DatePart } from '../core/dates.ts'
+import { partsOf, type DatePart } from '../core/socle/dates.ts'
 import { t } from '../i18n'
 import { useChanged } from '../hooks'
 

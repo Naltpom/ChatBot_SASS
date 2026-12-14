@@ -2,13 +2,13 @@
 // sous-titres, playlists et premier commentaire avec leur état, miniature d'une vidéo longue, remplacement de la vidéo
 // avant la sortie, « Dépublier » après ; « Modifier » ouvre format, textes, visibilité et options de Studio (PATCH /targets/{id}), avec les champs que
 // YouTube ne laisse plus changer figés.
-// Décisions : core/youtube-target.ts ; règles communes : core/youtube.ts.
+// Décisions : core/apps/content/composer/youtube-target.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
 import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post, type Target } from '../api'
 import {
   formatChoices, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
-} from '../core/youtube.ts'
+} from '../core/socle/youtube.ts'
 import { Icon, Msg } from '../components/ui'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { askRotation, depositError } from '../components/Storage'
@@ -22,7 +22,7 @@ import { useSession } from '../session'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, frozenOpts, timeProblem, withoutFrozen, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,
-} from '../core/youtube-target.ts'
+} from '../core/apps/content/composer/youtube-target.ts'
 
 type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 type Act = (fn: () => Promise<unknown>, ask?: ConfirmOptions) => Promise<void>

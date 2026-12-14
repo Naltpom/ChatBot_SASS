@@ -1,7 +1,7 @@
 // Clip Maker : plan de cadrage réellement rendu (`clip.frame_plan`, docs/PROTO_CUT.md « Plan de cadrage gardé sur le
 // clip »), commun au site et à l'app : instant du clip.mp4 → instant de la source, cadre et image 9:16 à un instant,
 // plan encore valable pour le clip en cours, texte du panneau de la vidéo d'origine, recalage de la source sur le MP4.
-import type { Box, Clip, Composition, FramePlan, FrameSettings, Layer } from './clip.ts'
+import type { Box, Clip, Composition, FramePlan, FrameSettings, Layer } from '../jobs/clip.ts'
 import { OUT_H, OUT_W, compositionFrame, cropBox, effectAt, screenFrame, takenPx } from './clip-compose.ts'
 import type { Frame } from './clip-compose.ts'
 import { activeSpans } from './clip-derush.ts'

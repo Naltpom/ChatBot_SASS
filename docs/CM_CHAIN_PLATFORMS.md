@@ -64,7 +64,7 @@ Un champ requis masqué par `x-show-if` n'est pas vérifié (`cm_chain_vars.chec
 qu'avec `platform` = `facebook`, `kind` = `video` et `facebook_format` = `auto` ou `video`, et les options des autres
 plateformes ne sont jamais vérifiées. Le formulaire commun retire les champs masqués avant l'envoi.
 
-Formulaire commun (`shared/cm-core/chain-form.ts`, site et app) :
+Formulaire commun (`shared/cm-core/apps/chain/rules/chain-form.ts`, site et app) :
 
 - `"x-filter": "platform"` sur `account` : seuls les choix `<plateforme>:…` de la plateforme choisie sont proposés
   (tous tant qu'elle n'a pas de valeur ou vaut une variable) ; une valeur hors de cette liste est refusée ;

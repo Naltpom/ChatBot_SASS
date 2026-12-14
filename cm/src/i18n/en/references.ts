@@ -91,7 +91,7 @@ const EN: Record<string, string> = {
   '« {label} » : lien attendu (https://…).': '“{label}”: link expected (https://…).',
   '« {label} » : valeur trop longue.': '“{label}”: value too long.',
   'Vide : pas de valeur, un mot-clé qui la cite n’envoie rien pour cette publication.': 'Empty: no value, a keyword that uses it sends nothing for this post.',
-  // Étiquettes système neutres (core/flags.ts → SYSTEM_FLAGS)
+  // Étiquettes système neutres (core/socle/flags.ts → SYSTEM_FLAGS)
   'Avis ou remarque': 'Opinion or remark',
   'Répond à la vidéo': 'Answers the video',
   // Relecture du site (02/12/2026)

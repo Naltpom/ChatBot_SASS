@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import type { Clip, Word } from '../../../core/clip.ts'
-import { FRAME_PLAN_CASES } from '../../../core/clip-frame-plan.cases.ts'
-import { planCropBox } from '../../../core/clip-frame-plan.ts'
+import type { Clip, Word } from '../../../core/apps/clip/jobs/clip.ts'
+import { FRAME_PLAN_CASES } from '../../../core/apps/clip/editor/clip-frame-plan.cases.ts'
+import { planCropBox } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import {
   containRect, cookieScript, fallbackVideoRect, injectScript, overlayContent, parsePageMessage, previewAspect, previewEngine,
   playbackGate, previewFrame, resolvePlan, stateMessage, throttle, type PageCommand, type Timer,

@@ -1,7 +1,7 @@
 // Démo de l'accueil, de l'authentification, de /bienvenue et de la liste d'attente : ce qu'elle montre de chaque
 // réseau suit son état du jour (plateformes-logic), pour ne jamais promettre une publication qu'un client n'aurait pas.
 // Textes : clés françaises à passer à t().
-import { platformDef, type Platform, type PostKind } from '../core/platforms.ts'
+import { platformDef, type Platform, type PostKind } from '../core/socle/platforms.ts'
 import { isOpen, type NetworkState } from './platforms-logic.ts'
 
 export const DEMO_KEY = 'cm.demo'

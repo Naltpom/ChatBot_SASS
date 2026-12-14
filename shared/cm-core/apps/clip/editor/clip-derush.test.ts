@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { derushPath, type Clip, type Cut, type Settings } from './clip.ts'
+import { derushPath, type Clip, type Cut, type Settings } from '../jobs/clip.ts'
 import { payload } from './clip-editor.ts'
-import { costRows, optionsOf } from './clip-jobs.ts'
+import { costRows, optionsOf } from '../jobs/clip-jobs.ts'
 import {
   AI_NOTE, BREATH_RANGE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, MIN_FINAL, RHYTHMS, RHYTHM_LABEL, RHYTHM_NAMES,
   SETTING_KEYS, SETTING_LABEL, SILENCE_RANGE, activeSpans, changeSetting, cleanCuts, cutGroups, derushBody, derushPreset, derushValues,
@@ -13,7 +13,7 @@ import {
 // Le fichier est recopié dans cm/src/core et mobile/src/core : cuts.py se cherche en remontant depuis l'emplacement du test.
 function readApi(rel: string): string {
   let dir = new URL('./', import.meta.url)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     const file = new URL(rel, dir)
     if (existsSync(file)) return readFileSync(file, 'utf8')
     dir = new URL('../', dir)

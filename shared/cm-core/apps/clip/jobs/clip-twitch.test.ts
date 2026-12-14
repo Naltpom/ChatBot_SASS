@@ -6,7 +6,7 @@ import {
   twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath, videoExpiry, videoUsable, type TwitchClip, type TwitchCopy,
   type TwitchVideo,
 } from './clip-twitch.ts'
-import { TWITCH_ERROR_LABEL } from './twitch.ts'
+import { TWITCH_ERROR_LABEL } from '../../../socle/twitch.ts'
 
 const NOW = Date.parse('2026-12-06T12:00:00Z')
 const copy = (p: Partial<TwitchCopy>): TwitchCopy => ({ state: 'none', bytes: 0, keep_until: null, progress: null, note: null, ...p })

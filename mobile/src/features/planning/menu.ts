@@ -1,13 +1,13 @@
 // Menu d'actions d'une carte du planning (appui long) et nature d'une carte : ce qui est propre à l'app, PUR (testé
 // avec Node). La logique commune avec le site (actions, confirmations, étapes, messages, aperçu par nature) est dans
-// ../../core/planning-actions.ts (copie de shared/cm-core/planning-actions.ts) ; l'écran est dans PlanMenu.tsx.
+// ../../core/planning-actions.ts (copie de shared/cm-core/socle/planning-actions.ts) ; l'écran est dans PlanMenu.tsx.
 import type { Account, CalendarItem } from '../../lib/api'
 import type { IconName } from '../../ui/icons'
 import {
   mediaPreview, planningActions, subjectFromItems,
   type ActionRights, type PlanningAction, type PlanningActionId, type PlanningSubject, type Step,
-} from '../../core/planning-actions.ts'
-import { mediaRemovedState } from '../../core/post-preview.ts'
+} from '../../core/socle/planning-actions.ts'
+import { mediaRemovedState } from '../../core/socle/post-preview.ts'
 
 /** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost, holdPost,
  *  removePublished, removeVideo). */

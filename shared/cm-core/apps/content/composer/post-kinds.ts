@@ -2,10 +2,10 @@
 // chaque type, plateformes qui l'acceptent et leurs limites, mêmes chiffres que l'API (services/platforms/*.py,
 // *_service.py, Settings.CM_MAX_UPLOAD_MB). Les phrases sont fabriquées depuis les chiffres par un modèle par clé de
 // limite : un chiffre n'est écrit qu'une fois. Textes français = clés i18n.
-import type { Platform, PostKind } from './platforms.ts'
+import type { Platform, PostKind } from '../../../socle/platforms.ts'
 import { KIND_OFF_TEXTS, platformLabel, registryOrder } from './post-kinds-availability.ts'
 
-export { POST_KINDS_PAGE } from './post-kinds-page.ts'
+export { POST_KINDS_PAGE } from '../../../socle/post-kinds-page.ts'
 export { kindAvailability, type KindAccount, type KindAvailability, type KindReason } from './post-kinds-availability.ts'
 
 /** Clés de limite, dans l'ordre d'affichage des phrases. */

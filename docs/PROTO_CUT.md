@@ -311,7 +311,7 @@ automatiquement » ; seulement avec `auto_settings` (sinon 422). Absente : aucun
   (`ai_review.ok` vrai) sont programmés ; les autres restent « à revoir » (programmables à la main). Un refus ne bloque
   ni les autres clips ni la fin du projet (« Terminé »).
 - **Placement** (règle de « Programmer les clips » : `daySlots` et `planSeries` en mode « fill » de
-  `shared/cm-core/clip.ts`, portés en Python) : `per_day` créneaux répartis dans la plage, dans le fuseau `tz` (3 par jour
+  `shared/cm-core/apps/clip/jobs/clip.ts`, portés en Python) : `per_day` créneaux répartis dans la plage, dans le fuseau `tz` (3 par jour
   de 9 h à 21 h : 11 h 07, 15 h 07, 19 h 07) ; « déjà prévu » = les cibles de clips (référence `proto-cut/…`, tous
   projets, en attente ou en ligne) des comptes choisis, lues par `publications.clip_slots` ; les autres publications ne
   comptent pas ; un créneau est pris s'il y a une cible de clip à moins de la moitié de l'écart entre créneaux ; un jour
@@ -545,7 +545,7 @@ YouTube (vues, courbe d'audience, idées) est gardée.
 
 Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets et, pour un admin de CM, Réglages,
 choisis par `?onglet=`), page d'un projet `/clip/<id>` et studio, mêmes actions que le site, mêmes droits et limites
-(`shared/cm-core/clip-access.ts`). Les notifications et les liens `/clip-maker[/<id>]` ou
+(`shared/cm-core/apps/clip/jobs/clip-access.ts`). Les notifications et les liens `/clip-maker[/<id>]` ou
 `/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
 l'app dans `shared/cm-core/clip*.ts`.
 

@@ -7,12 +7,12 @@ import { Icon, Msg, Skeleton, type IconName } from '../components/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
 import { useDesktop } from '../hooks'
-import { isAdminSettings } from '../core/clip-access.ts'
-import type { TwitchStorage } from '../core/clip-twitch.ts'
+import { isAdminSettings } from '../core/apps/clip/jobs/clip-access.ts'
+import type { TwitchStorage } from '../core/apps/clip/jobs/clip-twitch.ts'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, alertsTitle, parseSettingsSection, sectionState, settingsAlerts,
   type SettingsAlert, type SettingsFacts, type SettingsSection,
-} from '../core/clip-settings.ts'
+} from '../core/apps/clip/jobs/clip-settings.ts'
 import * as api from './api'
 import type { Costs, Settings, Status } from './api'
 import { CLIP_ROOT, joinPhrases, type Notice, type SaveSettings, type SectionProps } from './home-parts'

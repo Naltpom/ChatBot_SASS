@@ -5,7 +5,7 @@ import {
   versionLabel,
   type TrialComparison, type TrialStats, type TrialVersion,
 } from './trial-compare.ts'
-import type { Fmt } from './stats.ts'
+import type { Fmt } from '../../../socle/stats.ts'
 
 const num: Fmt = n => (n == null ? '—' : new Intl.NumberFormat('fr-FR').format(n).replaceAll('\u202f', ' '))
 

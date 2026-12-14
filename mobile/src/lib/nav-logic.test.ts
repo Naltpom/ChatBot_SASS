@@ -6,7 +6,7 @@ import {
   launcherTileA11y, launchHome, launchNeutral, meItems, notifMove, openedForUser, openHref, openingTarget, opensInTab, reachableTabs, SCOPED_TABS, TAB_NAMES,
   tabA11y, tabBackTitle, TAB_TITLES, tabUnder, type Phrase,
 } from './nav-logic.ts'
-import { APPS, DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
+import { APPS, DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/socle/apps.ts'
 import APPS_EN from '../i18n/en/apps.ts'
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {

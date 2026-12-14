@@ -1,6 +1,6 @@
 // Administration → MCP utilisateur dans l'app : « MCP disponible » d'une personne, réglage MCP d'une ligne de sa fiche
 // (sous le réglage App), « MCP par défaut » d'une fonctionnalité et interrupteur global du MCP. Contrat :
-// docs/CM_MCP_UTILISATEUR.md ; règles : core/mcp-access.ts et mcp-logic.ts.
+// docs/CM_MCP_UTILISATEUR.md ; règles : core/socle/mcp-access.ts et mcp-logic.ts.
 import { useState } from 'react'
 import { View } from 'react-native'
 import { getMcpGlobal, setFeatureDefault, setMcpGlobal, setUserMcp, type AdminFeature, type AdminProfile } from '../../lib/api-admin'
@@ -11,8 +11,8 @@ import { space, useTheme } from '../../ui/theme'
 import {
   MCP_DEFAULT_LABEL, MCP_NOTE_MAX, mcpChoiceOf, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, mcpGlobalNote, mcpLocked,
   mcpSourceText, type McpDefaultChoice, type McpFeatureState,
-} from '../../core/mcp-access.ts'
-import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
+} from '../../core/socle/mcp-access.ts'
+import { overrideValue, type OverrideChoice } from '../../core/socle/network-admin.ts'
 import { mcpAccessStateText, mcpGlobalStateText, mcpNoteChanged } from './mcp-logic'
 import { CompactChoice, SwitchRow, dayTime, hairline, useAdminData, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'

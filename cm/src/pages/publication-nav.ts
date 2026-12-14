@@ -1,6 +1,6 @@
 // Passage d'une fiche Publication du planning à la publication précédente ou suivante : liste figée à l'ouverture,
 // flèches, touches ← → et glisser.
-import { listPosition, type SwipeDirection } from '../core/planning-nav.ts'
+import { listPosition, type SwipeDirection } from '../core/apps/content/planning/planning-nav.ts'
 
 /** Place de la fiche dans la liste affichée derrière elle ; `prev` / `next` absents au bord de la liste. */
 export interface SheetNav { index: number; total: number; prev: (() => void) | null; next: (() => void) | null }

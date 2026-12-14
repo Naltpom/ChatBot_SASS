@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   confirmationOf, fetchedKind, mediaPreview, planningActions, refreshAction, resultMessage, runSteps, shownMetrics, stepsOf,
   subjectFromItems, withPost, type ActionTarget, type Translate,
-} from './planning-actions.ts'
+} from '../../../socle/planning-actions.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const editor = { canEdit: true }

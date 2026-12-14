@@ -30,7 +30,7 @@ import { loadFonts } from '../ui/fonts'
 import { takeResume } from '../lib/app-icon'
 import { useExplored } from '../lib/explore'
 import { useNoAccount } from '../features/steps'
-import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { LegalBanner } from '../features/LegalBanner'
@@ -75,7 +75,7 @@ function Gate() {
   const storeUpdate = useStoreUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
   // Drive à relier : écran « Connecter votre Google Drive » une fois par jour au plus, seulement pour un tiroir qui a
-  // déjà un Drive et des comptes à moi (règle commune avec le site : src/core/spaces.ts).
+  // déjà un Drive et des comptes à moi (règle commune avec le site : src/core/socle/spaces.ts).
   const storageState = driveAlert(myDrawer(spaces))
   // Sans aucun compte (« Explorer d'abord ») : rien à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()

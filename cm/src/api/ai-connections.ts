@@ -3,7 +3,7 @@
 import { ApiError, call, callPage, type Page } from '../api'
 import {
   aiConnectionPath, aiConnectionsPath, aiJournalPath, type AiConnections, type AiJournalEntry,
-} from '../core/mcp-access.ts'
+} from '../core/socle/mcp-access.ts'
 
 /** null : 404, la rubrique n'existe pas pour cette personne. */
 export async function getAiConnections(): Promise<AiConnections | null> {

@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Brick, Catalog, Definition, Rule, Run, Step } from '../../core/chain.ts'
-import type { Translate } from '../../core/planning-actions.ts'
+import type { Brick, Catalog, Definition, Rule, Run, Step } from '../../core/apps/chain/rules/chain.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
 import {
   appendRuns, dataText, JOURNAL_LOGIC_TEXTS, nextBefore, ruleEditHref, ruleIdOf, runView, sortSteps, statusText,
   stepView, stepViews, versionViews,

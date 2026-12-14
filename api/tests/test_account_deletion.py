@@ -391,7 +391,7 @@ async def test_english_client_gets_english_messages_with_the_same_codes(db_app, 
 
 
 def test_server_delays_match_the_shared_rules():
-    src = (ROOT / "shared/cm-core/account-deletion.ts").read_text()
+    src = (ROOT / "shared/cm-core/apps/espace/settings/account-deletion.ts").read_text()
     shared = {name: int(re.search(rf"export const {name} = (\d+)", src).group(1))
               for name in ("DELETION_DAYS", "REAUTH_MINUTES")}
     assert shared == {"DELETION_DAYS": account_deletion.DELETION_DAYS,

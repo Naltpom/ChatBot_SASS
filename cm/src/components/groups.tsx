@@ -27,7 +27,7 @@ import { connectChoices } from '../accounts-logic'
 import { GroupAvatar } from './GroupAvatar'
 import {
   avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_AVATAR_TYPES, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
-} from '../core/groups.ts'
+} from '../core/socle/groups.ts'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }
@@ -339,7 +339,7 @@ export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { grou
   const members = cur ? cur.accounts : picked.map(k => { const r = fromKey(k); return { platform: r.platform, id: r.account_id } })
   const preview = { name: name || '?', color, accounts: members, avatar_url: photo.kind === 'reset' ? null : cur?.avatar_url ?? null }
   // Photo propre au groupe (envoyée) : on peut revenir à celle du premier compte, que le serveur reprend par défaut.
-  // Une copie de la photo du compte faite par le serveur n'en est pas une (core/groups.ts, hasOwnGroupPhoto).
+  // Une copie de la photo du compte faite par le serveur n'en est pas une (core/socle/groups.ts, hasOwnGroupPhoto).
   const hasOwnPhoto = photo.kind === 'file' || (photo.kind === 'keep' && hasOwnGroupPhoto(cur))
 
   const save = async (e: FormEvent) => {

@@ -5,25 +5,25 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import {
   DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STEPS, STYLE_LABEL, THEMES, ago, licenseLabel, modelOption, originLabel,
-} from '../../core/clip.ts'
+} from '../../core/apps/clip/jobs/clip.ts'
 import {
   AI_PICKED, AI_PICKED_FIELDS, AI_SETTING_LABEL, AUTO_PROBLEM, DEFAULT_AUTO_PREFS, DEFAULT_FILTERS, NO_KEY, PUBLICATION_PILL, REGION_LABEL,
   REVIEW_PROBLEM_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, aiSettingRows, autoScheduleLine, autoScheduleProblems, costRows,
   platformTexts, publicationLine, publicationParts, publicationPill, reviewBadge, reviewProblems, scheduleHint, seriesProblems,
-} from '../../core/clip-jobs.ts'
-import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
-import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
-import { FRAME_PANEL_TEXT, framePanel } from '../../core/clip-frame-plan.ts'
+} from '../../core/apps/clip/jobs/clip-jobs.ts'
+import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/apps/clip/editor/clip-compose.ts'
+import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/apps/clip/editor/clip-editor.ts'
+import { FRAME_PANEL_TEXT, framePanel } from '../../core/apps/clip/editor/clip-frame-plan.ts'
 import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
-} from '../../core/clip-derush.ts'
-import { GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
-import { TWITCH_ERROR_LABEL, twitchStatusView } from '../../core/twitch.ts'
+} from '../../core/apps/clip/editor/clip-derush.ts'
+import { GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/apps/clip/jobs/clip-access.ts'
+import { TWITCH_ERROR_LABEL, twitchStatusView } from '../../core/socle/twitch.ts'
 import {
   CLIP_TWITCH_ERROR_LABEL, TWITCH_CLIPS_FULL, TWITCH_PERIODS, TWITCH_TYPE_LABEL, accountCopiesLine, checkPassage, copyView, expiryLine, launchTitle,
   TWITCH_FETCH_ADMIN_ONLY, refusedLine, storageLine, videoUsable, type TwitchClip, type TwitchCopyState, type TwitchVideo,
-} from '../../core/clip-twitch.ts'
-import type { Clip, ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
+} from '../../core/apps/clip/jobs/clip-twitch.ts'
+import type { Clip, ClipPublication, ClipQuota, Cut, Layer } from '../../core/apps/clip/jobs/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()

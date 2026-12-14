@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MCP_ACCESS_TEXTS, type AiConnections } from '../../core/mcp-access.ts'
-import { AI_SETTINGS_TAB_LABEL } from '../../core/ai-settings.ts'
+import { MCP_ACCESS_TEXTS, type AiConnections } from '../../core/socle/mcp-access.ts'
+import { AI_SETTINGS_TAB_LABEL } from '../../core/apps/espace/settings/ai-settings.ts'
 import {
   connectorTexts, inSummary, journalError, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, withoutConnection,
 } from './ai-connections-logic.ts'

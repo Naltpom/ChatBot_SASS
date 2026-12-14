@@ -1,7 +1,7 @@
 // Stats, dans l'ordre de lecture : un résumé en une phrase et 3 chiffres (vues comparées à la période d'avant), les
 // alertes, « À retenir », l'audience (courbe), ce qui marche (vidéos, réseaux, meilleurs moments), la fiabilité des
 // publications, puis le détail par groupe (dès 2 groupes) ou par compte. Calculs et ordre communs avec le site
-// (core/stats.ts, copie de shared/cm-core) ; recherche et tri des comptes et groupes par l'API.
+// (core/socle/stats.ts, copie de shared/cm-core) ; recherche et tri des comptes et groupes par l'API.
 import { useRouter } from 'expo-router'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -27,7 +27,7 @@ import { isOAuth, isPlatform } from '../../lib/platforms'
 import {
   BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, splitIdle, splitPeriods, sumGained,
   trend, trendText, type Insight, type Tr,
-} from '../../core/stats.ts'
+} from '../../core/socle/stats.ts'
 
 /** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
 const byForm = (p: string) => isPlatform(p) && !isOAuth(p)

@@ -4,7 +4,7 @@ import {
   EMPTY_COMPOSITION, addLayer, boxPx, candidateLayer, cropXAt, deltaFrac, movedSrc, parseSeconds, patchLayer, placedDst,
   relNow, removeLayer, resultTarget, shiftLayer, targetAt, toFrac,
 } from './gesture-logic.ts'
-import type { Composition, Layer } from '../../../core/clip.ts'
+import type { Composition, Layer } from '../../../core/apps/clip/jobs/clip.ts'
 
 const layer = (o: Partial<Layer> = {}): Layer => ({
   id: 'l1', name: 'Calque 1', src: { x: 0.2, y: 0.2, w: 0.2, h: 0.4 }, dst: { x: 0, y: 0, w: 1, h: 0.5 }, shape: 'round',

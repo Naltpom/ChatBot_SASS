@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   deleteRule, getChainCatalog, getRule, getRuleVersions, getRuns, reactivateRule, setRuleEnabled,
 } from '../../api/chain'
-import { RUNS_PAGE, ruleSentences, type Catalog, type Rule, type RuleVersion } from '../../core/chain.ts'
+import { RUNS_PAGE, ruleSentences, type Catalog, type Rule, type RuleVersion } from '../../core/apps/chain/rules/chain.ts'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'

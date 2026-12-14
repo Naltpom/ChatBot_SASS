@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : stockage Chapote (textes de
-// shared/cm-core/storage.ts, STORAGE_TEXTS, puis interface du site : Réglages → Stockage, bandeau, dépôt refusé).
+// shared/cm-core/socle/storage.ts, STORAGE_TEXTS, puis interface du site : Réglages → Stockage, bandeau, dépôt refusé).
 const EN: Record<string, string> = {
   'Pendant la bêta, le stockage est sans limite pour tout ce que vous programmez.': 'During the beta, storage is unlimited for everything you schedule.',
   '{used} utilisés': '{used} used',

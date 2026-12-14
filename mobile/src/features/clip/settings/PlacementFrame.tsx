@@ -2,7 +2,7 @@
 // Shorts. Les curseurs suivent le doigt ; la valeur part au relâché, et son retour (`note`) s'affiche sous les curseurs.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Text, View, type TextStyle } from 'react-native'
-import { SAFE_ZONES, captionHits, type Platform9x16 } from '../../../core/clip.ts'
+import { SAFE_ZONES, captionHits, type Platform9x16 } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Row, Txt } from '../../../ui/kit'

@@ -21,7 +21,7 @@ import { showDialog } from '../../ui/dialog'
 import { Avatar, Button, Card, Chip, Empty, Field, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { GroupAvatar, GroupAvatarOf } from '../../ui/GroupAvatar'
-import { canLeaveAll, sharedGroupDescription } from '../../core/groups.ts'
+import { canLeaveAll, sharedGroupDescription } from '../../core/socle/groups.ts'
 
 const VIEW_LABEL: Record<Vue, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null

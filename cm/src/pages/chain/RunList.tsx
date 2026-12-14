@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Catalog, Run } from '../../core/chain.ts'
+import type { Catalog, Run } from '../../core/apps/chain/rules/chain.ts'
 import { Empty } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { t } from '../../i18n'

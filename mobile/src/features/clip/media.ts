@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { API_URL, authHeaders, onSessionChange, sessionCookie, sessionExpiresAt } from '../../lib/http'
 import { changeListeners } from '../../lib/session-events'
-import { CLIP_BASE } from '../../core/clip.ts'
+import { CLIP_BASE } from '../../core/apps/clip/jobs/clip.ts'
 import { getStatus } from './api'
 
 const reloads = changeListeners()

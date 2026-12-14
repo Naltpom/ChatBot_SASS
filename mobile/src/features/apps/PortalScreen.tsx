@@ -8,7 +8,7 @@ import { APP_HINT, AppTile, openApp } from './Launcher'
 import { t } from '../../lib/i18n'
 import { H1, Icon, Row, Screen, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { APPS, launcherApps, launcherNewApps, launcherSeenAfterPortal, type AppId, type AppsOpen } from '../../core/apps.ts'
+import { APPS, launcherApps, launcherNewApps, launcherSeenAfterPortal, type AppId, type AppsOpen } from '../../core/socle/apps.ts'
 
 export default function Portal() {
   const router = useRouter()

@@ -36,7 +36,7 @@ import { FEATURES } from '../../lib/features'
 import { assistantAvailable } from '../../lib/assistant'
 import { appBar } from '../../lib/nav-logic'
 import { useAppsOpening } from '../apps/prefs'
-import { launcherCurrentApp } from '../../core/apps.ts'
+import { launcherCurrentApp } from '../../core/socle/apps.ts'
 
 const STATUS_KEY = 'planning-status'
 const RowGap = () => <View style={{ height: space.sm }} />

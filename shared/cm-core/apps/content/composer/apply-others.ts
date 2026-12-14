@@ -1,8 +1,8 @@
 // « Appliquer aussi aux autres plateformes » d'une modification de cible (PATCH /api/cm/targets/{id} avec `others`) :
 // cibles du même post proposées, et résumé de ce que l'API a reporté. L'API traduit elle-même le texte, le titre,
 // l'instant de la miniature et l'heure dans le champ de chaque plateforme (api/src/routers/cm_targets.py `_other_edits`).
-import { listNames, rank, type Translate } from './planning-actions.ts'
-import { isPlatform, platformDef } from './platforms.ts'
+import { listNames, rank, type Translate } from '../../../socle/planning-actions.ts'
+import { isPlatform, platformDef } from '../../../socle/platforms.ts'
 
 export const GONE = 'Déjà partie : elle ne se modifie plus.'
 

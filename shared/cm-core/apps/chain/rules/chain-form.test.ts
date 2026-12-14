@@ -6,7 +6,7 @@ import {
   isVariable, newBlock,
   paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, templatedOrigin, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
-import type { Translate } from './planning-actions.ts'
+import type { Translate } from '../../../socle/planning-actions.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const CHOICES: Catalog['choices'] = { accounts: [{ value: 12, label: '@ghosthands.music' }, { value: 13, label: '@kiwi' }] }

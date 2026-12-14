@@ -2,7 +2,7 @@
 // (empilées, elles le repoussaient trois écrans plus bas). Même règle que le site (cm/src/components/StartChecklist.tsx).
 // Priorité : connecter un compte (écran vide du Planning) > stockage plein ou Drive à relier > clé d'accès > Bien démarrer.
 import { useSession } from '../lib/session'
-import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
 import { ProtectCard, useProtect } from './ProtectCard'
 import { StartChecklist } from './StartChecklist'
 import { StorageBanner } from './storage/parts'

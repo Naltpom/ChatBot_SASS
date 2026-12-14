@@ -4,7 +4,7 @@
 import {
   THREADS_KIND_PROBLEM_TEXT, THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
   THREADS_POLL_CHOICE_COUNTER, threadsKindProblems, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsKindOptions, type ThreadsTextKind,
-} from '../../core/threads-kinds.ts'
+} from '../../core/apps/content/composer/threads-kinds.ts'
 import type { PostKind } from '../../lib/api'
 import type { Opts, ThreadsOpts } from '../../lib/platforms.ts'
 

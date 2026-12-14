@@ -2,7 +2,7 @@
 // technique, app (null : outil commun), niveau et libellé court en français, traduit par t() côté site.
 // Instantané du registre de l'API (`TOOLS` de api/src/services/cm_user_mcp.py) : api/tests/test_cm_user_mcp_tools_list.py
 // le compare au registre et échoue si un outil manque ici, n'existe plus ou a changé d'app ou de niveau.
-import { MCP_TOOL_APPS, type McpLevel, type McpToolApp } from './mcp-access.ts'
+import { MCP_TOOL_APPS, type McpLevel, type McpToolApp } from '../../../socle/mcp-access.ts'
 
 /** Page publique du site qui présente le connecteur et ces outils. */
 export const MCP_CONNECTOR_PAGE = '/connecteur-mcp'

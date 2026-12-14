@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Podcasts (features/podcasts/, plateforme Podcast des registres lib/platforms.ts et lib/platforms-ui.tsx) : textes
 // des écrans, et ceux passés à t() par variable, contrôlés par
-// features/podcasts/i18n.test.ts : libellés, problèmes et étapes d'inscription de core/podcast.ts, refus de
+// features/podcasts/i18n.test.ts : libellés, problèmes et étapes d'inscription de core/apps/content/composer/podcast.ts, refus de
 // features/podcasts/logic.ts, textes de la fiche du compte d'une émission (connexion, écoutes) et de la nature « Son »
 // de Nouvelle publication.
 const EN: Record<string, string> = {

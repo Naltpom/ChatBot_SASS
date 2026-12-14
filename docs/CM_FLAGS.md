@@ -284,7 +284,7 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
     portée que les mots-clés) ; archivage.
   - Section « Proposées » avec Valider et Refuser.
   - Réglage « Classer à partir du » par compte et par défaut (tout l'historique, ou une date).
-- Logique pure partagée dans `shared/cm-core/flags.ts` (+ tests) : mode le plus strict, repli des libellés, texte d'une puce,
+- Logique pure partagée dans `shared/cm-core/socle/flags.ts` (+ tests) : mode le plus strict, repli des libellés, texte d'une puce,
   correspondance touche → étiquette. Recopiée par `node shared/sync.mjs`.
 - Traductions anglaises (`cm/src/i18n/en/…`), `npm run i18n:check`.
 - App mobile : rien au lot 1 (champ `flags` optionnel ignoré) ; consignes pour la conversation de l'app quand on voudra

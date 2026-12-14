@@ -4,7 +4,7 @@
 // (groupPhotos).
 import { useState } from 'react'
 import type { GroupColor, Platform } from '../api'
-import { groupInitials, groupPhotos } from '../core/groups.ts'
+import { groupInitials, groupPhotos } from '../core/socle/groups.ts'
 import { useSession } from '../session'
 
 export interface GroupLook {

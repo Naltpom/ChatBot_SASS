@@ -1,9 +1,9 @@
 // Pilotage de l'aperçu 9:16 du studio, sans interface : messages échangés avec la page de la WebView (page.ts), choix
 // du moteur d'aperçu, place de la vidéo et textes posés par-dessus.
-import { captionAt, type Box, type Clip, type FramePlan, type Style, type Word } from '../../../core/clip.ts'
-import { cropBox } from '../../../core/clip-compose.ts'
-import { planCropBox, validPlan } from '../../../core/clip-frame-plan.ts'
-import { HOOK_SECONDS, LOCKED, captionGroupSize } from '../../../core/clip-editor.ts'
+import { captionAt, type Box, type Clip, type FramePlan, type Style, type Word } from '../../../core/apps/clip/jobs/clip.ts'
+import { cropBox } from '../../../core/apps/clip/editor/clip-compose.ts'
+import { planCropBox, validPlan } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
+import { HOOK_SECONDS, LOCKED, captionGroupSize } from '../../../core/apps/clip/editor/clip-editor.ts'
 import type { Placement, PreviewFrame, PreviewMode } from '../contracts'
 
 /** Messages envoyés à la page. `src` : adresse relative au domaine de l'API (base de la page). `plan` : plan de cadrage

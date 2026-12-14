@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_SERIES_PREFS, notBefore, type SeriesPrefs } from '../../../core/clip-jobs.ts'
+import { DEFAULT_SERIES_PREFS, notBefore, type SeriesPrefs } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import type { Opts } from '../../../lib/platforms'
 import {
   accountName, accountsLabel, networkProblems, plannedBy, sendOrCancel, seriesRows, targetsFor, videoAccounts, type SeriesPlan,

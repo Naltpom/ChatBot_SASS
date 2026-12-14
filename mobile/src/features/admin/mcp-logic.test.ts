@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mcpAccessStateText, mcpGlobalStateText, mcpNoteChanged } from './mcp-logic.ts'
-import { adminFeaturePath, adminUserFeaturePath } from '../../core/mcp-access.ts'
+import { adminFeaturePath, adminUserFeaturePath } from '../../core/socle/mcp-access.ts'
 
 test('interrupteur global : jamais réglé = coupé, sinon état et date', () => {
   assert.deepEqual(mcpGlobalStateText({ enabled: false, updated_at: null }), { text: 'Jamais allumé : coupé', date: null })

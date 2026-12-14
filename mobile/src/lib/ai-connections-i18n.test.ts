@@ -1,12 +1,12 @@
 // Traductions de Réglages → IA & MCP passées à t() par variable (`npm run i18n:check` ne les voit pas) : textes
-// de features/ai-connections/logic.ts et onglets de core/ai-settings.ts ; les textes communs de core/mcp-access.ts sont
+// de features/ai-connections/logic.ts et onglets de core/apps/espace/settings/ai-settings.ts ; les textes communs de core/socle/mcp-access.ts sont
 // vérifiés par mcp-access-i18n.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { journalDetails, revokedText } from '../features/ai-connections/logic.ts'
-import { AI_SETTINGS_TAB_LABEL } from '../core/ai-settings.ts'
+import { AI_SETTINGS_TAB_LABEL } from '../core/apps/espace/settings/ai-settings.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../i18n/en/', import.meta.url).pathname

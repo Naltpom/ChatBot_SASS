@@ -3,8 +3,8 @@
 // d'un compte à mot de passe, une connexion de moins de REAUTH_MINUTES minutes pour un compte Google ou Apple.
 // L'e-mail à PRIVACY_EMAIL n'est qu'un repli quand le serveur ne répond pas ou ne connaît pas la route.
 
-import type { Translate } from './planning-actions.ts'
-import { passwordSection } from './sso.ts'
+import type { Translate } from '../../../socle/planning-actions.ts'
+import { passwordSection } from '../../../socle/sso.ts'
 
 export const DELETION_DAYS = 7
 

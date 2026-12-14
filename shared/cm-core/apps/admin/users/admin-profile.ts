@@ -1,6 +1,6 @@
 // Administration → fiche d'une personne : onglets, chiffres des résumés et grille des règles personnelles, communs au
 // site et à l'app. Données de GET /api/cm/admin/users/{id} (apps) et de GET …/platforms (réseaux). Sans interface.
-import { isNetworkFeatureKey, networkQuotaKey, sortAdminNetworks, type AdminNetwork } from './network-admin.ts'
+import { isNetworkFeatureKey, networkQuotaKey, sortAdminNetworks, type AdminNetwork } from '../../../socle/network-admin.ts'
 
 export const PROFILE_TABS = ['apps', 'reseaux', 'quotas', 'stockage'] as const
 export type ProfileTab = typeof PROFILE_TABS[number]

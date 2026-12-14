@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MCP_TOOL_APPS } from './mcp-access.ts'
+import { MCP_TOOL_APPS } from '../../../socle/mcp-access.ts'
 import { MCP_TOOLS, MCP_TOOLS_TEXTS, mcpToolSections, mcpToolsOf } from './mcp-tools.ts'
 
 test('instantané : noms uniques, préfixe de l’app, niveau connu, libellé court', () => {

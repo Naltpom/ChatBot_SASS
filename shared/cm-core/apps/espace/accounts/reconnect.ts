@@ -15,8 +15,8 @@
 //
 // Comptes écartés dès le départ, avec une explication : ceux que je ne peux pas reconnecter (seul leur propriétaire
 // le peut : can_reconnect faux) et ceux qui sont déjà à jour.
-import { PLATFORM_IDS as PLATFORMS } from './platforms.ts'
-import type { Platform } from './types.ts'
+import { PLATFORM_IDS as PLATFORMS } from '../../../socle/platforms.ts'
+import type { Platform } from '../../../socle/types.ts'
 
 export const RECONNECT_KEY = 'cm.comptes.reconnect'
 export const RECONNECT_TTL = 2 * 3600_000

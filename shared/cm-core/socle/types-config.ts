@@ -38,6 +38,6 @@ export interface Config {
     /** Essais Instagram sans limite (Administration → Utilisateurs) : pas de plafond de versions d'essai. */
     ig_trials_unlimited?: boolean
   }
-  /** Apps du lanceur ouvertes à la personne ; absent : la maison seule (core/apps.ts). */
+  /** Apps du lanceur ouvertes à la personne ; absent : la maison seule (core/socle/apps.ts). */
   apps?: AppsConfig
 }

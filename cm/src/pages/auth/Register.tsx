@@ -21,7 +21,7 @@ import { demoChoiceText, readDemoChoice } from '../../landing/Demo'
 import { t } from '../../i18n'
 import '../../launch.css'
 import { track } from '../../analytics'
-import { turnstileSiteKey } from '../../core/sso.ts'
+import { turnstileSiteKey } from '../../core/socle/sso.ts'
 import { browserLocale, needsConfigReload, needsWidgetReset, pageContext, readyToSend, signupGuard, signupRefusal } from './register-logic'
 import { useTurnstile } from './turnstile'
 

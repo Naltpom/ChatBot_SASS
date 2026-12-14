@@ -1,9 +1,9 @@
 // Page publique /connecteur-mcp, sans React (testée : mcp-connector-logic.test.ts) : un guide par assistant, fait des
-// liens et des textes de core/mcp-access.ts et de ceux de Réglages → IA & MCP, et les points de sécurité. Adresse de
+// liens et des textes de core/socle/mcp-access.ts et de ceux de Réglages → IA & MCP, et les points de sécurité. Adresse de
 // production en dur : la page est pré-rendue au build, sans `window`, et elle décrit le connecteur public.
 import {
   OTHER_ASSISTANTS, claudeCodeCommand, claudeConnectorLink, cursorInstallLink, mcpConnectorUrl, vscodeInstallLink,
-} from '../core/mcp-access.ts'
+} from '../core/socle/mcp-access.ts'
 
 export const CM_SITE = 'https://cm.chapote.fr'
 export const CONNECTOR_URL = mcpConnectorUrl(CM_SITE)
@@ -20,7 +20,7 @@ export interface AssistantGuide {
 const INSTALL = 'Installer dans {app}'
 const INSTALL_NOTE = 'S’ouvre dans l’application installée sur cet ordinateur.'
 
-/** Claude, Claude Code, VS Code, Cursor, puis les assistants à brancher à la main (core/mcp-access.ts). */
+/** Claude, Claude Code, VS Code, Cursor, puis les assistants à brancher à la main (core/socle/mcp-access.ts). */
 export function assistantGuides(url: string = CONNECTOR_URL): AssistantGuide[] {
   return [
     { id: 'claude', name: 'Claude', command: null,

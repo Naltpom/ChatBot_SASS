@@ -1,6 +1,6 @@
 // Montage du clip par l'IA, avec une consigne facultative ; la composition reçue remplace la mise en page en cours.
 import { useState } from 'react'
-import { IDEAS } from '../../../core/clip-editor.ts'
+import { IDEAS } from '../../../core/apps/clip/editor/clip-editor.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Button, Chip, Field, Msg, Row, Sheet, Txt } from '../../../ui/kit'

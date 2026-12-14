@@ -2,8 +2,8 @@
 // plateforme (lignes, texte modifiable, lien, textes à copier) est dans son entrée du registre (lib/platforms.ts, sheet).
 import type { CalendarItem, Post, Target } from '../../lib/api'
 import { appPlatform, platformDef, PLATFORM_IDS, publishedLinkOf, type TextKey } from '../../lib/platforms.ts'
-import { mediaPreview } from '../../core/planning-actions.ts'
-import { isThreadsTextKind, type ThreadsTextKind } from '../../core/threads-kinds.ts'
+import { mediaPreview } from '../../core/socle/planning-actions.ts'
+import { isThreadsTextKind, type ThreadsTextKind } from '../../core/apps/content/composer/threads-kinds.ts'
 import type { TargetItem } from './calendar'
 
 export { FACEBOOK_FORMAT } from '../../lib/platforms.ts'

@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   createRuleHook, deleteRuleHook, getRuleHook, getRuleHookCalls, rotateRuleHook, updateRuleHook,
 } from '../../api/chain'
-import type { Catalog, Rule } from '../../core/chain.ts'
-import { hookVariables } from '../../core/chain-form.ts'
-import type { Hook, HookCall, HookMode } from '../../core/chain-hooks.ts'
+import type { Catalog, Rule } from '../../core/apps/chain/rules/chain.ts'
+import { hookVariables } from '../../core/apps/chain/rules/chain-form.ts'
+import type { Hook, HookCall, HookMode } from '../../core/apps/chain/rules/chain-hooks.ts'
 import { confirmDialog } from '../../components/confirm'
 import { SENSITIVE_ATTRS } from '../../analytics'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'

@@ -5,10 +5,10 @@
 // premier plan.
 import { useCallback, useEffect, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
-import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../../core/networks.ts'
+import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../../core/socle/networks.ts'
 import {
   isTwitchAuthorizeUrl, twitchErrorLabel, twitchName, twitchNeedsReconnect, twitchStatusView, type TwitchAccount, type TwitchAccounts,
-} from '../../core/twitch.ts'
+} from '../../core/socle/twitch.ts'
 import { openAuthorize } from '../../lib/api'
 import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../../lib/api-twitch'
 import { t } from '../../lib/i18n'

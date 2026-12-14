@@ -1,4 +1,4 @@
-// Champs d'un bloc générés par le schéma de sa brique (core/chain-form.ts) et carte d'un bloc. Un type inconnu du
+// Champs d'un bloc générés par le schéma de sa brique (core/apps/chain/rules/chain-form.ts) et carte d'un bloc. Un type inconnu du
 // formulaire commun arrive ici en champ JSON.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
@@ -6,12 +6,12 @@ import { t } from '../../../lib/i18n'
 import { Button, Card, Chip, Field as Input, IconButton, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Pill, SwitchRow } from '../../admin/ui'
-import { blockSentence, isToFill, type Block, type BrickKind, type Catalog, type Definition } from '../../../core/chain.ts'
+import { blockSentence, isToFill, type Block, type BrickKind, type Catalog, type Definition } from '../../../core/apps/chain/rules/chain.ts'
 import {
   DURATION_UNITS, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, jsonText, parseJson, splitDuration,
   type Field, type FieldError, type Path, type Variable,
-} from '../../../core/chain-form.ts'
-import { numberInput, pathKey, withVariable } from '../../../core/chain-editor.ts'
+} from '../../../core/apps/chain/rules/chain-form.ts'
+import { numberInput, pathKey, withVariable } from '../../../core/apps/chain/rules/chain-editor.ts'
 import { dateInput, dateText, listInput, listText, toggleChoice } from './editor-logic.ts'
 
 export interface EditorApi {

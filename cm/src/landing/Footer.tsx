@@ -2,7 +2,7 @@
 // (registre platform-legal).
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
-import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
+import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { legalPath, PLATFORM_LEGAL } from '../legal/platform-legal'
 import { sectionPath } from '../guides/guides'
 import { getLang, t } from '../i18n/index.ts'

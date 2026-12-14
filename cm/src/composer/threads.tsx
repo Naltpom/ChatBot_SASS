@@ -3,8 +3,8 @@
 // Pas de texte propre au compte pour le sondage, le texte long et le fil.
 import { fmtDuration, fmtSize } from '../format'
 import { isWebpFile, KIND_LABEL, linkOk, topicOk } from '../compose-kinds'
-import { threadsLength } from '../core/platforms'
-import { isThreadsTextKind } from '../core/threads-kinds'
+import { threadsLength } from '../core/socle/platforms'
+import { isThreadsTextKind } from '../core/apps/content/composer/threads-kinds'
 import { t } from '../i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 

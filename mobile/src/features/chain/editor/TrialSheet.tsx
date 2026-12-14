@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { trialChainRule } from '../../../lib/chain-api'
 import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Msg, Sheet, Txt } from '../../../ui/kit'
-import { jsonText } from '../../../core/chain-form.ts'
-import type { Rule, Trial } from '../../../core/chain.ts'
+import { jsonText } from '../../../core/apps/chain/rules/chain-form.ts'
+import type { Rule, Trial } from '../../../core/apps/chain/rules/chain.ts'
 
 const currentTrial = (rule: Rule | null) => (rule?.last_trial?.version === rule?.version ? rule?.last_trial ?? null : null)
 
