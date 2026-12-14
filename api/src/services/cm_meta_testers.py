@@ -1,12 +1,3 @@
-"""Connexion Instagram et Threads pendant la phase de test des apps Meta : avis aux admins de cm.
-
-Tant que Meta n'a pas validé l'app, seuls les comptes invités comme testeurs (App Dashboard → Rôles de l'app) et qui
-ont accepté l'invitation peuvent se connecter. Un refus de Meta à la connexion prévient les admins de cm (type
-`meta_tester` : cloche, téléphones, navigateurs), une fois par personne et par plateforme sur 24 h. Quand Meta arrête
-la personne avant que Chapote connaisse son pseudo, elle peut l'envoyer elle-même depuis l'écran d'erreur.
-
-Le nom et l'e-mail de la personne ne partent qu'aux admins de cm. Aucun jeton ni code n'est loggé ni envoyé.
-"""
 from __future__ import annotations
 
 import re
@@ -82,10 +73,6 @@ async def notify_admins(db, platform: str, user, *, error: str, username: Option
 
 
 async def connect_refused(db, platform: str, user, error, *, username: Optional[str] = None) -> HTTPException:
-    """Refus de Meta à l'échange du code (`error` : InstagramError ou MetaError) : avis aux admins (une fois par
-    personne et par plateforme sur 24 h), puis l'erreur à renvoyer. Compte pas testeur : détail
-    `{code: "meta_tester", message, platform, username_known}`, que l'écran d'erreur lit pour montrer la page
-    d'invitation ; sinon l'erreur Meta habituelle."""
     if await notice_limiter.check(f"{platform}:{user.id}"):
         await notify_admins(db, platform, user, error=f"{error.code} : {error.message}".rstrip(" :"),
                             username=username)

@@ -1,17 +1,3 @@
-"""Module YouTube « Chapote Publisher » (Espace client) : chaînes et Shorts.
-
-Même modèle que le module TikTok (models/tiktok.py) : ownership polymorphe
-(organisation XOR espace perso, CHECK), accès toujours scopé par tenant dans
-routers/youtube.py.
-
-- YouTubeAccount : une chaîne YouTube connectée par un tenant (unique par
-  tenant + channel_id). Jetons OAuth Google CHIFFRÉS (Fernet) : ils ne sortent
-  jamais de l'API. Déconnexion = révocation Google + jetons effacés +
-  `revoked_at` (la ligne reste pour l'historique).
-- YouTubePost : une vidéo (Short) envoyée par l'upload « resumable » de
-  l'API YouTube Data v3. Garde le fichier temporaire le temps de l'envoi,
-  puis suit le traitement de YouTube (uploadStatus).
-"""
 from sqlalchemy import (
     BigInteger,
     Boolean,

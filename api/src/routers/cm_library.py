@@ -1,25 +1,3 @@
-"""cm.chapote.fr — bibliothèque : vidéos des dossiers Google Drive partagés avec le robot.
-
-Même authentification et mêmes règles de tenant que routers/cm_posts.py (session ou jeton de la
-routine ; `org_id` absent = espace perso ; ressource d'un autre tenant = 404).
-
-  GET    /api/cm/library/robot             adresse du robot à qui partager les dossiers
-  GET    /api/cm/sources                   dossiers reliés
-  POST   /api/cm/sources                   relier un dossier (lien) -> vérifié et relu tout de suite
-  PATCH  /api/cm/sources/{id}              groupe par défaut, rangement dans « Publié »
-  POST   /api/cm/sources/{id}/scan         relire maintenant
-  DELETE /api/cm/sources/{id}              retirer (publications à venir de ses vidéos annulées)
-  GET    /api/cm/assets                    vidéos (filtre dossier / état / recherche, pagination)
-  GET    /api/cm/assets/{id}
-  PATCH  /api/cm/assets/{id}               titre, légende
-  GET    /api/cm/assets/{id}/thumbnail     miniature (relayée depuis Drive)
-
-  GET    /api/cm/drive/archive         Drive d'archivage de l'espace (connexion drive.file)
-  POST   /api/cm/drive/oauth/start     -> adresse Google ; POST /api/cm/drive/oauth/exchange {code, state}
-  DELETE /api/cm/drive/archive         déconnecter (les fichiers déjà archivés restent dans le Drive)
-
-Publier une vidéo de la bibliothèque : POST /api/cm/posts avec `asset_id` (routers/cm_posts.py).
-"""
 import uuid
 from datetime import timedelta
 from typing import Literal, Optional

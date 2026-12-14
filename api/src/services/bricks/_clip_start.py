@@ -1,21 +1,3 @@
-"""Exécution de `clip.job.start` : un projet Clip Maker lancé depuis un lien, au nom de la personne de la règle.
-
-Contrôles dans l'ordre, le premier qui refuse donne le résultat :
-1. adresse jugée sans réseau (`safe_fetch.check_download_url`) : failed `url_refused:<raison>` ;
-2. projet déjà créé par cette étape (référence `chain/<règle>/<exécution>/<chemin>` dans `job.chain.ref`) : ok avec
-   ce projet, rien de relancé ;
-3. plafonds par personne, sous `pg_advisory_xact_lock` : `CHAIN_JOBS_DAY_MAX` projets automatiques par jour de Paris,
-   `UNREVIEWED_WEEK_MAX` projets sans relecture sur 7 jours glissants (skipped quota), puis `clip_jobs_month` du plan
-   de la personne sur le mois civil de Paris (skipped plan_limit, cm_chain_limits). Une réservation immuable
-   (`clip.job.reserved` dans cm_events, clé `clip_job:<référence>`) est posée et validée dans une session à part : une
-   étape rejouée retrouve la sienne au lieu d'en poser une 2ᵉ ;
-4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : failed `url_refused:<raison>`,
-   réservation retirée ;
-5. `clip.jobs.start` : projet de la personne, bloc `chain` (tiroir de la règle), `options.review` ; une erreur
-   retire la réservation si aucun projet n'a été créé ; sorties `job.id` (empreinte entière), `job.key`, `job.url`,
-   `review` ; objet produit `("clip_job", job.id)`.
-
-L'essai fait les contrôles 1 et 3 en lecture seule : rien n'est réservé ni créé."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

@@ -1,24 +1,3 @@
-"""Boutique de partitions — surface publique (music.chapote.fr) et envoi des partitions.
-
-Le site music.chapote.fr (conteneur `music`) appelle ces routes sur la MÊME
-origine : son nginx relaie /api/music/* vers l'API. Aucun compte acheteur.
-
-Public :
-- GET  /api/music/rates                  taux BCE du jour (équivalent indicatif)
-- GET  /api/music/catalog                 morceaux en vente (regroupés par morceau)
-- GET  /api/music/pieces/{slug}           un morceau et ses partitions en vente
-- GET  /api/music/sheets/{id}/pages/{n}   aperçu : page 1 nette, pages suivantes floutées
-- GET  /api/music/sheets/{id}/cover.jpg   couverture de la vidéo
-- POST /api/music/quote                   prix calculé par le back (lot, code promo)
-- POST /api/music/checkout                commande + Stripe Checkout (ou gratuite)
-- GET  /api/music/orders/{public_id}      état, liens de téléchargement une fois payée
-- GET  /api/music/download/{order}/{item} le PDF (clé de la commande)
-- POST /api/music/stripe/webhook          webhook Stripe DÉDIÉ (secret propre)
-
-Production (Bearer MUSIC_INGEST_TOKEN) :
-- POST /api/music/ingest                  crée / met à jour une partition (PDF + couverture)
-- GET  /api/music/ingest/state            état d'une partition (en vente ? lien ?)
-"""
 from __future__ import annotations
 
 import hmac
@@ -280,11 +259,6 @@ def _admin_block(user: Optional[User]) -> Optional[str]:
 
 
 async def _admin_ok(db: AsyncSession, user: Optional[User], request: Optional[Request] = None) -> Optional[User]:
-    """Même règle que core.security.require_superadmin (production) : un admin de music n'est admin de la boutique
-    que si son compte a un second facteur ET si la session courante l'a franchi (claim `mfa`). Une session
-    ouverte par un appareil de confiance (« C'est mon appareil », cm.chapote.fr : cookie commun à .chapote.fr)
-    ne suffit pas : le site propose la re-vérification (POST /api/auth/2fa/step-up). Sinon le superadmin est
-    un visiteur comme un autre ici ; le jeton de la production (ingest) ne passe pas par là."""
     from src.services import memberships
     if user is not None:
         await memberships.load(db, user)

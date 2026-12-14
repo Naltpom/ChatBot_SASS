@@ -1,7 +1,3 @@
-"""Auth dashboard : inscription perso/entreprise (+ invitations), login local,
-SSO Google et Apple, auto-login admin en dev, profil (nom, mdp), vérification souple de
-l'email + réinitialisation de mot de passe, appareils connectés (sessions révocables,
-services/auth_sessions.py), suppression du compte (services/account_deletion.py)."""
 import secrets
 from datetime import datetime, timezone
 from typing import Literal, Optional
@@ -133,12 +129,6 @@ async def _check_signup_guard(body: UserRegister, request: Request) -> signup_gu
 
 
 async def _user_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> UserOut:
-    """UserOut avec organisations + role + permissions par bot du user.
-
-    Pose aussi les champs facturation (spec §1.3) :
-    - `is_owner` par org (`org.owner_user_id == user.id`) ;
-    - `owned_org_ids` (orgs possedees, derivees des `is_owner`) ;
-    - `billing_enabled` (calcule serveur, pilote l'affichage front)."""
     out = UserOut.model_validate(user)
     app = app_from_request(request)
     await memberships.load(db, user)
@@ -207,10 +197,6 @@ async def _login(db: AsyncSession, user: User, request: Request, response: Respo
 async def _issue_session(db: AsyncSession, user: User, response: Response,
                          request: Optional[Request] = None, signup: bool = False, *,
                          method: str = "password", trusted_device: Optional[TrustedDevice] = None) -> UserOut:
-    """Connexion réussie : ouvre une session (table user_sessions) dont le JWT vit dans le
-    cookie httpOnly (le token ne quitte JAMAIS le cookie) et renvoie l'UserOut pour hydrater le front.
-    `request` : note le service utilisé (en-tête X-Chapote-App : chapote, music…)
-    et, à l'inscription (`signup`), le service d'inscription du compte."""
     if request is not None:
         await record_app(db, user, app_from_request(request), signup=signup)
         await db.commit()
@@ -315,11 +301,6 @@ class GoogleAuthPayload(SsoSignupExtras):
 @router.post("/google", response_model=UserOut)
 async def google_login(body: GoogleAuthPayload, request: Request, response: Response,
                        db: AsyncSession = Depends(get_db)):
-    """SSO Google (flux ID token). Connecte un compte existant (rapprochement
-    par email) ou en crée un PERSO (sans organisation), comme une inscription
-    perso, avec son relevé anti-fraude depuis le site ou l'app cm (`azp` du jeton, contexte et jeton Turnstile
-    facultatifs, jamais bloquants).
-    Désactivé (401) tant que GOOGLE_CLIENT_ID n'est pas configuré."""
     await _check_auth_rate(request)
     try:
         claims = await verify_google_id_token(body.credential)
@@ -451,12 +432,6 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
 @router.post("/apple", response_model=UserOut)
 async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
                       db: AsyncSession = Depends(get_db)):
-    """« Se connecter avec Apple » (app iOS et site), même suite que Google : session, 2FA, appareil de confiance,
-    marqueur de parcours d'inscription, relevé anti-fraude du compte créé depuis cm. Le compte est retrouvé par le
-    `sub` Apple (apple_identities), seule clé stable : l'adresse peut manquer, changer ou être un relais privé. `sub`
-    inconnu : adresse vérifiée par Apple obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation
-    est échangé tant que l'identité n'a pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un
-    jeton refusé ou déjà utilisé, 409 si une première connexion du même compte est en cours."""
     await _check_auth_rate(request)
     try:
         claims = await verify_apple_id_token(body.id_token, body.nonce)
@@ -524,10 +499,6 @@ async def dev_login(request: Request, response: Response, db: AsyncSession = Dep
 
 @router.post("/logout")
 async def logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    """Déconnexion : révoque la session du cookie (le JWT ne vaut plus, même rejoué) et
-    efface le cookie. Idempotent (aucune session requise) : un client sans cookie reçoit
-    aussi 200. L'appareil de confiance de ce navigateur reste valable (14 jours au plus) ;
-    un ancien jeton sans session (24 h) n'est que retiré du navigateur."""
     await auth_sessions.revoke_current(db, request)
     clear_auth_cookie(response)
     return {"ok": True}
@@ -555,11 +526,6 @@ class DeleteAccountBody(BaseModel):
 @router.delete("/me")
 async def delete_me(request: Request, response: Response, body: Optional[DeleteAccountBody] = None,
                     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """« Supprimer mon compte » (site et app cm) : fermeture tout de suite, purge des données sous 7 jours.
-    `{password}` pour un compte à mot de passe ; Google ou Apple : connexion de moins de 15 minutes, sans corps.
-    Refus, dans cet ordre : 429, 403 `twofa_session_required` (appareil de confiance sans second facteur), 403
-    `reauth_failed`, 403 `reauth_required`, puis 403 `account_admin`, 409 `subscription_active`, 409
-    `organization_has_members`. Contrat : docs/ACCOUNT_DELETION.md."""
     await _check_auth_rate(request)
     await require_verified_session(request, db, user)
     # Revérification avant les refus : qui n'a que le cookie n'apprend rien du compte (admin, abonnement, équipe).
@@ -600,12 +566,6 @@ async def patch_me(body: MePatch, request: Request, user: User = Depends(get_cur
 async def change_password(body: PasswordChange, request: Request,
                           user: User = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
-    """Changement de mot de passe des comptes LOCAUX uniquement : les comptes
-    SSO (Google, Apple) n'ont pas de mot de passe utilisable (secret aléatoire), il
-    n'y a rien à changer ici.
-
-    Déconnecte tous les AUTRES appareils (sessions, téléphones, appareils de confiance) ;
-    celui-ci reste connecté."""
     await _check_auth_rate(request)  # anti-bruteforce du mot de passe actuel
     if user.auth_source == "apple":
         raise HTTPException(status.HTTP_403_FORBIDDEN,
@@ -656,10 +616,6 @@ async def request_email_verification(request: Request,
 
 @router.post("/verify-email/confirm")
 async def confirm_email_verification(body: TokenBody, db: AsyncSession = Depends(get_db)):
-    """Valide le token de confirmation et passe email_verified=True. Idempotent
-    (déjà vérifié -> 200). Le token est lié à l'email courant : rejeté (401) s'il
-    a changé depuis l'émission, et sur un compte fermé (suppression en cours). Mail de
-    bienvenue de chapote.fr, sauf pour un compte inscrit depuis cm (signup_app « cm »)."""
     payload = decode_token(body.token, expected_scope="verify_email")
     user = await db.get(User, int(payload["sub"]))
     if (user is None or user.deletion_requested_at is not None
@@ -718,11 +674,6 @@ async def forgot_password(body: ForgotPasswordBody, request: Request,
 @router.post("/password/reset")
 async def reset_password(body: ResetPasswordBody, request: Request,
                          db: AsyncSession = Depends(get_db)):
-    """Applique un nouveau mot de passe via un token de réinitialisation valide.
-    Le token est lié au hash courant du mot de passe : changer le mot de passe
-    l'invalide (usage unique de fait). Mêmes règles de robustesse qu'à
-    l'inscription. Déconnecte tous les appareils du compte, sauf la session de ce
-    navigateur si elle est à ce compte."""
     await _check_auth_rate(request)
     payload = decode_token(body.token, expected_scope="password_reset")
     user = await db.get(User, int(payload["sub"]))

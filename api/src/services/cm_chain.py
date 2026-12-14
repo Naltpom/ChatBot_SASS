@@ -1,8 +1,3 @@
-"""Chain Maker : accès, catalogue de la personne, règles (automatisations) et leurs versions.
-
-Une règle n'enregistre que des briques ouvertes à la personne : utilisables (`cm_bricks.usable`), droit
-`brick.<clé>` et droit `feature` de la brique. Chaque enregistrement de la définition ajoute une ligne
-`CmChainRuleVersion`. Contrat des briques : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging

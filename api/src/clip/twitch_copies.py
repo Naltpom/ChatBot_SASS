@@ -1,13 +1,3 @@
-"""Copies des streams Twitch de Clip Maker sur le serveur : récupération en arrière-plan, plafond, conservation,
-place libre, effacement à la déconnexion (fichiers et `copies.json` lus par twitch.py).
-
-`fetch_round`, toutes les FETCH_EVERY_S dans chaque worker de l'API, sous un verrou de fichier (un seul tour à la
-fois, tous processus confondus, un téléchargement à la fois) : chaque archive terminée des chaînes dont l'interrupteur
-est allumé (store.twitch_fetch_on) est copiée en 1080p au plus dans `config.TWITCH/<chaîne>/`. Une copie est effacée
-après TWITCH_KEEP_DAYS, ou pour tenir sous TWITCH_MAX_BYTES (la plus ancienne d'abord), jamais pendant qu'un projet en
-file ou en cours la lit ; sous TWITCH_MIN_FREE_BYTES de place libre, rien n'est téléchargé. Chaîne déconnectée : ses
-copies effacées.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -140,10 +130,6 @@ def _forget_old(account_id: int, now: float) -> None:
 
 
 async def plan_round(db: AsyncSession) -> tuple[set[int], list[tuple[int, str]]]:
-    """(ids de toutes les chaînes connectées, archives à copier de la plus ancienne à la plus récente). Une archive à
-    copier est notée `queued` ; celle du stream en cours, une archive déjà effacée par Twitch, une copie effacée (par
-    la conservation ou le plafond) ou trop souvent ratée ne sont pas reprises. Seulement les chaînes d'un admin de
-    CM : un invité garde les clips et les passages."""
     known = set((await db.execute(select(TwitchAccount.id))).scalars().all())
     if not tw.is_enabled():
         return known, []

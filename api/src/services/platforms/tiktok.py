@@ -1,14 +1,3 @@
-"""Adaptateur TikTok.
-
-Code repris tel quel (Phase 2) de cm_service (comptes, options, vidéo, relevé), cm_jobs (envoi, suivi), cm_inbox
-(capacités), routers/tiktok + cm_provisional (révocation), routers/cm (_embed), cm_discussion (limites),
-cm_assistant_drafts (_clean_options) et routers/cm_manual (liens).
-
-Client appelé par attribut de module (`tt.user_info(...)`), jamais importé par nom de fonction (monkeypatch des
-tests : tt.publish_status, tt.revoke, tt._transport…). `tiktok_jobs.launch`, `cm_jobs.MAX_ACTIVE_POSTS` et
-`src.routers.tiktok.post_limiter` sont relus par attribut au moment de l'appel (import paresseux des routeurs et de
-cm_jobs).
-"""
 import re
 from typing import Any, Optional
 

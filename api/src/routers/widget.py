@@ -1,18 +1,3 @@
-"""Endpoints PUBLICS consommes par le widget embarque (<script>).
-
-Archi : widget JS -> cette API (origin + captcha + JWT + rate limit)
--> provider IA avec cle serveur. Le widget ne touche jamais une cle IA.
-
-Flux :
-1. GET  /api/widget/bootstrap?key=pk_xxx  -> design + provider captcha (public)
-2. POST /api/widget/session               -> verif origin + captcha -> JWT 30 min
-3. POST /api/widget/message (Bearer JWT)  -> tree ou IA, rate-limite
-
-Live chat (handoff conseiller) — pas de WebSocket, polling DB (robuste
-multi-worker) :
-4. POST /api/widget/handoff               -> conversation en attente d'un conseiller
-5. GET  /api/widget/poll?after=<id>       -> nouveaux messages staff/system + statut
-"""
 import asyncio
 import logging
 import random
@@ -125,11 +110,6 @@ def _is_preview_session(session: dict) -> bool:
 
 async def _resolve_preview_bot(db: AsyncSession, preview_token: Optional[str],
                                public_key: str) -> Optional[Bot]:
-    """Si `preview_token` est un token d'aperçu VALIDE dont le bot concorde avec
-    `public_key`, renvoie ce bot (chargé par id, SANS garde de servabilité — un
-    bot non payé/inactif est prévisualisable par son owner). Sinon None (le widget
-    retombe sur le chemin public inchangé). Un token concordant pour un bot
-    introuvable -> 404 (cohérent avec « widget inconnu »)."""
     payload = verify_widget_preview_token(preview_token) if preview_token else None
     if payload is None:
         return None
@@ -266,11 +246,6 @@ class MessageRequest(BaseModel):
 
 
 def _assistant_token(body: "MessageRequest", bot: Bot, conversation: Conversation) -> Optional[str]:
-    """Jeton assistant utilisable pour CE message, ou None (mode public). Seulement pour le bot
-    assistant configuré ; signature, portée, audience, bot, domaine et expiration vérifiés ici
-    (l'accord et le périmètre le sont à chaque appel d'outil). La conversation est liée à
-    l'utilisateur (empreinte) : un autre utilisateur dans la même conversation -> 409, le widget
-    repart sur une nouvelle conversation. Une conversation qui reçoit un jeton passe en « mes données »."""
     raw = (body.user_token or "").strip()
     if not raw:
         return None
@@ -309,10 +284,6 @@ class FeedbackRequest(BaseModel):
 @router.get("/bootstrap")
 async def bootstrap(key: str, request: Request, preview_token: Optional[str] = None,
                     db: AsyncSession = Depends(get_db)):
-    """Config publique du widget : design + captcha. Aucun secret ici.
-
-    Aperçu (`?preview_token=`) : si le token concorde, on bypasse servabilité +
-    origine (le bot peut être inactif/non payé) ; sinon comportement public INCHANGÉ."""
     await _check_ip_flood(request)
     bot = await _resolve_preview_bot(db, preview_token, key)
     if bot is None:
@@ -351,11 +322,6 @@ async def bootstrap(key: str, request: Request, preview_token: Optional[str] = N
 async def create_session(body: SessionRequest, request: Request,
                          preview_token: Optional[str] = None,
                          db: AsyncSession = Depends(get_db)):
-    """Handshake : captcha verifie ICI (une fois), puis le JWT couvre la session.
-
-    Aperçu (`?preview_token=`) : si le token concorde, bypass servabilité +
-    origine + captcha, session marquée PREVIEW_DOMAIN (side-effects neutralisés en
-    aval) ; sinon comportement public INCHANGÉ."""
     await _check_ip_flood(request)
     preview_bot = await _resolve_preview_bot(db, preview_token, body.public_key)
     preview = preview_bot is not None
@@ -427,15 +393,6 @@ async def create_session(body: SessionRequest, request: Request,
 
 
 async def _lazy_timeout(conversation: Conversation, db: AsyncSession) -> bool:
-    """Timeout paresseux (pas de cron) : une demande de conseiller restee sans
-    prise en charge depuis HANDOFF_TIMEOUT_MINUTES repasse en mode ai avec un
-    message d'excuse. Appele en tete de /poll ET /message. True si bascule.
-    Reference : human_requested_at (jamais last_activity_at).
-
-    Transition GARDEE (UPDATE ... WHERE status='human_requested') : /poll et
-    /message du meme visiteur s'executent en parallele (multi-worker) au
-    franchissement du cutoff — sans garde, double message d'excuse, et un
-    /take ou /reply staff concurrent serait silencieusement ecrase."""
     if conversation.status != "human_requested":
         return False
     cutoff = utcnow() - timedelta(minutes=HANDOFF_TIMEOUT_MINUTES)
@@ -472,16 +429,6 @@ async def _post_handoff_webhook(url: str, payload: dict) -> None:
 
 
 async def trigger_handoff(bot: Bot, conversation: Conversation, db: AsyncSession) -> Optional[int]:
-    """Transition vers human_requested : statut + horodatages, trace [handoff]
-    (pattern [lead]), message d'attente, notifications email/webhook.
-
-    Source UNIQUE de la transition, partagee entre POST /widget/handoff et
-    l'action IA handoff (action_executor, import paresseux). L'idempotence
-    du cas courant (deja human_requested/human -> ne rien refaire) est geree
-    par l'appelant, MAIS la transition reste GARDEE en SQL : deux POST quasi
-    simultanes (avant le premier commit) ne doublent ni le message d'attente
-    ni les notifications. Retourne l'id du message d'attente, ou None si une
-    transition concurrente a gagne (conversation rechargee)."""
     now = utcnow()
     result = await db.execute(
         update(Conversation)
@@ -676,15 +623,6 @@ async def poll_messages(
     db: AsyncSession = Depends(get_db),
     session: dict = Depends(get_widget_session),
 ):
-    """Polling du live chat (widget, 2,5 s panneau ouvert) : nouveaux messages
-    staff/system + statut courant. UNIQUEMENT source human/system : les
-    reponses ai/tree sont deja rendues en synchrone par le widget, jamais
-    re-poussees. Le _maybe_refresh est CRITIQUE ici (session glissante pendant
-    l'attente passive, sinon mort du JWT a 30 min).
-
-    Budget IP DEDIE (poll_ip_limiter, jamais _check_ip_flood) : a 24 req/min
-    par visiteur, le limiteur IP partage 100/min serait epuise par ~4 visiteurs
-    en attente derriere un meme NAT -> 429 sur TOUT le widget de l'IP."""
     if not await poll_ip_limiter.check(_client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de requêtes")
     if not await poll_limiter.check(session["sub"]):
@@ -787,11 +725,6 @@ async def _build_ai_history(conversation: Conversation, text: str, db: AsyncSess
 
 
 def _preview_history(raw: Any, text: str) -> list[dict]:
-    """Historique pour l'IA en APERÇU : reconstruit depuis l'historique LOCAL
-    envoyé par le widget (la session preview ne persiste rien -> _build_ai_history
-    serait vide). Même normalisation que _build_ai_history : roles user/assistant,
-    démarre par 'user', borné, se termine par le message courant. Robuste à un
-    payload mal formé (jamais d'exception)."""
     msgs: list[dict] = []
     if isinstance(raw, list):
         for m in raw[-settings.MAX_HISTORY_MESSAGES:]:
@@ -811,12 +744,6 @@ def _preview_history(raw: Any, text: str) -> list[dict]:
 async def _handle_ai_preview(
     body: MessageRequest, bot: Bot, conversation: Conversation, db: AsyncSession, session: dict, text: str,
 ) -> dict:
-    """Message libre en APERÇU : l'owner teste son bot AVANT paiement. On génère
-    une VRAIE réponse (sans gating de facturation : un bot non payé répond quand
-    même) MAIS sans comptage/metering ni persistance durable (aucun Message 'ai'
-    -> zero impact sur le quota/les stats). Les ACTIONS (lead/handoff/webhook/MCP)
-    sont DÉSACTIVÉES en aperçu : elles auraient des side-effects (la KB en lecture
-    seule reste exposée pour démontrer le RAG)."""
     if bot.mode == "tree":
         node_id, node = tree_engine.get_node(_active_tree(bot, conversation),
                                              audience=_sanitize_audience(body.audience))

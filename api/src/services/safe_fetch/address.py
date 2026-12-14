@@ -13,13 +13,6 @@ _NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
 
 
 def _is_public_ip(ip: "ipaddress._BaseAddress") -> bool:
-    """is_global, mais re-valide aussi l'IPv4 EMBARQUEE des adresses IPv6 de
-    transition (6to4 2002::/16, IPv4-mapped ::ffff:0:0/96, NAT64 64:ff9b::/96).
-
-    `is_global` ne re-teste pas systematiquement l'IPv4 encapsulee : NAT64 vers
-    169.254.169.254 passe is_global=True sur CPython 3.11. On extrait l'IPv4 et
-    on exige qu'elle soit elle-meme publique (defense en profondeur, ne repose
-    pas seul sur is_global — cf. CVE-2024-4032)."""
     if not ip.is_global:
         return False
     if ip.version == 6:
@@ -32,11 +25,6 @@ def _is_public_ip(ip: "ipaddress._BaseAddress") -> bool:
 
 
 async def resolve_public_ip(url: str) -> str:
-    """https:// + resolution DNS UNIQUE : TOUTES les IP resolues doivent etre
-    publiques (is_global exclut prive/loopback/link-local/reserve/multicast/
-    unspecified, + re-validation de l'IPv4 embarquee des adresses de transition),
-    et la connexion se fera ensuite sur l'IP retournee — jamais de seconde
-    resolution (anti DNS-rebinding TOCTOU)."""
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname:
         raise FetchError("URL invalide (https:// requis)")
@@ -66,14 +54,6 @@ async def resolve_public_ip(url: str) -> str:
 
 
 def pin_url(url: str, ip: str) -> tuple[str, str, str]:
-    """(pinned_url, host_header, hostname) : l'hote de l'URL est remplace par
-    l'IP validee, le Host HTTP et le SNI TLS restent le hostname d'origine.
-
-    Helper PARTAGE (anti DNS-rebinding) des envois de safe_fetch. Toute requete
-    epinglee doit passer pinned_url + header Host=host_header +
-    extensions={"sni_hostname": hostname} a httpx. Un nom internationalise est
-    rendu en IDNA (`xn--…`), comme le resolveur l'a recu ; un nom que l'IDNA
-    refuse leve UnicodeError."""
     parsed = urlparse(url)
     hostname = parsed.hostname
     if ":" not in hostname:
@@ -87,10 +67,6 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
 
 
 def check_download_url(url: object) -> str | None:
-    """Raison du refus de `download` pour cette URL avant toute connexion (`scheme`, `credentials`, `url`,
-    `not_public`), ou None ; aucune resolution DNS : d'un nom d'hote autre que localhost, seule la forme est jugee
-    ici, l'adresse l'est a la resolution. Une IPv4 ecrite autrement qu'en quatre nombres decimaux (`127.1`,
-    `2130706433`, `0x7f000001`) est refusee : `not_public` si l'adresse lue n'est pas publique, `url` sinon."""
     if not isinstance(url, str):
         return "url"
     try:

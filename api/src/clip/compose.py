@@ -1,34 +1,3 @@
-"""Mise en page par calques d'un clip vertical (« compose ») : un fond, puis des zones de la vidéo empilées.
-
-Format (champ `composition` d'un clip dont `layout` vaut « compose ») :
-    {"template": str,
-     "background": {"type": "blur"|"fill"|"color", "color": "#000000"},
-     "layers": [ {"id", "name",
-                  "src": {x, y, w, h},   # zone de la source (coin haut-gauche + taille, parts 0-1) ; suivi : la boîte à track.t
-                  "dst": {x, y, w, h},   # place sur l'image verticale 1080×1920 (parts 0-1)
-                  "shape": "rect"|"round"|"circle"|"free", "border": bool, "border_color": "#ffffff",
-                  "path": [[x, y], …],   # forme « free » : contour (3 à 200 points, parts 0-1 DE LA BOÎTE dst) ;
-                                         #   absent ou invalide → « round »
-                  "zoom": 1.0,           # 0,5 à 4 : > 1 grossit (zone prise plus petite), < 1 élargit (gardée dans l'image)
-                  "follow_size": False,  # vrai : la zone prise suit la taille de l'élément suivi (points à 5 valeurs)
-                  "track": None | {"t": abs, "points": [[t_abs, cx, cy, w, h], …]},  # suivi (reframe.track_object) :
-                                         #   centre et taille de l'élément en parts ; [t, cx, cy] (ancien format) accepté
-                  "start": rel|None, "end": rel|None,                           # fenêtre d'affichage (s depuis le début du clip)
-                  "enter": "cut"|"fade"|"slide"|"pop", "exit": idem}, …]}
-L'ordre des calques est l'ordre d'empilement (premier = dessous). Les sous-titres et l'accroche sont ajoutés au-dessus
-par render.render_clip.
-
-Zone prise à l'instant t (taken_area, même calcul dans l'aperçu du navigateur) : zone src en pixels réduite au rapport
-de la place dst (« cover », centrée), × follow_scale(t) / zoom, ramenée dans l'image (réduite d'un bloc), centrée sur
-le point suivi interpolé à t (sinon sur le centre de src) et poussée dans l'image. follow_scale(t) =
-√(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. Rendu : taille fixe → crop (x, y en expressions de t) + mise à l'échelle ;
-taille suivie → fenêtre fixe (la plus grande zone du moment) + zoompan à 30 images/s.
-
-`build()` rend le graphe ffmpeg de [0:v] (la source, lue avec -ss/-t : t part de 0 au début du clip) jusqu'à [v0]
-(1080×1920), les entrées ffmpeg en plus (masques et bords en PNG, écrits dans out_dir) et rien d'autre : l'audio et les
-sous-titres restent à render_clip. `apply_template()` fabrique une composition à partir d'un modèle ; `layer_extras()`
-et `clean_points()` vérifient les champs ajoutés (zoom, follow_size, path, points) d'un calque reçu de l'éditeur.
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -369,14 +338,6 @@ def follow_scale(layer: dict, t_abs: float) -> float:
 
 
 def taken_area(layer: dict, src_w: int, src_h: int, dst_aspect: float, t_abs: Optional[float] = None) -> tuple:
-    """Zone prise dans la source (pixels : x, y, w, h) pour un calque à l'instant absolu `t_abs`. C'est le calcul que
-    l'aperçu du navigateur refait :
-      1. zone src (parts × taille de la source), réduite au rapport largeur/hauteur de la place dst (« cover » : on
-         garde la plus grande zone centrée de ce rapport) ;
-      2. divisée par le zoom (> 1 : plus petite, on grossit ; < 1 : plus grande) et multipliée par le facteur de taille
-         suivie (follow_size) ;
-      3. ramenée dans l'image si elle déborde (réduite d'un bloc, rapport gardé) ;
-      4. centrée sur le point suivi à t (interpolé) ou sur le centre de src, puis poussée dans l'image."""
     s = layer["src"]
     cw, ch = max(1.0, s["w"] * src_w), max(1.0, s["h"] * src_h)
     if cw / ch > dst_aspect:
@@ -405,13 +366,6 @@ def _even_in(v: float, full: int) -> int:
 
 def _crop(layer: dict, src_w: int, src_h: int, clip_start: float, dur: float, dst_aspect: float,
           dw: int, dh: int) -> str:
-    """Filtres ffmpeg qui prennent la zone du calque et la mettent à la taille de sa place (dw × dh).
-    - Taille fixe (cas général, zoom compris) : crop dont x et y suivent le centre (expressions par morceaux de t), puis
-      mise à l'échelle.
-    - Taille suivie (follow_size + points avec w, h) : le crop d'ffmpeg a une taille fixe ; on prend donc une fenêtre
-      fixe (la plus grande zone du moment) centrée sur l'élément, puis zoompan y prend à chaque image la zone du moment
-      (zoom = fenêtre / zone, position de la zone dans la fenêtre) et la met à dw × dh. zoompan numérote ses images à
-      sa propre cadence : la source passe d'abord à 30 images/s (fps=30), même horloge que le reste du graphe."""
     pts = _points(layer)
     sized = bool(layer.get("follow_size")) and any(len(p) >= 5 for p in pts)
     fit = f"scale={dw}:{dh}:force_original_aspect_ratio=increase,crop={dw}:{dh}"

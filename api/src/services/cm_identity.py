@@ -1,10 +1,3 @@
-"""Âge minimum de Chapote CM (CM_MIN_AGE) : date à laquelle un compte trop jeune s'ouvre.
-
-Une personne sous l'âge minimum termine son inscription (routers/cm_mobile.py, /identity), puis tout le reste de
-l'API cm lui répond 403 `age_blocked` jusqu'à son anniversaire (services/cm_deps.get_cm_user) : le site et l'app (même
-une ancienne version) appliquent ainsi la même règle. Sans identité enregistrée (comptes d'avant, étape pas encore
-faite) : rien n'est bloqué ici, les clients renvoient vers l'étape d'identité.
-"""
 from datetime import date
 from typing import Optional
 

@@ -121,13 +121,6 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
                         order: Literal["asc", "desc"] = "asc", disconnected: bool = Query(False),
                         twitch: bool = Query(False),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Comptes du périmètre. `q` : nom ou pseudo ; `sort` : nom, abonnés, vues, date de connexion.
-    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin.
-    `can_post` : réseau ouvert pour la personne qui demande et pour le propriétaire du compte, sinon `blocked_reason:
-    "platform_off"` (le compte reste listé, ses statistiques lisibles ; `can_publish` dit l'état de la connexion).
-    `twitch=1` (mon tiroir, sans groupe ni `?account=`) : aussi mes chaînes Twitch (`platform: "twitch"`, `can_post`
-    faux, `blocked_reason: "no_publishing"`), qui n'entrent ni dans le planning, ni dans les groupes, ni dans les
-    cibles."""
     tenant = await _tenant(db, user, org_id)
     accounts = await _scoped(db, tenant, group_id)
     await _fill_tiktok_usernames(db, accounts)
@@ -241,11 +234,6 @@ def _cache_put(cache: dict, key, value, cap: int = 500) -> None:
 @router.get("/accounts/instagram/{account_id}/audience")
 async def instagram_audience(account_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
                              db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Abonnés en ligne par heure (Instagram `online_followers`, période « lifetime ») : `hours` = {"0".."23": n}
-    du dernier jour rendu, heures dans le fuseau `timezone` (America/Los_Angeles, celui d'Instagram) ; `days` = tous
-    les jours rendus. Gardé 24 h (`refresh=1` : relu, pas plus d'une fois par 15 min). `available: false` + `reason` :
-    `routine` (compte sans jeton), `scope` (permission des statistiques pas donnée : reconnecter), `no_data` (rien
-    rendu : moins de 100 abonnés, ou compte trop récent), `unavailable` (+ `message` : refusé par Instagram)."""
     acc = await _visible_ig_account(db, user, org_id, account_id)
     if acc.mode != IG_MODE_API:
         return {"available": False, "reason": "routine", "account_id": acc.id}
@@ -281,18 +269,6 @@ async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(Non
                               days: int = Query(7, ge=1, le=30),
                               media_id: Optional[str] = Query(None, pattern=r"^[0-9]{1,40}$"),
                               db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Contrôle des droits musicaux fait par Instagram (champ `copyright_check_information` de chaque vidéo) : vidéos
-    publiées ces `days` derniers jours (100 au plus), ou la seule vidéo `media_id` du compte. Par vidéo : `check_status`
-    (statut du contrôle chez Instagram, null si le champ n'est pas rendu : `field_present: false`, pas une alerte),
-    `matches_found`, `matches` [{title, author, actions}], `titles`, `actions` (MUTE, BLOCK…), `muted` (son coupé par
-    un ayant droit), `blocked` (vidéo bloquée), `field_refused` (champ refusé par Instagram pour cette vidéo : inconnu,
-    pas « propre »). `field_refused: true` au niveau de la réponse : Instagram a refusé le champ (liste relue sans lui,
-    vidéos relues une à une ; refusé partout : plus redemandé pendant 24 h pour ce compte, `field_off_until`).
-    `truncated: true` : plus de 100 vidéos dans la fenêtre, les plus récentes seulement. Archiver une vidéo reste
-    impossible par l'API. Gardé 10 min ; au plus 6 lectures chez Instagram par compte et par 10 min (sinon 429
-    too_many_requests + Retry-After). `available: false` + `reason: "routine"` pour un compte sans jeton ;
-    409 reconnect_required ; 403 permission_pending (permission absente) ; 404 media_not_found (vidéo introuvable) ;
-    502 platform_error (trop de requêtes, panne : rien n'est présenté comme « sans le champ »)."""
     acc = await _visible_ig_account(db, user, org_id, account_id)
     if acc.mode != IG_MODE_API:
         return {"available": False, "reason": "routine", "account_id": acc.id, "items": []}

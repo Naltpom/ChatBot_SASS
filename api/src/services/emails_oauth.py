@@ -1,24 +1,3 @@
-"""OAuth 2.1 du serveur MCP d'emails.chapote.fr, sur le socle commun `mcp_oauth` (app `emails`).
-
-Rôles : emails.chapote.fr est à la fois la ressource protégée ({EMAILS_URL}/mcp, RFC 9728)
-et le serveur d'autorisation (RFC 8414). Flux suivi par Claude :
-
-1. /mcp sans jeton -> 401 + WWW-Authenticate (resource_metadata).
-2. Découverte : /.well-known/oauth-protected-resource puis /.well-known/oauth-authorization-server.
-3. Inscription dynamique (RFC 7591) : /oauth/register. redirect_uri limités aux hôtes de
-   EMAILS_OAUTH_REDIRECT_HOSTS (Claude par défaut) : un tiers ne peut pas inscrire un
-   client qui recevrait un code chez lui. `http://localhost` hors production seulement.
-   50 clients actifs au plus.
-4. /oauth/authorize : PKCE S256 obligatoire ; session superadmin avec 2FA validée, puis
-   écran de consentement (interface) ; code à usage unique, 5 min, haché.
-5. /oauth/token : code + code_verifier -> jeton d'accès (1 h) + jeton de rafraîchissement
-   (30 j, rotation à chaque usage). Un rafraîchissement rejoué ou un code réutilisé révoque
-   toute la famille de jetons.
-6. /oauth/revoke (RFC 7009), et révocation depuis l'interface.
-
-Les accès vérifient à chaque appel que l'utilisateur est toujours un superadmin actif (et a
-toujours une 2FA si elle est exigée) ; refusé au rafraîchissement, sa famille de jetons est révoquée.
-"""
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession

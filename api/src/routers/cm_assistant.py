@@ -1,14 +1,3 @@
-"""Assistant Chapote CM, mode « mes données » : routes de cm.chapote.fr (docs/CM_MCP.md).
-
-Toutes sous /api/cm/assistant (déjà relayé par le nginx de cm), cookie de session obligatoire
-(jamais le jeton de service de la routine). 404 si le drapeau est éteint.
-
-- GET  /status                          accord, prestataire, comptes et leurs permissions
-- PUT  /consent                         donner, modifier ou retirer son accord (historisé)
-- PUT  /accounts/{platform}/{id}/permissions   tableau de permissions (possesseur seulement)
-- GET  /token                           jeton court (5 min) + alias -> vrais noms (pour l'affichage)
-- POST /conversations/erase             efface ses conversations « mes données » sur chapote.fr
-"""
 from datetime import date
 from typing import Literal, Optional
 

@@ -1,9 +1,3 @@
-"""Sources : recherche YouTube, fiche d'une vidéo (vues, licence, moments les plus revus) et téléchargement (yt-dlp).
-
-yt-dlp lit YouTube et ~1 800 autres sites (archive.org, Vimeo, Dailymotion, PeerTube…). Depuis un serveur, YouTube
-demande souvent de « confirmer que vous n'êtes pas un robot » : les réglages de la page acceptent alors un fichier
-cookies.txt (compte YouTube dédié) et/ou un proxy, sinon on importe le fichier depuis le téléphone.
-"""
 from __future__ import annotations
 
 import base64
@@ -342,10 +336,6 @@ def probe(url: str, limited: bool = False) -> dict:
 
 def download(url: str, dest: Path, progress: Callable[[float, str], None], max_seconds: Optional[float] = None,
              limited: bool = False) -> Path:
-    """Télécharge la vidéo (1080p au plus, mp4) en `dest` ; progress(0-1, texte). Par le PC si c'est réglé ainsi, ou si
-    YouTube refuse le serveur et que le relais est configuré. `max_seconds` : vidéo plus longue refusée avant le
-    téléchargement par yt-dlp du serveur ; le relais du PC ne la connaît pas (durée revérifiée sur le fichier).
-    `limited` : comme `probe`."""
     if pc_config() and store.raw_settings().get("pc_always"):
         return _download_pc(url, dest, progress)
     try:

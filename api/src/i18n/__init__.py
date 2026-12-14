@@ -1,14 +1,3 @@
-"""Traduction des textes du serveur pour le site et l'app cm (Chapote CM).
-
-Le français reste la langue source : chaque message est écrit en français dans le code, tel quel.
-Quand le client demande l'anglais (en-tête ``X-Chapote-Lang: en``, envoyé par cm.chapote.fr et l'app),
-un middleware réécrit les réponses JSON : toute chaîne qui correspond EXACTEMENT à un message connu
-(dictionnaires ``en_*.py`` de ce dossier) est remplacée par sa traduction. Les messages avec des valeurs
-(« Vidéo trop longue : {} s… ») sont des modèles : ``{}`` (ou ``{0}``, ``{1}`` si l'ordre change en
-anglais) prend n'importe quel texte, recopié dans la traduction.
-
-Rien ne change sans l'en-tête : les autres clients (chapote.fr, routines) reçoivent le français.
-"""
 from __future__ import annotations
 
 import importlib

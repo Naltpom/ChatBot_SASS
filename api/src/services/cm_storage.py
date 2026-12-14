@@ -1,24 +1,3 @@
-"""cm.chapote.fr : stockage d'un espace (tiroir) : stockage chapote, et Google Drive pour les tiroirs qui en ont un.
-
-Résumé rendu au site et à l'app (`status_of`) : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state`,
-`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next`, `rotation_after`, `retention_days` du stockage chapote
-(services/cm_media_quota.py ; `state` jamais `missing`), `drive_available` (le tiroir a déjà relié un Drive : options Drive montrées, cm_archive), puis les
-champs du Drive (`storages`, et ceux du premier stockage à plat, `drive_state`).
-
-Drive :
-
-Même connexion que l'archivage (CmDriveLink, droit drive.file : cm ne voit et ne supprime que ce qu'il a créé).
-- État par espace : connecté ou non, Go réservés à Chapote (`quota_gb`, null = tout l'espace libre du Drive),
-  octets rangés par cm (somme des fichiers archivés des publications), espace libre du Drive (storageQuota,
-  relu au plus toutes les 10 min), conservation (`keep` | `delete_after_publish` | `delete_after_days`).
-- `drive_state` et `state` de chaque stockage : full (quota ou Drive plein) | almost_full (≥ 90 %) | ok.
-- Création d'une publication : plafond global et quota du stockage chapote (services/cm_media_quota.py) ; un Drive
-  plein ne bloque pas la publication, l'archivage le signale.
-- Conservation : une fois toutes les cibles terminées (au moins une publiée), les fichiers rangés par cm (fichier
-  principal : vidéo, image ou son ; diapos d'un carrousel ; couverture ; légende) vont à la corbeille du Drive (tout
-  de suite ou après N jours) ; infos.json reste.
-- Alertes : passage à 90 % / 100 % noté sur le lien (une fois par passage), envoyé en push par cm_push.
-"""
 import logging
 from datetime import timedelta
 from typing import Optional

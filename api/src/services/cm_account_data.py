@@ -1,31 +1,3 @@
-"""cm.chapote.fr : vie d'un compte connecté (TikTok, YouTube, Instagram) après sa connexion.
-
-États affichés (`status` dans GET /api/cm/accounts, docs/CM.md « Comptes ») :
-  connected            connecté, tout va bien ;
-  update_permissions   connecté, mais une permission nouvelle manque (reconnecter pour la donner) ;
-  expired              autorisation expirée ou retirée chez la plateforme (reconnecter pour reprendre) ;
-  disconnected         déconnecté depuis Chapote : jetons supprimés, le compte RESTE dans la liste et dans ses
-                       groupes (reconnecter le reprend tel quel), jusqu'à « Supprimer les données ».
-
-Déconnecter (`on_disconnect`) : seulement les jetons, plus les publications à venir annulées (remises en
-programmation par `on_reconnect` si le compte revient dans le même espace). Les chiffres, vidéos relevées et
-commentaires restent, masqués, et reviennent à la reconnexion, jusqu'à « Supprimer les données » ou la purge du compte
-Chapote ; exceptions imposées par les plateformes : YouTube les efface au ménage horaire (`purges_data_on_disconnect`),
-une demande de suppression des données de Meta tout de suite (`erase_collected`).
-
-Supprimer les données (`preview` puis `erase`), propriétaire du compte seulement, compte déconnecté seulement :
-  - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
-    `posts="all"` : en plus tout l'historique de ce compte (publiées, échouées, annulées) ;
-  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même et les
-    fichiers que cm sert pour lui (émission de podcast : flux, épisodes, sons, écoutes) ;
-    il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ; les liens suivis
-    de music.chapote.fr que ses mots-clés ont déclarés perdent le pseudo de la personne (code et groupe A/B gardés) ;
-  - une publication commune à plusieurs comptes ne perd que la part de ce compte ;
-  - le Drive n'est JAMAIS touché, sauf case cochée (`drive=True`) : alors les fichiers que Chapote y a rangés
-    pour les publications supprimées (vidéo, légende, couverture, infos.json) vont à la corbeille du Drive ;
-  - toujours confirmé par un code à 6 chiffres envoyé par e-mail (`send_code` / `check_code`, 10 min, 5 essais,
-    usage unique) : l'action est irréversible.
-"""
 import hashlib
 import hmac
 import logging
@@ -176,11 +148,6 @@ async def erase_collected(db: AsyncSession, platform: str, account_ids: list[int
 
 async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,
                                  *, app_id: Optional[str] = None, username: Optional[str] = None):
-    """Connexion d'un compte absent de cet espace mais gardé DÉCONNECTÉ ailleurs chez la personne (ses comptes, ceux
-    d'un groupe partagé avec elle, ou ceux d'une équipe de l'Espace client chapote.fr dont elle est membre) : il
-    retourne chez son propriétaire, avec ses groupes et son planning en attente, plutôt qu'une deuxième ligne seule
-    dans ses groupes. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
-    `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne)."""
     from sqlalchemy import or_
     from src.services.cm_tenant import tenant_of as _tenant_of
     adapter = platforms.get(platform)   # KeyError (UnknownPlatform) si inconnue, comme cm.MODELS[platform]
@@ -540,10 +507,6 @@ async def purge_expired(db: AsyncSession) -> int:
 
 
 async def rgpd_erase_account(db: AsyncSession, platform: str, acc, by_user_id: int) -> dict:
-    """Demande RGPD : tout ce que Chapote garde sur ce compte est effacé TOUT DE SUITE (compte, publications et
-    historique, chiffres, réglages, copies masquées). Hors de Chapote, seul ce que la plateforme a reçu de cm et pas
-    encore publié est retiré (vidéo YouTube envoyée à l'avance) ; ni le Drive ni le compte chez la plateforme ne sont
-    touchés (pas de révocation chez elle : seulement nos jetons effacés)."""
     from src.models.cm import CmErasedData
     if acc.revoked_at is None:
         # Après l'effacement des jetons, cm ne pourrait plus retirer une vidéo envoyée à l'avance : elle sortirait.

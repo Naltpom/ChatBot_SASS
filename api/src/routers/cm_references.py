@@ -1,13 +1,3 @@
-"""cm.chapote.fr — références des publications (services/cm_references.py ; docs/CM.md « Références »,
-docs/CM_ROUTINES.md §3 bis). Cookie de session ou jeton de service (Bearer), comme le reste de /api/cm.
-
-  GET    /api/cm/references                    clés du tiroir : {id, key, label, kind, description, used_by_rules, missing_count}
-  POST   /api/cm/references                    créer une clé (201 ; 409 key_taken)
-  PATCH  /api/cm/references/{id}               libellé, description (la clé ne change jamais)
-  DELETE /api/cm/references/{id}               409 reference_in_use tant qu'un mot-clé la cite
-  PUT    /api/cm/references/values             valeurs en lot (≤ 500) : {key, value|null} + post_id | ref | {account, media_id}
-  GET    /api/cm/references/missing?key=       publications sans valeur (ref_prefix, status published|upcoming, pages)
-"""
 import logging
 from typing import Literal, Optional
 

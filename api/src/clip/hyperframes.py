@@ -1,10 +1,3 @@
-"""Projet HyperFrames d'un clip (https://github.com/heygen-com/hyperframes, Apache-2.0) : la vidéo recadrée sans
-texte, les sous-titres mot à mot et l'accroche en HTML + GSAP. À ouvrir avec `npx hyperframes preview`, à retoucher
-(ou à faire retoucher par Claude avec le skill HyperFrames), puis `npx hyperframes render` pour un MP4.
-
-Le rendu de cm (ffmpeg, `render.py`) donne déjà le même clip : ce projet sert à aller plus loin (animations,
-polices, habillage) sans repartir de zéro.
-"""
 from __future__ import annotations
 
 import html

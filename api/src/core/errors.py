@@ -1,23 +1,3 @@
-"""Contrat d'erreur API unifié (PR-09, audit §3.6).
-
-TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, message}` :
-
-- ``detail``  : INCHANGÉ — rétrocompat absolue. ~50 tests lisent
-                ``resp.json()["detail"]`` et certains endpoints y mettent un dict
-                métier (ex. ``{"error": "module_required", ...}``) : on le préserve
-                VERBATIM, qu'il soit chaîne ou objet.
-- ``code``    : code machine STABLE dérivé du status HTTP (ex. ``"rate_limited"``,
-                ``"unauthorized"``). C'est le pivot consommé par le mapper de
-                localisation du front (app/src/utils/errors.ts).
-- ``message`` : message AFFICHABLE/localisable. Par défaut = ``detail`` s'il est une
-                chaîne, sinon le libellé générique FR du status.
-
-Le format est purement ADDITIF : aucun champ existant n'est retiré ni modifié.
-
-Couvre les deux familles d'erreurs FastAPI : ``HTTPException`` (Starlette, dont les
-404 de routes non matchées) et ``RequestValidationError`` (422 de validation, dont
-le ``detail`` reste la liste d'erreurs produite par FastAPI).
-"""
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -65,11 +45,6 @@ def code_for_status(status_code: int) -> str:
 
 
 def error_payload(status_code: int, detail, message: str | None = None) -> dict:
-    """Corps d'erreur unifié ``{detail, code, message}``.
-
-    ``detail`` est préservé tel quel (chaîne OU dict OU liste). ``message`` retombe
-    sur ``detail`` s'il est une chaîne, sinon sur le libellé générique du status.
-    """
     if message is None:
         message = detail if isinstance(detail, str) else _STATUS_MESSAGES.get(
             status_code, "Une erreur est survenue."
@@ -98,10 +73,5 @@ async def _validation_exception_handler(request: Request, exc: RequestValidation
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    """Branche les handlers normalisant TOUTES les erreurs au contrat unifié.
-
-    Remplace les handlers par défaut de FastAPI/Starlette pour HTTPException et
-    RequestValidationError.
-    """
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)

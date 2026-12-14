@@ -1,28 +1,3 @@
-"""Magasin des médias des publications de cm (services/cm_media_store.py) : registre, journal, alertes, quotas.
-
-- `CmMediaObject` : un objet du magasin (fichier principal, diapo de carrousel, couverture) : tiroir, publication,
-  rôle, octets, type ; `deleted_at` et `deleted_reason` une fois l'objet effacé. La ligne reste après la
-  suppression de sa publication (`post_id` nul) : le ménage efface alors l'objet.
-- `CmMediaEvent` : journal des mouvements, en ajout seul (envoi, suppression, rotation, ménage, migration,
-  déplacement d'un compte vers un autre tiroir : un retrait dans l'ancien, un ajout dans le nouveau) ;
-  `bytes` positif pour un ajout, négatif pour un retrait. Jamais modifié ; une ligne de plus de 24 mois est
-  remplacée par les totaux de son jour (`CmMediaDaily`, cm_media_quota.compact_journal).
-- `CmMediaDaily` : totaux par jour de Paris du journal ancien, par tiroir, personne, type de média et nature ;
-  ajouts et retraits sur des lignes séparées (`bytes` positif ou négatif), `events_count` lignes résumées ; gardés
-  5 ans, puis repris dans un report par tiroir (nature `carry_over`).
-- `CmMediaStorage` : état du stockage d'un tiroir (ok | almost_full | full), dernière alerte envoyée et durée de
-  conservation choisie (`retention_days`, nul = jamais : médias gardés jusqu'à leur rotation).
-- `CmMediaSettings` : réglage global, une seule ligne : quota par défaut de chaque tiroir (octets ; nul ou 0 =
-  sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
-- `CmMediaUserQuota` : exception d'une personne au quota par défaut (octets, 0 = sans limite) ; un tiroir
-  d'organisation suit celle de son propriétaire.
-- `CmMediaUpload` : envoi multipart direct du client dans le bucket, jusqu'à sa complétion ou son abandon.
-
-Les colonnes de tiroir du registre, du journal et des états n'ont pas de clé étrangère : leurs lignes survivent à
-la suppression du compte, pour que le ménage efface les objets restés dans le bucket et que le journal reste entier.
-À la suppression d'un compte, ses lignes perdent tout lien avec lui (cm_media_store.forget_person) : personne et
-tiroir vides, le tiroir anonyme ne compte plus que dans les totaux globaux.
-"""
 from sqlalchemy import BigInteger, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, text
 
 from src.core.database import Base

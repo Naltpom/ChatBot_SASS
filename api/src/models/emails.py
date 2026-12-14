@@ -1,23 +1,3 @@
-"""Boîtes mail pour Claude (emails.chapote.fr) : serveur MCP distant + administration.
-
-Réservé au superadmin. Cinq tables :
-
-- Mailbox : une boîte IMAP/SMTP (Email Pro OVH, Gmail avec mot de passe d'application…),
-  identifiée par un `slug` (paramètre `account` des outils MCP). Mot de passe CHIFFRÉ avec
-  MAILBOX_ENCRYPTION_KEY (clé dédiée). Droits : `allow_send` (envoi SMTP, sinon brouillons
-  seulement), `allow_delete` (corbeille ; faux par défaut). `save_sent` : copie de l'envoi
-  dans « Envoyés » par APPEND (Gmail le fait déjà côté serveur : faux pour lui).
-- McpOAuthClient : client OAuth inscrit dynamiquement (RFC 7591), en pratique Claude. `app`
-  (`emails`, `cm`) : serveur MCP auquel il appartient ; tables communes au socle services/mcp_oauth.py.
-- McpOAuthCode : code d'autorisation (PKCE S256, usage unique, 5 min), haché.
-- McpOAuthToken : une paire jeton d'accès (1 h) + jeton de rafraîchissement (rotation),
-  tous deux HACHÉS (SHA-256). `family_id` relie les rotations successives : un
-  rafraîchissement rejoué révoque toute la famille.
-- McpAuditLog : un appel d'outil MCP (app, date, client, outil, boîte, statut, durée, objet
-  visé `type:id`) — jamais de contenu (ni requête, ni objet, ni corps, ni destinataire).
-
-Conventions repo : utcnow() (src/core/time), DateTime SANS timezone.
-"""
 from sqlalchemy import (
     Boolean,
     Column,

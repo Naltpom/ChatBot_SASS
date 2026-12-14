@@ -99,11 +99,6 @@ async def list_videos(org_id: Optional[int] = Query(None), platform: Optional[Pl
                       limit: int = Query(50, ge=1, le=200), cursor: Optional[str] = Query(None, max_length=300),
                       response: Response = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
-    """Vidéos relevées : recherche (titre), tri dans les deux sens, pages par curseur (X-Next-Cursor).
-    Tout est fait en SQL (index d'expression par tri) : tient sur des millions de vidéos.
-    `external_id` : id(s) de la vidéo chez la plateforme (répété ou séparé par des virgules, 200 au plus), pour relire
-    les chiffres de vidéos précises sans tout parcourir. Chaque vidéo porte `ref` (référence du post cm qui l'a
-    publiée, null sinon)."""
     order = order or ("asc" if sort == "title" else "desc")
     tenant = await _tenant(db, user, org_id)
     accounts, names = await tenant_index(db, tenant, group_id)
@@ -182,10 +177,6 @@ _YT_ANALYTICS_TTL = timedelta(minutes=30)
 @router.get("/videos/{video_id}/analytics")
 async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), refresh: bool = False,
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Chiffres privés d'une vidéo YouTube de nos chaînes : durée moyenne regardée, part regardée, minutes vues,
-    abonnés gagnés, courbe de rétention (et comparée aux vidéos de même durée), sources de trafic.
-    `available: false` + `reason` : `not_youtube`, `disabled` (permission pas encore demandée par cm), `scope`
-    (chaîne à reconnecter pour donner la permission), `reconnect`, `error`."""
     tenant = await _tenant(db, user, org_id)
     accounts, _ = await tenant_index(db, tenant)
     v = await db.get(CmVideo, video_id)
@@ -222,17 +213,6 @@ async def video_analytics(video_id: int, org_id: Optional[int] = Query(None), re
 
 
 async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
-    """Série jour par jour (du `since` au `until` inclus) : dernière valeur connue de
-    chaque compte (report des jours sans relevé), totalisée et par plateforme.
-    `views_gained` / `followers_gained` : gain du jour, calculé compte par compte.
-    - Jour couvert par un export TikTok Studio importé (CmExportDay) : le chiffre DU JOUR de l'export (vues du jour,
-      écart d'abonnés), le plus juste, même si le relevé de l'API de ce jour-là a échoué.
-    - Sinon : valeur du jour moins celle de la veille ; un compte qui apparaît ce jour-là (pas de valeur la veille),
-      ou qui passe des chiffres d'un export à ceux de l'API (base différente), n'y compte pas, sinon tout son
-      historique passerait pour un pic.
-    Un jour sans vrai relevé (aucune ligne, relevé en échec, ou chiffre d'un export simplement repris d'un jour
-    précédent) n'a pas de gain : inconnu, pas zéro ; le relevé suivant porte tout l'écart. Vues jamais négatives
-    (vidéo supprimée) ; abonnés oui (désabonnements)."""
     lo = since - timedelta(days=7)
     stats = (await db.execute(
         select(CmAccountStat).where(_account_filter(CmAccountStat, accounts), CmAccountStat.day <= until)
@@ -416,12 +396,6 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                    start: Optional[datetime] = None, end: Optional[datetime] = None,
                    q: Optional[str] = Query(None, max_length=100), predictions: bool = False,
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Calendrier : vidéos réellement publiées sur les comptes (relevées chez TikTok,
-    YouTube et Instagram, publiées ou non depuis Chapote, avec leurs chiffres),
-    publications Chapote programmées, et évolution des abonnés jour par jour.
-    `q` : recherche dans les titres et légendes (en SQL), sur une période jusqu'à CALENDAR_SEARCH_DAYS.
-    `predictions=1` : chaque élément qui a une prévision porte `forecast` (KPI prédictifs et réel,
-    services/cm_predictions.py ; lecture seule, écrite par les routines ou le MCP)."""
     tenant = await _tenant(db, user, org_id)
     now = utcnow()
     start = cm.to_utc_naive(start) or now - timedelta(days=30)
@@ -570,10 +544,6 @@ async def detailed_stats(org_id: Optional[int] = Query(None), group_id: Optional
                          sort: Literal["views", "posts", "engagement_rate", "followers", "followers_delta", "likes", "name"] = "views",
                          order: Literal["asc", "desc"] = "desc",
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Statistiques sur la période : par plateforme, par compte et au total.
-    Vues et interactions = chiffres actuels des vidéos PUBLIÉES dans la période (sommés en SQL) ;
-    abonnés = dernier relevé et évolution sur la période. `q`/`sort`/`order` : tableau par compte
-    (les totaux portent toujours sur tout le périmètre)."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await tenant_index(db, tenant, group_id)
     since = utcnow() - timedelta(days=days)

@@ -64,10 +64,6 @@ class VideoIn(BaseModel):
 @router.put("/posts/{post_id}/video")
 async def reupload_start(post_id: int, body: VideoIn, request: Request, db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_cm_user)):
-    """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
-    TikTok…), ou la remplacer (`replace`) tant qu'aucune cible n'est partie (409 `already_released` sinon). Même
-    découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete. Rotation à confirmer comme
-    POST /posts (`confirm_rotation` dans le corps)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
     if post.status != POST_READY:

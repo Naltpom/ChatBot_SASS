@@ -1,15 +1,3 @@
-"""Adaptateur LinkedIn : ce qui distingue LinkedIn des autres plateformes de Chapote CM.
-
-Profil personnel (auteur `author_urn` du compte) : textes, une image, plusieurs images (kind « carousel », 2 à 20,
-images seulement), vidéos et documents PDF (titre = celui de la publication), publiés tout de suite par la Posts API ;
-les fichiers sont envoyés par cm (Images API, Videos API, Documents API), LinkedIn ne les télécharge pas. Ni chiffres
-ni commentaires : `w_member_social` ne donne pas la lecture des publications. Le relevé relit le profil
-(/v2/userinfo) et repère ainsi un accès retiré.
-
-Client `linkedin_service` appelé par attribut de module : les tests remplacent `li._transport` (et peuvent remplacer
-n'importe quel `li.*`). cm_service et cm_jobs sont importés dans les fonctions (cycles d'import). Journalisation :
-logger `src.services.cm_jobs`, jamais de jeton (seulement `e.code`).
-"""
 import asyncio
 import logging
 from typing import Any, Optional
@@ -209,10 +197,6 @@ class Adapter(PlatformAdapter):
         return None
 
     async def dispatch(self, db, t, post) -> None:
-        """Fichiers envoyés à LinkedIn, puis post publié tout de suite. La cible passe PUBLISHING (commitée) juste
-        avant la création du post : un envoi interrompu à ce moment n'est jamais refait, il échoue au suivi. Création
-        sans réponse sûre (délai, réseau, 5xx) : échec `publish_uncertain`, sans nouvel essai ; seule une limite de
-        débit (429) ou une vidéo encore en traitement réessaie plus tard, sans renvoyer la vidéo."""
         from src.services import cm_jobs
         acc = await db.get(LinkedInAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:

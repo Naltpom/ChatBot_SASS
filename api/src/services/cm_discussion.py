@@ -1,27 +1,3 @@
-"""Parcours d'inscription « discussion » : conversation guidée (pages/journeys/Discussion.tsx côté site).
-
-Il s'appuie sur les briques du parcours « planifier » (compte provisoire : cm_provisional.py, zone temporaire :
-cm_temp_storage.py, programmation : POST /api/cm/journeys/schedule, finalisation, Drive). Ce module ajoute :
-
-- **La publication de test** (une seule) : `test_time` fixe l'heure côté serveur, « dans 3 minutes » (une heure
-  proposée par l'écran n'est acceptée qu'entre 2 et 5 minutes), un seul compte, et refuse un deuxième essai.
-  La route de programmation pose ensuite `CmProvisional.test_post_id`, que `cm_provisional.publish_refusal` laisse
-  partir, elle seule ; son envoi lance les 15 minutes (`cm_provisional.note_test_sent`). `test_view` relance ce
-  départ si l'envoi a échoué avant d'être noté (filet).
-- **La conversation reprise** (`save_chat`) : l'étape et les réponses, gardées sur la ligne provisoire (petit JSON
-  borné) pour survivre à la connexion chez la plateforme et au rechargement de la page.
-- **L'aide à la légende** (`caption_help`) : même prestataire, même modèle et même clé que l'assistant de cm (le
-  bot assistant de chapote.fr, services/cm_assistant.assistant_bot, appelé par les adaptateurs d'ai_service).
-  « Proposer » (titre, légende, hashtags à partir de ce que la personne dit de sa vidéo), « Orthographe seulement »
-  (jamais un mot changé : `keeps_wording` le vérifie ici, sinon le texte d'origine est rendu tel quel) et
-  « Reformuler » (seulement si la personne le demande). Dans la langue de la personne.
-- **Le commentaire de démonstration** (`test_comments`) : la lecture habituelle des commentaires
-  (cm_inbox.sync_one_video, même chose que la boîte de réception) pour la seule vidéo de test, pendant 10 minutes.
-  TikTok ne donne pas les commentaires : `supported = False`, l'écran passe poliment.
-- **« Me prévenir »** de la future offre de stockage au Go : `users.cm_plan_notify_at` (aucun paiement, aucun envoi).
-- `platform_limits` : limites des plateformes reprises des constantes du code (tiktok_service, youtube_service,
-  instagram_service, CM_MAX_UPLOAD_MB), pour l'estimation de place du site (cm/src/journey-estimate.ts).
-"""
 from __future__ import annotations
 
 import difflib

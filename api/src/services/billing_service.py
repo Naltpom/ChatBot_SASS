@@ -1,16 +1,3 @@
-"""Logique MÉTIER de facturation partagée.
-
-Ce module porte la logique de facturation RÉUTILISÉE par DEUX surfaces HTTP sans
-qu'elles se couplent l'une à l'autre :
-- le router DASHBOARD (routers/billing.py, auth get_current_user) ;
-- la surface EXTERNE plugin (routers/external/account.py, auth require_oauth_token).
-
-Logique PURE (pas de HTTP, pas de Depends) ; billing.py la RÉ-EXPOSE sous ses noms
-historiques (alias `_billable_bots`, `_catalog_payload`, ...) pour ses appelants
-internes et les tests.
-
-Ce service ne doit JAMAIS importer un router (sinon cycle import).
-"""
 from datetime import datetime
 from typing import Any, Optional
 
@@ -111,12 +98,6 @@ def _overage_cents_per_reply(mtr: BillingProduct | None) -> float:
 
 
 async def catalog_payload(db: AsyncSession) -> dict:
-    """Corps du contrat de catalogue, FACTORISÉ pour être servi À L'IDENTIQUE sur
-    DEUX surfaces : GET /api/billing/catalog (dashboard, get_current_user) ET
-    GET /api/account/catalog (plugin, require_oauth_token). Le front ET le plugin
-    consomment ainsi le MÊME contrat de prix (aucun prix codé en dur, parité D4).
-
-    Billing OFF ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return DISABLED
 
@@ -264,22 +245,10 @@ def metering_available_for_bot(ent) -> bool:
 
 
 def config_has_ai(config: BotConfigPayload) -> bool:
-    """True si la config embarque un plan IA (managé `ai_tier_id` OU BYOK forfait).
-
-    Sert à la règle de socle-inclusion (point 6) : `base` n'est facturé QUE pour un
-    bot arbre seul ; dès qu'un plan IA est pris, le socle est INCLUS dans le prix
-    du plan IA (donc retiré des line_items Checkout)."""
     return bool(config.ai_byok or config.ai_tier_id)
 
 
 def config_to_codes(config: BotConfigPayload) -> tuple[list[str], list[str]]:
-    """Traduit une config de bot en codes catalogue.
-
-    Renvoie (codes, modules_actifs). Codes = ['base', <ai_tier|mod_ai_byok>?,
-    'mod_<module>'...]. `base` (socle, 9 €) toujours présent dans `codes` pour
-    porter une ligne lisible / l'historique ; sa FACTURATION effective est décidée
-    à la construction des line_items (point 6 : facturé seul, inclus dès qu'un plan
-    IA est pris)."""
     codes: list[str] = ["base"]
     modules: list[str] = []
     # Module IA : variante BYOK forfait OU plan IA managé (pas d'IA gratuite).
@@ -304,14 +273,6 @@ def config_to_codes(config: BotConfigPayload) -> tuple[list[str], list[str]]:
 async def line_items_for_codes(
     db: AsyncSession, codes: list[str]
 ) -> list[dict]:
-    """Résout les codes en line_items Stripe [{price, quantity, code}].
-
-    Point 6 (socle-inclusion) : `base` n'est facturé QUE pour un bot arbre seul
-    (aucun plan IA dans `codes`). Dès qu'un plan IA est présent (`ai_*` ou
-    `mod_ai_byok`), le socle est INCLUS dans le prix du plan IA et donc RETIRÉ des
-    line_items (les prix unitaires des plans IA ne changent pas). Saute aussi les
-    produits sans `stripe_price_id` (non seedés / billing OFF) — Stripe refuse
-    `price=None`."""
     has_ai = any(c.startswith("ai_") or c == "mod_ai_byok" for c in codes)
     items: list[dict] = []
     for code in codes:
@@ -360,11 +321,6 @@ def scope_for_bot(grouping: str, bot: Bot) -> tuple[str, int | None, int | None]
 async def active_sub_for_bot(
     db: AsyncSession, user: User, bot_id: int
 ) -> BillingSubscription | None:
-    """Sub du payeur ACTIVE (active|trialing|past_due) couvrant `bot_id`.
-
-    On parcourt les subs non résiliées du payeur et on retient la 1re dont un
-    `raw_items[].bot_id` pointe sur le bot. None si le bot n'a pas de sub active
-    (-> relance Checkout côté appelant, point 3 : bot 'inactive')."""
     subs = (await db.execute(
         select(BillingSubscription).where(
             BillingSubscription.user_id == user.id,
@@ -379,11 +335,6 @@ async def active_sub_for_bot(
 
 
 def current_codes_for_bot(sub: BillingSubscription, bot_id: int) -> list[str]:
-    """Codes catalogue ACTUELLEMENT portés pour `bot_id` par la sub (miroir local).
-
-    Sert au calcul du delta de proration (ADD vs REMOVE) : on compare la
-    composition courante du bot (ses `raw_items[].code`) à la composition demandée
-    (`config_to_codes`). Les items des AUTRES bots de la sub sont ignorés."""
     out: list[str] = []
     for it in (sub.raw_items or []):
         if it.get("bot_id") == bot_id and it.get("code"):
@@ -405,19 +356,6 @@ def module_of_code(code: str) -> str | None:
 def classify_code_changes(
     current: list[str], target: list[str]
 ) -> tuple[list[str], list[str]]:
-    """Classe le passage `current` -> `target` en (removed_codes, changed_now).
-
-    La décision « différé vs immédiat » se prend au niveau MODULE (un SLOT) :
-    - `removed_codes` = codes courants dont le MODULE n'est PLUS dans la cible
-      (vrai RETRAIT de module) -> à programmer en FIN DE PÉRIODE, sans crédit ;
-    - `changed_now` = codes cibles soit d'un module AJOUTÉ, soit d'un code MODIFIÉ
-      dans un slot CONSERVÉ (ex. swap de palier IA starter->growth : le module IA
-      reste, seul le price change) -> à appliquer MAINTENANT (prorata immédiat).
-      Un code cible inchangé (déjà porté) n'y figure pas (rien à facturer).
-
-    `base` (socle) n'est jamais un module : il suit la composition cible des
-    line_items (inclus dès qu'un plan IA est pris, point 6) et n'est ni un retrait
-    ni un ajout facturable séparé hors bascule arbre<->IA."""
     cur_set = set(current)
     cur_modules = {m for m in (module_of_code(c) for c in current) if m}
     tgt_modules = {m for m in (module_of_code(c) for c in target) if m}
@@ -448,10 +386,6 @@ def classify_code_changes(
 def split_modules_delta(
     current: list[str], target: list[str]
 ) -> tuple[list[str], list[str]]:
-    """Delta au niveau MODULE (added, removed) — utilisé par le MOCK, dont
-    l'entitlement ne porte que `modules` (pas les codes/paliers précis). Un
-    changement de palier IA qui ne change pas l'ensemble de modules n'apparaît donc
-    ni en ajout ni en retrait (le quota cible est réappliqué tel quel)."""
     cur, tgt = set(current), set(target)
     return sorted(tgt - cur), sorted(cur - tgt)
 
@@ -508,11 +442,6 @@ def month_bounds_iso(period: str) -> tuple[str, str]:
 
 
 async def ai_tier_id_for_quota(db: AsyncSession, quota: int | None) -> Optional[str]:
-    """Déduit le palier IA managé (`ai_*`) à partir du quota mensuel stocké sur
-    l'entitlement. Le palier précis n'est pas persisté : on le retrouve via le
-    quota (paliers à `included_replies` distincts — 1000/3000/10000). None si pas
-    de correspondance (BYOK, pas d'IA, ou quota plafonné sur un essai legacy). Sert au
-    pré-remplissage du configurateur (Facturation) et au diff « évolution du plan »."""
     if not quota:
         return None
     rows = await _catalog_rows(db)

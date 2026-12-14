@@ -1,10 +1,3 @@
-"""Conversations + messages des visiteurs finaux.
-
-`visitor_id` = UUID anonyme genere par le widget et stocke en localStorage
-(finalite strictement necessaire au fonctionnement du chat -> exempte de
-consentement). On ne stocke PAS l'IP en clair : uniquement pour le rate
-limiting en memoire, jamais en base.
-"""
 import uuid
 from datetime import datetime
 

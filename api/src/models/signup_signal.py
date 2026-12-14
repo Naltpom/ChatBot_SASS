@@ -1,16 +1,3 @@
-"""Relevé anti-fraude d'un compte, pris à sa création (`signup`) ou, pour un compte créé ailleurs ou plus tôt, à son
-arrivée sur la liste d'attente de cm (`join`) : une ligne par compte, supprimée avec lui (ON DELETE CASCADE) et au
-bout de SIGNUP_SIGNALS_RETENTION_DAYS (services/signup_signals.py).
-
-Jamais l'adresse IP en clair : `ip_hash` et `subnet_hash` sont des HMAC (même clé que `user_sessions.ip_hash`) de
-l'adresse et de son sous-réseau (/24 en IPv4, /48 en IPv6), `ip_prefix` la forme tronquée affichable
-(« 203.0.113.x », « 2001:db8:abcd::/48 »). Pays et ville sont lus dans la base de géolocalisation au moment du
-relevé.
-
-`captcha` : verified | failed | absent | unconfigured ; `guard` : code du refus que la garde d'inscription a fait ou
-aurait fait (services/signup_guard.py), ou null ; `reasons` : [{code, points}] du score ; `suspect_admin` : marquage
-manuel d'un superadmin, qui prime sur le score (null : pas de marquage).
-"""
 from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 
 from src.core.database import Base

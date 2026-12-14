@@ -1,17 +1,3 @@
-"""Génération d'arbre par IA à partir de SOURCES (URLs + PDF), pour le wizard
-de création de bot du dashboard.
-
-Deux surfaces :
-- POST /api/tree/validate-url     : sonde un statut HTTP (anti-SSRF via
-  safe_probe), répond TOUJOURS 200 avec {ok, status, reason} pour que le front
-  affiche un voyant sans gérer d'erreur réseau.
-- POST /api/tree/generate-from-sources : agrège URLs + PDF en un texte source
-  (via tree_jobs.build_source_text, partagé avec le flux SSE) puis appelle
-  tree_generator.generate_tree. Le front retombe sur le preset sur TOUT non-200.
-
-Rate-limit par UTILISATEUR (treegen_limiter, clé scoping user.id) : protection
-coût provider, pas un gating de plan.
-"""
 import asyncio
 import json
 import time
@@ -159,10 +145,6 @@ async def stream_job(
     job_id: str,
     user: User = Depends(get_current_user),
 ):
-    """Flux SSE de la progression d'un job (poll ~0,4 s de l'état partagé).
-    Émet des events {type:'progress',stage,pct} puis {type:'done',tree_json} ou
-    {type:'error',message}, et ferme le flux. 404 si le job n'est pas à cet
-    utilisateur."""
     job = await tree_jobs.get(job_id)
     if job is None or job.get("user_id") != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Génération introuvable")

@@ -1,12 +1,3 @@
-"""Appels aux providers IA, toujours COTE SERVEUR.
-
-Le widget ne parle jamais directement a Anthropic/OpenAI/Gemini — meme en
-BYOK la cle du client est dechiffree ici et utilisee depuis l'API.
-
-Resolution de la cle :
-- api_key_mode=managed -> cle du SaaS (env)
-- api_key_mode=byok    -> cle du client (chiffree en base)
-"""
 import json
 import logging
 import re
@@ -99,13 +90,6 @@ def build_system_prompt(bot: Bot, page_url: Optional[str],
                         journey: Optional[list[dict]] = None,
                         has_kb: bool = False,
                         locale: Optional[str] = None) -> str:
-    """System prompt verrouille cote serveur : le widget ne peut influencer ni
-    le prompt, ni le modele, ni la temperature (anti prompt-injection).
-
-    `journey` = parcours du visiteur valide au handshake (Conversation.journey,
-    filtre par routers/widget.py) : injecte en bloc compact pour contextualiser
-    les reponses IA. Jamais utilise en mode arbre.
-    """
     # Borne le prompt de base : sans plafond, un system_prompt demesure ferait
     # payer des tokens d'entree arbitraires a chaque reponse en mode managed
     # (la borne d'ecriture vit dans le schema BotUpdate, ceci est la ceinture).
@@ -185,23 +169,6 @@ async def generate_reply(
     allow_actions: bool = True,
     allow_mcp: bool = True,
 ) -> AIResult:
-    """history = [{"role": "user"|"assistant", "content": "..."}], deja tronque.
-
-    `db` + `conversation_id` (optionnels, transmis par routers/widget.py) ne
-    servent qu'aux actions IA (capture_lead persiste un Lead) — les appels
-    sans actions (ex : tree_generator) restent inchanges.
-    `has_kb` (defaut False : appels existants inchanges) = le bot a des
-    extraits KB indexes -> tool search_docs expose au modele.
-    `locale` (defaut None : appels existants inchanges) = design_json.locale ;
-    seul 'auto' ajoute la consigne de langue au system prompt.
-    `allow_actions` / `allow_mcp` (defaut True : appels existants inchanges, ex
-    tree_generator) = facturation modulaire (spec §3.3). Le call-site widget.py
-    les pose à has_module(ent, MODULE_ACTIONS) / has_module(ent, MODULE_MCP) :
-    sans le module Actions, actions_json n'est PAS exposé au modèle ; sans le
-    module MCP, les serveurs MCP ne sont PAS exposés (séparation des deux
-    modules). Le tool search_docs reste gouverné par has_kb, gaté en amont par le
-    module RAG. generate_reply n'est JAMAIS gaté globalement (partagé
-    treegen/insights, gratuits)."""
     if settings.MOCK_AI:
         return await _mock_reply(bot, history, db, conversation_id, has_kb)
 
@@ -308,15 +275,6 @@ async def _mock_reply(
 
 async def _dispatch_tool_call(bot, name, args: dict, db,
                               conversation_id) -> tuple[str, bool]:
-    """Resout UN tool-call demande par le modele, INDEPENDAMMENT du provider.
-
-    Retourne (content, is_error) — la chaine `content` est deja bornee et prete
-    a etre encapsulee au format du provider (tool_result Anthropic / message
-    role=tool OpenAI) par l'appelant. Ordre de priorite des branches : tool
-    interne search_docs, puis tools MCP
-    (prefixe reserve mcp_, court-circuites AVANT _run_action), puis actions
-    configurees (actions_json). Sur ActionError : (str(e), True) — c'est
-    l'appelant qui choisit l'encodage du message d'erreur selon son protocole."""
     # Tool interne KB : court-circuite, jamais resolu via actions_json
     if name == "search_docs":
         return await _run_search_docs(bot, args, db)
@@ -336,22 +294,6 @@ async def _build_tools(bot, has_kb: bool, conversation_id,
                        fmt: Callable[[str, str, dict], dict],
                        allow_actions: bool = True,
                        allow_mcp: bool = True) -> Optional[list[dict]]:
-    """Tools exposes au modele (actions + search_docs + MCP decouverts), chaque
-    entree encapsulee par `fmt(name, description, schema)` au format du provider
-    (_anthropic_tool / _openai_tool). None si aucun.
-
-    Actions heritees aux noms reserves (search_docs, prefixe mcp_) ecartees par
-    _eligible_actions. Pour les tools MCP decouverts (cache par conversation),
-    le schema brut `input_schema` est passe tel quel a `fmt` ; echec serveur =
-    liste vide, jamais bloquant (contrat de mcp_client).
-
-    Facturation modulaire (spec §3.3), modules SEPARES : sans le module Actions
-    (allow_actions=False, posé par widget.py) les actions configurees
-    (actions_json) ne sont PAS exposees ; sans le module MCP (allow_mcp=False)
-    les serveurs MCP ne sont PAS exposes. Les deux sont independants (un bot peut
-    avoir l'un sans l'autre). Le tool interne search_docs reste gouverne par
-    `has_kb` (deja force a False par widget.py si le module RAG manque),
-    independant des modules Actions et MCP."""
     tools = [fmt(a["name"], a.get("description", ""), _object_schema(*_action_schema(a)))
              for a in _eligible_actions(bot)] if allow_actions else []
     if has_kb:
@@ -389,10 +331,6 @@ class _ToolCall:
 
 @dataclass
 class _ProviderTurn:
-    """Sortie normalisee d'UN appel provider. `text` = texte de CE tour (suivi
-    de last_text), `tool_calls` = outils demandes (vide => reponse finale),
-    `raw_assistant` = message/contenu d'assistant brut a re-injecter au format
-    du provider pour le tour suivant."""
     text: str = ""
     tool_calls: list = field(default_factory=list)
     tokens_in: int = 0
@@ -405,12 +343,6 @@ async def _run_tool_loop(adapter, api_key: str, bot: Bot, system: str,
                          db=None, conversation_id: Optional[str] = None,
                          has_kb: bool = False, allow_actions: bool = True,
                          allow_mcp: bool = True) -> AIResult:
-    """Boucle tool-use bornee, provider-neutre : les echanges intermediaires
-    (tool_use / tool_result) vivent dans la requete, seul le texte final est
-    persiste. Un seul httpx.AsyncClient (timeout AI_TIMEOUT_S) est reutilise sur
-    tous les tours. Au DERNIER tour autorise, les tool-calls ne sont PAS executes
-    (pas d'effet de bord — lead, webhook — qui serait ensuite annonce en echec au
-    visiteur, ni de recherche dont le resultat serait jete)."""
     tools = await _build_tools(bot, has_kb, conversation_id,
                                adapter.tool_formatter, allow_actions, allow_mcp)
     messages = adapter.init_messages(system, history)

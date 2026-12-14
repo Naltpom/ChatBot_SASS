@@ -1,11 +1,3 @@
-"""Outils d'envoi du MCP utilisateur : publication vidéo, image, story ou carrousel dont le fichier part de l'assistant
-(liens d'envoi signés, morceaux posés par PUT) ou d'une adresse https publique que cm télécharge ; liens renouvelés ;
-couverture depuis une adresse ; validation du fichier envoyé. Chaque outil appelle la route de l'app par le pont, qui
-garde ses contrôles et ses messages (contrat : docs/CM_MCP_UTILISATEUR.md, « Outils d'envoi »).
-
-Le stockage plein ne retire jamais rien sans accord : `confirm_rotation` part toujours, à false tant que l'assistant
-ne donne pas les `candidate_ids` acceptés par la personne (sans ce champ, la route ferait la rotation seule). Aucune
-adresse, signature ni texte ne va au journal : seulement `post:<id>`."""
 from __future__ import annotations
 
 import tempfile

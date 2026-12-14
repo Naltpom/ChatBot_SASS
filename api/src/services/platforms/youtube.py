@@ -1,23 +1,3 @@
-"""Adaptateur YouTube (Shorts) : ce qui distingue YouTube des autres plateformes de Chapote CM.
-
-Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
-- cm_service : branches youtube de account_name, account_slug (ancienne branche « sinon »), account_avatar,
-  stats_available (« sinon » : True), can_publish, account_view, account_status, normalize_options,
-  check_video_for ; `_sync_youtube` ; `LANG` ;
-- cm_jobs : `_dispatch_youtube`, branche youtube de `follow_target` ;
-- cm_inbox : branches youtube de `capabilities`, `_is_own`, `_yt_item`, `_sync_video` (ancien défaut),
-  `_token` (ancien défaut), `sync_account` (filtre par nombre de commentaires), `act`, `unhide` ;
-- routeurs et autres services : `revoke_remote` (routers/youtube.disconnect_account, cm_provisional._revoke_accounts),
-  `_embed` (routers/cm_stats), `rights_refused` (services/cm_posts._plan_targets / routers/cm_posts.update_post), `own_ids` et
-  `discussion_limits` (cm_discussion), `assistant_draft_options` (cm_assistant_drafts._clean_options),
-  `manual_link_re` / `video_id_from_url` (routers/cm_manual).
-
-Client appelé par attribut de module (`yt.comment_threads(...)`, monkeypatch des tests : yt._transport,
-yt.comment_threads, yt.comment_counts, yt.reply_comment, yt.hold_comment). `youtube_jobs.launch`,
-`cm_jobs.MAX_ACTIVE_POSTS` et `src.routers.youtube.post_limiter` sont relus au moment de l'appel. cm_service,
-cm_jobs, cm_inbox, youtube_ahead, youtube_sync, youtube_thumbnail et les routeurs sont importés dans les fonctions
-(cycles d'import : ils importent le registre des plateformes). Aucun jeton n'est journalisé.
-"""
 import re
 from datetime import timedelta
 from typing import Any, Optional
@@ -220,10 +200,6 @@ class Adapter(PlatformAdapter):
         return None
 
     def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
-        """Options figées une fois la vidéo envoyée (yt_options.refuse_frozen) ; `publishAt` ne se pose que sur une
-        vidéo jamais publiée ; le premier commentaire part à la sortie ; videos.update, playlistItems.insert et
-        commentThreads.insert exigent youtube.force-ssl. Une vidéo publiée sans cm (lien saisi à la main) n'est pas
-        modifiable."""
         if t.youtube_post_id is not None or t.status == T_PUBLISHED:
             yt_options.refuse_frozen(t.options or {}, changes)
         if (changes.get("playlists") or changes.get("first_comment")) and not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):
@@ -245,10 +221,6 @@ class Adapter(PlatformAdapter):
         return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
 
     async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
-        """Contrôles de l'envoi et publication du module YouTube rattachée à la cible, sans commit ni lancement. La
-        vidéo du post, parfois de plusieurs Go, est lue par la tâche d'envoi (youtube_jobs.process_post), pas
-        ici : ni le passage du planificateur ni l'envoi des autres cibles ne l'attendent. `is_enabled` est contrôlé
-        AVANT le compte. `publish_at` : sortie programmée chez YouTube, la vidéo reste privée jusque-là."""
         from src.routers import youtube as youtube_router
         from src.services import cm_jobs
         if not yt.is_enabled():
@@ -295,10 +267,6 @@ class Adapter(PlatformAdapter):
         youtube_jobs.launch(yp.id)
 
     async def upload_ahead(self, db, now) -> None:
-        """Réglages de Studio des vidéos envoyées à l'avance (youtube_sync.push_studio : avant youtube_ahead, qui
-        reporte une langue de la vidéo changée sur la langue de l'audio), envoi à l'avance des vidéos longues
-        (youtube_ahead), puis relecture de YouTube Studio, changements faits dans cm après la sortie et sous-titres
-        (youtube_sync)."""
         from src.services import youtube_ahead, youtube_sync
         await youtube_sync.push_studio(db)
         await youtube_ahead.upload_ahead(db, now, self)
@@ -378,10 +346,6 @@ class Adapter(PlatformAdapter):
         return await yt.valid_access_token(db, acc)
 
     async def revoke_remote(self, db, acc) -> bool:
-        """Révoquer le refresh token retire toute l'autorisation chez Google, jeton d'accès compris : les vidéos
-        envoyées à l'avance sont retirées d'abord (`before_disconnect`), cm ne pourrait plus les supprimer ensuite.
-        Les erreurs (yt.YouTubeError, clé de chiffrement…) remontent à l'appelant : avertissement (routers/youtube)
-        ou silence (cm_provisional)."""
         if yt.is_enabled() and acc.refresh_token_enc:
             await self.before_disconnect(db, acc)
             await yt.revoke(crypto.decrypt_secret(acc.refresh_token_enc))
@@ -410,12 +374,6 @@ class Adapter(PlatformAdapter):
 
     async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF,
                                   deep: bool = False) -> int:
-        """Commentaires (et réponses) d'UNE vidéo (ancien défaut de cm_inbox._sync_video). Pas de commit.
-        `as_platform` : nom sous lequel les lignes sont écrites, tel quel (plateforme inconnue de cm_inbox, ancienne
-        branche « sinon » qui écrivait sous le nom reçu) ; par défaut « youtube ». Première page et 5 réponses par fil
-        au plus ; `deep` : toutes les pages, et toutes les réponses (comments.list parentId) d'un fil qui en a plus,
-        puis le nombre de commentaires du relevé retenu (cm_inbox._seen_count : la vidéo n'est pas relue de nouveau
-        au passage suivant des vidéos récentes si ce nombre n'a pas changé)."""
         from src.services import cm_inbox
         v = video
         platform = self.name if as_platform is _SELF else as_platform

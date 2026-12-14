@@ -1,16 +1,3 @@
-"""Écoutes des podcasts, comptées par cm (Spotify, Apple et les autres n'ont pas d'API de statistiques).
-
-Une écoute = un téléchargement du fichier audio d'un épisode (GET /podcast/<slug>/<guid>.mp3), compté une fois :
-- par personne et par épisode sur 24 h glissantes : personne = empreinte de l'IP + navigateur (user-agent) ; plusieurs
-  requêtes Range d'une même lecture (et la relecture dans la journée) ne comptent qu'une fois ;
-- seulement une vraie lecture : requête GET (jamais HEAD), qui demande le fichier jusqu'au bout (« bytes=N- » ou sans
-  Range) ou au moins ~1 minute de son (MIN_BYTES) ; la sonde « bytes=0-1 » des applis n'est pas une écoute ;
-- robots exclus (robots des moteurs, validateurs de flux, outils en ligne de commande, user-agent vide).
-
-L'IP n'est jamais gardée en clair : empreinte SHA-256 avec un sel aléatoire du jour (CmPodcastSalt), comparée avec
-celle de la veille pour couvrir 24 h ; les sels ont 2 jours au plus, et l'empreinte est effacée de chaque écoute au
-bout de 48 h (seuls restent l'épisode, la date et l'appli).
-"""
 from __future__ import annotations
 
 import hashlib

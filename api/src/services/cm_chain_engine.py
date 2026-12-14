@@ -1,33 +1,3 @@
-"""Moteur de Chain Maker, appelé par cm_jobs.tick : scrute les sources `Poll`, lit les événements de cm_events, trouve
-les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_runner.
-
-- Fenêtre glissante d'`occurred_at` : chaque tick relit LAG avant la borne du tick précédent (curseur « events » de
-  cm_chain_cursors), car un événement peut être validé après un autre plus récent. Seules les clés d'un déclencheur
-  actif ou d'une attente sont lues. Une exécution est unique par (règle, `event:<id>`), réservée par
-  INSERT … ON CONFLICT DO NOTHING : deux ticks ne la jouent jamais deux fois.
-- Lots de BATCH événements, budget BUDGET par tick ; budget atteint, le tick suivant reprend juste après le dernier
-  événement lu (curseur « events:after »), sinon une relecture plus longue que le budget ne finirait jamais. Une
-  action à effet externe qui commencerait après l'échéance du budget attend le tick suivant (cm_chain_runner).
-- Sources `Poll` relues POLL_MARGIN avant leur dernier passage : leur `dedup` évite les doublons.
-- Anti-boucle : un événement sur un objet produit par une règle (cm_chain_produced) ne la redéclenche pas ; la
-  profondeur d'une exécution est celle de l'exécution qui a produit l'objet + 1, refusée à partir de MAX_DEPTH.
-- Plafond de HOURLY_CAP exécutions jouées (running, waiting, succeeded, failed) par heure et par règle, puis plafond
-  mensuel du plan de la personne (cm_chain_limits.over_runs, sous son verrou jusqu'au commit de la réservation).
-- Exécution sans règle (règle supprimée) : ni reprise, ni attente relue ; interrompue, elle passe `failed` seule, en
-  attente, `cancelled` ; effacée après le mois civil précédent (cm_chain.sweep_orphans).
-- Déclencheur coupé pour la personne : aucun déclenchement, `muted_count` compte les événements. Personne qui n'a
-  plus Chain Maker : aucun déclenchement.
-- Horloge : la dernière occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent est émise dans
-  cm_events (dedup `clock:<règle>:<instant>`), puis jouée comme les autres événements ; après une panne, les
-  occurrences plus anciennes ne sont pas rattrapées.
-- Exécution « running » depuis plus de STALE (processus arrêté en route) : `failed`, `internal`.
-- En fin de tick, après les reprises dues : publications en réception d'un téléchargement que plus aucune exécution
-  n'attend, supprimées (cm_post_receive.drop_orphans) ; un échec de ce ménage est journalisé, sans toucher à ce que
-  le tick a commité.
-- Attente : une exécution « waiting » reprend à son `resume_at`, ou plus tôt à l'événement attendu de son tiroir ;
-  la reprise est réservée par UPDATE … WHERE status = 'waiting'.
-- Événement reçu hors du tick (webhook) : `admit` le filtre et le réserve comme le tick, `play` le joue ; le tick
-  saute ensuite l'exécution déjà réservée. Le journal des appels des webhooks est purgé après HOOK_CALLS_KEPT."""
 from __future__ import annotations
 
 import logging
@@ -266,11 +236,6 @@ async def _claim(db, ref: RuleRef, row, parent: Optional[Maker], depth: int, err
 
 async def reserve(db, ref: RuleRef, row, depth: int, parent: Optional[Maker] = None,
                   hourly: Optional[int] = None, plans: Optional[dict] = None) -> tuple[Optional[int], Optional[str]]:
-    """Réserve l'exécution unique (règle, `event:<id>`) de l'événement `row` avec les garde-fous : `depth_max` à
-    partir de MAX_DEPTH, `hourly_cap` à HOURLY_CAP exécutions jouées dans l'heure (`hourly`, comptées si absent),
-    `plan_limit` au plafond mensuel du plan (`plans` : cache des plans) ; refusée, elle est réservée `skipped`. Rend
-    (id, raison), id None si elle l'était déjà. Ne commite pas : l'appelant valide aussitôt, ce qui libère le verrou
-    du plafond mensuel."""
     error = None
     if depth >= MAX_DEPTH:
         error = Reason.DEPTH_MAX

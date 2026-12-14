@@ -1,12 +1,3 @@
-"""Flux RSS d'une émission (GET /podcast/<slug>.xml) : RSS 2.0 + itunes (Apple), podcast (Podcasting 2.0), content
-et atom (lien vers soi-même, demandé par les validateurs).
-
-Seulement les épisodes publiés (audio prêt, date passée), du plus récent au plus ancien. Champs obligatoires d'Apple
-et de Spotify : titre, description, langue, image carrée en https, catégorie, explicite, auteur, propriétaire avec
-e-mail (code de vérification), et pour chaque épisode titre, enclosure (url, length, type), guid, pubDate (RFC 2822).
-`missing()` liste ce qui manque pour qu'une plateforme accepte le flux (aperçu dans cm). Validation par
-tests/test_cm_podcast.py.
-"""
 from __future__ import annotations
 
 import hashlib

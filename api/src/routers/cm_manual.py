@@ -1,15 +1,3 @@
-"""cm.chapote.fr — publication faite à la main, hors de la programmation.
-
-  POST /api/cm/targets/{id}/published-by-hand  {url?, published_at?}
-  PUT  /api/cm/targets/{id}/link                {url?}   lien d'une publication publiée, corrigé (vide = retiré)
-
-Pour une cible prévue (SCHEDULED), ratée (FAILED), en brouillon TikTok (INBOX) ou à publier à la main (MANUAL) : la personne a copié le texte et
-publié elle-même dans l'app du réseau. La cible passe « publiée » (lien facultatif, vérifié selon le réseau) et ne
-partira plus. La ligne est verrouillée pendant le changement : l'envoi programmé ne peut plus la prendre ensuite.
-Lien corrigé : l'identifiant de la vidéo suit le lien (TikTok, YouTube) ; la fiche vidéo de l'ancien identifiant est
-détachée (effacée si le réseau ne l'a jamais confirmée : aucun chiffre relevé).
-Routes ajoutées : POST /targets/{id}/published (brouillon TikTok seulement) ne change pas.
-"""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status

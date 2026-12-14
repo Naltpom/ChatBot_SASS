@@ -110,10 +110,6 @@ async def _save_edit(db: AsyncSession, e: _TargetEdit) -> None:
 
 async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPost, common: dict,
                        ids: list[int], access: dict) -> tuple[list[_TargetEdit], list[dict]]:
-    """Changements communs d'une cible (texte, titre, miniature, heure : cm_posts.common_changes) reportés sur les
-    cibles `ids` du même post, toutes vérifiées avant d'écrire : un contenu refusé (400) arrête tout et nomme la
-    plateforme. Une cible partie, refusée pour une autre raison (droits, plateforme) ou que rien ne change est laissée
-    et rendue avec sa raison ; une cible publiée garde son heure."""
     rows = (await db.execute(select(CmTarget).where(CmTarget.id.in_(ids), CmTarget.post_id == post.id)
                              .with_for_update())).scalars().all()
     found = {o.id: o for o in rows if cm_access.account_allowed(tenant, o.platform, o.account_id)}
@@ -148,16 +144,6 @@ async def _other_edits(db: AsyncSession, user: User, tenant: Tenant, post: CmPos
 @router.patch("/targets/{target_id}")
 async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user), background: BackgroundTasks = None):
-    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED, PAUSED : elle reste en pause), ou publiée
-    sur une plateforme qui la laisse modifier (`editable_online` : l'heure ne change plus, la plateforme reçoit le
-    reste au passage suivant du planificateur). `options` partielles, fusionnées avec les options de la cible puis
-    revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte commun du post ; les hashtags ne
-    sont ajoutés que s'ils manquent ; les clés tenues par cm (`server_options`) restent celles de la cible. La
-    plateforme peut refuser un changement (`online_edit_refused`) ; une cible publiée modifiée lui est signalée
-    (`target_changed`).
-    `others` : autres cibles du même post qui reçoivent les mêmes changements de texte, titre, miniature et heure
-    (`_other_edits`), dans la même écriture ; le texte et le titre deviennent aussi ceux du post. La réponse
-    porte alors `others` : [{id, platform, applied, note}]."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     access: dict = {}
@@ -191,10 +177,6 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
 async def put_target_captions(target_id: int, request: Request, language: str = Query(..., max_length=20),
                               name: Optional[str] = Query(None, max_length=500), db: AsyncSession = Depends(get_db),
                               user: User = Depends(get_cm_user)):
-    """Sous-titres d'une cible YouTube (corps brut .srt ou .vtt, 2 Mo au plus), un fichier par langue : un nouveau
-    fichier remplace celui de sa langue. Envoyés à la vidéo par le planificateur (services/youtube_captions.py),
-    état dans `options.youtube_upload.captions`. 400 : fichier trop lourd ou sans horodatage ; 409 : chaîne sans
-    youtube.force-ssl, ou publication fermée. → la cible."""
     t, _, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
@@ -241,10 +223,6 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
 @router.post("/targets/{target_id}/cancel")
 async def cancel_target(target_id: int, request: Request, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
-    """Annule une cible pas encore partie, ou retire une cible en échec ou un brouillon TikTok (INBOX) : elle sort du
-    planning. Brouillon : rien n'est supprimé dans l'app TikTok (l'API ne le permet pas).
-    Par une personne (session) : définitif (`removed_at`), la routine (jeton de service) ne peut pas la rajouter par
-    POST /posts/{id}/targets ; une personne le peut. Par le jeton : la plateforme peut être rajoutée."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")

@@ -1,15 +1,3 @@
-"""Actions sur un commentaire de la boîte de réception (répondre, masquer, réponse privée, « Lu », « Contacté »,
-« Remettre à traiter ») et leurs gardes communes, derrière la route POST /api/cm/comments/{id}/{action}.
-
-`via` dit qui agit : None pour une personne (cookie), « service » pour le jeton de service, « rule:<id> » pour une
-règle de mot-clé, « chain:<règle> » pour une automatisation de Chain Maker. Tout ce qui n'est pas une personne est
-soumis à la garde « never » des étiquettes.
-
-Une automatisation passe par `auto_perform` : gardes propres (`auto_guard`), une seule tentative vers la plateforme,
-envoi réservé avant l'appel pour qu'il ne parte jamais deux fois. Répondre, répondre en privé et masquer demandés au
-canal mcp (pont du MCP utilisateur) suivent le même chemin, au nom de la personne (`mcp_via`), sans moyen de passer
-outre : un refus des gardes devient une erreur `{code, message}` (`MCP_REFUSALS`).
-"""
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -123,10 +111,6 @@ def _queued():
 
 
 def answered_sql(idents: dict, account_ids: dict):
-    """Condition SQL « déjà répondu » sur CmComment, jamais NULL (NOT(…) reste sûr) : réponse notée, action en file
-    pour la routine, « Traité MCP » fort, ou réponse dans son fil écrite par l'un des comptes `idents`
-    (cm_flags.own_identities du tiroir du commentaire, relue au relevé suivant). `account_ids` : {plateforme: ids}
-    des comptes du tiroir (`drawer_accounts`), qui bornent la recherche des réponses."""
     reply = aliased(CmComment)
     own = ClauseAdapter(inspect(reply).selectable).traverse(cm_flags.own_sql(idents))
     bound = [and_(reply.platform == p, reply.account_id.in_(sorted(ids))) for p, ids in account_ids.items() if ids]
@@ -170,19 +154,6 @@ def _reserved(c: CmComment) -> bool:
 
 
 async def auto_guard(db: AsyncSession, c: CmComment, kind: AutoKind) -> Optional[str]:
-    """Raison (cm_bricks.Reason) pour laquelle une automatisation ne fait pas `kind` sur `c`, None sinon. N'écrit
-    rien (sert aussi à l'essai) :
-    - commentaire écrit par l'un des comptes du tiroir : own_comment ;
-    - envoi réservé par une automatisation ou un assistant du MCP et pas conclu : already_replied si la réponse est
-      là (réponse notée ou dans le fil) ; sinon, issue notée incertaine (UNCERTAIN) : send_uncertain ; réservation
-      de moins de RESERVATION_FRESH (envoi en cours ailleurs) : already_replied, ou already_present pour masquer ;
-      plus ancienne (processus arrêté pendant l'appel) : send_uncertain ;
-    - masquer un commentaire déjà masqué, ou réaffiché par une personne (« Remettre à traiter ») : already_present ;
-    - répondre à un commentaire déjà répondu (`answered`), réponse privée déjà envoyée, notée par un agent ou action
-      en file : already_replied ;
-    - étiquette au mode de réponse « never », tiroir ouvert : reply_blocked_by_flag ;
-    - règle de mot-clé qui envoie elle-même à ce commentaire : keyword_rule. L'état « manual » ne bloque pas : une
-      personne décide, et voit la réponse de l'automatisation dans le fil."""
     idents = await cm_flags.own_identities(db, cm_flags.row_drawer(c))
     if cm_flags.is_own(c.platform, c.author, c.author_id, idents):
         return R.OWN_COMMENT
@@ -279,18 +250,6 @@ async def auto_perform(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind
 
 async def _perform_once(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind: AutoKind, text: Optional[str], *,
                         via: str, actor: Optional[int]) -> tuple[AutoResult, Optional[CmComment]]:
-    """Fait `kind` sur `c` au nom de `via` (« chain:<règle> » ou « mcp:<personne> », `cm_inbox.is_named_agent`),
-    action de la personne `actor`, au plus une fois, et valide. Rend le résultat et le commentaire relu (None s'il est
-    introuvable).
-
-    Le commentaire est verrouillé (FOR UPDATE) pendant les gardes. Compte dont l'action revient à la routine : action
-    mise en file (queued). Sinon l'envoi est réservé et validé avant l'appel (« Traité MCP » fort à son nom, note
-    RESERVED), puis une seule tentative : faite → ok ; refusée par la plateforme → failed
-    « platform_refused:<code> », réservation rendue ; issue incertaine (`platform_error`) → failed send_uncertain,
-    réservation gardée : aucune automatisation ni aucun assistant ne la refera (au canal mcp, note UNCERTAIN). Chaque
-    sortie après la lecture du commentaire valide : aucune transaction ne reste ouverte. Si la validation qui suit un
-    envoi incertain échoue, la session est annulée : ses objets sont expirés (l'appelant n'en relit rien), la
-    réservation validée avant l'appel reste."""
     try:
         cm_access.require(tenant, "edit")
         cm_access.require_account(tenant, c.platform, c.account_id, "edit")

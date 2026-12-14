@@ -1,8 +1,3 @@
-"""Options de la cible YouTube propres à ses réglages de Studio, contrôlées par `normalize_options` de l'adaptateur :
-catégories proposées, date d'enregistrement, choix « Planifiée » du composeur, playlists, premier commentaire, format
-(Short ou vidéo longue), options figées une fois la vidéo envoyée et taille maximale d'une vidéo. Erreurs :
-HTTPException 400 (`bad`), messages en français.
-"""
 import re
 from datetime import date, datetime, timezone
 from typing import Any, Optional

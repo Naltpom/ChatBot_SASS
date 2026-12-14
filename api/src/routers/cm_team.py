@@ -1,16 +1,3 @@
-"""cm.chapote.fr — transferts de comptes, partage par groupe (invitations), personnes d'un tiroir, profil.
-
-Il n'y a plus d'équipe dans cm (docs/CM_FUSION.md) : tout est dans le tiroir d'une personne, et partager = ajouter
-quelqu'un à un groupe. Les routes /api/cm/team… (équipes de cm) n'existent plus.
-
-Comptes (un compte = un seul tiroir) :
-  POST   /api/cm/accounts/{platform}/{id}/transfer  vers une personne (elle l'accepte)
-  GET    /api/cm/transfers                          reçus (à accepter) et envoyés (en attente)
-  POST   /api/cm/transfers/{id}/accept|decline ; DELETE /api/cm/transfers/{id} (annuler)
-  POST   /api/cm/accounts/claim                     reprise par preuve (jeton reçu en connectant le compte
-                                                    chez la plateforme alors qu'il était relié ailleurs)
-Le compte part avec son planning À VENIR ; l'historique reste chez l'ancien propriétaire.
-"""
 from datetime import timedelta
 from typing import Literal, Optional
 
@@ -285,10 +272,6 @@ def _shared_message(s: CmGroupShare) -> str:
 
 @router.post("/shares")
 async def share(body: ShareIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Ancienne route (app d'avant la page Partage) : partager un groupe, un compte ou tous les comptes. Elle passe par
-    le partage par groupe et ne donne jamais plus : un groupe → invitation sur ce groupe ; un compte (ou « tout ») →
-    invitation sur le groupe « Accès de <e-mail> », avec ce compte (ou tous les comptes d'aujourd'hui). Le niveau,
-    Admin compris, ne vaut que pour les comptes du groupe ; la personne est prévenue et accepte dans Partage."""
     email = body.email.lower()
     if body.group_id is not None and not body.all:
         s = await share_group(body.group_id, GroupShareIn(email=email, role=body.role), db, user)
@@ -335,10 +318,6 @@ LEGACY_NO_EXTEND = ("Cette version de l'app ne peut plus étendre l'accès d'une
 
 @router.patch("/people")
 async def update_person(body: PersonPatch, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Ancienne route (app d'avant la page Partage) : niveau et groupes d'une personne sur mon tiroir. Elle ne fait
-    que réduire ou changer de niveau : le niveau s'applique à ses groupes partagés ; des groupes retirés de la liste
-    perdent leur accès. Étendre l'accès (tous les comptes, un autre groupe, des comptes un par un) est refusé avec un
-    message traduit (cela passe par une invitation, que la personne accepte)."""
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
     email = body.email.lower()
@@ -648,10 +627,6 @@ def _apps_prefs_out(p: Optional[CmProfile]) -> dict:
 
 @router.get("/profile/apps")
 async def get_apps_prefs(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Préférences d'interface communes au site et à l'app : `open` = "last" | "portal" | id d'app (app ouverte au
-    lancement), `last` = dernière app choisie (ou null), `seen` = apps déjà présentées par le portail, `portal_new` =
-    portail quand une app arrive, `hide_unavailable_kinds` = types de publication indisponibles masqués dans la grille
-    de Nouvelle publication."""
     return _apps_prefs_out(await db.get(CmProfile, user.id))
 
 

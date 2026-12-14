@@ -1,13 +1,3 @@
-"""État de publication des clips, lu dans le planning de cm (`cm_posts`, `cm_targets`).
-
-Calculé à chaque réponse, jamais écrit dans `job.json`. Un clip est relié à ses publications par sa référence
-`proto-cut/<projet>/<clip>`, et par `scheduled.post_id` pour une publication faite sans référence. Seules comptent les
-publications créées par le propriétaire du projet (`owner_user_id`), lues dans tous ses espaces : la référence d'un
-clip se recopie, elle ne donne pas le droit de changer l'état du clip d'un autre. Projet sans propriétaire (admins de CM
-seulement) : toutes.
-
-`clip_slots` lit les heures déjà prises par des clips sur des comptes (placement de la programmation automatique).
-"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -66,10 +56,6 @@ def _earliest(cur: Optional[datetime], dt: Optional[datetime]) -> Optional[datet
 
 
 def clip_publication(rows: list[dict[str, Any]], clip_created_at: Optional[float]) -> dict:
-    """`rows` : une ligne par cible des publications candidates du clip (`post_id`, `ref`, `post_status`, `user_id`,
-    `post_created_at`, `variant_of` de la publication ; `platform`, `status`, `scheduled_at`, `published_at`,
-    `removed_at` de la cible). Rend `{state, published, scheduled, failed, removed, draft, manual, next_at,
-    published_at, platforms}` : compteurs en nombre de cibles, dates ISO UTC, plateformes triées."""
     n = {"published": 0, "scheduled": 0, "failed": 0, "removed": 0, "draft": 0, "manual": 0}
     next_at: Optional[datetime] = None
     published_at: Optional[datetime] = None

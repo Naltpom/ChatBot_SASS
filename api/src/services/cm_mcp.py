@@ -1,15 +1,3 @@
-"""Serveur MCP cm.chapote.fr, mode « mes données » de l'Assistant Chapote CM (lecture seule).
-
-Monté sur /api/cm/mcp (déjà relayé par le nginx de cm). Même socle que emails.chapote.fr
-(SDK officiel `mcp`, FastMCP, Streamable HTTP sans état, réponses JSON), mais l'accès se fait par le
-jeton assistant court délivré par cm (services/cm_assistant.py), pas par OAuth :
-1. drapeau éteint -> 404 ;
-2. jeton Bearer obligatoire -> 401 sinon ;
-3. passage au gestionnaire du SDK ; chaque outil vérifie jeton, accord, périmètre, permissions et
-   limites (cm_assistant.run_tool), et journalise l'appel sans contenu.
-
-chapote.fr appelle les mêmes outils en interne (mcp_client), sans passer par HTTP.
-"""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager

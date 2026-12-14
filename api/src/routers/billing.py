@@ -1,21 +1,3 @@
-"""Endpoints de facturation modulaire (spec §5.4 + §3.6).
-
-Le PAYEUR est toujours le `current_user` (= Customer Stripe, spec §1.1) : il paie
-ses bots perso ET les bots des organisations dont il est OWNER. Les routes sans
-`bot_id` sont donc scopées sur lui-même ; les routes par bot passent par
-`require_billing_owner` (scopée : owner d'org pour un bot d'équipe, owner pour un
-bot perso, superadmin court-circuite).
-
-INVARIANT DIRECTEUR (D0) : si `billing_enabled() == False` (clés Stripe absentes),
-toutes les routes client renvoient `{"billing": "disabled"}` (200) — aucune
-mutation, aucune erreur — pour rester strictement identique à aujourd'hui (app
-100 % gratuite, 32 e2e verts). Le webhook fait no-op (E1) après vérification de
-signature.
-
-Stripe en httpx pur via `services/stripe_service` (jamais de SDK). PAS de TVA
-(franchise en base, art. 293 B du CGI). Catalogue lu en base (`billing_products`)
-et validé contre `MODULE_KEYS` (parité D4/F5).
-"""
 import calendar
 import json
 import logging
@@ -131,12 +113,6 @@ class GroupingPayload(BaseModel):
 
 
 class OveragePayload(BaseModel):
-    """Toggle owner du dépassement IA métré d'un bot (contrat figé).
-
-    `enabled` : True => overage_mode='meter' (servir + facturer au-delà du quota,
-    avec plafond) ; False => 'block' (comportement par défaut). `cap` : plafond de
-    sécurité (réponses facturées max/mois) ; null => défaut OVERAGE_CAP_DEFAULT ;
-    >= 0 sinon."""
     enabled: bool
     cap: Optional[int] = Field(None, ge=0)
 
@@ -146,17 +122,6 @@ class OveragePayload(BaseModel):
 async def billing_on_org_owner_change(
     db: AsyncSession, org_id: int, old_owner_id: int | None, new_owner_id: int | None
 ) -> None:
-    """Réaligne la facturation au transfert de propriété d'une org (#7, spec §4.3).
-
-    Le PAYEUR des bots d'équipe = l'owner de l'org (`org.owner_user_id`). Quand il
-    change, les BillingSubscription de l'ancien owner ne doivent plus porter ces
-    bots : on les en retire (proration crédit côté Stripe, best-effort) et on pose
-    chaque bot de l'org en GRACE (`status='past_due'`) jusqu'à ce que le NOUVEL
-    owner régularise via le configurateur / le webhook. Analogue à
-    `bots._billing_on_move_payer_change`.
-
-    No-op si billing OFF, ou si le payeur ne change pas. Défensif : toute erreur
-    Stripe est avalée (le transfert ne doit jamais échouer à cause du billing)."""
     if not stripe_service.billing_enabled():
         return
     if old_owner_id is not None and old_owner_id == new_owner_id:
@@ -186,14 +151,6 @@ async def billing_on_org_owner_change(
 async def _project_mock_entitlement(
     db: AsyncSession, bot: Bot, codes: list[str], modules: list[str]
 ) -> None:
-    """MOCK_BILLING : applique directement l'entitlement attendu (simule
-    l'abonnement créé au Checkout) pour que les e2e vérifient l'activation sans
-    Stripe (spec §2.3). En vrai Stripe, le webhook s'en charge.
-
-    INTRO 1er MOIS REMISÉ (modèle actuel) : plus d'essai gratuit. Le Checkout
-    ouvre un abonnement ACTIF immédiatement (1re facture remisée par un coupon
-    `duration:once`, carte via if_required). On reflète donc `status='active'`,
-    PAS de `trial_end`, et AUCUN plafond IA (le client paie dès le 1er mois)."""
     ai_quota = await _ai_quota_for_codes(db, codes)
     # Via l'unique writer (actor=stripe).
     await set_bot_status(
@@ -208,24 +165,6 @@ async def _project_mock_update(
     target_codes: list[str], target_modules: list[str],
     removed_modules: list[str],
 ) -> None:
-    """MOCK_BILLING : applique la MODIFICATION d'un bot DÉJÀ souscrit avec la même
-    sémantique de proration que le vrai Stripe, sur l'entitlement projeté :
-
-    - AJOUTS effectifs MAINTENANT (modules ajoutés débloqués tout de suite, comme
-      la facture de prorata immédiate côté Stripe) ;
-    - RETRAITS DIFFÉRÉS en fin de période, SANS crédit : le module retiré reste
-      ACTIF (et facturé) jusqu'au renouvellement. En MOCK on n'a pas de cron de
-      renouvellement : on CONSERVE donc le module dans `modules` (il reste
-      débloqué), conformément à « le module retiré reste actif jusqu'à la fin de
-      période ». L'état CIBLE (après période) = `target_modules` — non appliqué
-      tant que la période n'est pas écoulée.
-
-    Le STATUT existant est préservé (un abonnement `active` reste `active`, un essai
-    LEGACY résiduel reste `trialing`) : une modification ne « rétrograde » jamais un
-    abonnement payant en essai. Pour un essai legacy encore en cours, les changements
-    ne font que remodeler ce qui sera facturé en fin d'essai (le plafond IA reste
-    appliqué par `ai_quota_for`).
-    """
     # Modules effectifs MAINTENANT = cible ∪ retraits (les retraits NE quittent PAS
     # l'accès avant la fin de période).
     effective_modules = sorted(set(target_modules) | set(removed_modules))
@@ -255,12 +194,6 @@ async def _project_mock_update(
 @router.get("/billing/catalog")
 async def get_catalog(db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
-    """Catalogue de facturation (lit `billing_products`, valide contre
-    MODULE_KEYS). Le front ne code aucun prix en dur : il consomme ce contrat.
-
-    Billing OFF ⇒ {billing: disabled} (la nav/UI billing est masquée côté front).
-    Corps factorisé dans `_catalog_payload`, réutilisé TEL QUEL par la surface
-    plugin (GET /api/account/catalog) — sortie strictement identique."""
     return await _catalog_payload(db)
 
 
@@ -383,24 +316,6 @@ async def open_checkout(
     config: BotConfigPayload, consent: bool = False,
     success_url: str | None = None, cancel_url: str | None = None,
 ) -> dict:
-    """Ouvre une session de Checkout Stripe pour `bot` selon `config` (intro 1er
-    mois remisé) et renvoie le dict de réponse — SANS commit (l'appelant commit).
-
-    PUBLIC : consommé aussi par la surface plugin (account.account_checkout)
-    pour passer des success_url/cancel_url vers le site WordPress. Reste un point
-    d'entrée de ce router (orchestration Checkout + projection MOCK) ; sa cascade de
-    helpers MÉTIER PURS (config_to_codes, line_items_for_codes, ensure_customer,
-    intro_coupon_for…) vit dans services/billing_service, consommée ici via les
-    alias historiques (_config_to_codes, …).
-
-    Factorisé pour servir DEUX chemins (point 3) : la 1re souscription
-    (POST /billing/checkout) ET la relance de paiement d'un bot 'inactive'
-    (POST /billing/subscription/update sans sub active sur le bot). Le caller a
-    déjà validé la config et l'ownership.
-
-    `success_url`/`cancel_url` (P4) : surchargent les redirections par défaut
-    (APP_URL) — la surface EXTERNE (plugin WordPress) y passe les URLs de retour
-    sur le site client. None (chemins dashboard) ⇒ redirections APP_URL inchangées."""
     # Anti double-abonnement : un bot DÉJÀ couvert par une subscription ACTIVE du
     # payeur ne rouvre PAS de Checkout (deux subs factureraient le même bot) — la
     # modification passe par /billing/subscription/update. Le re-checkout reste
@@ -468,26 +383,6 @@ async def open_checkout(
 @router.post("/billing/checkout")
 async def checkout(body: CheckoutPayload, db: AsyncSession = Depends(get_db),
                    user: User = Depends(get_current_user)):
-    """Crée une session de Checkout Stripe : c'est le SEUL chemin de souscription.
-
-    Abonnement PAYANT IMMÉDIAT : le Checkout ouvre un abonnement Stripe ACTIF dès la
-    1re facture (plus d'essai gratuit). Cette 1re facture est REMISÉE par le coupon
-    d'intro (`duration:once`, % borné par palier IA — offre de bienvenue, 1x/client).
-    La carte n'est demandée que s'il reste un montant dû
-    (`payment_method_collection='if_required'`) : oui pour un plan payant (intro 1er
-    mois > 0 €), sautée si un coupon 100 % ramène le dû à 0 €. Sans engagement :
-    l'abonnement reste annulable à tout moment au Customer Portal (-> subscription.
-    deleted -> bot gaté à la fin de période).
-
-    Sert AUSSI à RELANCER le paiement d'un bot 'inactive' (Checkout annulé/abandonné,
-    point 3) : même payload, même chemin.
-
-    Socle-inclusion (point 6) : `base` (9 €) n'est facturé QUE pour un bot arbre
-    seul (aucun plan IA) ; dès qu'un plan IA est pris, le socle est inclus dans le
-    prix du plan et n'apparaît PAS comme line_item.
-
-    Owner-only (require_billing_owner scopée). Billing OFF ⇒ {billing: disabled}.
-    Aucun line_item facturable (catalogue non seedé) ⇒ pas de Checkout."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -509,38 +404,6 @@ async def checkout(body: CheckoutPayload, db: AsyncSession = Depends(get_db),
 async def subscription_update(body: SubscriptionUpdatePayload,
                               db: AsyncSession = Depends(get_db),
                               user: User = Depends(get_current_user)):
-    """Modifie le PLAN/modules d'un bot déjà souscrit, AU PRORATA (règle proration).
-
-    On calcule le DELTA entre la composition COURANTE du bot (ses items de sub) et
-    la composition DEMANDÉE (config), puis on applique deux sémantiques distinctes :
-
-    - AJOUTS (modules/paliers ajoutés) : appliqués IMMÉDIATEMENT à la sub Stripe
-      avec `proration_behavior='always_invoice'` -> le client est facturé tout de
-      suite le prorata du temps restant (« paiement à la modification ») ;
-    - RETRAITS (modules retirés) : AUCUN crédit, AUCUNE perte d'accès immédiate. La
-      rétrogradation est PROGRAMMÉE en FIN DE PÉRIODE via un Subscription Schedule
-      (`schedule_subscription_downgrade`) : le module reste actif et facturé
-      jusqu'à `current_period_end`, puis la composition réduite prend effet ;
-    - ESSAI LEGACY (`status='trialing'`, clients legacy encore en essai : on n'en
-      crée plus) : AUCUN débit immédiat. Les ajouts sont posés avec
-      `proration_behavior='none'` -> le prix PLEIN s'appliquera en fin d'essai (la
-      facture de fin d'essai porte les items alors présents). Les retraits prennent
-      aussi effet en fin de période/essai.
-
-    Changement mixte (ajout + retrait) : on fait les ajouts maintenant
-    (always_invoice / none en essai) ET on programme les retraits en fin de période.
-    Un retrait ne crédite ni n'abaisse JAMAIS la facture courante. L'état effectif
-    (entitlement) est reprojeté par le webhook subscription.updated. Renvoie
-    {status:'updated'}.
-
-    Sans subscription ACTIVE sur le bot (bot 'inactive' : Checkout annulé/abandonné,
-    point 3) ⇒ on relance le Checkout et renvoie {status:'needs_checkout',
-    checkout_url} (l'owner repasse par le Checkout payant, intro 1er mois remisé).
-
-    Owner-only. MOCK_BILLING ⇒ on simule la MÊME sémantique sur l'entitlement
-    projeté (ajouts effectifs maintenant, retraits différés en fin de période),
-    sauf sur un bot encore 'inactive' (jamais souscrit) -> needs_checkout. Billing
-    OFF ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -759,17 +622,6 @@ async def subscription_update(body: SubscriptionUpdatePayload,
 async def subscription_cancel(body: SubscriptionCancelPayload,
                               db: AsyncSession = Depends(get_db),
                               user: User = Depends(get_current_user)):
-    """Annule l'abonnement d'un bot en FIN DE PÉRIODE (règle 2, point 2).
-
-    `cancel_at_period_end=true` sur la sub Stripe : AUCUN remboursement, le bot
-    reste ACTIF jusqu'à `current_period_end`, puis Stripe émet
-    subscription.deleted -> le webhook gate le bot. Renvoie {status:'cancel_scheduled',
-    current_period_end} (epoch s | null).
-
-    Cible : `subscription_id` (doit appartenir au payeur) OU `bot_id` (on retrouve
-    sa sub active). Owner-only via la possession de la sub / require_billing_owner.
-    MOCK_BILLING : marque la sub localement (cancel_at_period_end=True). Billing OFF
-    ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -857,16 +709,6 @@ async def portal_cancel(subscription_id: str, db: AsyncSession = Depends(get_db)
 @router.put("/billing/grouping")
 async def put_grouping(body: GroupingPayload, db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_current_user)):
-    """Change le format de facture (per_bot | total | per_org).
-
-    Procédure « créer-puis-résilier » (spec §4.2) qui PRÉSERVE les entitlements :
-    on snapshot B(U), on construit la cible, on crée les nouvelles subs, on
-    résilie les anciennes, puis on commit `billing_grouping`. Verrou
-    `pg_advisory_lock(user.id)` + fenêtre `billing_regrouping_at` (anti-race
-    webhook D1 : `apply_subscription_event` recalcule l'état NET, jamais de
-    révocation aveugle). Owner-only (le payeur lui-même).
-
-    Billing OFF ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -1007,11 +849,6 @@ async def put_grouping(body: GroupingPayload, db: AsyncSession = Depends(get_db)
 @router.get("/billing/invoices")
 async def get_invoices(db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_current_user)):
-    """Factures du payeur (à la demande, API Stripe). Billing OFF ⇒ disabled.
-    Sans customer ⇒ tableau vide (jamais d'erreur).
-
-    Renvoie un TABLEAU bare `Invoice[]` (contrat front), pas l'enveloppe
-    `{invoices: [...]}`."""
     if not stripe_service.billing_enabled():
         return _DISABLED
     if not user.stripe_customer_id:
@@ -1135,15 +972,6 @@ async def _bot_entitlement_response(db: AsyncSession, bot: Bot) -> dict:
 @router.get("/bots/{bot_id}/entitlement")
 async def get_bot_entitlement(bot_id: int, db: AsyncSession = Depends(get_db),
                               user: User = Depends(get_current_user)):
-    """Facturation effective d'un bot (contrat front `BotBilling`, spec §5.1).
-    Owner-only (require_billing_owner scopée, E2 : un member ne voit pas la
-    facturation).
-
-    Retourne la forme consommée par BotPage (`active_modules`, `ai_byok`,
-    `usage_ai_replies`, `quota_ai_replies`, `period_*`, `subscription_status`) —
-    PAS le schéma brut `BotEntitlementOut`. Billing OFF ⇒ projection « tout
-    débloqué » (resolver RÈGLE 1) : status 'none', modules débloqués, quota
-    illimité — cohérent avec l'app 100 % gratuite, aucune donnée Stripe exposée."""
     bot = await db.get(Bot, bot_id)
     if bot is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bot introuvable")
@@ -1157,19 +985,6 @@ async def get_bot_entitlement(bot_id: int, db: AsyncSession = Depends(get_db),
 async def set_bot_overage(bot_id: int, body: OveragePayload,
                           db: AsyncSession = Depends(get_db),
                           user: User = Depends(get_current_user)):
-    """Toggle OWNER du dépassement IA métré d'un bot (contrat figé).
-
-    Au-delà du quota : SERVIR + FACTURER avec PLAFOND de sécurité (mode 'meter'),
-    ou bloquer (mode 'block', défaut). Owner-only (require_billing_owner scopée).
-
-    - billing OFF ⇒ {billing: disabled} (200, aucune mutation).
-    - métrage indisponible (metering_enabled() faux) ⇒ 409 metering_unavailable.
-    - bot BYOK OU pas de plan IA managé (quota None/0) ⇒ 409 overage_not_applicable.
-    - sinon : upsert bot_entitlements (overage_mode = 'meter' si enabled sinon
-      'block' ; overage_cap = cap ou OVERAGE_CAP_DEFAULT si null ; source inchangée).
-      Vrai Stripe + enabled : attache l'item MÉTRÉ mtr_ai (sans quantity) à la sub
-      ACTIVE du bot ; disabled : retire cet item (best-effort). MOCK ⇒ colonnes
-      seulement. Renvoie la MÊME forme que GET /bots/{id}/entitlement (re-render)."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -1294,17 +1109,6 @@ async def _sync_overage_item(db: AsyncSession, user: User, bot: Bot,
 
 @router.post("/billing/webhook")
 async def webhook(request: Request, db: AsyncSession = Depends(get_db)):
-    """Webhook Stripe (subscription.*, checkout.session.completed).
-
-    Handler FIN : intrinsèquement HTTP. Il lit le corps en BYTES BRUTS
-    (await request.body() AVANT tout parse JSON — la signature HMAC porte sur les
-    octets exacts), vérifie la signature, applique la garde billing-OFF, puis
-    DÉLÈGUE toute l'orchestration (idempotence par event.id, garde d'ordre, miroir
-    + projection d'entitlement, commit) au `stripe_webhook_service`.
-
-    E1 : si `billing_enabled()==False`, no-op APRÈS vérification de signature
-    (on retourne {received:True} sans appliquer — réversibilité R2 propre).
-    Signature absente/invalide/expirée ⇒ 400."""
     raw_body = await request.body()
     sig = request.headers.get("Stripe-Signature")
     try:

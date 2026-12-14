@@ -1,13 +1,3 @@
-"""Twitch dans Clip Maker : clips et streams d'une chaîne connectée (services/twitch_service), sources des projets
-`twitch_clip` et `twitch_vod`, lecture des copies des streams faites par twitch_copies.py.
-
-- Listes : Get Clips et Get Videos de la chaîne, gardées LIST_TTL_S en mémoire (seau de points de Twitch par jeton).
-- Clip : fichier paysage demandé par Get Clips Download au moment du téléchargement du projet, avec le jeton de la
-  chaîne ; ce lien temporaire n'est gardé ni dans job.json, ni dans un message, ni dans une réponse.
-- Stream : passage (début, fin) coupé dans la copie du serveur si elle existe (ffmpeg, sans réencodage), sinon
-  téléchargé par yt-dlp limité au passage.
-- Copies : `config.TWITCH/<chaîne>/<vidéo>.mp4`, état de chacune dans `copies.json` du même dossier.
-"""
 from __future__ import annotations
 
 import asyncio

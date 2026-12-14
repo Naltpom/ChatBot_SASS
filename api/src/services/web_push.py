@@ -1,12 +1,3 @@
-"""Notifications du navigateur (Web Push) pour cm.chapote.fr, même onglet fermé.
-
-Le navigateur donne un abonnement (adresse du service de notification + deux clés) ; on y envoie un
-message chiffré (aes128gcm) et signé avec notre clé VAPID. Envoi par `pywebpush`, dans un fil à part
-(il ne bloque jamais le reste). Sans clés VAPID (settings vides) : rien n'est envoyé.
-
-Générer une paire de clés (une fois, sur le serveur) : `python -m src.services.web_push >> .env`
-(écrit WEB_PUSH_VAPID_PUBLIC_KEY et WEB_PUSH_VAPID_PRIVATE_KEY, sans rien afficher).
-"""
 import asyncio
 import base64
 import json

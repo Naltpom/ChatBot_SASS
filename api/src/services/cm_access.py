@@ -1,34 +1,3 @@
-"""Droits dans cm.chapote.fr : tiroir d'une personne, partage par groupes, comptes uniques, transferts.
-
-Tiroir (docs/CM_FUSION_SPEC.md) : tout ce qui est à une personne (comptes, groupes, publications, Drive…) est dans
-SON tiroir, `Tenant(org_id=None, owner_user_id=elle)`, où elle est administratrice de tout. Le tiroir d'une autre
-personne O, vu par moi, est restreint aux groupes que O m'a partagés (partages acceptés) : mêmes règles que le
-« membre limité à des groupes » d'avant (comptes visibles, rôle par compte et par groupe, rôle plafonné à
-« Peut publier »). Dans l'API, `org_id` désigne un tiroir : null = le mien, -N = celui de la personne N ; un
-`org_id` > 0 (équipe : anciens clients, cm.json des routines) est traduit pour toujours en son propriétaire
-(org_drawer_owner). Les équipes ne servent plus qu'à l'Espace client chapote.fr (modules TikTok / YouTube,
-`teams=True` dans services/cm_tenant.tenant) : un administrateur de l'équipe y est admin, un autre membre « Peut publier ».
-
-Rôles (mon tiroir : toujours « admin ») :
-- admin  : connecte / retire les comptes et dossiers, gère groupes et partages.
-- editor : programme, modifie, annule, édite la bibliothèque.
-- viewer : voit planning, statistiques et bibliothèque, sans rien modifier.
-
-Partage par groupe (cm_group_shares) : le rôle reçu sur un groupe ne vaut QUE pour les comptes de ce groupe.
-Une personne limitée à des groupes n'est donc jamais administrateur de tout l'espace (son rôle d'espace
-plafonne à « editor ») ; ce qu'un admin de groupe peut faire en plus passe par role_for_group :
-- admin du groupe : publier, répondre, inviter sur ce groupe et régler les niveaux, y ajouter SES propres
-  comptes (ceux qu'il a connectés), en retirer un compte ;
-- administrateur de l'espace (qui seul crée les groupes) : en plus, renommer / supprimer le groupe ;
-- propriétaire du compte (la personne à qui est le tiroir) : seul à pouvoir le déconnecter, en changer le
-  propriétaire ou changer ses réglages (owns_account).
-
-Un compte TikTok / YouTube / Instagram n'est connecté que dans UN tiroir Chapote. Pour le
-déplacer : transfert par son propriétaire vers une autre personne, qui l'accepte (plus de
-transfert direct entre « mes espaces » depuis le ménage du 01/12/2026), ou reprise par preuve
-(la personne vient de se connecter au compte lui-même chez la plateforme : jeton signé, 15 min,
-usage unique).
-"""
 import json
 import logging
 import os
@@ -78,11 +47,6 @@ LABEL = platforms.mapping("access_label")
 # --------------------------------------------------------------------------
 
 async def enrich(db: AsyncSession, tenant, user, membership_role: Optional[str]):
-    """Ajoute au tenant : user_id, cm_role, group_ids (None = tous), allowed (None = tous).
-    Mon tiroir : administrateur de tout. Tiroir d'une autre personne : restreint à ses groupes partagés avec moi
-    (`no_access` vrai s'il n'y en a aucun). Équipe de l'Espace client chapote.fr (modules TikTok / YouTube) : son
-    administrateur est admin, un autre membre « Peut publier » ; aucun rôle cm explicite (`cm_explicit` faux : le
-    droit de l'Espace client s'applique, voir require(explicit_only))."""
     tenant.user_id = user.id
     tenant.cm_role, tenant.group_ids, tenant.allowed = "admin", None, None
     tenant.cm_explicit = False
@@ -105,10 +69,6 @@ def _my_shares(user):
 
 
 async def _shared_drawer(db: AsyncSession, tenant, user) -> None:
-    """Tiroir de la personne `tenant.owner_user_id` vu par `user` : seulement les comptes des groupes qu'elle lui a
-    partagés (acceptés), avec le rôle de chaque groupe ; jamais administrateur de tout le tiroir (rôle plafonné à
-    « Peut publier », comme un membre limité à des groupes). Aucun partage, ou compte de la personne désactivé (fermé
-    et en attente de purge : services/account_deletion.py) : `no_access`, comme un tiroir qui n'existe pas."""
     owner_active = (await db.execute(select(User.is_active).where(User.id == tenant.owner_user_id))).scalar()
     rows = [] if not owner_active else (await db.execute(
         select(CmGroupShare.group_id, CmGroupShare.role, CmGroupShare.keywords)
@@ -180,10 +140,6 @@ def require_account(tenant, platform: str, account_id: int, need: str = "edit") 
 
 
 def require_publish(tenant, platform: str, account_id: int) -> None:
-    """Modules TikTok / YouTube : publier sur ce compte (ou toucher à une de ses publications). Il faut « Peut
-    publier » ou Admin sur le compte lui-même (rôle par groupe partagé : « Lecture seule » sur ce groupe, « Peut
-    publier » sur un autre ne suffit pas). Un membre d'une équipe de l'Espace client chapote.fr garde le droit de
-    l'Espace client (`explicit_only`)."""
     require(tenant, "edit", explicit_only=True)
     if getattr(tenant, "cm_explicit", False):
         require_account(tenant, platform, account_id, "edit")
@@ -195,11 +151,6 @@ def can_edit_account(tenant, platform: str, account_id: int) -> bool:
 
 
 def owns_account(tenant, platform: str, acc, user) -> bool:
-    """Propriétaire du compte : seul lui le déconnecte, en change le propriétaire ou change ses réglages.
-    Dans un tiroir, c'est la personne à qui est le tiroir, et elle seule : un compte connecté dans le groupe d'une
-    autre personne est à cette personne (docs/CM_FUSION_SPEC.md, « Connexion d'un compte »), même pour l'admin du
-    groupe qui l'y a connecté. Dans une équipe de l'Espace client chapote.fr : son administrateur, ou la personne qui
-    a connecté le compte (tant qu'elle peut le modifier)."""
     if getattr(tenant, "multi", False):
         # Vue combinée (?scope=) : on juge dans l'espace du compte.
         sub = next((t for t in tenant.tenants if _same_tenant(acc, t)), None)
@@ -212,11 +163,6 @@ def owns_account(tenant, platform: str, acc, user) -> bool:
 
 
 def set_connector(tenant, platform: str, acc, user, *, is_new: bool) -> None:
-    """Après une connexion OAuth réussie : `connected_by_user_id` (= propriétaire, voir owns_account) ne passe à
-    la personne qui vient de connecter que pour un compte NOUVEAU, sans propriétaire, ou si elle en est déjà
-    propriétaire (ou administratrice). Reconnecter un compte existant (jeton expiré, permission ajoutée) ne donne
-    donc jamais la propriété : sinon un membre d'un groupe partagé pourrait reconnecter le compte puis le déplacer
-    hors du tiroir de son propriétaire. À appeler AVANT toute autre écriture sur `acc`."""
     if is_new or getattr(acc, "connected_by_user_id", None) is None or owns_account(tenant, platform, acc, user):
         acc.connected_by_user_id = user.id
 
@@ -405,10 +351,6 @@ ACCOUNT_MOVED = "account_moved"     # action_error d'une réponse en file annul�
 
 
 async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: int) -> dict:
-    """Déplace le compte vers le tiroir `dest` avec son planning À VENIR. L'historique (publications terminées)
-    reste chez l'ancien propriétaire ; chiffres et vidéos suivent le compte. Un compte TikTok / YouTube d'une équipe
-    de l'Espace client chapote.fr (reprise acceptée par un de ses administrateurs) en sort de même. Ses commentaires
-    suivent le compte (boîte de réception, étiquettes : cm_flags.on_account_moved)."""
     from src.services import cm_flags          # cm_flags importe ce module
     old_org, old_owner = acc.organization_id, acc.owner_user_id
     old_drawer = (old_owner, None) if old_owner is not None else (None, old_org)
@@ -551,10 +493,6 @@ async def _visible_split(db: AsyncSession, tenant) -> tuple[set, set]:
 
 
 async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
-    """`scope` : « all » (ou vide) | liste de jetons séparés par des virgules, chacun vérifié (404 s'il n'est pas
-    visible) : « perso » (mon tiroir), « user:N » ou « -N » (tiroir de la personne N), « org:N » (équipe : traduite en
-    son propriétaire, comme un `org_id`), suivis ou non de « /group:G » ; « group:G » (tiroir du groupe) ;
-    « acc:tiktok:7 » (le compte, où qu'il soit visible)."""
     tenants = await _all_tenants(db, user)
     by_key = {t.space_id: t for t in tenants}
     split = {t.key: await _visible_split(db, t) for t in tenants}

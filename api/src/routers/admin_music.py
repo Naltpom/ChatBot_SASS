@@ -1,14 +1,3 @@
-"""Back-office de la boutique de partitions (/admin/music, superadmin).
-
-- vue d'ensemble : partitions (en vente / privées), commandes payées, chiffre ;
-- toutes les partitions, y compris celles qui ne sont pas diffusées (badge privé) :
-  diffuser ou retirer n'importe laquelle, prix propre ;
-- prix généraux (partition, lot d'un morceau) ;
-- codes promo (pourcentage ou montant, plafond, date de fin) ;
-- commandes (statut, montant, lignes) et renvoi de l'e-mail de livraison ;
-- qui possède chaque partition (achats et dons) ; donner une partition à une adresse e-mail (commande à 0 €
-  marquée `granted_by_user_id`, avec l'e-mail de livraison si demandé) ou retirer un don.
-"""
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional

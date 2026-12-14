@@ -1,10 +1,3 @@
-"""Journal de diagnostic de cm (lecture seule, jeton de service) : échecs et réussites des connexions
-Instagram / TikTok, déconnexions, rappels de Meta. Sert à comprendre un « lien invalide ou expiré » ou une
-déconnexion sans avoir accès aux journaux du serveur.
-
-Rien de secret n'y entre : ni code, ni jeton, ni state complet (seulement ses champs utiles et 8 caractères du
-jti). Gardé dans Redis (300 derniers événements, 7 jours), sinon en mémoire du processus.
-"""
 import json
 import logging
 import time

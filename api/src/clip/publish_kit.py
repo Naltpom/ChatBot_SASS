@@ -1,15 +1,3 @@
-"""Textes par plateforme et miniature d'un clip à programmer (programmation automatique, option `auto_schedule`).
-
-- **Textes** (`clip.texts`, outil de coût « textes », modèle `model_suggest`) : écrits par Claude dans la langue de la
-  vidéo d'après la transcription du clip, puis bornés aux règles des plateformes : TikTok légende sans hashtag + 5
-  hashtags au plus en tout ; YouTube titre de 100 caractères au plus, description avec #Shorts, mots-clés ; Instagram
-  légende avec ses hashtags ; Facebook description. Appel raté : textes tirés du titre, de la légende et des hashtags
-  de la sélection.
-- **Miniature** (`cover.jpg` du clip, `clip.cover = {t, text, position}`, outil « miniature », modèle `model_review`) :
-  Claude choisit une image du clip, un texte court et sa place (haut, milieu, bas) ; le serveur déplace le texte s'il
-  recouvre un visage détecté, puis compose l'image (render.cover_image). Appel raté : l'image où les visages sont les
-  plus grands et l'accroche.
-"""
 from __future__ import annotations
 
 import base64

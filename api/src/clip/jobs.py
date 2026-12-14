@@ -1,11 +1,3 @@
-"""Démarrage d'un projet de Proto Cut, commun à POST /jobs et aux automatisations (Chain Maker).
-
-Un projet lancé par une automatisation porte `chain = {rule_id, run_id, org_id, ref}` : `ref` désigne l'étape qui l'a
-créé, et la même étape rejouée retrouve son projet au lieu d'en créer un second. Ces projets sont élagués à part
-(`config.KEEP_CHAIN_JOBS`, store.py) et n'évincent jamais un projet fait à la main.
-
-Ce module n'importe pas router.py : celui-ci démarre le fil de reprise à son chargement.
-"""
 from __future__ import annotations
 
 from typing import Any, Optional

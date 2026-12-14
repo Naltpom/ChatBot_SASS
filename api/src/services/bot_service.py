@@ -1,17 +1,3 @@
-"""Logique MÉTIER « bot » partagée.
-
-Logique RÉUTILISÉE par le router DASHBOARD (routers/bots.py) ET la surface EXTERNE
-plugin (routers/external/account.py) sans coupler les routers entre eux :
-- `billing_status_for_bots` : badge billing_status / trial_end par bot (1 select) ;
-- `strip_notnull_nulls` + `enforce_config_modules` : pipeline de gating des modules
-  au PATCH (parité + 402 sur capacité payante non souscrite).
-
-bots.py RÉ-EXPOSE ces fonctions sous leurs alias privés historiques
-(`_billing_status_for_bots`, `_strip_notnull_nulls`, `_enforce_config_modules`)
-pour ses appelants internes et les tests.
-
-Ce service ne doit JAMAIS importer un router (sinon cycle import).
-"""
 import calendar
 
 from sqlalchemy import select
@@ -37,13 +23,6 @@ from src.services.tree_engine import validate_tree
 async def billing_status_for_bots(
     db: AsyncSession, bot_ids: list[int]
 ) -> dict[int, tuple[str | None, int | None]]:
-    """billing_status + trial_end (epoch s) par bot, pour le badge front (regle 4).
-
-    INVARIANT billing OFF (D0) : billing_enabled()==False -> {} (tous les bots
-    ressortent (None, None), aucun badge). Sinon on lit les bot_entitlements en
-    UN seul select : status = le statut de la ligne (trialing|active|past_due|
-    inactive|suspended), un bot sans ligne (legacy/dev) reste None. trial_end
-    n'est porte que pour un status='trialing'."""
     if not billing_enabled() or not bot_ids:
         return {}
     rows = (await db.execute(
@@ -85,25 +64,6 @@ def strip_notnull_nulls(data: dict) -> None:
 
 
 def enforce_config_modules(bot: Bot, data: dict, ent) -> None:
-    """Enforcement CONFIG des modules forfaitaires au PATCH (spec §3.3).
-
-    Check d'entitlement AVANT l'effet : modifier une capacite payante d'un bot
-    non souscrit -> 402 (mode enforce) ou log-only (mode observe). Billing OFF /
-    bot sans entitlement -> ALL_UNLOCKED -> `gate` no-op (invariant D0).
-
-    - Module IA : toucher `mode` (ai|hybrid) / `system_prompt` / `ai_provider`
-      / `ai_model` -> MODULE_AI.
-    - Module Actions : `actions_json` non vide -> MODULE_ACTIONS (webhooks /
-      capture de leads / tickets / créneaux : exécutables dans un arbre SANS IA).
-    - Module MCP : `mcp_servers_json` non vide -> MODULE_MCP (serveurs MCP appelés
-      par l'IA).
-    - Module A/B : `tree_variant_json` non null OU `ab_split_pct>0` -> MODULE_AB.
-    - Module White-label : `design_json.poweredBy` mis a FALSY (retrait du badge
-      « Powered by ») -> MODULE_WHITELABEL. Les autres champs d'apparence
-      (couleurs, polices...) restent GRATUITS (socle apparence libre).
-
-    Partage par le PATCH et l'import de config (meme gate, meme 402).
-    """
     # --- IA ---
     touches_ai = (
         ("mode" in data and data["mode"] in ("ai", "hybrid"))
@@ -155,11 +115,6 @@ async def apply_tree_update(bot: Bot, tree_json: dict, db: AsyncSession) -> tupl
 
 
 async def apply_appearance_update(bot: Bot, design_json: dict, db: AsyncSession, ent) -> dict:
-    """Sanitise + gate (white-label) puis persiste design_json. Pipeline IDENTIQUE
-    aux PATCH dashboard/plugin/embed : sanitize_design -> strip_notnull_nulls ->
-    enforce_config_modules (402 si retrait du « Powered by » sans le module) -> set
-    design_json. `ent` = entitlement déjà résolu par l'appelant. Renvoie le
-    design_json persisté."""
     # Import paresseux : widget_helpers vit dans le package routers (cf. invariant
     # « ce service n'importe jamais un router au chargement »).
     from src.routers.widget_helpers import sanitize_design

@@ -1,9 +1,3 @@
-"""Administration de la plateforme (niveaux des notifications, textes légaux versionnés, « Quoi de neuf »), en anglais.
-
-Clé = texte français exact du code (routers/cm_admin.py, routers/cm_admin_public.py, services/cm_legal.py,
-services/cm_changelog.py, services/cm_admin_levels.py, services/cm_user_stories.py, services/cm_vision.py,
-services/cm_ai_connections.py) ; ``{}`` = une valeur, dans l'ordre du français.
-"""
 EN = {
     # ---- Erreurs (routers/cm_admin*.py)
     "Type de notification inconnu.": "Unknown notification type.",

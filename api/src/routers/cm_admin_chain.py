@@ -1,16 +1,3 @@
-"""Administration de Chain Maker : briques et plans (docs/CM_CHAIN_PLANS.md §4), réservée aux admins de cm comme le
-reste de l'administration (`memberships.require_admin("cm")` : 403 sinon).
-
-- `GET /api/cm/admin/chain/bricks` : toutes les briques du catalogue (`cm_chain_admin.bricks`).
-- `GET /api/cm/admin/chain/plans` : `{plans, limits}`, chaque plan avec ses titulaires et leur consommation.
-- `POST /api/cm/admin/chain/plans {code, label, price_cents?, features?, limits?}` : 201, le plan.
-- `PATCH /api/cm/admin/chain/plans/{id}` : champs envoyés seulement ; `DELETE /api/cm/admin/chain/plans/{id}`.
-- `PUT /api/cm/admin/chain/users/{id}/plan {plan_id}` : attribue, `null` retire ; rend `{user_id, plan, usage}`.
-
-Refus des plans : `{detail: {code, message, key?}}`, 422 (`plan_*_invalid`, `plan_feature_unknown`,
-`plan_limit_unknown`), 409 `plan_code_taken` ou `plan_in_use`, 404 `plan_not_found` ou `user_not_found`.
-L'exception d'une personne pour une brique : `PUT /api/cm/admin/users/{id}/features/brick.<clé>` (routers/cm_admin.py).
-"""
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException

@@ -1,16 +1,3 @@
-"""Coupes du dérush d'un clip (en temps de la source) et ligne de temps du clip final qui en découle.
-
-Champs d'un clip (docs/PROTO_CUT.md, « Dérush ») :
-- `derush` : réglages {"rhythm", "silence_min", "breath", "fillers", "false_starts", "off_topic", "keep_reactions"} ;
-  `rhythm` ∈ « none » (aucune coupe appliquée) | « light » | « normal » | « nervous » | « custom » (un réglage diffère
-  de la table `RHYTHMS`).
-- `cuts` : [{"start", "end", "kind", "reason", "active"}] en secondes de la source, triées, dans les bornes du clip ;
-  `kind` ∈ `KINDS`. Seules les coupes actives d'un clip dont le dérush n'est pas « none » sont appliquées.
-
-Au rendu, les bords des coupes sont calés sur les images de la source (`kept_ranges` avec `fps`) : début de coupe
-arrondi à l'image suivante, fin à l'image précédente (le passage gardé s'allonge, aucun mot n'est entamé), le même
-instant pour l'image et le son.
-"""
 from __future__ import annotations
 
 import math

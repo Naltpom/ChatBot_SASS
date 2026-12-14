@@ -1,21 +1,3 @@
-"""Client MCP maison : JSON-RPC 2.0 sur HTTP POST via safe_fetch.
-
-Sous-ensemble supporte : transport HTTP POST (« streamable http » simplifie),
-reponses JSON uniques avec fallback parsing SSE minimal (derniere ligne
-`data: {...}`), JAMAIS de session SSE entrante. Sequence : initialize ->
-notifications/initialized (best-effort) -> tools/list -> tools/call, header
-Mcp-Session-Id rejoue si le serveur en fournit un, Authorization: Bearer si
-un jeton est configure (Fernet).
-
-Securite : tout le trafic passe par safe_post_json_read (https only, IP
-publiques only, pinning anti-rebinding, no redirect, lecture bornee),
-timeout 10 s par requete + 15 s par serveur a la decouverte. Un serveur en
-echec => tools absents + log, JAMAIS d'exception sortante ni de blocage.
-
-Les tools decouverts sont exposes au modele sous le nom mcp_<server>_<tool>
-(sanitises, cap global 20), cache court par conversation (pas de re-decouverte
-a chaque tour de boucle tool-use).
-"""
 import asyncio
 import contextvars
 import json
@@ -137,10 +119,6 @@ def _truncate_schema_texts(node):
 
 
 def _sanitize_schema(schema) -> dict:
-    """inputSchema d'un tool MCP -> schema borne transmissible au modele.
-    Textes internes tronques, et schema trop volumineux remplace par un schema
-    vide : il serait renvoye au provider A CHAQUE tour pendant le TTL du cache
-    (amplification de tokens factures sur la cle managee)."""
     if not isinstance(schema, dict) or schema.get("type") != "object":
         return {"type": "object", "properties": {}}
     schema = _truncate_schema_texts(schema)
@@ -241,12 +219,6 @@ def _maybe_purge(now: float) -> None:
 # --- API du module (contrat : JAMAIS d'exception sortante) ---
 
 async def list_mcp_tools(bot, conversation_id: str) -> list[dict]:
-    """Tools decouverts sur les serveurs MCP du bot, au format neutre
-    [{"name": "mcp_<server>_<tool>", "description", "input_schema"}].
-    Echec d'un serveur -> serveur saute + log + cache negatif, jamais bloquant.
-    Decouverte des serveurs en PARALLELE (un serveur mort ne retarde pas
-    l'autre), reassemblage dans l'ordre de configuration pour garder le cap
-    _MAX_TOOLS deterministe."""
     servers = (getattr(bot, "mcp_servers_json", None) or [])[:2]
     if not servers or not conversation_id:
         return []
@@ -315,13 +287,6 @@ async def list_mcp_tools(bot, conversation_id: str) -> list[dict]:
 
 
 async def call_mcp_tool(bot, conversation_id: str, full_name: str, args: dict) -> tuple[str, bool]:
-    """Execute un tool MCP demande par le modele. Retour (tool_result,
-    is_error) — messages FR montrables, jamais d'exception sortante.
-
-    Routage : serveur PROPRIETAIRE memorise a la decouverte (cache names),
-    repli au prefixe le PLUS LONG si le cache a expire — deux noms de serveurs
-    peuvent etre en relation de prefixe (ex. crm / crm_v2) : le premier match
-    naif enverrait les arguments et le Bearer au mauvais serveur."""
     servers = (getattr(bot, "mcp_servers_json", None) or [])[:2]
     entry = _conv_cache.get(_cache_key(conversation_id)) or {}
     cached = (entry.get("names") or {}).get(full_name)

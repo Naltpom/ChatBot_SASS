@@ -1,8 +1,3 @@
-"""Paramètres et variables `{{…}}` des automatisations : validation d'un bloc contre le schéma de sa brique,
-compatibilité d'une variable avec un paramètre, rendu à l'exécution. Les gabarits sont lus par expression régulière et
-remplacés par la valeur nommée : aucune évaluation de code.
-
-Mêmes règles que `shared/cm-core/chain-form.ts` (genre d'un champ, types de variables acceptés)."""
 from __future__ import annotations
 
 import re
@@ -92,10 +87,6 @@ def field_kind(schema: dict) -> tuple[str, bool, Optional[str]]:
 
 
 def pilots(props: dict) -> frozenset[str]:
-    """Champs pilotes d'une brique : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
-    autre, ou un choix à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : une variable
-    les rendrait inconnus jusqu'à l'exécution. Le choix à une seule valeur couvre une option restreinte par
-    `unattended_options` dont les options qu'elle commandait ont été retirées (`tiktok_mode`)."""
     named = {k for s in props.values() if isinstance(s.get("x-show-if"), dict) for k in s["x-show-if"]}
     return frozenset(name for name, s in props.items()
                      if name == KINDS_PARAM or s.get("x-kinds") or name in named or len(s.get("enum") or []) == 1)
@@ -223,10 +214,6 @@ def _object_vars(value: Any, known: dict[str, str]) -> Error:
 
 def check_params(brick: cm_bricks.Brick, params: Any, known: dict[str, str], *, activating: bool,
                  path: str) -> None:
-    """Paramètres d'un bloc contre le schéma de sa brique et les variables `known` ; 422 au premier écart. Un champ à
-    compléter (`x-fill`) n'est refusé qu'à l'activation ; un champ masqué par `x-show-if` n'est pas vérifié. Un champ
-    `object` est un objet JSON dont les textes peuvent citer toute variable connue, ou une variable seule. Un pilote
-    (`pilots`) n'accepte aucune variable ; un champ marqué `"x-var": "<type>"` n'accepte que les variables de ce type."""
     if not isinstance(params, dict):
         raise invalid("type", MESSAGES["type"].format(name="params"), path)
     props = brick.params.get("properties", {})

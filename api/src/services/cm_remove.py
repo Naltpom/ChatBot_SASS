@@ -1,10 +1,3 @@
-"""« Supprimer » d'une carte du planning, sur une publication DÉJÀ EN LIGNE (cm.chapote.fr et l'app).
-
-Supprimer = retirer du calendrier SEULEMENT : rien n'est supprimé chez la plateforme (la publication reste en ligne
-sur Instagram, TikTok, YouTube, Threads, Facebook). Dans Chapote, c'est définitif :
-- la carte (CmVideo) est effacée et une pierre tombale (CmRemovedVideo) empêche le relevé de la recréer ;
-- la cible passe CANCELLED avec `removed_at` : la routine ne la recrée pas.
-"""
 from __future__ import annotations
 
 from typing import Optional

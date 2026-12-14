@@ -1,10 +1,3 @@
-"""Chiffrement des mots de passe des boîtes mail (emails.chapote.fr).
-
-Fernet avec une clé DÉDIÉE, MAILBOX_ENCRYPTION_KEY, jamais ENCRYPTION_KEY (secrets BYOK,
-jetons TikTok…) : la fuite d'une clé n'ouvre pas l'autre coffre. Le mot de passe en clair
-ne quitte jamais l'API : ni réponse JSON, ni journal, ni message d'erreur ; il n'existe en
-mémoire que le temps d'une connexion IMAP / SMTP.
-"""
 import logging
 from typing import Optional
 

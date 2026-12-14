@@ -1,24 +1,3 @@
-"""Exécution des actions de Community sur un commentaire : répondre, répondre en privé, masquer, réafficher ;
-étiqueter, retirer une étiquette et changer le statut passent par `_community_write`. Le sujet est le commentaire du
-déclencheur (`trigger.comment.id`), relu dans le tiroir de l'exécution.
-
-- `platforms` qui ne contient pas la plateforme du commentaire, ou plateforme qui n'offre pas l'action :
-  `not_supported` ;
-- texte rendu vide ou plus long que `cm_inbox_actions.MAX_TEXT` : `invalid` ;
-- écritures YouTube de Chain plafonnées à `CHAIN_YOUTUBE_WRITES_PER_DAY` par tiroir sur 24 h glissantes, comptées sur le
-  journal des étapes (chaque écriture coûte 50 unités du quota Google partagé par tout cm) : `quota` ;
-- répondre, répondre en privé, masquer : `cm_inbox_actions.auto_perform` (gardes, une seule tentative, envoi réservé) ;
-  texte plus long que la limite de la plateforme (`reply_max` de l'adaptateur) : `not_supported` ; permission pas
-  accordée (réafficher compris) : `skipped`, rien n'est appelé ;
-- réafficher : une seule tentative par l'API de la plateforme, sans réservation (réafficher deux fois ne change rien),
-  seulement un commentaire masqué par une automatisation ou le jeton de service (masqué par une personne :
-  `already_present`) ; un compte dont les actions reviennent à la routine ne la propose pas (la file ne connaît pas
-  cette action). L'essai rend les mêmes refus sans rien écrire.
-
-Gardes de l'envoi (`auto_guard`) avant le plafond YouTube : un commentaire déjà traité n'est pas compté en `quota`.
-Une action faite, mise en file ou à l'issue incertaine déclare le commentaire produit : aucun événement sur ce
-commentaire ne redéclenche la règle. Si la validation qui suit un envoi incertain échoue, l'exécution échoue (erreur
-interne du moteur, session annulée) ; la réservation de l'envoi reste : aucune automatisation ne le refait."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -165,10 +144,6 @@ def _unhide_refusal(c: CmComment, acc) -> Optional[b.Outcome]:
 
 
 async def _unhide(ctx: b.RunContext, c: CmComment, acc) -> b.Outcome:
-    """Réaffiche `c` : verrouillé pendant les contrôles, puis validé avant l'appel (aucun verrou tenu pendant l'appel
-    réseau). Fait : statut « à traiter » s'il est encore « masqué », et « Traité MCP » passé au nom de la règle comme
-    « Remettre à traiter » s'il est encore noté « masqué » (une personne a pu changer l'un ou l'autre pendant
-    l'appel)."""
     if not can_edit(ctx, c):
         return _skipped(c.id, R.ACCESS_REMOVED)
     stmt = select(CmComment).where(CmComment.id == c.id, ctx.tenant.where(CmComment)).with_for_update()

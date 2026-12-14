@@ -1,19 +1,3 @@
-"""OAuth « plugin » — Authorization Code + PKCE (RFC 7636).
-
-Endpoint DASHBOARD (page /authorize, auth get_current_user) :
-- POST /api/oauth/authorize : après consentement de l'utilisateur connecté, crée
-  un code d'autorisation lié au redirect_uri (page admin du plugin) + code_challenge
-  PKCE, et renvoie l'URL de redirection (code + state) à suivre.
-
-Endpoints EXTERNES (appelés server-to-server par le backend PHP du plugin, sans
-JWT dashboard ; bornés par rate-limit) :
-- POST /api/oauth/token  : grant authorization_code (échange + PKCE) OU
-  refresh_token (rotation).
-- POST /api/oauth/revoke : révoque un refresh (déconnexion).
-
-Sécurité = PKCE (S256) + redirect_uri lié au code + state CSRF (côté client) +
-code one-time + écran de consentement côté dashboard (domaine affiché).
-"""
 from urllib.parse import urlencode, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -76,12 +60,6 @@ def _ip(request: Request) -> str:
 
 
 def _rate_limited_response() -> JSONResponse:
-    """Réponse de rate-limit du endpoint /token, UNIFORMISÉE avec /authorize :
-    HTTP 429 + contrat {detail, code, message}. On conserve le champ
-    OAuth `error` (RFC 6749 §5.2) car /token est appelé server-to-server par le
-    plugin PHP / des clients OAuth standards qui peuvent le lire. Les erreurs de
-    GRANT (invalid_grant, invalid_request…) restent, elles, en 400 + {"error":…}
-    OAuth pur (inchangé) : on n'uniformise QUE le rate-limit."""
     return JSONResponse(
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         content={
@@ -101,11 +79,6 @@ async def authorize_preview(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Le front AFFICHE le bon écran de consentement sans RE-DÉCIDER la validité :
-    cet endpoint dit si le redirect_uri est de forme valide et si son hôte est déjà
-    enregistré pour l'utilisateur. `requires_confirmation` = hôte valide mais non
-    enregistré ALORS QUE l'user a déjà des sites → ajout d'un 2e site à confirmer
-    explicitement (re-consentement). La décision d'émettre le code reste serveur."""
     host = svc.validated_redirect_host(
         redirect_uri, allow_insecure_localhost=not settings.is_production
     )

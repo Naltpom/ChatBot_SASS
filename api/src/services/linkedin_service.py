@@ -1,28 +1,3 @@
-"""Client LinkedIn (OAuth OpenID Connect et API de publication) pour cm.chapote.fr.
-
-Seuls https://www.linkedin.com (OAuth) et https://api.linkedin.com (API) sont appelés par adresse fixe ; les adresses
-d'envoi de fichiers rendues par LinkedIn ne sont suivies que sur un sous-domaine https de linkedin.com (`_send`).
-Contrats LinkedIn (learn.microsoft.com/linkedin) :
-- Autorisation : www.linkedin.com/oauth/v2/authorization, `redirect_uri` en correspondance exacte
-  (LINKEDIN_REDIRECT_URI) ; scopes `openid profile w_member_social` (« Sign In with LinkedIn using OpenID Connect »
-  et « Share on LinkedIn ») : `email` n'est pas demandé, l'adresse ne servirait à rien.
-- Jetons : POST /oauth/v2/accessToken (authorization_code, refresh_token). Jeton d'accès de 60 jours ; un refresh
-  token n'est rendu qu'aux apps que LinkedIn y autorise.
-- Profil : GET /v2/userinfo (sub, name, picture) ; auteur des publications `urn:li:person:<sub>`.
-- API versionnées (/rest/…) : en-têtes `Linkedin-Version` (LINKEDIN_API_VERSION) et `X-Restli-Protocol-Version`.
-  Publication : POST /rest/posts, id du post dans l'en-tête `x-restli-id`. Texte « little text » : les caractères
-  réservés sont échappés par une barre oblique inverse. Image : /rest/images initializeUpload puis PUT (JPG, PNG, GIF,
-  moins de 36 152 320 pixels). Plusieurs images : contenu multiImage (2 à 20). Vidéo : /rest/videos initializeUpload,
-  PUT de chaque morceau donné par LinkedIn (ETag gardé), finalizeUpload (MP4, 3 s à 30 min, 75 Ko à 500 Mo).
-  Document : /rest/documents initializeUpload puis PUT (PDF, 100 Mo, 300 pages). `w_member_social` est en écriture
-  seule : aucun GET sur les images, vidéos ou documents envoyés.
-
-Erreurs : `LinkedInError.code` = `invalid_token` (401), `scope_missing` (403), `rate_limited` (429), `network`
-(réseau, 5xx, réponse illisible), `refused` (code OAuth ou refresh token refusé), `media_processing` (média encore
-en traitement chez LinkedIn), `bad_request` (autre 4xx) ; `ReconnectRequired` quand le profil doit être reconnecté
-(`valid_token`). Jetons stockés chiffrés (services/crypto). Aucun jeton, code ni secret n'est journalisé ni renvoyé ;
-dans les appels à LinkedIn, ils passent dans le corps ou les en-têtes, jamais dans l'URL.
-"""
 from __future__ import annotations
 
 import asyncio

@@ -1,14 +1,3 @@
-"""Contrôle d'accès d'emails.chapote.fr : admins de l'app emails (services/memberships.py), 2FA obligatoire.
-
-Réutilise TWOFA_ENFORCE_ADMIN (même règle que /api/admin/*, appliquée en production), en
-plus strict : pour l'interface et le consentement OAuth, avoir une 2FA configurée ne
-suffit pas, la session elle-même doit avoir franchi le 2nd facteur (claim `mfa` du cookie,
-posé par /api/auth/2fa/login/*). Une session ouverte avant l'enrôlement, ou par un chemin
-sans 2nd facteur, est refusée (`twofa_session_required` : se reconnecter, ou re-vérifier la
-session par POST /api/auth/2fa/step-up). C'est le cas d'une session ouverte grâce à un appareil
-de confiance de cm.chapote.fr (« C'est mon appareil ») : la confiance n'y vaut pas (claim `trusted`,
-jamais `mfa`, voir services/auth_sessions.py).
-"""
 from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, status

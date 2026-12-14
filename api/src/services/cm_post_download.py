@@ -1,17 +1,3 @@
-"""Téléchargement en tâche de fond du fichier d'une publication créée depuis une URL (`cm_post_receive`).
-
-Le fichier est écrit à la place de réception de la publication (`media_path`, en `.part`) par `safe_fetch.download`.
-Le démarrage tente 3 essais sur une erreur que `safe_fetch` dit réessayable, et pas de nouvel essai après 30 s depuis
-le premier départ : un essai n'est lancé que si son délai de connexion (`CONNECT_TIMEOUT_S`) tient dans ces 30 s.
-Le dernier essai peut dépasser 30 s : une fois connecté, seuls le délai de chaque lecture et le budget du départ
-(`DOWNLOAD_MAX_MIN` pour le premier, le temps que l'étape attend encore pour le second), pour tout le transfert, le
-bornent.
-`heartbeat_at` de la tentative en cours (`attempts`) avance pendant le transfert ; figé depuis `STALE`, la tâche de
-fond est tenue pour arrêtée. À la fin, la ligne `CmPostDownload` de la même tentative passe à `done`, ou à `failed`
-avec `reason_code` (`url_refused:<raison>`, `download_failed:<raison>`) et sans fichier laissé ; une erreur
-inattendue compte comme `download_failed:unreachable`.
-L'appelant termine ensuite la publication (`cm_post_receive.finish` ou `drop`).
-"""
 from __future__ import annotations
 
 import asyncio

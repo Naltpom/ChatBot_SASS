@@ -1,10 +1,3 @@
-"""Coût des appels à Claude dans Proto Cut : un relevé par appel (PROTO_CUT_DIR/costs.jsonl), rattaché à son projet et à
-sa personne (`user_id` : celle de la requête, sinon le propriétaire du projet).
-
-Prix publics de l'API Anthropic en dollars par million de jetons (entrée, sortie) ; lecture du cache = 5 % du prix
-d'entrée, écriture dans le cache (5 min) = 125 %. Claude Haiku 5.5 coûte plus cher au-delà de 100 000 jetons d'entrée.
-Un modèle inconnu (repli du serveur vers un autre modèle, par ex.) est compté au prix d'Opus 5.5, par prudence.
-"""
 from __future__ import annotations
 
 import json

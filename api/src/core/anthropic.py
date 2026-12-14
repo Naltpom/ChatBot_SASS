@@ -1,27 +1,3 @@
-"""Transport partagé pour l'API Messages d'Anthropic (REST, via httpx).
-
-Centralise l'appel HTTP dupliqué dans :
-  - api/src/services/ai_service.py    (boucle tool-use Anthropic, ~227-327)
-  - api/src/services/tree_generator.py (génération d'arbre single-shot, ~99-106)
-  - api/src/services/insights_service.py (analyse single-shot, ~100-107)
-
-Ce module ne fait QUE le transport : URL, headers (`anthropic-version`,
-`x-api-key`, `content-type`), POST du payload et parsing JSON. Il NE contient
-aucune logique métier — la boucle tool-use, le choix du modèle, la construction
-du system prompt et la validation de sortie restent chez les appelants.
-
-`call_messages` est un SUPERSET couvrant les deux usages :
-  (a) single-shot texte : l'appelant lit `result.text` (concaténation des
-      blocs texte, comme `"".join(b.get("text", "") for b in content)`) ;
-  (b) boucle tool-use : l'appelant lit `result.content` (blocs bruts, dont les
-      `tool_use`), `result.stop_reason` et `result.usage` (tokens).
-
-Gestion d'erreur/timeout reproduite à l'identique de l'existant : `httpx` lève
-`HTTPStatusError` (via `raise_for_status`) ou `HTTPError` ; ces exceptions
-remontent TELLES QUELLES à l'appelant, qui les traduit déjà en messages métier
-(`AIServiceError`, `TreeGenerationError`, `InsightsError`). On NE convertit donc
-pas les exceptions ici, pour rester 100 % rétro-compatible.
-"""
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -38,18 +14,6 @@ DEFAULT_TIMEOUT = 120.0
 
 @dataclass
 class AnthropicResult:
-    """Réponse parsée de l'API Messages, superset des besoins appelants.
-
-    - `content`    : blocs bruts (`data["content"]`), inclut texte ET tool_use.
-                     Requis par la boucle tool-use d'ai_service.
-    - `text`       : concaténation des blocs texte ("".join sur `b["text"]`),
-                     identique au parsing single-shot de tree/insights.
-    - `stop_reason`: `data["stop_reason"]` (ex. "tool_use", "end_turn").
-    - `tokens_in` / `tokens_out` : `data["usage"]["input_tokens"]` /
-                     `["output_tokens"]` (0 si absents).
-    - `raw`        : payload JSON complet, au cas où un appelant ait besoin
-                     d'un champ non exposé ci-dessus.
-    """
     content: list[dict] = field(default_factory=list)
     stop_reason: Optional[str] = None
     tokens_in: int = 0
@@ -75,21 +39,6 @@ async def call_messages(
     timeout: float = DEFAULT_TIMEOUT,
     client: Optional[httpx.AsyncClient] = None,
 ) -> AnthropicResult:
-    """Un appel POST /v1/messages, parsé en `AnthropicResult`.
-
-    Le payload reproduit EXACTEMENT la forme des appelants : `model`,
-    `max_tokens`, `system`, `messages` toujours présents ; `temperature` et
-    `tools` ajoutés UNIQUEMENT s'ils sont fournis (les omettre laisse Anthropic
-    appliquer ses défauts, comportement actuel de tree/insights qui ne passent
-    ni l'un ni l'autre).
-
-    `client` : passer un `httpx.AsyncClient` déjà ouvert pour réutiliser la
-    connexion sur plusieurs tours (boucle tool-use d'ai_service). Si omis, un
-    client éphémère est créé pour la durée de l'appel (cas single-shot).
-
-    Lève `httpx.HTTPStatusError` (statut >= 400) ou `httpx.HTTPError` (réseau),
-    comme le code existant — l'appelant les traduit en erreur métier.
-    """
     payload: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,

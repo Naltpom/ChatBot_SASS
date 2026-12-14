@@ -1,19 +1,3 @@
-"""OAuth « plugin » (Authorization Code + PKCE, RFC 7636) + cycle de vie des tokens.
-
-Flux :
-1. Le dashboard (page /authorize, utilisateur CONNECTÉ) crée un code via
-   create_authorization_code() après consentement -> code clair concaténé au
-   redirect_uri (page admin du plugin) + state.
-2. Le plugin échange (server-to-server) le code via exchange_authorization_code()
-   en prouvant la possession du code_verifier (PKCE S256) -> paire (access JWT
-   scope='plugin' + refresh opaque). Erreurs OAuth : invalid_grant.
-3. rotate_refresh() : rotation avec détection de rejeu. revoke() : déconnexion.
-
-Sécurité : code d'autorisation et refresh_token stockés HACHÉS (SHA-256). PKCE
-S256 : base64url-sans-padding(sha256(code_verifier)) comparé (temps constant) au
-code_challenge stocké. L'access token est un JWT stateless
-(src.core.security.create_oauth_token). Constantes de durée en module (même
-pattern que les constantes 2FA de core/security)."""
 import base64
 import hashlib
 import hmac
@@ -47,12 +31,6 @@ _LDH_HOST = re.compile(r"^[a-z0-9.-]+$")
 
 
 def validated_redirect_host(uri: str, *, allow_insecure_localhost: bool) -> str | None:
-    """Valide la FORME du redirect_uri (page admin du plugin WP) et renvoie son
-    hôte EXACT en minuscule, ou None si la forme est invalide.
-
-    Comparaison EXACTE du paramètre `page`, https imposé (http toléré seulement sur
-    localhost/127.x/::1 en dev), pas d'userinfo. L'hôte renvoyé sert de clé
-    d'allowlist (comparaison exacte → un sous-domaine forgé est rejeté)."""
     parsed = urlparse(uri or "")
     host = (parsed.hostname or "").lower()
     if not parsed.netloc or not host or parsed.username or parsed.password:
@@ -88,12 +66,6 @@ async def registered_domains(db: AsyncSession, user_id: int) -> set[str]:
 
 
 async def register_domain(db: AsyncSession, user_id: int, domain: str) -> None:
-    """Enregistre un hôte WP dans l'allowlist de l'utilisateur (idempotent). Le
-    router commit.
-
-    On tente directement l'insert et on rattrape l'IntegrityError de la contrainte
-    unique(user_id, domain) : deux /authorize concurrents du même user/domaine se
-    sérialisent sans 500 (le domaine existe déjà = succès silencieux)."""
     db.add(OAuthRedirectDomain(user_id=user_id, domain=domain))
     try:
         await db.flush()
@@ -174,11 +146,6 @@ async def _issue_token_pair(db: AsyncSession, user_id: int) -> tuple[str, str, i
 async def exchange_authorization_code(
     db: AsyncSession, code: str, redirect_uri: str, code_verifier: str
 ) -> tuple[str, str, int]:
-    """Échange un code d'autorisation contre une paire de tokens (appel
-    server-to-server du plugin). Valide : code existant (via hash), non utilisé,
-    non expiré, redirect_uri identique à celui lié au code, et preuve PKCE S256.
-    Sur succès : marque used_at (usage unique) et émet la paire. Lève
-    OAuthError('invalid_grant') sinon."""
     # with_for_update : verrou ligne anti double-échange. Deux échanges concurrents
     # du même code sont sérialisés ; le 2e voit used_at non NULL -> invalid_grant
     # (sinon deux paires émises). No-op sous SQLite.

@@ -1,27 +1,3 @@
-"""Comptes Chapote : une identité commune, une adhésion par app (docs/COMPTES.md).
-
-Un compte Chapote = une adresse e-mail (pseudo, prénom, nom, date de naissance, mot de passe ou Google : les mêmes
-partout). Chaque app (chapote.fr, cm, music, emails) a ses membres : une ligne `user_apps` avec un état et un rôle.
-- état : `active` (membre), `waitlist` (liste d'attente : bêta de cm), `blocked` (refusé par un admin de l'app) ;
-- rôle : `member`, `admin` (administre CETTE app seulement), `service` (compte d'une routine).
-Être inscrit ou admin sur chapote.fr ne donne rien sur cm ni sur music : chaque app décide de ses membres.
-
-Le propriétaire de la plateforme (`users.is_platform_owner`, et l'adresse PLATFORM_OWNER_EMAIL quoi qu'il arrive)
-est admin de chaque app, y compris les futures.
-
-chapote.fr : son rôle admin est aussi `users.is_superadmin` (gardé en phase par `set_membership`), lu tel quel par
-les routes de chapote.fr (administration, équipes, chatbots, facturation).
-
-Qui entre dans quelle app à la première connexion (`touch`) :
-- chapote, music : ouvertes, membre aussitôt ;
-- cm : membre si cm est ouvert à tous, si la personne a été invitée (groupe partagé) ou fait partie de l'équipe
-  (CM_ACCESS_EMAILS, compte de la routine) ; sinon liste d'attente (« Rejoindre la bêta ») ;
-- emails : outil interne, sur invitation d'un admin seulement (refusé sinon).
-Une adhésion à cm qui devient active (`touch`, `set_membership`) allume « MCP disponible » s'il n'a jamais été réglé
-(services/cm_features.py `enable_mcp_on_activation`).
-
-Les contrôles lisent les adhésions chargées une fois par requête (`load`, appelé par get_current_user).
-"""
 from __future__ import annotations
 
 from typing import Optional

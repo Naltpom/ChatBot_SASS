@@ -1,20 +1,3 @@
-"""cm.chapote.fr — se connecter avec l'empreinte dans l'app mobile, sans gestionnaire de clés d'accès.
-
-L'app demande une clé secrète au serveur (32 octets tirés au sort) et la range dans la puce sécurisée du téléphone,
-protégée par l'empreinte ou le visage (expo-secure-store, `requireAuthentication`). À la connexion, après le mot de
-passe ou Google, l'app lit la clé (le téléphone demande l'empreinte) et l'envoie à la place du code à 6 chiffres.
-Le serveur ne garde que l'empreinte SHA-256 de la clé.
-
-  POST   /api/cm/mobile/biometric/enable        (connecté) {name} → {id, secret, recovery_codes} (clé donnée une fois)
-  GET    /api/cm/mobile/biometric/keys          (connecté) clés actives
-  DELETE /api/cm/mobile/biometric/keys/{id}     (connecté) retirer une clé
-  POST   /api/cm/mobile/biometric/login         {challenge, key_id, secret} : second facteur, ouvre la session
-
-Mêmes garde-fous que les autres seconds facteurs (/api/auth/2fa/login/*) : limite par adresse, plafond d'essais par
-défi, défi à usage unique. Aucune route existante ne change.
-Activer une empreinte depuis une session ouverte par un appareil de confiance seul (sans second facteur), pour un
-compte qui a déjà un facteur : 403 `twofa_session_required` (re-vérifier d'abord), comme pour les autres facteurs.
-"""
 import hashlib
 import hmac
 import secrets

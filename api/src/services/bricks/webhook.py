@@ -1,9 +1,3 @@
-"""Brique « appeler une URL » (`webhook.url.call`) : POST JSON signé vers une autre application, avec les secrets du
-tiroir (cm_chain_secrets), et ses modèles. Contrat : docs/CM_CHAIN_HOOKS.md, « Appels sortants ».
-
-Raisons d'un échec, en codes courts : `url_refused:<not_https|port|private_ip|hooks_path|redirect|unresolvable|
-invalid>`, `http_failed:<statut|timeout|unreachable|too_large|invalid_body>`, `secret_missing:<sign_secret|
-auth_secret>`."""
 from __future__ import annotations
 
 import asyncio

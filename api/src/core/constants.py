@@ -84,10 +84,6 @@ MAX_2FA_CHALLENGE_FAILURES: int = 5
 
 
 def is_metered_code(code: str | None) -> bool:
-    """True si `code` désigne la ligne MÉTRÉE (mtr_ai) — item de facturation à
-    l'usage attaché/détaché par le seul toggle dépassement, invariant des
-    reconstructions de raw_items (jamais classé add/remove, jamais de quantity,
-    jamais supprimé lors d'un changement de plan)."""
     return code == METERED_CODE
 
 

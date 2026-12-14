@@ -1,10 +1,3 @@
-"""Téléchargement + stockage local de la photo de profil (SSO Google).
-
-Best-effort : tout échec renvoie None et ne bloque JAMAIS la connexion (l'avatar
-retombe sur les initiales côté front). On ne récupère que des URLs Google
-(`*.googleusercontent.com`) — le claim `picture` venant d'un JWT signé par
-Google, ça ferme la porte à un SSRF vers un hôte arbitraire.
-"""
 import secrets
 from pathlib import Path
 from urllib.parse import urlparse

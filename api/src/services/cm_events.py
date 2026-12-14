@@ -1,21 +1,3 @@
-"""Bus d'événements de cm : table `cm_events`, écrite dans la transaction du changement d'état.
-
-- `await emit(db, key, drawer=…, subject=(kind, id ou objet), data=…, dedup=…)` ;
-- `emit_sync(obj, key, kind=…, data=…, dedup=…)` pour le code synchrone qui n'a que l'objet ORM ;
-- `emit_target(t, what, **data)` : `content.target.<what>` d'une cible, tiroir et `ref` lus sur sa publication ;
-- `await withdraw(db, dedup)` : retire une réservation par sa clé d'unicité.
-
-Un événement est mis en file dans `session.info` et écrit au flush suivant de la session (au plus tard au commit), en
-un seul INSERT … ON CONFLICT DO NOTHING. Le service ne commite jamais : un rollback efface l'événement avec le
-changement, un savepoint annulé efface ceux émis pendant le savepoint. `dedup` unique : un même événement émis deux
-fois ne donne qu'une ligne. Sujet neuf (id encore nul) : id lu au flush, `{id}` de `dedup` remplacé par cet id.
-Tiroir : `drawer` = (organization_id, owner_user_id) ou objet qui les porte ; absent, celui du sujet.
-Lignes immuables, sauf le retrait d'une réservation (`withdraw`) ; gardées RETENTION, ou la durée de leur clé dans
-RETENTION_BY_KEY (`purge`).
-
-Consommateurs : relire une fenêtre glissante de `occurred_at` (un id plus petit peut être validé après un plus grand)
-et compter sur l'unicité (règle, événement) de ses exécutions pour ne rien traiter deux fois.
-"""
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta

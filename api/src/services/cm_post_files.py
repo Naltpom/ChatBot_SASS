@@ -1,12 +1,3 @@
-"""Fichiers reçus d'une publication de cm, vérifiés pour chaque compte.
-
-- `_check_file` : type et durée d'une photo, d'une story, d'un son ou d'une vidéo, type et pages d'un document, refusé
-  si un compte ne l'accepte pas.
-- `_check_carousel` : chaque élément d'un carrousel reçu en entier, vérifié puis renommé à son extension.
-- `_media_refused` : fichiers déjà reçus vérifiés pour des cibles ajoutées ensuite.
-- `_cancel` : publication annulée, fichier effacé, cibles en échec avec leur raison, sans commit.
-- `_reject` : `_cancel` en `invalid_video`, commit, puis HTTPException.
-"""
 from __future__ import annotations
 
 import asyncio

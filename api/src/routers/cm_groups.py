@@ -144,10 +144,6 @@ AVATAR_BY_URL = "Photo du groupe : envoyez une image. Sans image, le groupe mont
 
 
 def _refuse_avatar_url(url: Optional[str]) -> None:
-    """La photo d'un groupe n'est jamais une adresse : seulement une image envoyée (PUT …/avatar), sinon aucune (les
-    interfaces montrent alors la photo ACTUELLE du premier compte). Une adresse recopiée d'une plateforme (photos
-    signées Instagram, TikTok) expire, et une adresse quelconque serait chargée par l'app de chaque invité, et par
-    quiconque ouvre un lien d'invitation : son serveur apprendrait leur adresse IP et l'heure d'ouverture."""
     if url:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, AVATAR_BY_URL)
 
@@ -308,13 +304,6 @@ class GroupAddIn(BaseModel):
 @router.post("/groups/add-accounts")
 async def add_accounts_to_group(body: GroupAddIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                                 user: User = Depends(get_cm_user)):
-    """« Ajouter à un groupe » en lot (page Comptes, à partir de 50 comptes) : un seul appel, une seule transaction,
-    un résultat par compte au lieu d'un refus global (PATCH /groups/{id} remplace toute la liste et refuse tout si un
-    seul compte ne va pas). Mêmes droits que PATCH : l'administrateur de l'espace ajoute n'importe lequel de ses
-    comptes ; l'admin d'un groupe partagé, seulement ceux qu'il a connectés ; créer un groupe reste à
-    l'administrateur de l'espace. Résultats : added ; already (déjà dans le groupe : rien ne change, l'appel peut être
-    rejoué) ; not_yours (compte d'un autre, pour un admin de groupe) ; not_found (pas un compte actif visible de cet
-    espace : autre propriétaire, déconnecté) ; full (le groupe a déjà MAX_GROUP_ACCOUNTS comptes)."""
     if (body.group_id is None) == (body.group_name is None):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez un groupe, ou donnez un nom au nouveau groupe.")
     tenant = await _tenant(db, user, org_id)

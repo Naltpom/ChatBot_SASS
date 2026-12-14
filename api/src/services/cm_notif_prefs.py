@@ -1,21 +1,3 @@
-"""Réglages de notifications d'une PERSONNE (les mêmes sur tous ses appareils) et leur application.
-
-Rangés sur `cm_profiles` (une ligne par personne) :
-- `notif_prefs`    : {type: {canal: booléen}}, seulement ce qui diffère du réglage par défaut du niveau du type
-  (services/cm_notif_catalog.py) : un changement de niveau par l'admin vaut donc pour qui n'a rien touché ;
-- `notif_accounts` : exceptions par compte {"instagram:9": {"mode": …, "off": [types]}} ; mode « default »
-  (comme le réglage général, jamais stocké), « important » (l'important seulement), « none » (muet) ou
-  « custom » (les types de `off` coupés). Pas de canal par compte : on règle QUOI, pas PAR OÙ ;
-- `locale` / `web_seen_at` : langue que l'appareil ou le navigateur a signalée en dernier (langue
-  « Automatique ») et dernière activité sur le site (pas de téléphone pendant qu'on est sur le site).
-Chaque téléphone (`cm_mobile_devices.enabled`) et chaque navigateur (`cm_web_push_subscriptions.enabled`) a
-seulement « Recevoir ici : oui / non ».
-
-Anciennes versions de l'app et du site : elles lisent et écrivent encore un réglage PAR APPAREIL
-(`{published, failed, draft, comments, storage, messages, "instagram:9:comments": false}`). `legacy_view()`
-le leur présente à partir des réglages de la personne (canal du client qui demande), `apply_legacy()` traduit
-ce qu'elles écrivent : « failed » ne coupe plus jamais « compte à reconnecter ».
-"""
 from __future__ import annotations
 
 import re

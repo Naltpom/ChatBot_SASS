@@ -1,20 +1,3 @@
-"""Surface EXTERNE « onboarding guidé » du plugin WordPress (prefix /api/account).
-
-Couche MINCE (même contrat d'auth que routers/external/account.py) : access token
-scope='plugin' (require_oauth_token -> User), puis ownership RÉUTILISÉE du dashboard
-(require_bot_access -> anti-énumération 404). Toute l'intelligence (classement
-d'URLs, repli sitemap, recommandation déterministe, génération d'arbre) vit dans
-services/onboarding_service.py + services/tree_engine.py ; ce routeur ne fait
-qu'orchestrer + valider les entrées.
-
-Particularités :
-- generate-from-urls : rate-limit `treegen_limiter` (coût provider, comme
-  routers/tree.py) AVANT de lancer la tâche de fond ; le job porte le bot_id pour
-  que generate-status n'autorise QUE le couple (user, bot).
-- tree PUT : permission par champ `tree_json` (FIELD_PERMS = 'context'), 422 sur
-  arbre invalide, AUCUN gating de module (l'arbre est du contenu, pas un module).
-- preview-token / embed-token : émettent les JWT courts dédiés (core/security.py).
-"""
 import json
 import logging
 from typing import Any, Optional
@@ -93,10 +76,6 @@ async def _load_bot(db: AsyncSession, bot_id: int, user: User) -> tuple[Bot, Opt
 
 
 def _register_source_domains(bot: Bot, urls: list[str]) -> bool:
-    """Ajoute l'hôte des URLs sources à bot.allowed_domains (additif, dédupliqué,
-    normalisé minuscule). Renvoie True si la liste a changé. Sûr : c'est le propre
-    site du user (auth + ownership en amont) et le domaine pour lequel il construit
-    son bot. `_domain_allowed` matche l'hôte exact -> on stocke l'hôte tel quel."""
     existing = list(bot.allowed_domains or [])
     seen = {d.lower().strip() for d in existing if isinstance(d, str)}
     changed = False

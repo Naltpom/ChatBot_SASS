@@ -1,13 +1,3 @@
-"""Publication prête tout de suite, sans fichier à envoyer : vidéo de la bibliothèque (Drive) ou texte (Threads,
-Facebook ; sondage, texte long et fil sur Threads), avec les règles de POST /posts.
-
-- `library_asset` : vidéo de la bibliothèque de l'espace, encore dans son dossier Drive.
-- `plan` : nature, taille, titre, référence libre, comptes et options, version d'essai, stockage ; rien n'est écrit.
-- `verify` : `library_asset` et `plan`, puis la limite par 24 h, pour un essai à blanc.
-- `create_from_library` / `create_text` : publication READY et ses cibles, commit fait ; rendent `(post, targets)`.
-L'espace est déjà résolu et le droit d'édition vérifié par l'appelant. Les refus sont des HTTPException au statut
-et au détail de POST /posts.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -75,11 +65,6 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
                ref: Optional[str] = None, rights: Optional[str] = None, item_count: Optional[int] = None,
                variant_of: Optional[int] = None, consent: Optional[list[int]] = None,
                owner_only: bool = False, upload: str = limits.UPLOAD_API) -> Plan:
-    """Contrôles communs de POST /posts, dans son ordre, sans rien écrire. `size` : octets annoncés d'un fichier à
-    envoyer (ignoré pour une vidéo de la bibliothèque, qui a sa taille, et pour un texte) ; `rights` : public_domain,
-    protected ou unknown ; `item_count` : éléments d'un carrousel. Nature ouverte pour `user` et quotas des comptes
-    (cm_quotas) compris. `consent` et `owner_only` : rotation au dépôt (cm_media_quota.check_deposit). `upload` :
-    mode d'envoi du fichier (limits.UPLOAD_API ou limits.UPLOAD_DIRECT), qui fixe le plafond de taille."""
     await cm_quotas.require_kind(db, user, kind)
     if asset is not None and kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")

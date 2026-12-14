@@ -1,31 +1,3 @@
-"""Gestion des réseaux sociaux (cm.chapote.fr) : comptes Instagram, planning, statistiques.
-
-Mêmes règles de tenant que les modules TikTok et YouTube (organisation XOR espace
-perso, CHECK ; accès toujours scopé dans les routeurs cm).
-
-- InstagramAccount : un compte Instagram professionnel du tenant. Deux modes :
-  « api » (connexion officielle Instagram, jeton CHIFFRÉ de 60 jours, rafraîchi)
-  et « routine » (pas de jeton : la routine Claude publie et envoie les chiffres
-  avec CM_SERVICE_TOKEN).
-- ThreadsAccount : un profil Threads (API Threads, jeton CHIFFRÉ de 60 jours, rafraîchi).
-- FacebookPage : une Page Facebook (Facebook Login for Business : jeton de Page CHIFFRÉ, sans expiration tant
-  que la personne qui l'a connectée garde l'accès ; fb_user_id = l'ID « app-scoped » de cette personne, celui
-  des rappels de désautorisation et de suppression des données).
-- LinkedInAccount : un auteur LinkedIn (`author_type` « person » : profil de la personne connectée, `author_urn`
-  = urn:li:person:<sub OpenID> ; « organization » possible sans changer le schéma). Jeton d'accès CHIFFRÉ de
-  60 jours ; refresh token chiffré seulement si LinkedIn l'accorde à l'app.
-- CmPost : une vidéo à publier sur un ou plusieurs comptes. Le fichier est gardé
-  dans CM_MEDIA_DIR jusqu'à ce que toutes ses cibles soient terminées.
-- CmTarget : une publication sur UN compte (TikTok, YouTube ou Instagram), avec
-  son heure (maintenant ou programmée), ses options et son statut. À l'heure dite,
-  une cible TikTok/YouTube crée une publication du module correspondant
-  (tiktok_posts / youtube_posts), qui fait l'envoi ; Instagram est publié ici.
-- CmVideo : vidéos récentes de chaque compte et leurs chiffres (vues, j'aime…).
-- CmRemovedVideo : publication en ligne supprimée du planning par une personne (le relevé ne la recrée plus).
-- CmAccountStat : relevé quotidien d'un compte (abonnés, vues, j'aime, vidéos).
-- CmExportDay : chiffres jour par jour importés d'un export TikTok Studio (vues, visites du profil,
-  abonnés, spectateurs) ; ils remplissent CmAccountStat tant que l'API ne donne pas ces chiffres.
-"""
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -416,10 +388,6 @@ STATS_EXPORT = "export"
 
 
 class CmExportDay(Base):
-    """Un jour d'un compte, tel qu'un export TikTok Studio le donne (onglets Vue d'ensemble, Abonnés,
-    Spectateurs). Chiffres DU JOUR (pas cumulés), sauf `followers` (total en fin de journée). Un nouvel
-    import du même jour remplace les colonnes qu'il fournit. Visites du profil et spectateurs : l'API
-    ne les donne pas, ils ne viennent que d'ici."""
     __tablename__ = "cm_export_days"
     __table_args__ = (
         Index("uq_cm_export_days_day", "platform", "account_id", "day", unique=True),
@@ -443,13 +411,6 @@ class CmExportDay(Base):
 
 
 class CmGroup(Base):
-    """Groupe de comptes d'un tenant (ex. « Ghost Hands », « Clients musique »).
-
-    Un groupe contient plusieurs comptes, toutes plateformes confondues, et un
-    compte peut appartenir à plusieurs groupes (cm_group_accounts). Les groupes
-    servent de filtre (tableau de bord, planning, statistiques) et de sélection
-    rapide dans la nouvelle publication.
-    """
     __tablename__ = "cm_groups"
     __table_args__ = (_tenant_check("cm_groups"),)
 
@@ -480,13 +441,6 @@ class CmGroupAccount(Base):
 
 
 class CmSource(Base):
-    """Dossier Google Drive relié à un tenant (bibliothèque de vidéos).
-
-    Le dossier est partagé par l'utilisateur avec le robot de Chapote (compte de service) :
-    `role` = rôle du robot sur le dossier (reader | writer). Un dossier n'est relié qu'à un
-    seul tenant à la fois. `verified` : la personne qui a partagé (ou le propriétaire) est
-    l'utilisateur qui relie, ou un membre de son équipe.
-    """
     __tablename__ = "cm_sources"
     __table_args__ = (
         _tenant_check("cm_sources"),
@@ -564,11 +518,6 @@ class CmAsset(Base):
 
 
 class CmProposal(Base):
-    """Brouillon proposé automatiquement pour une vidéo de la bibliothèque, à valider.
-
-    Rien ne part sans validation : « Valider » ouvre le composeur pré-rempli (mêmes règles qu'une
-    publication à la main, dont les choix TikTok faits par l'utilisateur). `accounts` : clés
-    "plateforme:id" ; `when_from` : path (date lue dans le nom) | auto (heure par défaut)."""
     __tablename__ = "cm_proposals"
     __table_args__ = (
         _tenant_check("cm_proposals"),
@@ -650,12 +599,6 @@ class CmComment(Base):
 
 
 class CmFlag(Base):
-    """Étiquette de commentaire (docs/CM_FLAGS.md, services/cm_flags.py). Système (fournie par Chapote : sans tiroir,
-    `created_by = system`, posée par cm_flags.ensure_system_flags) ou de tiroir (créée par l'utilisateur, ou proposée
-    par une routine : `status = proposed` jusqu'à validation). accounts / groups : comptes (« instagram:9 ») et groupes
-    visés, vides = tous les comptes du tiroir (comme CmKeywordRule, groupes suivis en direct).
-    status : active | proposed | rejected | archived ; reply_mode : never | suggest | auto ;
-    kind : intent | tone | moderation | other."""
     __tablename__ = "cm_flags"
     __table_args__ = (
         CheckConstraint("(created_by = 'system' AND owner_user_id IS NULL AND organization_id IS NULL) OR "
@@ -690,10 +633,6 @@ class CmFlag(Base):
 
 
 class CmCommentFlag(Base):
-    """Une étiquette posée sur un commentaire (le tiroir est celui du commentaire). source : human | ai | rule.
-    Pose IA non confirmée : `confirmed_at` NULL (affichée « à confirmer »). Retrait humain : `removed_at` posé, la
-    ligne reste (pierre tombale : une IA ne la repose jamais). Supprimée avec le commentaire (ON DELETE CASCADE : les
-    purges de commentaires sont des delete() SQL en lot)."""
     __tablename__ = "cm_comment_flags"
     __table_args__ = (
         Index("uq_cm_comment_flags_pair", "comment_id", "flag_id", unique=True),
@@ -746,18 +685,6 @@ class CmFlagSettings(Base):
 
 
 class CmKeywordRule(Base):
-    """Réponse automatique par mot-clé (onglet Commentaires → Mot-clé) : qui écrit l'un des mots reçoit l'une des
-    variantes de `messages` en message privé quand la plateforme le permet, puis l'une des variantes de
-    `public_replies` sous son commentaire (tirées au hasard : les réponses ne se ressemblent pas toutes). Les canaux
-    viennent de l'adaptateur de la plateforme (`keyword_replies`, services/cm_keywords.py).
-    words : liste de mots (casse et accents ignorés) ; match : « word » (le commentaire contient l'un des mots en mot
-    entier) ou « exact » (le commentaire, sans @mentions, émojis, ponctuation ni formules de politesse, EST l'un des
-    mots) ; flags : clés d'étiquettes qui déclenchent aussi la règle (mots OU étiquette posée) ; accounts / groups :
-    les comptes visés, toujours choisis (jamais « tous les comptes » : un mot banal ne doit pas partir sur un
-    compte qui n'a rien à voir) ; per_post : une fois par personne ET par publication (sinon une fois par personne) ;
-    auto : envoi dès l'arrivée du commentaire (sinon liste à contacter à la main). Les messages peuvent citer
-    {pseudo} et les références de la publication ({url_music}… : services/cm_references.py ; sans valeur, rien
-    n'est envoyé)."""
     __tablename__ = "cm_keyword_rules"
     __table_args__ = (_tenant_check("cm_keyword_rules"),)
 
@@ -783,11 +710,6 @@ class CmKeywordRule(Base):
 
 
 class CmKeywordSend(Base):
-    """Envoi d'une réponse automatique : une ligne par personne, règle et déclencheur (jamais deux messages à la même
-    personne pour le même mot-clé et le même déclencheur) ; règle « par publication » (per_post) : une ligne par
-    personne, règle ET publication (scope_key = id du média ; '' sinon). error : envoi refusé (la personne reste dans
-    la liste à contacter à la main). tracking_code : code ?b=… des liens music.chapote.fr envoyés à cette personne.
-    Message privé reçu (trigger "dm") : son texte n'est jamais gardé, comment_id nul, author_key = id de la personne."""
     __tablename__ = "cm_keyword_sends"
     __table_args__ = (Index("uq_cm_keyword_sends_person_scope_trigger", "rule_id", "platform", "account_id",
                             "author_key", "scope_key", "trigger", unique=True),
@@ -862,12 +784,6 @@ class CmRefValue(Base):
 
 
 class CmGoogleIdentity(Base):
-    """Adresse Google associée à un compte Chapote, PROUVÉE par une connexion Google (ID token).
-
-    Sert à relier automatiquement les dossiers Drive partagés avec le robot : un dossier
-    partagé depuis cette adresse va dans l'espace choisi (`organization_id`, vide = espace
-    perso). Une adresse n'est associée qu'à un seul compte Chapote.
-    """
     __tablename__ = "cm_google_identities"
     __table_args__ = (
         Index("uq_cm_google_identities_email", "email", unique=True),
@@ -960,11 +876,6 @@ class CmDriveLink(Base):
 
 
 class CmErasedData(Base):
-    """« Supprimer les données » d'un compte (services/cm_account_data.py) : ce que Chapote retire de l'interface est
-    gardé ici, masqué, la durée légale (`purge_after`, CM_ERASED_RETENTION_DAYS), puis effacé par le ménage horaire.
-    Seulement les données de Chapote (compte, publications, légendes, groupes) : jamais les chiffres ni les
-    commentaires relevés chez la plateforme (règles Meta, TikTok, Google : effacés à la déconnexion). Une demande
-    à rgpd@chapote.fr les efface tout de suite (Administration → RGPD)."""
     __tablename__ = "cm_erased_data"
 
     id = Column(Integer, primary_key=True)
@@ -1027,10 +938,6 @@ class CmProfile(Base):
 
 
 class CmMigratedTeam(Base):
-    """Équipe migrée vers le tiroir de son propriétaire (fusion « une personne = un seul tiroir », 01/12/2026,
-    docs/CM_FUSION.md). Son `org_id` (anciens clients, cm.json des routines, modules TikTok / YouTube de l'Espace
-    client chapote.fr) désigne pour toujours le tiroir de la personne qui a reçu ses données (`owner_user_id`), même
-    si l'équipe change ensuite de propriétaire sur chapote.fr (les comptes, eux, ne bougent pas)."""
     __tablename__ = "cm_migrated_teams"
 
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
@@ -1039,10 +946,6 @@ class CmMigratedTeam(Base):
 
 
 class CmVideoSnapshot(Base):
-    """Chiffres d'une vidéo à un instant (relevé des plateformes) : sert à connaître le vrai chiffre 24 h, 72 h et
-    7 jours après la sortie et à noter les prévisions (services/cm_predictions.py). Gardé pour les vidéos de moins de
-    31 jours au moment du relevé, au plus un par heure les 2 premiers jours, toutes les 6 h jusqu'à 8 jours, puis un
-    par jour ; effacé au bout de SNAPSHOT_RETENTION (cm_predictions.purge)."""
     __tablename__ = "cm_video_snapshots"
     __table_args__ = (
         Index("ix_cm_video_snapshots_video_at", "video_id", "at"),
@@ -1061,14 +964,6 @@ class CmVideoSnapshot(Base):
 
 
 class CmPrediction(Base):
-    """Prévision d'une publication (KPI prédictifs, docs/CM_ROUTINES.md §12) : une mesure à un horizon, en fourchette
-    (bas, médiane, haut). Écrite seulement par le jeton de service (routines) ou l'assistant MCP, jamais par une page
-    du site ou de l'appli ; jamais modifiée ni effacée par une API : une nouvelle prévision s'AJOUTE (la plus récente
-    d'une étape fait foi). Cible : une publication cm sur un compte (target_id), sinon une vidéo relevée (video_id :
-    anciens Reels sans publication cm). platform / account_id recopiés pour le périmètre.
-    stage : pre (avant la sortie), early (révisée après la sortie, avec ses premiers chiffres), backtest (calculée
-    après coup pour une vidéo passée, avec seulement les données d'avant `as_of`). observed_* : chiffre réel fourni
-    avec un backtest (âge de l'observation en heures, source) ; sinon le réel vient des relevés de cm."""
     __tablename__ = "cm_predictions"
     __table_args__ = (
         CheckConstraint("(target_id IS NOT NULL) OR (video_id IS NOT NULL)", name="ck_cm_predictions_target"),

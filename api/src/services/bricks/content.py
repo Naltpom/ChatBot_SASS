@@ -1,12 +1,3 @@
-"""Briques de Content : publication tirée du registre des plateformes (paramètres communs et exécution dans
-`content_publish`, ceux de `source=url` dans `content_publish_url`, aiguillés ici pour que `content_publish_url`
-importe `content_publish` sans boucle ; options de chaque plateforme à plat dans `_platform_made`), déclencheurs
-`content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une cible.
-
-Une condition ou une action lit son sujet par `subject` : `post.id` de la dernière action jouée qui en rend un, à
-tout niveau (`last_post` de l'exécution : une publication créée ou complétée plus tôt, même dans un `if` ou une
-boucle), sinon celui du déclencheur ; `target.id` du déclencheur.
-"""
 from __future__ import annotations
 
 from typing import Optional

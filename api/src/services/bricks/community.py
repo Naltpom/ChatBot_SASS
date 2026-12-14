@@ -1,8 +1,3 @@
-"""Briques de Community tirées du registre des plateformes (voir `_platform_made`) et source de choix
-`community.flags`. Les actions sur un commentaire visent le commentaire du déclencheur (`needs`) ; `platforms`
-restreint aux plateformes qui offrent l'action (vide : toutes). Les actions sur un commentaire s'exécutent par
-`_community_run`, le message privé à la personne du déclencheur par `_community_dm`, le commentaire d'appel sous la
-publication du déclencheur par `_community_media`."""
 from __future__ import annotations
 
 from typing import Callable, Optional

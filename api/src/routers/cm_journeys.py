@@ -1,21 +1,3 @@
-"""Parcours d'inscription cachés de cm.chapote.fr (règles : services/cm_journeys.py, cm_provisional.py,
-cm_temp_storage.py ; docs/CM.md « Parcours d'inscription »).
-
-- `POST /api/cm/journeys/{parcours}/start` : départ, limité par adresse IP. Déjà connecté (compte normal) :
-  `{"redirect": "/planning"}`. « classique » : marqueur signé pour l'inscription (`{"next": "/inscription"}`).
-  « planifier » / « discussion » : compte provisoire + sa session (cookie) ; déjà provisoire : on reprend.
-- `GET /me` : l'état du compte provisoire (temps restant, vidéo, comptes connectés, ce qui manque).
-  `DELETE /me` : tout effacer tout de suite (« Recommencer »).
-- `POST /video`, `PATCH /video` : la vidéo (une seule, zone temporaire), son titre, sa légende, son heure ; les
-  octets passent par `PUT /api/cm/posts/{id}/parts/{n}` comme toute publication.
-- `POST /schedule` : les comptes choisis, puis programmation (format vérifié) ; le temps laissé pour finaliser
-  commence (« planifier » : CM_JOURNEY_WINDOW_MINUTES). « discussion » : la publication de test, dans 3 minutes,
-  un seul compte, une seule fois (cm_discussion.test_time) ; ses 15 minutes commencent à son envoi.
-- `/discussion/…` (routers/cm_journeys_discussion.py) : la conversation du parcours « discussion ».
-- `POST /account` (e-mail + mot de passe) et `POST /account/google` : le compte provisoire prend son adresse.
-- `POST /finalise` : finalise si plus rien ne manque (adresse et identité).
-- `GET /admin` (superadmin) : les chiffres de chaque parcours pour « Bêta et lancement ».
-"""
 from datetime import datetime
 from typing import Any, Literal, Optional
 

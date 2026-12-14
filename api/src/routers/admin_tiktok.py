@@ -1,9 +1,3 @@
-"""Back-office : vue LECTURE SEULE du module TikTok (/admin/tiktok).
-
-Nombre de comptes connectés et de publications par tenant. Aucun jeton, aucun
-open_id, aucune action : l'usage du module se fait dans l'Espace client, par
-chaque client, sur ses propres comptes.
-"""
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends

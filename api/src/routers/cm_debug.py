@@ -53,11 +53,6 @@ class ReattachIn(BaseModel):
 
 @router.post("/debug/instagram-reattach")
 async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(get_db), _: User = Depends(get_routine_user)):
-    """Maintenance (jeton de service) : un compte reconnecté par erreur en double chez son propriétaire (nouvelle
-    ligne `from_id`) reprend sa ligne d'origine déconnectée (`into_id`) : jetons et permissions copiés, ligne
-    d'origine réactivée (groupes, mots-clés, historique), publications à venir annulées par la déconnexion remises
-    en programmation ; la nouvelle ligne est déconnectée.
-    Refusé sauf : même compte Instagram, ligne d'origine déconnectée, et même propriétaire des deux lignes."""
     src_acc = await db.get(InstagramAccount, body.from_id)
     dst = await db.get(InstagramAccount, body.into_id)
     if src_acc is None or dst is None or src_acc.id == dst.id:

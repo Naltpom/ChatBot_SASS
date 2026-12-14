@@ -1,15 +1,3 @@
-"""Parcours d'inscription cachés de cm.chapote.fr (services/cm_journeys.py, cm_provisional.py, cm_temp_storage.py).
-
-`CmProvisional` : un compte provisoire (parcours « planifier » et « discussion »). Il existe tant que l'inscription
-n'est pas finalisée (e-mail ou Google, identité, Google Drive) ; la ligne disparaît à la finalisation, et le compte
-entier (vidéo, comptes connectés, publication) est supprimé par le ménage à `expires_at`. Le compte lui-même est
-une ligne `users` ordinaire, sans e-mail réel tant qu'il n'est pas réclamé (adresse en `.invalid`).
-
-`CmJourneyMilestone` : étapes horodatées d'un parcours (départ, compte créé, compte connecté, publication
-programmée, Drive connecté, première publication partie, temps écoulé), une fois chacune par visiteur. Le
-visiteur est un identifiant tiré au départ du parcours : les étapes restent comptées après la suppression d'un
-compte provisoire expiré (`user_id` passe à NULL). Aucun outil tiers.
-"""
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
 
 from src.core.database import Base

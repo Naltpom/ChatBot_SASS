@@ -1,22 +1,3 @@
-"""Playlists et premier commentaire d'une vidéo YouTube de cm.
-
-- `options.playlists` = [{id} | {title}] (5 au plus). Une playlist donnée par son titre est cherchée parmi celles de
-  la chaîne (playlists.list mine, toutes les pages, une lecture par chaîne et par passage, seulement quand un titre
-  n'a pas encore d'id), sinon créée publique ; son id est retenu dans l'avancement de la cible et partagé par les
-  cibles de la même chaîne : deux vidéos qui demandent la même playlist absente n'en créent qu'une.
-- `options.first_comment` : posté (commentThreads.insert) une fois la cible publiée, une seule fois. L'API ne permet
-  pas d'épingler : notice qui le dit. Commentaires désactivés sur la vidéo (403) : notice, la cible reste publiée.
-- `sync(db, now)` (planificateur, par youtube_sync) : vidéo ajoutée (playlistItems.insert) aux playlists voulues dès
-  que YouTube a son id, envoi à l'avance compris, et retirée (playlistItems.delete) de celles qui ne le sont plus,
-  avant comme après la sortie. Une autre vidéo pour la cible (remplacement, nouvel essai) a un autre YouTubePost, sans
-  élément : elle est ajoutée de nouveau. L'appartenance n'est pas relue chez YouTube. YouTube n'est appelé que s'il
-  y a quelque chose à faire. Refus de YouTube : état `failed` et son message, pas retenté tant que la playlist reste
-  dans la liste ; erreur passagère : retentée après `RETRY_EVERY` ; chaîne sans youtube.force-ssl ou à
-  reconnecter : rien d'envoyé, état `pending` et son message.
-- `options.youtube_upload` : `playlists` = [{id?, title?, state, error?}], `state` : pending | added | failed ;
-  `first_comment` = {state : pending | posted | refused, notice?, error?} ; `first_comment_id` ; écrit après les
-  appels à YouTube par `youtube_target.keep_options`.
-"""
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta

@@ -1,19 +1,3 @@
-"""Plateformes que le client de la requête sait afficher.
-
-Une app installée ne connaît que les plateformes de sa version : celle qui ne dit pas lesquelles
-(`X-Chapote-App: cm-mobile` sans `X-Chapote-Platforms`) ne reçoit que celles d'ORIGINAL, pour ne jamais tomber sur une
-plateforme inconnue (comptes, publications et cibles, vidéos, chiffres, planning, groupes, partage, notifications).
-Avec l'en-tête : sa liste (noms séparés par des virgules), limitée au registre ; un en-tête vide, ou sans aucun nom
-du registre, vaut un en-tête absent. Le site, les routines (jeton de service) et les autres clients : tout le registre.
-Un téléphone garde la liste annoncée à l'enregistrement de ses notifications (CmMobileDevice.platforms,
-services/cm_push.py). À retirer quand la version minimale de l'app envoie X-Chapote-Platforms.
-
-États de cible : une app installée qui n'annonce pas `X-Chapote-Statuses: PAUSED` reçoit une cible en pause
-(`PAUSED`) comme annulée (`CANCELLED`, même `fail_reason`), état qu'elle sait afficher (`status_out`).
-
-`capture` est appelé une fois par requête (dépendance services/cm_deps.capture_clients des routeurs cm) ; les routes
-lisent ensuite `hidden()`.
-"""
 from __future__ import annotations
 
 from contextvars import ContextVar

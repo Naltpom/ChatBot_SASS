@@ -38,10 +38,6 @@ router = cm_router()
 
 
 async def _main_file(db: AsyncSession, post: CmPost, request: Request, redirect: bool = False) -> Response:
-    """Fichier principal, quelle que soit la nature (vidéo, image, story, son), relu depuis la bibliothèque ou
-    l'archive du Drive s'il n'est plus sur le serveur ; son d'une publication effacé : celui de son épisode de
-    podcast. 404 pour un texte, un carrousel ou une publication pas prête. `redirect` : lien de téléchargement signé
-    (/dl), redirigé vers le lien présigné d'un objet du magasin ; sinon l'objet est relayé."""
     post_id, kind = post.id, post.kind
     if post.status != POST_READY or kind in TEXT_POST_KINDS or kind == POST_KIND_CAROUSEL:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")

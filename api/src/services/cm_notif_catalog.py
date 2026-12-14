@@ -1,31 +1,3 @@
-"""Catalogue des notifications de Chapote CM : la seule liste des types, avec leurs règles.
-
-Chaque type a une clé (celle des réglages), un libellé et une description (français, anglais), une catégorie
-(rangement de la page Notifications), un niveau d'importance par défaut, les plateformes qui le produisent et
-les canaux qu'on peut régler. Tout le reste en découle : la page Notifications (web et app) n'affiche que les
-types que la personne peut recevoir, le moteur d'envoi (services/cm_push.py) applique les mêmes règles.
-
-Canaux : `phone` (tous les téléphones de la personne, app Chapote CM), `web` (tous ses navigateurs, Web Push),
-`email`. La cloche du site reçoit toujours tout (30 jours d'historique) ; sa pastille ne compte que ce que la
-personne veut voir (au moins un canal actif pour ce type et ce compte, ou un type « cloche toujours »).
-
-Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mot) et réglages PAR DÉFAUT :
-- critique  : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
-- important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
-- info      : téléphone et navigateur activés ; pas d'e-mail proposé.
-L'e-mail n'existe que pour les alertes qui demandent une action (échec, compte à reconnecter, permissions,
-stockage, nouvelle connexion, message de mot-clé non envoyé, automatisation de Chain Maker, invitation à un
-groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages
-privés (spam, et le texte d'un message privé n'a rien à faire dans une boîte mail). Exception par compte
-« L'important seulement » : les types de niveau critique ou important.
-
-« Un compte doit être reconnecté » : cloche et e-mail toujours actifs (sinon les publications du compte restent
-en pause sans que personne ne le sache) ; téléphone et navigateur réglables. « Nouvelle connexion » : de même
-(c'est l'alerte quand quelqu'un d'autre ouvre le compte), son e-mail détaillé part de services/login_alerts.py.
-
-Niveaux réglés par l'admin : `levels(db)` part des niveaux du catalogue et applique ceux que rend le chargeur
-enregistré par `set_level_loader()` (le chantier admin y branche sa table ; sans chargeur : le catalogue).
-"""
 from __future__ import annotations
 
 import logging

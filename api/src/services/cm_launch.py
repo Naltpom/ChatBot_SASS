@@ -1,39 +1,3 @@
-"""Lancement de cm.chapote.fr : bêta privée (liste d'attente) et maintenance, pour le site et l'app mobile.
-
-Réglages du .env, relus à chaque requête (aucun rebuild, aucune nouvelle version de l'app) :
-- `CM_APP_AVAILABLE` faux = bêta privée (faux par défaut en production : docker-compose.prod.yml) ; ouverture
-  programmée possible avec `CM_APP_OPEN_AT` (heure de Paris) ; L'inscription et la connexion marchent toujours, mais une
-  personne sans accès voit la liste d'attente (formulaire bêta) au lieu de l'app ;
-- `CM_APP_MAINTENANCE` vrai = page de maintenance pour tous, sauf le staff ;
-- `CM_APP_MAINTENANCE_FIN` : fin prévue, affichée (heure de Paris si sans fuseau).
-
-Qui a l'accès pendant la bêta privée (`access_for`) :
-- le staff : admins de cm (et le propriétaire de la plateforme), adresses de `CM_ACCESS_EMAILS`, compte de la
-  routine (`CM_SERVICE_USER_EMAIL`, ou rôle « service » sur cm) ;
-- les membres de cm : adhésion `user_apps` (app « cm ») à l'état `active` (services/memberships.py) : comptes inscrits
-  avant la liste d'attente, personnes acceptées dans la bêta ; `users.cm_access` (« actif » / « beta ») en garde le
-  libellé, écrit en même temps ;
-- les personnes invitées par quelqu'un : un groupe partagé avec elles (invitation acceptée ou en attente).
-Un compte chapote.fr ou music n'est pas membre de cm : il voit « Rejoindre la bêta », comme une personne sans compte.
-
-La garde (`gate`) est posée sur les routeurs /api/cm/… : elle ne regarde que la session (cookie). Sans
-session, elle laisse passer (la route répond elle-même 401, ou elle est publique : liens signés des
-vidéos, webhooks Meta). Un jeton Bearer (routine, plugin) n'est jamais bloqué. Refus : 403 (liste
-d'attente) ou 503 (maintenance), avec l'en-tête `X-Cm-Access` que le site et l'app lisent pour
-afficher la bonne page. Session d'un compte provisoire (parcours d'inscription, jeton `prov`) : seulement les
-routes du parcours (services/cm_provisional.path_allowed), sinon 403 `X-Cm-Access: provisional`.
-
-Liste d'attente : seuls les comptes confirmés (`email_confirmed`) ont un numéro et sont comptés (compteur public,
-total, classement, chiffres de l'administration), reçoivent le ticket, les relances, l'e-mail d'ouverture, et sont
-annoncés aux superadmins. Numéro : rang parmi les comptes confirmés, dans l'ordre d'inscription (`created_at` de la
-ligne) ; il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard décale de 1 les numéros d'après. Un compte
-non confirmé garde sa ligne (visible dans l'administration) ; s'il sera supprimé par services/cm_waitlist_purge.py et
-a commencé le questionnaire, il reçoit un rappel deux jours avant son échéance de confirmation
-(`cm_waitlist_purge.confirm_reminders_due`), et la suppression attend deux jours au moins après ce rappel.
-
-Ticket (`send_welcome`) : e-mail « ton ticket » avec le numéro (`waitlist_position`), à la finalisation du
-questionnaire par un compte confirmé (routers/cm_launch.py), sinon par `send_tickets_due` (services/cm_jobs.py).
-"""
 from __future__ import annotations
 
 import logging
@@ -178,10 +142,6 @@ def confirm_deadline_sql() -> ColumnElement[datetime]:
 
 
 async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[tuple[CmWaitlist, User]]:
-    """Demandes finalisées dont le ticket attend la confirmation de l'adresse : compte confirmé, ticket pas envoyé,
-    toujours en attente (ni accès donné, ni membre actif de cm). Seulement les demandes finalisées depuis moins de
-    CONFIRM_DELAY : une demande plus ancienne sans ticket n'attend pas de confirmation, elle ne reçoit pas de ticket
-    tardif."""
     now = now or utcnow()
     member = exists().where(UserApp.user_id == User.id, UserApp.app == "cm", UserApp.status == memberships.ACTIVE)
     return list((await db.execute(
