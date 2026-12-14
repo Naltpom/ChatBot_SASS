@@ -10,6 +10,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -179,3 +180,56 @@ async def test_purchase_belongs_to_one_account_and_rtdn_updates_it(pg_session, g
         assert r.status_code == 204
         r = await c.http.get("/api/music/app/me", headers=_bearer(ta))
         assert r.json()["entitlement"]["pro"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_web_subscription_gives_pro_and_plan_change_expires_old_purchase(pg_session, ghapp, monkeypatch):
+    from src.models.music import MusicAppPurchase, MusicSubscription
+    w = await _user(pg_session, "web@t.dev")
+    a = await _user(pg_session, "up@t.dev")
+    pg_session.add(MusicSubscription(user_id=w.id, status="active", plan="month", weekly_cents=799,
+                                     current_period_end=utcnow() + timedelta(days=10), consent_at=utcnow()))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        tw = await _link(c, w)
+        ent = (await c.http.get("/api/music/app/me", headers=_bearer(tw))).json()["entitlement"]
+        assert ent["pro"] is True and ent["source"] == "web"
+        ta = await _link(c, a)
+        body = {"purchase_token": "mock-monthly-token", "product_id": "pro_monthly"}
+        assert (await c.http.post("/api/music/app/billing/google", headers=_bearer(ta), json=body)).status_code == 200
+
+        async def upgraded(token):
+            return {"state": "SUBSCRIPTION_STATE_ACTIVE", "expires_at": utcnow() + timedelta(days=365),
+                    "product_id": "pro_yearly", "order_id": "GPA.2", "acknowledged": True, "linked": "mock-monthly-token"}
+        monkeypatch.setattr(google_play, "get_subscription", upgraded)
+        body = {"purchase_token": "mock-yearly-token", "product_id": "pro_yearly"}
+        assert (await c.http.post("/api/music/app/billing/google", headers=_bearer(ta), json=body)).status_code == 200
+    rows = {r.product_id: r.state for r in (await pg_session.execute(
+        select(MusicAppPurchase).where(MusicAppPurchase.user_id == a.id))).scalars()}
+    assert rows == {"pro_monthly": "SUBSCRIPTION_STATE_EXPIRED", "pro_yearly": "SUBSCRIPTION_STATE_ACTIVE"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rtdn_conflict_is_acknowledged(pg_session, ghapp, monkeypatch):
+    a = await _user(pg_session, "x@t.dev")
+    b = await _user(pg_session, "y@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, a)
+        tb = await _link(c, b)
+        for tokens, tok in ((ta, "mock-a-token"), (tb, "mock-b-token")):
+            r = await c.http.post("/api/music/app/billing/google", headers=_bearer(tokens),
+                                  json={"purchase_token": tok, "product_id": "pro_monthly"})
+            assert r.status_code == 200
+
+        async def linked(token):
+            return {"state": "SUBSCRIPTION_STATE_ACTIVE", "expires_at": utcnow() + timedelta(days=30),
+                    "product_id": "pro_monthly", "order_id": "GPA.3", "acknowledged": True, "linked": "mock-a-token"}
+        monkeypatch.setattr(google_play, "get_subscription", linked)
+        msg = {"packageName": settings.GHOSTHANDS_ANDROID_PACKAGE,
+               "subscriptionNotification": {"notificationType": 2, "purchaseToken": "mock-b-token"}}
+        env = {"message": {"data": base64.b64encode(json.dumps(msg).encode()).decode()}}
+        r = await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=env)
+        assert r.status_code == 204

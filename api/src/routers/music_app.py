@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import html
 import json
+import logging
 import re
 import secrets
 import uuid
@@ -31,6 +32,7 @@ from src.services import music_service as ms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.user_apps import client_ip
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/music/app", tags=["music-app"])
 
 SCOPE = "music_app"
@@ -304,11 +306,13 @@ async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, use
         raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
     elif user is not None:
         row.user_id = user.id
-    if info.get("linked") and row.user_id is not None:
+    if info.get("linked"):
         old = (await db.execute(select(MusicAppPurchase).where(
             MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
-        if old is not None and old.user_id not in (None, row.user_id):
+        if old is not None and row.user_id is not None and old.user_id not in (None, row.user_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
+        if old is not None and old is not row:
+            old.state = "SUBSCRIPTION_STATE_EXPIRED"
     row.state, row.expires_at = info["state"], info["expires_at"]
     row.product_id, row.order_id = info.get("product_id") or row.product_id, info.get("order_id") or row.order_id
     row.acknowledged = row.acknowledged or info.get("acknowledged", False)
@@ -367,15 +371,16 @@ async def billing_rtdn(request: Request, token: str = "", db: AsyncSession = Dep
         return
     row = (await db.execute(select(MusicAppPurchase).where(
         MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
+    owner = await db.get(User, row.user_id) if row is not None and row.user_id else None
     if row is None and info.get("linked"):
         prev = (await db.execute(select(MusicAppPurchase).where(
             MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
         owner = await db.get(User, prev.user_id) if prev and prev.user_id else None
-        row = await _store_purchase(db, purchase_token, info, owner)
-    elif row is None:
-        row = await _store_purchase(db, purchase_token, info, None)
-    else:
-        row.state, row.expires_at = info["state"], info["expires_at"]
-        row.acknowledged = row.acknowledged or info["acknowledged"]
+    try:
+        await _store_purchase(db, purchase_token, info, owner)
+    except HTTPException:
+        await db.rollback()
+        logger.warning("Notification Google Play ignorée : achat rattaché à deux comptes")
+        return
     await db.commit()
 
