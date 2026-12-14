@@ -1,4 +1,4 @@
-// Réglages → IA & MCP, onglet MCP (app/settings/ai.tsx, docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de
+// Réglages → IA & MCP, onglet MCP (features/ai-connections/AiSettingsScreen.tsx, docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de
 // cm. Selon l'état de la personne (aiConnectionsView) :
 // - ready : adresse du connecteur et commande Claude Code à copier, autres assistants, publication depuis un agent ;
 // - paused : bandeau « MCP temporairement coupé pour tous », connexions gardées ;

@@ -15,13 +15,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SessionProvider, useSession } from '../lib/session'
 import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
-import { laterAt, storageHref } from '../features/storage'
+import { laterAt, storageHref } from '../features/storage/parts'
 import { drivePromptHere, tabBackTitle } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
 import { StoreUpdateBanner, useStoreUpdate } from '../lib/store-update'
 import { ThemeProvider, useTheme } from '../ui/theme'
+import { GroupPhotoProvider } from '../features/people/GroupPhotoProvider'
 import { DialogHost } from '../ui/dialog'
 import { StepUpHost } from '../features/admin/stepup'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
@@ -207,11 +208,13 @@ export default function RootLayout() {
               <CountersProvider>
                 <AppearanceSync />
                 <IdentityProvider>
-                  <ByLanguage>
-                    <Gate />
-                    <DialogHost />
-                    <StepUpHost />
-                  </ByLanguage>
+                  <GroupPhotoProvider>
+                    <ByLanguage>
+                      <Gate />
+                      <DialogHost />
+                      <StepUpHost />
+                    </ByLanguage>
+                  </GroupPhotoProvider>
                 </IdentityProvider>
               </CountersProvider>
             </SessionProvider>

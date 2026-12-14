@@ -1,7 +1,7 @@
 // Reconnexion en lot (Comptes, à partir de 50 comptes) : logique pure, commune au site et à l'app.
 //
 // Reconnecter un compte passe par la page d'autorisation de sa plateforme. On enchaîne donc les comptes choisis :
-// la page de la plateforme s'ouvre pour le premier ; au retour (site : pages/Callback.tsx ; app : app/oauth-return.tsx,
+// la page de la plateforme s'ouvre pour le premier ; au retour (site : pages/Callback.tsx ; app : features/accounts/OAuthReturnScreen.tsx,
 // ou relecture des comptes si la connexion finit dans le navigateur), on passe au suivant, avec « Compte 3 sur 12 —
 // Passer / Arrêter ». Chaque projet garde la file (reconnect-store.ts : sessionStorage sur le site, AsyncStorage dans
 // l'app, même si Android ferme l'app entre-temps) pour survivre aux allers-retours chez la plateforme ; au-delà de

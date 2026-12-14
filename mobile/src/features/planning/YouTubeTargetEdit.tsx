@@ -16,7 +16,7 @@ import {
 } from '../../core/youtube.ts'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { askRotation } from '../storage'
+import { askRotation } from '../storage/parts'
 import { pickCoverFile, pickVideoFile } from './compose-pickers'
 import { openLink } from './media'
 import { YouTubeFormatField } from './Panels'

@@ -8,7 +8,7 @@ import { webClient } from './version'
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
 import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo, StorageState } from './core/types.ts'
 import { withRotationBody, withRotationConsent } from './core/storage.ts'
-import { oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, type PostKind } from './core/platforms.ts'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORM_LABEL, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, type PostKind } from './core/platforms.ts'
 import type { RefKind } from './core/references.ts'
 import type { KeywordTargets } from './core/keyword-targets.ts'
 import type { AppliedOther } from './core/apply-others.ts'
@@ -24,8 +24,7 @@ import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
-/** Noms affichés (« TikTok »), non traduits : registre commun. */
-export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_DEFS.map(d => [d.id, d.label])) as Record<Platform, string>
+export { PLATFORM_LABEL }
 
 /** Fichiers d'une publication, lus avec la session : fichier principal (vidéo, image ou son), diapo, miniature. */
 export const postMediaPath = (id: number) => `/api/cm/posts/${id}/video`

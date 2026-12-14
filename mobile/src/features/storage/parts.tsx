@@ -6,19 +6,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { openAuthorize, putRetention, startDriveOAuth, type Space, type Storage } from '../lib/api'
-import { fmtDate, fmtSize } from '../lib/format'
-import { locale, t } from '../lib/i18n'
-import { driveAlert } from '../core/spaces.ts'
+import { openAuthorize, putRetention, startDriveOAuth, type Space, type Storage } from '../../lib/api'
+import { fmtDate, fmtSize } from '../../lib/format'
+import { locale, t } from '../../lib/i18n'
+import { driveAlert } from '../../core/spaces.ts'
 import {
   isRotationCancelled, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions, retentionValue, rotationList,
   rotationNotice, storageFullText, storageGauge, type RotationQuestion,
-} from '../core/storage.ts'
-import type { RetentionDays } from '../core/types.ts'
-import { errorInfo } from '../lib/session-logic'
-import { showDialog } from '../ui/dialog'
-import { Button, Card, Chip, Label, Msg, Row, Txt } from '../ui/kit'
-import { radius, space, useTheme } from '../ui/theme'
+} from '../../core/storage.ts'
+import type { RetentionDays } from '../../core/types.ts'
+import { errorInfo } from '../../lib/session-logic'
+import { showDialog } from '../../ui/dialog'
+import { Button, Card, Chip, Label, Msg, Row, Txt } from '../../ui/kit'
+import { radius, space, useTheme } from '../../ui/theme'
 
 /** Lien vers l'écran Stockage. Un lien avec ?org= reste valable : le paramètre est ignoré. */
 export const storageHref = () => ({ pathname: '/storage' as const })

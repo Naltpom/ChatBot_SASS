@@ -153,6 +153,8 @@ export type PlatformDef = Def<Platform>
 export const PLATFORMS: readonly PlatformDef[] = DEFS
 /** Les identifiants, dans le même ordre. */
 export const PLATFORM_IDS: readonly Platform[] = DEFS.map(d => d.id)
+/** Noms affichés (« TikTok »), non traduits. */
+export const PLATFORM_LABEL = Object.fromEntries(DEFS.map(d => [d.id, d.label])) as Record<Platform, string>
 
 /** En-tête par lequel le site et l'app annoncent à l'API les plateformes qu'ils savent afficher : une app installée
  *  qui ne l'envoie pas ne reçoit rien d'une plateforme ajoutée après elle (docs/CM_ROUTINES.md §13). */
