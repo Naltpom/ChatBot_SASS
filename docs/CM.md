@@ -201,7 +201,7 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 2. **Modèle du compte** dans `api/src/models/cm.py` (table `mastodon_accounts`, sur le modèle de `ThreadsAccount`) et
    ajout de `"mastodon"` à `PLATFORMS` (et à `KIND_PLATFORMS` selon ses natures).
 3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
-   `2027_01_03_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
+   `2026_12_07_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
    nom en texte : rien à migrer.
 4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
    d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
