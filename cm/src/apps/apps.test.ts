@@ -1,5 +1,5 @@
-// Registre des apps du site : chaque adresse garde son titre, son retour et le libellé de sa flèche (table figée
-// avant le passage aux manifestes), et chaque route mène à une page qui existe.
+// Registre des apps du site : chaque adresse a le titre, le retour et le libellé de flèche de la table figée
+// nav-reference.json, et chaque route mène à une page qui existe.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
