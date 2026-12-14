@@ -118,7 +118,7 @@ def _tables(name: str, data: bytes) -> Iterable[tuple[str, list[list]]]:
             yield from _tables(inner, zf.read(info))
         return
     if low.endswith(".xlsx"):
-        # Un .xlsx est un zip : openpyxl décompresse ses parties sans borne, d'où la somme vérifiée avant.
+        # Un .xlsx est un zip : openpyxl décompresse ses parties sans borne, d'où la somme vérifiée d'abord.
         try:
             unpacked = sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(data)).infolist())
         except zipfile.BadZipFile as e:

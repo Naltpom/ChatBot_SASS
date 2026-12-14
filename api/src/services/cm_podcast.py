@@ -524,7 +524,7 @@ def save_image(data: bytes, dest_base: Path) -> tuple[str, str, int]:
         raise PodcastError("Image illisible : JPEG ou PNG attendu.")
     if im.format not in ("JPEG", "PNG"):
         raise PodcastError("Image : JPEG ou PNG seulement.")
-    # Taille lue dans l'en-tête, avant de décoder : une petite image très compressée peut peser des Go en mémoire.
+    # Taille lue dans l'en-tête, sans décoder : une petite image très compressée peut peser des Go en mémoire.
     w, h = im.size
     if w != h:
         raise PodcastError(f"Image carrée obligatoire ({w} × {h} px reçue).")
