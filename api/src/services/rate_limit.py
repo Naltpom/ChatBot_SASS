@@ -178,6 +178,9 @@ class _MemoryNonces:
         self._seen[key] = now + self.ttl
         return True
 
+    def release(self, key: str) -> None:
+        self._seen.pop(key, None)
+
     def _maybe_purge(self, now: float) -> None:
         if now - self._last_purge < self.ttl:
             return
@@ -242,6 +245,17 @@ class SingleUseTokens:
         except Exception as exc:
             _redis_failed(exc)
             return self._memory.claim(key)
+
+    async def release(self, key: str) -> None:
+        """Rend `key` avant son expiration (réservation d'une tâche finie)."""
+        self._memory.release(key)
+        client = _get_redis()
+        if client is None:
+            return
+        try:
+            await client.delete(f"{self.prefix}{key}")
+        except Exception as exc:
+            _redis_failed(exc)
 
 
 class FailureCounter:

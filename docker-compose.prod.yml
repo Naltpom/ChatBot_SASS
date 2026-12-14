@@ -8,8 +8,8 @@ services:
     image: pgvector/pgvector:pg15
     container_name: chatbot-db
     restart: unless-stopped
-    # 200 connexions : workers uvicorn de l'API (15 chacun), worker des tâches de fond (15 + réserve des envois à
-    # l'heure, CM_WORKER_DISPATCH_CONCURRENCY + 2), sauvegarde et migrations.
+    # 200 connexions : workers uvicorn de l'API (15 chacun), worker des tâches de fond (25, et réserve des envois à
+    # l'heure, CM_WORKER_DB_POOL + 2), sauvegarde et migrations.
     # Changer cette ligne recrée le conteneur de la base au déploiement suivant (coupure de quelques secondes).
     command: postgres -c max_connections=200
     environment:
@@ -58,7 +58,8 @@ services:
       - DATABASE_URL=${DATABASE_URL}
       # Tâches de fond dans le service `worker` ci-dessous, pas dans l'API.
       - SCHEDULERS_IN_API=${SCHEDULERS_IN_API:-false}
-      - CM_WORKER_DISPATCH_CONCURRENCY=${CM_WORKER_DISPATCH_CONCURRENCY:-40}
+      - CM_WORKER_DISPATCH_CONCURRENCY=${CM_WORKER_DISPATCH_CONCURRENCY:-200}
+      - CM_WORKER_DB_POOL=${CM_WORKER_DB_POOL:-20}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY obligatoire en production}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY obligatoire en production}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}

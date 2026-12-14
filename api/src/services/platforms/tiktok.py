@@ -19,6 +19,7 @@ from src.services.platforms.base import (
     _cap_hashtags,
     _with_hashtags,
     bad,
+    release_connection,
 )
 
 # Repli TikTok (option fallback_draft) : visibilité refusée tant que l'app n'est pas auditée -> brouillon.
@@ -189,6 +190,7 @@ class Adapter(PlatformAdapter):
         if await active_count(db, TikTokPost, tk_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
             raise Later()
         o = t.options or {}
+        await release_connection(db)
         try:
             token = await tt.valid_access_token(db, acc)
             info = await tt.creator_info(token)

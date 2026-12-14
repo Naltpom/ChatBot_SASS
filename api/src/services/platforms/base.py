@@ -88,6 +88,13 @@ def _cover_ms(v, label: str) -> Optional[int]:
         raise bad(f"{label} : position de la miniature invalide.")
 
 
+async def release_connection(db) -> None:
+    """Ferme la transaction avant un appel à une plateforme : la session rend sa connexion au pool pendant l'appel
+    réseau (sessions en expire_on_commit=False : ce qui a été lu reste lisible). Les écritures en attente partent
+    avec : à n'appeler qu'une fois l'état d'avant l'appel bon à garder."""
+    await db.commit()
+
+
 async def active_count(db, model, statuses, tenant) -> int:
     """Publications du module de la plateforme (TikTokPost, YouTubePost…) encore en cours pour le tenant (limite
     cm_jobs.MAX_ACTIVE_POSTS). Même requête que l'ancien cm_jobs._active_count(db, model, tenant), sans le choix

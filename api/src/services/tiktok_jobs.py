@@ -29,6 +29,7 @@ from src.models.tiktok import (
 from src.services import cm_media_direct
 from src.services import tiktok_service as tt
 from src.services.background import spawn_background
+from src.services.platforms.base import release_connection
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -151,6 +152,7 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         else:
             # Ouverte avant l'init : une vidéo absente ne laisse pas de publish_id ouvert chez TikTok.
             video = await _open_video(db, post)
+            await release_connection(db)
         if post.mode == "direct":
             data = await tt.init_direct_post(token, post_info(post), post.video_size, pull_url)
         else:
@@ -205,6 +207,7 @@ async def poll_post(db: AsyncSession, post: TikTokPost) -> None:
     if acc is None:
         return
     post.updated_at = utcnow()
+    await release_connection(db)
     try:
         token = await tt.valid_access_token(db, acc)
         data = await tt.publish_status(token, post.publish_id)
