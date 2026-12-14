@@ -1,7 +1,7 @@
 // Guide ou page « alternative » (/guides/<slug>, /alternatives/<slug> et leurs versions sous /en), lisible sans compte.
 // Registre et règles : guides/guides.ts ; texte en Markdown chargé à la demande (guides/guide-texts.ts).
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import ReactMarkdown from 'react-markdown'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
@@ -59,17 +59,21 @@ function Heading({ page, children }: { page: GuidePage; children: ReactNode }) {
   </>
 }
 
+const PLUGINS = [remarkGfm]
+
 function Article({ page, text }: { page: GuidePage; text: string }) {
   const related = relatedPages(PAGES, page)
+  // Mêmes composants d'un rendu à l'autre : un nouveau rendu de la page ne recrée pas l'article (page hydratée).
+  const markdown = useMemo<Components>(() => ({
+    h1: ({ children }) => <Heading page={page}>{children}</Heading>,
+    h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
+    h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
+    a: MdLink,
+    table: ({ children }) => <div className="gd-table"><table>{children}</table></div>,
+  }), [page])
   return (
     <>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-        h1: ({ children }) => <Heading page={page}>{children}</Heading>,
-        h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
-        h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
-        a: MdLink,
-        table: ({ children }) => <div className="gd-table"><table>{children}</table></div>,
-      }}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={PLUGINS} components={markdown}>{text}</ReactMarkdown>
       {related.length > 0 && (
         <section className="gd-related" aria-labelledby="gd-related-titre">
           <h2 id="gd-related-titre">{t('À lire aussi')}</h2>
