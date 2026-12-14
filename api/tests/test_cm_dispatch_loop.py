@@ -1,0 +1,167 @@
+"""cm.chapote.fr — envois à l'heure (services/cm_jobs.dispatch_due, dispatch_pass) : en parallèle, dans l'ordre pour
+un même compte, notification aussitôt, et test de charge (1000 publications à la même minute, plateformes simulées :
+aucun appel externe).
+"""
+import asyncio
+import time
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from src.core.time import utcnow
+from src.models.user import User
+from src.models.cm import POST_KIND_TEXT, POST_READY, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
+from src.services import cm_diffusion, cm_jobs, cm_library, cm_push
+
+from test_cm import _tt_target, cmenv  # noqa: F401  (fixture)
+from test_cm_mobile import _device
+from test_cm_review import _ready
+from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+
+pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
+
+
+class FakePlatform:
+    """Envoi simulé : attend `latency` secondes (appel réseau), publie, et note la concurrence."""
+
+    def __init__(self, latency: float):
+        self.latency = latency
+        self.calls: list[int] = []
+        self.running = 0
+        self.peak = 0
+        self.running_by: dict = {}
+        self.peak_by: dict = {}
+
+    def key(self, t, post):
+        return t.account_id
+
+    async def dispatch(self, db, t, post) -> None:
+        k = self.key(t, post)
+        self.running += 1
+        self.running_by[k] = self.running_by.get(k, 0) + 1
+        self.peak = max(self.peak, self.running)
+        self.peak_by[k] = max(self.peak_by.get(k, 0), self.running_by[k])
+        try:
+            await asyncio.sleep(self.latency)
+        finally:
+            self.running -= 1
+            self.running_by[k] -= 1
+        self.calls.append(t.id)
+        t.status, t.published_at = T_PUBLISHED, utcnow()
+        await db.commit()
+
+
+async def _seed(db: AsyncSession, platform: str, accounts: int, per_account: int, tenants: int = 0) -> list[int]:
+    """`accounts` comptes de `per_account` publications chacun ; un tenant (personne) par compte, ou `tenants`."""
+    due = utcnow() - timedelta(seconds=1)
+    users = [User(email=f"u{n}@t.dev", name=f"u{n}", hashed_password="x", is_active=True) for n in range(tenants or accounts)]
+    db.add_all(users)
+    await db.flush()
+    posts = [CmPost(title=f"p{a}-{i}", video_size=0, kind=POST_KIND_TEXT, status=POST_READY,
+                    owner_user_id=users[a % len(users)].id) for a in range(accounts) for i in range(per_account)]
+    db.add_all(posts)
+    await db.flush()
+    targets = [CmTarget(post_id=p.id, platform=platform, account_id=1000 + n // per_account, options={},
+                        status=T_SCHEDULED, scheduled_at=due + timedelta(milliseconds=n % per_account))
+               for n, p in enumerate(posts)]
+    db.add_all(targets)
+    await db.commit()
+    return [t.id for t in targets]
+
+
+@pytest.fixture
+def factory(pg_engine):
+    return async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def test_load_1000_publications_at_the_same_minute(pg_session, factory, monkeypatch):
+    fake = FakePlatform(latency=0.05)
+    monkeypatch.setitem(cm_jobs._DISPATCH, "threads", fake.dispatch)
+    ids = await _seed(pg_session, "threads", accounts=250, per_account=4)
+
+    started = time.monotonic()
+    done = await cm_jobs.dispatch_due(pg_session, factory)
+    elapsed = time.monotonic() - started
+    print(f"\n1000 publications : {elapsed:.1f} s ({fake.peak} envois simultanés au plus)")
+
+    assert sorted(done) == sorted(ids)
+    assert sorted(fake.calls) == sorted(ids)                       # chacune une fois
+    rows = (await pg_session.execute(select(CmTarget).order_by(CmTarget.id))).scalars().all()
+    assert {t.status for t in rows} == {T_PUBLISHED}
+    assert fake.peak == cm_jobs.DISPATCH_CONCURRENCY
+    assert max(fake.peak_by.values()) == 1                         # un compte : une à la fois
+    for acc in {t.account_id for t in rows}:
+        mine = [t for t in rows if t.account_id == acc]
+        assert [t.id for t in sorted(mine, key=lambda t: t.published_at)] == [t.id for t in mine]
+    # Une à une, la seule attente simulée prendrait 1000 × 0,05 = 50 s.
+    assert elapsed < 1000 * fake.latency / 2
+
+
+async def test_tenant_limited_platform_goes_one_at_a_time_per_tenant(pg_session, factory, monkeypatch):
+    fake = FakePlatform(latency=0.02)
+    fake.key = lambda t, post: post.owner_user_id
+    monkeypatch.setitem(cm_jobs._DISPATCH, "tiktok", fake.dispatch)
+    ids = await _seed(pg_session, "tiktok", accounts=6, per_account=3, tenants=2)
+
+    await cm_jobs.dispatch_due(pg_session, factory)
+
+    assert sorted(fake.calls) == sorted(ids)
+    assert len(fake.peak_by) == 2 and set(fake.peak_by.values()) == {1}
+    assert fake.peak == 2
+
+
+async def test_postponed_target_is_not_retried_in_the_same_pass(pg_session, factory, monkeypatch):
+    calls = []
+
+    async def later(db, t, post):
+        calls.append(t.id)
+        raise cm_jobs._Later()
+    monkeypatch.setitem(cm_jobs._DISPATCH, "threads", later)
+    ids = await _seed(pg_session, "threads", accounts=1, per_account=2)
+
+    assert sorted(await cm_jobs.dispatch_due(pg_session, factory)) == sorted(ids)
+    assert sorted(calls) == sorted(ids)
+    statuses = (await pg_session.execute(select(CmTarget.status))).scalars().all()
+    assert statuses == [T_SCHEDULED, T_SCHEDULED]
+
+
+async def test_manual_target_notified_at_once_without_fetching_the_video(pg_session, cmenv, tiktok, monkeypatch):
+    sent: list[dict] = []
+
+    async def send(db, messages):
+        sent.extend(messages)
+        return len(messages)
+
+    async def send_web(db, messages):
+        return 0
+
+    async def no_fetch(db, post_id):
+        raise AssertionError("vidéo téléchargée pour une publication à faire à la main")
+    monkeypatch.setattr(cm_push, "send", send)
+    monkeypatch.setattr(cm_push, "send_web", send_web)
+    monkeypatch.setattr(cm_library, "ensure_media", no_fetch)
+
+    u = await _user(pg_session, "a@t.dev")
+    tk = await _account(pg_session, owner=u, open_id="dl1")
+    await cm_diffusion.set_scheduled(pg_session, "tiktok", False, None)
+    await pg_session.commit()
+    dev = await _device(pg_session, u, "ExponentPushToken[eeeeeeeeeeee]")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        pid = await _ready(c.as_(u), [_tt_target(tk.id, scheduled_at=(utcnow() + timedelta(minutes=5)).isoformat() + "Z")])
+    t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+    t.scheduled_at = utcnow() - timedelta(seconds=1)
+    (await pg_session.get(CmPost, pid)).media_path = None          # vidéo de la bibliothèque plus sur le serveur
+    await pg_session.commit()
+
+    factory = async_sessionmaker(pg_session.bind, class_=AsyncSession, expire_on_commit=False)
+    assert await cm_jobs.dispatch_pass(factory) == [t.id]
+
+    await pg_session.refresh(t)
+    assert t.status == "MANUAL"
+    assert [(m["to"], m["title"], m["data"]["type"]) for m in sent] == [
+        (dev.push_token, "C'est l'heure pour TikTok", "manual")]
+    # Le passage suivant des notifications ne la renvoie pas.
+    assert [m for m in await cm_push.collect(pg_session) if m["data"]["type"] == "manual"] == []

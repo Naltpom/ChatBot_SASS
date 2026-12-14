@@ -79,6 +79,7 @@ class Adapter(PlatformAdapter):
 
     oauth_state_scope = "youtube_oauth"
     connect_explicit_only = True
+    limits_active_posts = True
     purges_data_on_disconnect = True
     stats_metrics = ("followers", "views", "likes", "comments")
     has_rights_policy = True          # rights_refused redéfini (chaîne « domaine public seulement »)
