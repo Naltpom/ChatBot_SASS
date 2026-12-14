@@ -8,7 +8,7 @@ import { BrandMark, Skeleton } from './components/ui'
 import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
-import { enLoaded, followPath, getLang, loadEn, settingLang, showLang, t } from './i18n'
+import { enLoaded, followPath, getLang, loadEn, showLang, t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
@@ -541,6 +541,6 @@ const render = () => createRoot(root).render(
     </SessionProvider>
   </StrictMode>,
 )
-// En anglais (réglage ou adresse), le dictionnaire avant le premier rendu : la page pré-rendue reste affichée d'ici là.
-if (getLang() === 'en' || settingLang() === 'en') void loadEn().then(render, render)
+// Page affichée en anglais : le dictionnaire avant le premier rendu, la page pré-rendue reste affichée d'ici là.
+if (getLang() === 'en') void loadEn().then(render, render)
 else render()
