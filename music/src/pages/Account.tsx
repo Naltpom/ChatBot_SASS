@@ -50,7 +50,7 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => vo
   )
 }
 
-function AuthForm() {
+export function AuthForm() {
   const { t } = useI18n()
   const { refresh, googleClientId } = useAuth()
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -256,6 +256,11 @@ function SecurityTab({ data }: { data: AccountView }) {
           <button type="button" className="btn small" disabled={allBusy} onClick={everywhere}>{allBusy ? '…' : t.signOutAll}</button>
         </div>
         <small style={{ color: 'var(--mut)' }}>{t.signOutAllHint}</small>
+      </div>
+      <div className="acc-card">
+        <h3>{t.deleteAccount}</h3>
+        <span>{t.delShared}</span>
+        <div><Link className="btn ghost danger small" to="/account/delete">{t.deleteAccount}</Link></div>
       </div>
     </section>
   )

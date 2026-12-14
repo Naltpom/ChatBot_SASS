@@ -13,6 +13,7 @@ import PiecePage from './pages/Piece'
 import ThanksPage from './pages/Thanks'
 import LegalPage from './pages/Legal'
 import AccountPage from './pages/Account'
+import DeleteAccountPage from './pages/DeleteAccount'
 const StudioPage = lazy(() => import('./studio/Studio'))
 const AdminPage = lazy(() => import('./pages/Admin'))
 import './styles.css'
@@ -39,6 +40,7 @@ function Shell() {
         <Route path="/thanks" element={<ThanksPage />} />
         <Route path="/legal/:doc" element={<LegalPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/account/delete" element={<DeleteAccountPage />} />
         <Route path="/account/:section" element={<AccountPage />} />
         <Route path="/studio" element={<Suspense fallback={<Center>…</Center>}><StudioPage /></Suspense>} />
         <Route path="/admin" element={<Suspense fallback={<Center>…</Center>}><AdminPage /></Suspense>} />
