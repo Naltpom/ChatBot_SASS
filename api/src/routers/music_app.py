@@ -27,8 +27,8 @@ from src.core.time import utcnow
 from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicSheet, MusicSubscription
 from src.models.user import User
 from src.services import google_play
-from src.services.connect_page import _CONNECT_JS, GSI, _page
 from src.services import music_service as ms
+from src.services.music_app_connect import CONNECT_JS, GSI, page
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.user_apps import client_ip
 
@@ -44,7 +44,6 @@ _TAIL = r"://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$"
 REDIRECT_RE = re.compile(r"^ghosthands" + _TAIL)
 DEV_REDIRECT_RE = re.compile(r"^(exp|exps)" + _TAIL)
 CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
-TITLE = "Ghost Hands"
 
 code_store = SingleUseTokens("rl:ghcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:ghconnect:", 30, 3600)
@@ -140,7 +139,7 @@ def _check_connect(redirect_uri: str, challenge: str, state: str) -> None:
 
 @router.get("/connect.js")
 async def connect_js():
-    return Response(_CONNECT_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+    return Response(CONNECT_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/connect")
@@ -159,21 +158,20 @@ async def connect_page(request: Request, redirect_uri: str = "", challenge: str 
                   '<button class="btn" type="submit">Confirm</button></form>'
                   '<p id="m" role="status"></p>'
                   f'<script src="{GSI}client" async></script><script src="connect.js"></script>') if client else ""
-        return _page(
+        return page(
             "<h1>Sign in</h1><p>Sign in with your Chapote account (the one of music.chapote.fr) to link the app.</p>"
             + google
             + f'<a class="btn sec" href="{site}">Email and password on music.chapote.fr</a>'
             + f'<a class="btn sec" href="{here}">I am signed in, continue</a>',
-            google=bool(client), lang="en", title=TITLE)
+            google=bool(client))
     fields = "".join(f'<input type="hidden" name="{k}" value="{html.escape(v)}">'
                      for k, v in (("redirect_uri", redirect_uri), ("challenge", challenge), ("state", state)))
-    return _page(
+    return page(
         "<h1>Link the Ghost Hands app</h1>"
         f'<div class="card"><p>Account</p><strong>{html.escape(user.email or user.name or "")}</strong></div>'
         "<p>The app will see your account and your Ghost Hands subscription. You can sign it out at any time.</p>"
         "<p><strong>Only allow it if you just started signing in from the Ghost Hands app, on your phone.</strong></p>"
-        f'<form method="post" action="connect">{fields}<button class="btn" type="submit">Allow</button></form>',
-        lang="en", title=TITLE)
+        f'<form method="post" action="connect">{fields}<button class="btn" type="submit">Allow</button></form>')
 
 
 @router.post("/connect")
@@ -187,10 +185,10 @@ async def connect_confirm(request: Request, redirect_uri: str = Form(""), challe
     code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
     sep = "&" if "?" in redirect_uri else "?"
     back = html.escape(redirect_uri + sep + urlencode({"code": code, "state": state}))
-    return _page(
+    return page(
         "<h1>Done</h1><p>Back to the app…</p>"
         f'<a class="btn" href="{back}">Open the app</a>',
-        head=f'<meta http-equiv="refresh" content="0;url={back}">', lang="en", title=TITLE)
+        head=f'<meta http-equiv="refresh" content="0;url={back}">')
 
 
 class TokenIn(BaseModel):

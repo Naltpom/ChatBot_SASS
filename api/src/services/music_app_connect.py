@@ -1,9 +1,12 @@
-"""Page HTML de connexion des apps mobiles (Chapote CM, Ghost Hands) : gabarit, CSP, connexion Google sur la page."""
+"""Page HTML de connexion de l'app Ghost Hands (/api/music/app/connect) : gabarit, CSP, connexion Google."""
 import html
 
 from fastapi.responses import HTMLResponse
 
-_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
+TITLE = "Ghost Hands"
+GSI = "https://accounts.google.com/gsi/"
+
+_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{head}<title>{title}</title>
 <style>
 :root{{color-scheme:light dark;--bg:#FAFAF9;--fg:#1C1917;--mute:#57534E;--line:#E7E5E4;--card:#fff;--accent:#1D4ED8}}
@@ -18,35 +21,28 @@ font:inherit;font-weight:600;text-decoration:none;background:var(--accent);color
 </style></head><body><main>{body}</main></body></html>"""
 
 
-GSI = "https://accounts.google.com/gsi/"
-
-
-def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang: str = "fr",
-          title: str = "Chapote CM") -> HTMLResponse:
-    """Page de connexion de l'app ; `lang` (« fr » | « en », voir src.i18n.browser_lang) : <html lang>, textes
-    déjà traduits par l'appelant."""
-    # Le nginx de cm ajoute sa propre CSP (form-action 'self') : le retour vers l'app ne passe donc
-    # jamais par une redirection de formulaire, mais par un lien (voir connect_confirm).
+def page(body: str, code: int = 200, google: bool = False, head: str = "") -> HTMLResponse:
+    """Page de connexion, `body` déjà échappé par l'appelant ; `google` autorise le script de connexion Google."""
+    # Le retour vers l'app passe par un lien, jamais par une redirection de formulaire : form-action 'self'.
     csp = ("default-src 'none'; style-src 'unsafe-inline'"
            + (f" {GSI}style; script-src 'self' {GSI}client; frame-src {GSI}; connect-src 'self' {GSI}" if google else "")
            + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-    return HTMLResponse(_PAGE.format(body=body, head=head, lang=lang, title=html.escape(title)), status_code=code,
+    return HTMLResponse(_PAGE.format(body=body, head=head, title=html.escape(TITLE)), status_code=code,
                         headers={"Content-Security-Policy": csp, "Cache-Control": "no-store",
                                  "Referrer-Policy": "no-referrer"})
 
 
-# Connexion Google sur la page même (même bouton que le site, même Client ID autorisé pour cm.chapote.fr),
-# puis code de double authentification si besoin ; la page se recharge connectée.
-_CONNECT_JS = """(function () {
+# Connexion Google sur la page même, puis code de double authentification si besoin ; la page se recharge connectée.
+CONNECT_JS = """(function () {
   var box = document.getElementById('g'), msg = document.getElementById('m'), form = document.getElementById('f');
-  var challenge = null, en = document.documentElement.lang === 'en';
+  var challenge = null;
   function say(t) { msg.textContent = t || ''; }
   function post(url, body) {
     return fetch(url, { method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm', 'X-Chapote-Lang': en ? 'en' : 'fr' },
+      headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'music', 'X-Chapote-Lang': 'en' },
       body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) {
-        if (!r.ok) throw new Error((b && (typeof b.detail === 'string' ? b.detail : b.message)) || ((en ? 'Error ' : 'Erreur ') + r.status));
+        if (!r.ok) throw new Error((b && (typeof b.detail === 'string' ? b.detail : b.message)) || ('Error ' + r.status));
         return b; }); });
   }
   function done(b) {
@@ -60,10 +56,10 @@ _CONNECT_JS = """(function () {
   window.addEventListener('load', function () {
     if (!window.google || !box) return;
     google.accounts.id.initialize({ client_id: box.dataset.client, ux_mode: 'popup', callback: function (r) {
-      say(en ? 'Signing in…' : 'Connexion…');
+      say('Signing in…');
       post('/api/auth/google', { credential: r.credential }).then(done, function (err) { say(err.message); });
     } });
-    google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', width: 300, text: 'continue_with', locale: en ? 'en' : 'fr' });
+    google.accounts.id.renderButton(box, { theme: 'outline', size: 'large', width: 300, text: 'continue_with', locale: 'en' });
   });
 })();
 """
