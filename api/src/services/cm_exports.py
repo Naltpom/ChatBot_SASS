@@ -20,6 +20,7 @@ où l'API n'a pas donné de chiffre ; un relevé de l'API remplace ensuite les c
 (cm_service.save_snapshot / upsert_video). Visites du profil et spectateurs : l'API ne les donne pas, ils restent
 dans CmExportDay (entonnoir vues → profil → abonnés de la page Stats).
 """
+import asyncio
 import csv
 import io
 import re
@@ -117,6 +118,13 @@ def _tables(name: str, data: bytes) -> Iterable[tuple[str, list[list]]]:
             yield from _tables(inner, zf.read(info))
         return
     if low.endswith(".xlsx"):
+        # Un .xlsx est un zip : openpyxl décompresse ses parties sans borne, d'où la somme vérifiée avant.
+        try:
+            unpacked = sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(data)).infolist())
+        except zipfile.BadZipFile as e:
+            raise ExportError(f"« {name} » n'est pas un classeur Excel lisible.") from e
+        if unpacked > MAX_ENTRY_BYTES:
+            raise ExportError(f"« {name} » est trop gros pour un export TikTok Studio.")
         try:
             from openpyxl import load_workbook
             wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
@@ -340,7 +348,7 @@ def _content(out: Parsed, cols: dict, body: list[list], today: date) -> int:
 # --------------------------------------------------------------------------
 
 async def import_files(db: AsyncSession, platform: str, account_id: int, files: list[tuple[str, bytes]]) -> dict:
-    parsed = parse_files(files)
+    parsed = await asyncio.to_thread(parse_files, files)
     existing = {r.day: r for r in (await db.execute(select(CmExportDay).where(
         CmExportDay.platform == platform, CmExportDay.account_id == account_id,
         CmExportDay.day.in_(list(parsed.days))))).scalars()} if parsed.days else {}
