@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from src.core.config import settings

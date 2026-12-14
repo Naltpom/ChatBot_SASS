@@ -288,6 +288,9 @@ ip_limiter = RateLimiter(
 )
 # Anti-bruteforce login/register : 10 tentatives / 15 min par IP
 auth_limiter = RateLimiter("rl:auth:", 10, 900)
+# Connexion par mot de passe, par compte (adresse en minuscules) : une attaque répartie sur beaucoup d'IP. Remis à
+# zéro par une connexion réussie ; la fenêtre glissante ne bloque jamais le compte plus de 15 minutes.
+login_account_limiter = RateLimiter("rl:loginacct:", 10, 900)
 # Boutique de partitions : devis avec code promo et commandes, par IP (anti-devinette des codes promo)
 music_limiter = RateLimiter("rl:music:", 30, 600)
 # Suivi des visites arrivées par un lien ?b=… (lots d'événements)

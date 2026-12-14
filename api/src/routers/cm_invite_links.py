@@ -20,7 +20,7 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_mobile import CmGroupInviteLink
 from src.models.user import User
 from src.routers import cm_team
-from src.services import cm_access, cm_share
+from src.services import cm_access, cm_share, memberships
 from src.services.rate_limit import RateLimiter
 from src.services.cm_deps import get_cm_user
 
@@ -82,6 +82,15 @@ async def _valid(db: AsyncSession, token: str) -> tuple[CmGroupInviteLink, CmGro
     g = await db.get(CmGroup, link.group_id)
     if g is None:
         raise missing
+    # Le lien vaut ce que vaut son auteur : retiré du groupe ou rétrogradé, ses liens ne font plus entrer personne.
+    creator = await db.get(User, link.created_by_user_id) if link.created_by_user_id else None
+    if creator is None or not creator.is_active:
+        raise missing
+    await memberships.load(db, creator)
+    try:
+        await cm_team._group_admin(db, creator, g.id)
+    except HTTPException:
+        raise missing from None
     return link, g
 
 

@@ -1,5 +1,5 @@
 import httpx
-from jose import JWTError, jwt
+import jwt
 
 from src.core.config import settings
 
@@ -42,7 +42,7 @@ async def verify_google_id_token(token: str) -> dict:
         raise GoogleAuthError("SSO Google non configuré")
     try:
         kid = jwt.get_unverified_header(token).get("kid")
-    except JWTError:
+    except jwt.PyJWTError:
         raise GoogleAuthError("Token Google illisible")
     if not kid:
         raise GoogleAuthError("Token Google sans identifiant de clé")
@@ -51,11 +51,11 @@ async def verify_google_id_token(token: str) -> dict:
     try:
         claims = jwt.decode(
             token,
-            jwk,
+            jwt.PyJWK(jwk, algorithm="RS256").key,
             algorithms=["RS256"],
             audience=settings.GOOGLE_CLIENT_ID,  # rejette un token d'une autre app
         )
-    except JWTError as e:
+    except jwt.PyJWTError as e:
         raise GoogleAuthError(f"Token Google invalide ({e})")
 
     if claims.get("iss") not in _ACCEPTED_ISS:

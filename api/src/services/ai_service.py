@@ -3,6 +3,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional
+from urllib.parse import quote
 
 import httpx
 
@@ -66,6 +67,23 @@ MANAGED_KEYS = {
     "openai": "OPENAI_API_KEY",
     "gemini": "GEMINI_API_KEY",
 }
+
+
+# Modèles payés avec la clé de la plateforme (api_key_mode=managed), ceux que propose le site (app/src/botConstants.ts
+# MODEL_OPTIONS) ; le premier de chaque liste remplace un modèle hors liste. En BYOK, le modèle choisi passe tel quel.
+MANAGED_MODELS = {
+    "anthropic": ("claude-haiku-4-5-20251001", "claude-sonnet-4-6"),
+    "openai": ("gpt-4o-mini",),
+    "gemini": ("gemini-2.5-flash",),
+}
+
+
+def model_of(bot: Bot) -> str:
+    """Modèle envoyé au fournisseur : en mode managed, seulement un modèle de MANAGED_MODELS."""
+    allowed = MANAGED_MODELS.get(bot.ai_provider, ())
+    if bot.api_key_mode != "byok" and allowed and bot.ai_model not in allowed:
+        return allowed[0]
+    return bot.ai_model
 
 
 @dataclass
@@ -429,7 +447,7 @@ class _AnthropicAdapter:
     async def request(self, client, api_key, bot, system, messages, tools,
                       temperature) -> _ProviderTurn:
         result = await call_messages(
-            api_key=api_key, model=bot.ai_model, max_tokens=AI_MAX_TOKENS,
+            api_key=api_key, model=model_of(bot), max_tokens=AI_MAX_TOKENS,
             temperature=temperature, system=system, messages=messages,
             tools=tools, client=client,
         )
@@ -469,7 +487,7 @@ class _OpenAIAdapter:
     async def request(self, client, api_key, bot, system, messages, tools,
                       temperature) -> _ProviderTurn:
         payload = {
-            "model": bot.ai_model,
+            "model": model_of(bot),
             "temperature": temperature,
             "max_tokens": AI_MAX_TOKENS,
             "messages": messages,
@@ -540,7 +558,7 @@ class _GeminiAdapter:
             # Gemini attend les functionDeclarations groupees sous un bloc tool.
             payload["tools"] = [{"functionDeclarations": tools}]
         resp = await client.post(
-            GEMINI_URL.format(model=bot.ai_model),
+            GEMINI_URL.format(model=quote(model_of(bot), safe="")),
             params={"key": api_key},
             json=payload,
         )

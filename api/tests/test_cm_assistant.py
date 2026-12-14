@@ -9,7 +9,7 @@ from datetime import timedelta
 
 import pytest
 import pytest_asyncio
-from jose import jwt
+import jwt
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -225,7 +225,7 @@ async def test_bad_tokens_refused(pg_session, assistant, tiktok):
         ha = c.as_(a)
         c_ = await _consent(ha)
         good = await _token(ha)
-        claims = jwt.get_unverified_claims(good)
+        claims = jwt.decode(good, options={"verify_signature": False})
         now = int(time.time())
         bad = [
             jwt.encode({**claims, "exp": now - 10}, KEY, algorithm="HS256"),                  # expiré

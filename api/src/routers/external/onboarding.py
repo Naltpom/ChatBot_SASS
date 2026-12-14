@@ -141,7 +141,10 @@ async def generate_from_urls(
     """Démarre la génération d'arbre IA depuis 1..15 URLs (tâche de fond, lue via
     generate-status). 404 si non ayant droit, 429 si le quota de génération du jour
     est atteint (treegen_limiter, anti-coût provider — pas un gating de plan)."""
-    bot, _ = await _load_bot(db, bot_id, user)
+    bot, membership = await _load_bot(db, bot_id, user)
+    # Mêmes droits que le dashboard pour ce que la génération modifie : domaines autorisés et connaissances.
+    _check_bot_perm(user, membership, bot, FIELD_PERMS["allowed_domains"])
+    _check_bot_perm(user, membership, bot, "context")
     if not await treegen_limiter.check(f"treegen:user:{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Limite de générations d'arbre atteinte pour aujourd'hui — réessayez demain")

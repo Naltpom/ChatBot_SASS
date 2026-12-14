@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -297,7 +298,8 @@ async def put_show_image(show_id: int, request: Request, db: AsyncSession = Depe
     cm_access.require_owner(tenant, pod.PLATFORM, show, user)
     data = await _read_body(request, pod.IMAGE_MAX_BYTES)
     try:
-        path, mime, side = pod.save_image(data, pod.show_dir(show.id) / f"cover-{uuid.uuid4().hex[:8]}")
+        path, mime, side = await asyncio.to_thread(pod.save_image, data,
+                                                   pod.show_dir(show.id) / f"cover-{uuid.uuid4().hex[:8]}")
     except pod.PodcastError as e:
         raise _err(e)
     old = show.image_path
@@ -448,7 +450,8 @@ async def put_episode_image(eid: int, request: Request, db: AsyncSession = Depen
     ep, show, _t = await _episode(db, user, eid, edit=True, lock=True)
     data = await _read_body(request, pod.IMAGE_MAX_BYTES)
     try:
-        path, mime, _side = pod.save_image(data, pod.show_dir(show.id) / f"{ep.guid}-{uuid.uuid4().hex[:8]}")
+        path, mime, _side = await asyncio.to_thread(pod.save_image, data,
+                                                    pod.show_dir(show.id) / f"{ep.guid}-{uuid.uuid4().hex[:8]}")
     except pod.PodcastError as e:
         raise _err(e)
     old = ep.image_path

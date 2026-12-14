@@ -20,7 +20,7 @@ from src.models.billing import (
 )
 from src.models.bot import Bot, BotCreate, BotOut
 from src.models.user import User
-from src.routers.bots_helpers import FIELD_PERMS, _check_bot_perm
+from src.routers.bots_helpers import FIELD_PERMS, _check_bot_perm, _mask_bot_out
 from src.services import stripe_service
 from src.services.billing_service import (
     DISABLED,
@@ -207,7 +207,7 @@ async def update_account_appearance(
     ent = await resolve(db, bot)
     await apply_appearance_update(bot, body.design_json, db, ent)
 
-    out = BotOut.from_bot(bot)
+    out = _mask_bot_out(BotOut.from_bot(bot), user, membership, bot)
     statuses = await billing_status_for_bots(db, [bot.id])
     out.billing_status, out.trial_end = statuses.get(bot.id, (None, None))
     return out

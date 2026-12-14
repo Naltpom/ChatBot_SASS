@@ -32,6 +32,7 @@ from src.services import cm_library, cm_post_preview, cm_post_store, cm_posts, p
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.cm_deps import cm_router, get_cm_user
+from src.services.media_cmd import media_cmd
 from src.services.cm_post_access import _get_post, _visible_targets
 
 router = cm_router()
@@ -162,8 +163,8 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
     try:
         async with cm_post_store.ffmpeg_input(post.media_path) as source:
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", source, "-frames:v", "1", "-q:v", "3",
-                out, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                *media_cmd("ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", source, "-frames:v", "1",
+                           "-q:v", "3", out), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
             await asyncio.wait_for(proc.wait(), 60)
     except (OSError, asyncio.TimeoutError):
         return None
