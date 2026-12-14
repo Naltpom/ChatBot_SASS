@@ -5,7 +5,7 @@ import { useSession } from '../lib/session'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { ProtectCard, useProtect } from './ProtectCard'
 import { StartChecklist } from './StartChecklist'
-import { StorageBanner } from './storage'
+import { StorageBanner } from './storage/parts'
 
 export function PlanningNudge() {
   const { spaces, accounts } = useSession()

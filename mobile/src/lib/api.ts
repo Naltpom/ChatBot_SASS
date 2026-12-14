@@ -15,7 +15,7 @@ export { ApiError, type Page }
 import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo } from '../core/types.ts'
 import type { AppliedOther } from '../core/apply-others.ts'
 import { withRotationBody, withRotationConsent } from '../core/storage.ts'
-import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, type PostKind } from '../core/platforms.ts'
+import { isPlatformWith, oauthPath, PLATFORM_IDS, PLATFORM_LABEL, platformDef, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
 import type { AppsPrefs } from '../core/apps.ts'
 import { hideUnavailableKinds } from '../core/post-kinds-prefs.ts'
@@ -66,8 +66,7 @@ export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
-/** Nom affiché (jamais traduit). */
-export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_IDS.map(p => [p, platformDef(p).label])) as Record<Platform, string>
+export { PLATFORM_LABEL }
 /** Nature d'une publication : vidéo (toutes), image et texte (Threads, Facebook, LinkedIn), carrousel (Threads, LinkedIn). */
 export type { PostKind }
 export const POST_KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']

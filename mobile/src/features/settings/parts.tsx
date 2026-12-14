@@ -2,9 +2,9 @@
 // bulle « Enregistré ». Hors de app/ : expo-router ferait sinon de ce fichier un écran.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import { Icon, Txt, type IconName } from '../ui/kit'
-import { space, useTheme } from '../ui/theme'
-import { t } from '../lib/i18n'
+import { Icon, Txt, type IconName } from '../../ui/kit'
+import { space, useTheme } from '../../ui/theme'
+import { t } from '../../lib/i18n'
 
 export function NavRow({ icon, label, value, dot, onPress }: { icon: IconName; label: string; value?: string | null; dot?: boolean; onPress: () => void }) {
   const { c } = useTheme()

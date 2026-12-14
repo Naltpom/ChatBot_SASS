@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Nouvelle publication (app/new.tsx) et features/planning (fiches, réglages, compose/sheet/calendar).
+// Nouvelle publication (features/planning/NewPostScreen.tsx) et features/planning (fiches, réglages, compose/sheet/calendar).
 const EN: Record<string, string> = {
   '{n} réglages à compléter': '{n} settings to complete',
   '{n} réglage à compléter': '{n} setting to complete',
