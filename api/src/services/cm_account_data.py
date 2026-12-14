@@ -222,7 +222,12 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
 # --------------------------------------------------------------------------
 
 async def _targets(db: AsyncSession, platform: str, acc, posts: str) -> list[CmTarget]:
-    stmt = select(CmTarget).where(CmTarget.platform == platform, CmTarget.account_id == acc.id)
+    """Cibles du compte dans son tiroir actuel : après un déplacement, l'historique resté chez l'ancien propriétaire
+    (publications, fichiers de son Drive) n'est pas à la main du nouveau."""
+    drawer = (CmPost.owner_user_id == acc.owner_user_id if acc.owner_user_id is not None
+              else CmPost.organization_id == acc.organization_id)
+    stmt = select(CmTarget).join(CmPost, CmPost.id == CmTarget.post_id).where(
+        CmTarget.platform == platform, CmTarget.account_id == acc.id, drawer)
     rows = (await db.execute(stmt.order_by(CmTarget.scheduled_at))).scalars().all()
     if posts == "all":
         return list(rows)
