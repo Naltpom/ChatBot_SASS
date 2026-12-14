@@ -214,6 +214,8 @@ export const retainSubscription = () => post<{ subscription: Subscription }>('/a
 export const patchProfile = (body: { name?: string; nickname?: string }) =>
   call<{ name: string; nickname: string | null }>('/api/music/account/profile', { method: 'PATCH', body: JSON.stringify(body) })
 export const changePassword = (current_password: string, new_password: string) => post<{ changed: boolean }>('/api/auth/password', { current_password, new_password })
+export const deleteAccount = (password: string | null) =>
+  call<{ deleted: boolean; purge_within_days: number }>('/api/auth/me', { method: 'DELETE', body: JSON.stringify({ password }) })
 export async function uploadAvatar(file: File): Promise<void> {
   const fd = new FormData()
   fd.append('file', file)
