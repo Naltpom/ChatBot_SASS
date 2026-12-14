@@ -261,9 +261,11 @@ function Shell({ zone }: { zone: Zone }) {
   followPath(pathname, fromQuery)
   useLayoutEffect(showLang, [pathname, fromQuery])
   // Passage d'une page française à une page anglaise : son dictionnaire est chargé avant qu'elle s'affiche.
+  // Dictionnaire injoignable : la page s'affiche en français plutôt que de rester sur l'écran de chargement.
+  const [enFailed, setEnFailed] = useState(false)
   const [, setEnReady] = useState(false)
-  const awaitingEn = getLang() === 'en' && !enLoaded()
-  useEffect(() => { if (awaitingEn) void loadEn().then(() => setEnReady(true)) }, [awaitingEn])
+  const awaitingEn = getLang() === 'en' && !enLoaded() && !enFailed
+  useEffect(() => { if (awaitingEn) loadEn().then(() => setEnReady(true), () => setEnFailed(true)) }, [awaitingEn])
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
     ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist'

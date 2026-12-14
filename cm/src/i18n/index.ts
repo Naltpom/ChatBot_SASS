@@ -20,7 +20,7 @@ let pending: Promise<void> | null = null
 export const enLoaded = (): boolean => EN !== null
 
 export function loadEn(): Promise<void> {
-  pending ??= import('./en.ts').then(m => { EN = m.default })
+  pending ??= import('./en.ts').then(m => { EN = m.default }, e => { pending = null; throw e })
   return pending
 }
 
