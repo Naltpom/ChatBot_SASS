@@ -271,6 +271,10 @@ async def get_current_user(
     # Adhésions aux apps (membre, admin), lues une fois pour toute la requête (services/memberships.py).
     from src.services import memberships
     await memberships.load(db, user)
+    try:
+        user._session_mfa = payload.get("mfa") is True
+    except Exception:  # noqa: BLE001 - objet figé (tests)
+        pass
     return user
 
 
@@ -379,10 +383,20 @@ async def get_membership(org_id: int, user: "User", db: AsyncSession):
     return result.scalar_one_or_none()
 
 
+def _staff_bypass(user: "User") -> bool:
+    """Superadmin : tous droits sur les équipes et les bots, mais, quand la 2FA des admins est exigée, seulement depuis
+    une session qui l'a franchie (comme require_superadmin) ; sinon traité comme une personne ordinaire."""
+    if not user.is_superadmin:
+        return False
+    if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
+        return getattr(user, "_session_mfa", False) is True
+    return True
+
+
 async def require_org_access(org_id: int, user: "User", db: AsyncSession):
     """Membre de l'organisation OU superadmin (le staff peut tout configurer).
     Retourne la Membership (None pour un superadmin non membre)."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return await get_membership(org_id, user, db)
     membership = await get_membership(org_id, user, db)
     if membership is None:
@@ -393,7 +407,7 @@ async def require_org_access(org_id: int, user: "User", db: AsyncSession):
 async def require_org_admin(org_id: int, user: "User", db: AsyncSession):
     """Admin de l'organisation OU superadmin. Pour la gestion d'equipe,
     le changement de nom d'org, la suppression de bots."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     membership = await get_membership(org_id, user, db)
     if membership is None:
@@ -413,7 +427,7 @@ async def require_bot_access(bot: "Bot", user: "User", db: AsyncSession):
     - Bot PERSO (owner_user_id) : seul l'owner (ou un superadmin) y accede,
       404 anti-enumeration sinon. Le superadmin n'a pas de membership perso ->
       None (tous droits)."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return await get_membership(bot.organization_id, user, db) if bot.organization_id else None
     if bot.owner_user_id is not None:
         if user.id == bot.owner_user_id:
@@ -426,7 +440,7 @@ async def require_bot_admin(bot: "Bot", user: "User", db: AsyncSession):
     """Acces ADMIN a un bot (suppression, deplacement), ownership polymorphe.
     - Bot d'EQUIPE : admin de l'org (ou superadmin).
     - Bot PERSO : l'owner (ou superadmin)."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     if bot.owner_user_id is not None:
         if user.id == bot.owner_user_id:
@@ -450,7 +464,7 @@ async def require_billing_owner(bot: "Bot", user: "User", db: AsyncSession):
     de payeur, pas de role d'equipe)."""
     from src.models.user import Organization
 
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     if bot.owner_user_id is not None:
         # Bot perso : seul le proprietaire paie.
