@@ -28,6 +28,7 @@ from src.models.youtube import (
 from src.services import cm_media_direct
 from src.services import youtube_service as yt
 from src.services.background import spawn_background
+from src.services.platforms.base import release_connection
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,8 @@ async def _discard(db: AsyncSession, token: str, post_id: int, run: int, video_i
         async with db.bind.connect() as conn:
             if (await conn.execute(noted)).first():
                 return True
+    with suppress(Exception):       # verrou de `_own` rendu avant l'appel ; l'appelant n'écrit plus rien ici
+        await db.rollback()
     try:
         await yt.delete_video(token, video_id)
         logger.info("YouTube : vidéo de l'envoi en double du post %s supprimée", post_id)
@@ -286,6 +289,7 @@ async def poll_post(db: AsyncSession, post: YouTubePost) -> None:
     if acc is None:
         return
     post.updated_at = utcnow()
+    await release_connection(db)
     try:
         token = await yt.valid_access_token(db, acc)
         item = await yt.video_status(token, post.video_id)

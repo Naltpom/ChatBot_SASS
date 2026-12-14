@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import logging
@@ -35,6 +36,8 @@ from src.services import cm_events
 from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
+from src.services.platforms.base import release_connection
+from src.services.rate_limit import Reservation
 from src.services.video_probe import ProbeError, probe
 
 logger = logging.getLogger(__name__)
@@ -49,6 +52,12 @@ LINK_KEYS = ("lien", "permalink", "url", "media_id", "video_id")
 PUBLISHED = {"publiee", "publiée", "published", "publie", "publié"}
 PLANNED = {"prete", "prête", "programmee", "programmée", "planifiee", "planifiée", "scheduled", "ready"}
 PART_RE = re.compile(r"partie\s*(\d+)", re.I)
+# Téléchargement d'une vidéo de la bibliothèque réservé par publication, tous process confondus : prolongé tant que
+# le téléchargement avance, la réservation expire en FETCH_TTL si le process tombe.
+FETCH_TTL = timedelta(minutes=3)
+FETCH_RENEW_SECONDS = 60.0
+FETCH_WAIT_SECONDS = 2.0
+_fetching = Reservation("rl:cmmedia:", int(FETCH_TTL.total_seconds()))
 
 
 def infos_for(meta: Optional[dict], video_name: str) -> Optional[dict]:
@@ -514,44 +523,90 @@ async def media_refusal(db: AsyncSession, post: CmPost) -> Optional[MediaError]:
 
 
 async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
-    """Télécharge la vidéo de la bibliothèque si la publication n'a pas encore son fichier.
-    Verrou de ligne : une seule copie pour tous les comptes de la publication."""
-    post = (await db.execute(select(CmPost).where(CmPost.id == post_id).with_for_update())).scalar_one()
-    if cm.has_file(post.media_path):
-        await db.commit()
-        return post
+    """Télécharge la vidéo de la bibliothèque si la publication n'a pas encore son fichier. Une seule copie pour tous
+    les comptes de la publication : un appel qui trouve le téléchargement réservé ailleurs attend qu'il finisse. Aucune
+    connexion ni verrou tenu pendant le téléchargement."""
+    key, owner = str(post_id), uuid.uuid4().hex
+    while True:
+        post = (await db.execute(select(CmPost).where(CmPost.id == post_id)
+                                 .execution_options(populate_existing=True))).scalar_one()
+        if cm.has_file(post.media_path):
+            await db.commit()
+            return post
+        if await _fetching.claim(key, owner):
+            break
+        await release_connection(db)
+        while await _fetching.is_held(key):
+            await asyncio.sleep(FETCH_WAIT_SECONDS)
+    renewing = asyncio.create_task(_keep_reserved(key, owner))
+    try:
+        return await _fetch_media(db, post)
+    finally:
+        renewing.cancel()
+        await _fetching.release(key, owner)
+
+
+async def _keep_reserved(key: str, owner: str) -> None:
+    while True:
+        await asyncio.sleep(FETCH_RENEW_SECONDS)
+        await _fetching.renew(key, owner)
+
+
+async def _fetch_media(db: AsyncSession, post: CmPost) -> CmPost:
     archived = (post.archive or {}).get("video_id")
     if not post.asset_id and archived:
         # Vidéo archivée par cm dans le Drive de l'espace (le robot y a accès en lecture).
-        _set_media(post, *await _download_video(db, archived, post.video_size or 0))
-        await _commit_stored(db, post)
-        return post
+        await release_connection(db)
+        return await _keep_media(db, post.id, await _download_video(db, archived, post.video_size or 0), None)
     refused = await media_refusal(db, post)
     if refused is not None:
         await db.commit()
         raise refused
     asset = await db.get(CmAsset, post.asset_id)
-    path, got, video = await _download_video(db, asset.file_id, asset.size or 0)
-    post.media_path = path
+    await release_connection(db)
+    video = await _download_video(db, asset.file_id, asset.size or 0)
     # Couverture du dossier (image à côté de la vidéo), si la publication n'en a pas déjà une.
-    if asset.cover_file_id and not post.cover_path:
-        cover = str(cm.media_dir() / f"{uuid.uuid4().hex}.jpg")
-        try:
-            await gd.download(asset.cover_file_id, cover, cm.COVER_MAX_BYTES)
-            with open(cover, "rb") as f:
-                kind = cm.image_kind(f.read(16))
-            if kind is None:
-                _unlink(cover)
-            else:
-                if kind == "png":
-                    os.replace(cover, cover[:-4] + ".png")
-                    cover = cover[:-4] + ".png"
-                os.chmod(cover, 0o600)
-                post.cover_path = cover
-        except gd.DriveError as e:
+    cover = await _download_cover(asset.cover_file_id) if asset.cover_file_id and not post.cover_path else None
+    return await _keep_media(db, post.id, video, cover)
+
+
+async def _download_cover(file_id: str) -> Optional[str]:
+    cover = str(cm.media_dir() / f"{uuid.uuid4().hex}.jpg")
+    try:
+        await gd.download(file_id, cover, cm.COVER_MAX_BYTES)
+    except gd.DriveError as e:
+        _unlink(cover)
+        logger.info("cm : couverture %s illisible (%s)", file_id, e.code)
+        return None
+    with open(cover, "rb") as f:
+        kind = cm.image_kind(f.read(16))
+    if kind is None:
+        _unlink(cover)
+        return None
+    if kind == "png":
+        os.replace(cover, cover[:-4] + ".png")
+        cover = cover[:-4] + ".png"
+    os.chmod(cover, 0o600)
+    return cover
+
+
+async def _keep_media(db: AsyncSession, post_id: int, video: tuple, cover: Optional[str]) -> CmPost:
+    """Fichiers téléchargés rattachés à la publication, sous la réservation du téléchargement ; transaction close
+    avant leur envoi au magasin de médias. Fichier déjà là : la copie en trop est effacée."""
+    post = (await db.execute(select(CmPost).where(CmPost.id == post_id)
+                             .execution_options(populate_existing=True))).scalar_one()
+    await release_connection(db)
+    if cm.has_file(post.media_path):
+        for path in (video[0], cover):
+            if path:
+                _unlink(path)
+        return post
+    if cover:
+        if post.cover_path:
             _unlink(cover)
-            logger.info("cm : couverture %s illisible (%s)", asset.cover_file_id, e.code)
-    _set_media(post, path, got, video)
+        else:
+            post.cover_path = cover
+    _set_media(post, *video)
     await _commit_stored(db, post)
     return post
 
@@ -564,24 +619,18 @@ async def ensure_cover(db: AsyncSession, post: CmPost) -> None:
     file_id = (post.archive or {}).get("cover_id")
     if not file_id or not gd.is_enabled():
         return
-    cover = str(cm.media_dir() / f"{uuid.uuid4().hex}.jpg")
+    cover = None
     try:
-        await gd.download(file_id, cover, cm.COVER_MAX_BYTES)
-        with open(cover, "rb") as f:
-            kind = cm.image_kind(f.read(16))
-        if kind is None:
-            _unlink(cover)
+        cover = await _download_cover(file_id)
+        if cover is None:
             return
-        if kind == "png":
-            os.replace(cover, cover[:-4] + ".png")
-            cover = cover[:-4] + ".png"
-        os.chmod(cover, 0o600)
         post.cover_path = cover
         stored = await cm_post_store.store_cover(db, post, source=cm_post_store.SOURCE_LIBRARY)
         await db.commit()
         cm_post_store.drop_sources(stored)
     except Exception as e:   # la couverture ne doit jamais bloquer la publication
-        _unlink(cover)
+        if cover:
+            _unlink(cover)
         logger.info("cm : couverture archivée %s illisible (%s)", file_id, getattr(e, "code", e))
 
 
