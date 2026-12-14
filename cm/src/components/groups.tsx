@@ -12,7 +12,7 @@ import {
 } from '../api'
 import {
   createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
-} from '../api/partage'
+} from '../api/sharing'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {

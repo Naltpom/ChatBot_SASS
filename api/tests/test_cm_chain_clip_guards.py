@@ -15,7 +15,7 @@ from src.core.time import utcnow
 from src.models.cm_chain import CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.user import User, UserApp
-from src.protocut import config, jobs, notify, pipeline, store
+from src.clip import config, jobs, notify, pipeline, store
 from src.services import (
     cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_features, cm_plans, cm_push, cm_tenant,
     safe_fetch,

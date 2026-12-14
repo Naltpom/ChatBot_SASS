@@ -7,7 +7,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, login, type TwoFAChallenge } from '../../api'
-import { passwordlessLogin } from '../../api/securite'
+import { passwordlessLogin } from '../../api/security'
 import AppleButton from '../../components/AppleButton'
 import GoogleButton, { allowGoogleAuto } from '../../components/GoogleButton'
 import { Icon, Msg } from '../../components/ui'

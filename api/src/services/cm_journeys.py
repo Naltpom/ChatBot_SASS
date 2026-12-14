@@ -1,7 +1,7 @@
 """Parcours d'inscription cachés de cm.chapote.fr : accès bêta direct, parcours de chaque compte, étapes mesurées.
 
 Trois parcours, ouverts par des adresses que le product owner envoie lui-même (jamais liées, `noindex` ; les
-adresses du site sont dans cm/src/parcours.ts) :
+adresses du site sont dans cm/src/journeys.ts) :
 - `classique`  : l'inscription habituelle (/inscription puis /bienvenue) ;
 - `planifier`  : on programme d'abord, on s'inscrit après (compte provisoire : services/cm_provisional.py) ;
 - `discussion` : conversation guidée (même compte provisoire ; services/cm_discussion.py).

@@ -18,7 +18,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
-from src.main import _sans_params, app
+from src.main import _without_params, app
 from src.models.cm import POST_CANCELLED, POST_READY, T_DRAFT, T_FAILED, T_SCHEDULED, CmPost, CmTarget, InstagramAccount
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
@@ -217,7 +217,7 @@ async def test_video_sent_by_signed_links_then_scheduled_on_three_accounts(pg_se
     for url in (links["parts_url"], links["cover_url"]):
         sig = _query(url)["sig"]
         assert sig not in caplog.text
-        assert sig not in _sans_params(urlparse(url).path + "?" + urlparse(url).query)
+        assert sig not in _without_params(urlparse(url).path + "?" + urlparse(url).query)
 
 
 @pytest.mark.real_db

@@ -16,7 +16,7 @@ import {
   ApiError, commentAction, getCommentsPage, getInboxVideos, markCommentsRead, PLATFORM_LABEL, refreshUnread,
   type AgentFilter, type Comment, type FlagFilter, type InboxVideo,
 } from '../api'
-import { getFlags, type Flag } from '../api/etiquettes'
+import { getFlags, type Flag } from '../api/flags'
 import { CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
 import { confirmDialog } from './confirm'

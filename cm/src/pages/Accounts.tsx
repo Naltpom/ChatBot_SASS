@@ -16,7 +16,7 @@ import {
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
   type AccountRequest, type ManagedAccount, getAllNetworks,
-} from '../api/comptes'
+} from '../api/accounts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -32,7 +32,7 @@ import {
 } from '../accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
-import type { ManagedGroup } from '../api/partage'
+import type { ManagedGroup } from '../api/sharing'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'

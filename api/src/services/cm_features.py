@@ -146,7 +146,7 @@ REGISTRY: tuple[Feature, ...] = (
         app="content",
     ),
     # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). app_clip et clip_relay sont
-    # aussi exigés par l'API de Proto Cut (src/protocut/router.py).
+    # aussi exigés par l'API de Proto Cut (src/clip/router.py).
     Feature(
         key="app_content",
         label="App Content",

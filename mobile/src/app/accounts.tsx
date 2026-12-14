@@ -17,8 +17,8 @@ import { AppState, Pressable, View } from 'react-native'
 import {
   addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Config, type Platform,
 } from '../lib/api'
-import { getAllNetworks, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
-import type { ManagedGroup } from '../lib/api-partage'
+import { getAllNetworks, isSuperadmin, type ManagedAccount } from '../lib/api-accounts'
+import type { ManagedGroup } from '../lib/api-sharing'
 import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'

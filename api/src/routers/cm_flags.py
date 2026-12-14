@@ -334,7 +334,7 @@ async def flags_batch(body: BatchIn, db: AsyncSession = Depends(get_db), actor: 
     poses = await fl.comment_flags(db, done)
     for x in out:
         if x["ok"]:
-            x["flags"] = [fl.pose_out(cf, f) for cf, f in poses.get(x["id"], [])]
+            x["flags"] = [fl.applied_flag_out(cf, f) for cf, f in poses.get(x["id"], [])]
     return out
 
 

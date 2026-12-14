@@ -18,7 +18,7 @@ from typing import Optional
 from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_chain import CmChainRule
-from src.protocut import jobs, store
+from src.clip import jobs, store
 from src.services import cm_bricks as b
 from src.services import cm_push
 from src.services.bricks.chain import NOTIFY_TITLE

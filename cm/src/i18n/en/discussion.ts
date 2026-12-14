@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Parcours d'inscription « discussion » (pages/parcours/Discussion.tsx).
+// Parcours d'inscription « discussion » (pages/journeys/Discussion.tsx).
 const EN: Record<string, string> = {
   // Cadre, fil de la conversation
   'Une petite conversation, une vraie vidéo publiée sur ton compte, et ton compte Chapote est prêt.': 'A short conversation, a real video posted on your account, and your Chapote account is ready.',

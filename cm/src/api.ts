@@ -1,5 +1,5 @@
 import { getLang, t } from './i18n'
-import { isAuthFlow } from './securite-logic'
+import { isAuthFlow } from './security-logic'
 import { webClient } from './version'
 // Appels à l'API, sur la même origine (cm.chapote.fr) : /api/cm/... (planning, chiffres,
 // Instagram), /api/tiktok/... et /api/youtube/... (comptes, options du créateur), /api/auth/...
@@ -715,7 +715,7 @@ export interface Comment {
   status: CommentStatus; reply_text: string | null; replied_at: string | null; private_replied_at: string | null
   pending: 'reply' | 'hide' | 'private_reply' | null; error: string | null; profile_url: string | null; dm_url: string | null
   count?: number; can_private_reply?: boolean; video_id?: number | null; video_thumb?: string | null
-  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, ./api/etiquettes.ts. */
+  /** Étiquettes posées (actives seulement ; vide si la fonction est fermée) : docs/CM_FLAGS.md, ./api/flags.ts. */
   flags?: CommentFlag[]
   /** Mode de réponse le plus strict de ses étiquettes (null sans étiquette). */
   reply_mode?: ReplyMode | null
@@ -864,7 +864,7 @@ export const getVideoSheet = (org: ScopeArg, id: number) => call<VideoSheet>(`/a
 export const getVideoAnalytics = (id: number, refresh = false) =>
   call<import('./youtube-analytics.ts').VideoAnalytics>(`/api/cm/videos/${id}/analytics${refresh ? '?refresh=true' : ''}`)
 
-// Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/partage.ts)
+// Partage par groupe, invitations reçues, capacités (docs/CM_ROUTINES.md §10 ; page Partage : ./api/sharing.ts)
 export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string
   /** « Peut modifier les mots-clés » (toujours vrai en Admin) */
   keywords?: boolean }
@@ -889,7 +889,7 @@ export interface Capabilities { can_publish_any: boolean; accounts: { key: strin
 export const getCapabilities = () => call<Capabilities>('/api/cm/me/capabilities')
 
 // Mon compte (même compte que chapote.fr) : nom, mot de passe. Sécurité et connexion (appareils, vérification en
-// deux étapes, clés d'accès) : api/securite.ts ; l'état de la vérification sert aussi au sommaire des Réglages.
+// deux étapes, clés d'accès) : api/security.ts ; l'état de la vérification sert aussi au sommaire des Réglages.
 export interface Passkey { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
 export interface TwoFAStatus { totp_enabled: boolean; passkeys: Passkey[]; recovery_remaining: number; required: boolean; enabled: boolean }
 export const saveName = (name: string) => send<Me>('PATCH', '/api/auth/me', { name })

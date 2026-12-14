@@ -4,12 +4,12 @@ import { Children, isValidElement, lazy, Suspense, useEffect, useMemo, useState,
 import type { Options as MdOptions } from 'react-markdown'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { REGLES, SEMAINES, type Plateforme } from './plan'
-import { BILAN, NOTES } from './bilan'
-import { COMPARAISON } from './pilotes'
+import { BILAN, NOTES } from './review'
+import { COMPARAISON } from './pilots'
 import { BarresEmpilees, BarresGroupees } from './charts'
-import { ANTI_SLOP, DIFFUSIONS, ENTREES, LABO, PREVISIONNEL, STATUTS, dateDu, fmt, noteActuelle, noteV1, parId, scoreSlop, versionActuelle, type Entree, type Statut, type Version } from './suivi'
+import { ANTI_SLOP, DIFFUSIONS, ENTREES, LABO, PREVISIONNEL, STATUTS, dateDu, fmt, noteActuelle, noteV1, parId, scoreSlop, versionActuelle, type Entree, type Statut, type Version } from './tracking'
 import { Badge, Contenu, DOCS, GRILLES, NOMS, ORDRE, Pastille, couleur } from './ui'
-import { Icone } from './icones'
+import { Icon } from './icons'
 import { useChanged } from '../hooks'
 
 const Markdown = lazy(() => import('react-markdown'))
@@ -213,9 +213,9 @@ export function Calendrier() {
       </div>
 
       <Panel className="pr-cal-panel" titre={<>
-        <button type="button" className="pr-icone-btn" disabled={sem === 0} onClick={() => setSem(sem - 1)} aria-label="Semaine précédente"><Icone n="gauche" /></button>
+        <button type="button" className="pr-icone-btn" disabled={sem === 0} onClick={() => setSem(sem - 1)} aria-label="Semaine précédente"><Icon n="gauche" /></button>
         <span>{s ? s.titre : p && `Semaine ${p.n} · ${p.titre}`}</span>
-        <button type="button" className="pr-icone-btn" disabled={sem === total - 1} onClick={() => setSem(sem + 1)} aria-label="Semaine suivante"><Icone n="droite" /></button>
+        <button type="button" className="pr-icone-btn" disabled={sem === total - 1} onClick={() => setSem(sem + 1)} aria-label="Semaine suivante"><Icon n="droite" /></button>
       </>} droite={<span className="pr-muted">{s ? s.dates : p && `${fmt(dateDu((p.n - 1) * 7))} – ${fmt(dateDu((p.n - 1) * 7 + 6))} · prévisionnel`}</span>}>
         {s ? (
           <div className="pr-cal">
@@ -319,8 +319,8 @@ export function Fiche() {
   return (
     <>
       <Titre visible t={e.titre} sous={<><Pastille s={e.statut} /> <span>{e.date} · {e.heure} · {e.format}</span></>}>
-        {prec && <Link to={`/promo/p/${prec.id}`} className="pr-icone-btn" aria-label="Publication précédente" title={prec.titre}><Icone n="gauche" /></Link>}
-        {suiv && <Link to={`/promo/p/${suiv.id}`} className="pr-icone-btn" aria-label="Publication suivante" title={suiv.titre}><Icone n="droite" /></Link>}
+        {prec && <Link to={`/promo/p/${prec.id}`} className="pr-icone-btn" aria-label="Publication précédente" title={prec.titre}><Icon n="gauche" /></Link>}
+        {suiv && <Link to={`/promo/p/${suiv.id}`} className="pr-icone-btn" aria-label="Publication suivante" title={suiv.titre}><Icon n="droite" /></Link>}
       </Titre>
 
       <div className="pr-fiche3">
@@ -459,7 +459,7 @@ export function Blog() {
           const ks = cles.filter(k => f(parseInt(k)))
           return ks.length ? (
             <Panel key={nom} titre={nom} droite={<span className="pr-muted">{sous}</span>}>
-              <ul className="pr-lc pr-lc-doc">{ks.map(k => <li key={k}><Link to={`/promo/blog/${k}`}><span className="pr-num">{k.slice(0, 2)}</span><span className="pr-lc-t"><b>{TITRES[k] ?? k}</b></span><Icone n="droite" taille={16} /></Link></li>)}</ul>
+              <ul className="pr-lc pr-lc-doc">{ks.map(k => <li key={k}><Link to={`/promo/blog/${k}`}><span className="pr-num">{k.slice(0, 2)}</span><span className="pr-lc-t"><b>{TITRES[k] ?? k}</b></span><Icon n="droite" taille={16} /></Link></li>)}</ul>
             </Panel>
           ) : null
         })}

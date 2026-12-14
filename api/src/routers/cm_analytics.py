@@ -38,7 +38,7 @@ async def require_lecteur_analytics(request: Request, db: AsyncSession = Depends
 
 
 @router.get("/analytics")
-async def analytics(response: Response, jours: int = Query(1, ge=1, le=cm_analytics.JOURS_MAX),
+async def analytics(response: Response, jours: int = Query(1, ge=1, le=cm_analytics.MAX_DAYS),
                     user: User = Depends(require_lecteur_analytics)):
     response.headers["Cache-Control"] = "no-store"
     return await cm_analytics.analytics(jours)

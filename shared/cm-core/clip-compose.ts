@@ -1,5 +1,5 @@
 // Clip Maker : géométrie de l'aperçu 9:16 d'un clip, commune au site et à l'app, alignée sur le rendu
-// (api/src/protocut/compose.py). Aucun dessin ici : `screenFrame` et `compositionFrame` rendent un plan d'image (zones
+// (api/src/clip/compose.py). Aucun dessin ici : `screenFrame` et `compositionFrame` rendent un plan d'image (zones
 // source et place en pixels, fond, forme, opacité) que chaque écran dessine tel quel. Boîtes en parts 0-1.
 import { cropFrac, fmtTime } from './clip.ts'
 import type { Box, Clip, Composition, Effect, Layer, Shape, TrackResult } from './clip.ts'

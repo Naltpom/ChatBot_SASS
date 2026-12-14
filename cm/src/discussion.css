@@ -1,4 +1,4 @@
-/* Parcours « discussion » (pages/parcours/Discussion.tsx) : bulles, puces de réponse rapide, cartes d'action,
+/* Parcours « discussion » (pages/journeys/Discussion.tsx) : bulles, puces de réponse rapide, cartes d'action,
    indicateur « en train d'écrire ». Mêmes couleurs que le reste du site (thème clair / sombre, couleur du compte). */
 .auth-form.dc { max-width: 600px; gap: 0; padding: 12px 0 24px; margin: 0 auto; flex: 1; }
 .dc-log { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 12px; }

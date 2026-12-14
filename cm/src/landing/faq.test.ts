@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_IDS, platformDef } from '../core/platforms.ts'
 import { FAQ } from './faq.ts'
-import { betaNetworkStates } from './plateformes-logic.ts'
+import { betaNetworkStates } from './platforms-logic.ts'
 
 test('texte brut : ni variable, ni balise, ni retour à la ligne, que t() en français rend tel quel', () => {
   assert.ok(FAQ.length >= 5)

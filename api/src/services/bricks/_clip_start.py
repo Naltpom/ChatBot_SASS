@@ -11,7 +11,7 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
    étape rejouée retrouve la sienne au lieu d'en poser une 2ᵉ ;
 4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : failed `url_refused:<raison>`,
    réservation retirée ;
-5. `protocut.jobs.start` : projet de la personne, bloc `chain` (tiroir de la règle), `options.review` ; une erreur
+5. `clip.jobs.start` : projet de la personne, bloc `chain` (tiroir de la règle), `options.review` ; une erreur
    retire la réservation si aucun projet n'a été créé ; sorties `job.id` (empreinte entière), `job.key`, `job.url`,
    `review` ; objet produit `("clip_job", job.id)`.
 
@@ -28,7 +28,7 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm_events import CmEvent
-from src.protocut import jobs
+from src.clip import jobs
 from src.services import cm_bricks as b
 from src.services import cm_chain_limits, cm_events, safe_fetch
 from src.services.bricks.content_publish import step_ref

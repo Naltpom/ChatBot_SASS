@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Clip Maker : rubriques Nouveau (protocut/NewTab.tsx, YouTube.tsx, Twitch.tsx) et Projets (protocut/Jobs.tsx), feuille de
-// lancement (protocut/StartSheet.tsx, Options.tsx, AutoSchedule.tsx) et libellés de core/clip*.ts.
+// Clip Maker : rubriques Nouveau (clip/NewTab.tsx, YouTube.tsx, Twitch.tsx) et Projets (clip/Jobs.tsx), feuille de
+// lancement (clip/StartSheet.tsx, Options.tsx, AutoSchedule.tsx) et libellés de core/clip*.ts.
 const EN: Record<string, string> = {
   'Réglages de Clip Maker': 'Clip Maker settings',
   'Une vidéo longue devient des clips verticaux sous-titrés : l’IA choisit les meilleurs moments.':

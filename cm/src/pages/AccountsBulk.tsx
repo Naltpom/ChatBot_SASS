@@ -5,8 +5,8 @@
 //   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : core/reconnect.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import type { ManagedAccount } from '../api/comptes'
-import type { ManagedGroup } from '../api/partage'
+import type { ManagedAccount } from '../api/accounts'
+import type { ManagedGroup } from '../api/sharing'
 import { SearchBox } from '../components/list'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
 import { useSession } from '../session'

@@ -6,7 +6,7 @@
 // d'Instagram (`gid`, un par logo).
 import type { SVGProps } from 'react'
 import { setYoutubeAccount } from '../api'
-import type { ManagedAccount } from '../api/comptes'
+import type { ManagedAccount } from '../api/accounts'
 import { t } from '../i18n'
 
 export type LogoSvg = SVGProps<SVGSVGElement>

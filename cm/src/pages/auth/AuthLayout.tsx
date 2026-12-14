@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import LangSwitch from '../../components/LangSwitch'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
-import ReseauxBandeau from '../../landing/ReseauxBandeau'
+import NetworksBanner from '../../landing/NetworksBanner'
 import { t } from '../../i18n'
 import { localPath } from '../../public-links'
 
@@ -25,7 +25,7 @@ export default function AuthLayout({ children, aside }: { children: ReactNode; a
         </p>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <ReseauxBandeau />
+        <NetworksBanner />
         {aside ?? (
           <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         )}

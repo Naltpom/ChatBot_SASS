@@ -8,7 +8,7 @@ import { ApiError, type Account, type Comment, type Group } from '../api'
 import {
   confirmCommentFlag, createFlag, getFlags, removeCommentFlag, setCommentFlags, type CommentFlag, type Flag, type FlagIn,
   type FlagKind, type ReplyMode,
-} from '../api/etiquettes'
+} from '../api/flags'
 import {
   chipText, FLAG_PALETTE, flagMatches, flagSavePlan, flagTone, isUnconfirmed, sortFlags, systemLabel, systemValueLabel, toggleFlag,
 } from '../core/flags.ts'
