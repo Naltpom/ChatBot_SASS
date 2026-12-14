@@ -97,11 +97,10 @@ def session_has_mfa(request: Request) -> bool:
 # (où tout XSS l'exfiltrerait) : il vit UNIQUEMENT dans ce cookie httpOnly, donc
 # inaccessible au JavaScript de la page.
 #
-# Défense CSRF = `SameSite=Lax` SEUL : un POST déclenché depuis un site tiers ne
-# porte pas le cookie (Lax ne l'envoie que sur navigation top-level GET). On
-# n'ajoute donc PAS de double-submit token (le plan l'autorisait) — superflu ici
-# et coûteux à maintenir. `Secure` est conditionné à la prod : en dev http
-# localhost un cookie Secure n'est tout simplement pas posé par le navigateur.
+# Défense CSRF : `SameSite=Lax`, qui écarte les sites tiers, plus `check_cookie_origin`. Le cookie est posé sur tout
+# chapote.fr, et pour le navigateur chaque sous-domaine est « le même site » : sans ce contrôle, une page de
+# music.chapote.fr (ou d'un sous-domaine compromis) pourrait écrire dans l'API de cm avec le cookie. `Secure` est
+# conditionné à la prod : en dev http localhost un cookie Secure n'est tout simplement pas posé par le navigateur.
 AUTH_COOKIE_NAME = "chapote_session"
 
 
@@ -284,6 +283,51 @@ async def renew_session_cookie(request: Request, call_next):
         token, max_age = renewed
         set_auth_cookie(response, token, max_age=max_age)
     return response
+
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+ORIGIN_REFUSED = "Origine de la requête refusée"
+
+
+def _origin_of(url: str) -> str:
+    from urllib.parse import urlsplit
+    parts = urlsplit(url or "")
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
+
+
+def _dev_origins() -> set[str]:
+    urls = (settings.APP_URL, settings.CM_URL, settings.MUSIC_URL, settings.EMAILS_URL, settings.API_URL)
+    return {_origin_of(u) for u in urls} | {"http://localhost:3001", "http://127.0.0.1:3001"}
+
+
+def cookie_origin_allowed(request: Request) -> bool:
+    """Requête qui modifie et porte le cookie de session : elle doit venir du site appelé lui-même (hôte de la
+    requête) ou de chapote.fr (APP_URL, qui appelle l'API sur une autre adresse). Sans Origin ni Referer (client
+    hors navigateur) : acceptée, le cookie n'y part pas tout seul."""
+    if request.method in _SAFE_METHODS or AUTH_COOKIE_NAME not in request.cookies:
+        return True
+    origin = request.headers.get("origin")
+    if origin is None:
+        referer = request.headers.get("referer")
+        if not referer:
+            return True
+        origin = _origin_of(referer)
+    origin = origin.strip().lower()
+    host = (request.headers.get("host") or "").lower()
+    if host and origin.split("://", 1)[-1] == host:
+        return True
+    if origin == _origin_of(settings.APP_URL):
+        return True
+    return not settings.is_production and origin in _dev_origins()
+
+
+async def check_cookie_origin(request: Request, call_next):
+    """Middleware : refus 403 d'une requête qui modifie, porte le cookie et vient d'un autre site."""
+    if not cookie_origin_allowed(request):
+        from fastapi.responses import JSONResponse
+        from src.core.errors import error_payload
+        return JSONResponse(error_payload(403, ORIGIN_REFUSED), status_code=status.HTTP_403_FORBIDDEN)
+    return await call_next(request)
 
 
 async def get_optional_user(

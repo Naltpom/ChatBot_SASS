@@ -1,7 +1,7 @@
 """Sécurité et connexion (sessions, appareils de confiance, clés d'accès, alerte de nouvelle connexion), en anglais.
 
-Clé = texte français exact du code (services/auth_sessions.py, services/login_alerts.py, routers/auth.py,
-routers/twofa.py) ; ``{}`` = une valeur, dans l'ordre du français.
+Clé = texte français exact du code (core/security.py, services/auth_sessions.py, services/login_alerts.py,
+routers/auth.py, routers/twofa.py) ; ``{}`` = une valeur, dans l'ordre du français.
 """
 EN = {
     # ---- Sessions (services/auth_sessions.py)
@@ -9,6 +9,9 @@ EN = {
     "Appareil inconnu": "Unknown device",
     "Application": "App",
     "Application · {}": "App · {}",
+
+    # ---- Origine des requêtes (core/security.py)
+    "Origine de la requête refusée": "Request origin refused",
 
     # ---- Clé d'accès sans mot de passe (routers/twofa.py)
     "Clé d'accès non reconnue.": "Passkey not recognized.",
