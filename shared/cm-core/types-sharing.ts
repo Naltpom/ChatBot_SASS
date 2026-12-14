@@ -1,4 +1,4 @@
-import type { CmRole } from './types-accounts.ts'
+import type { CmRole, Group } from './types-accounts.ts'
 import type { GroupColor, Platform } from './types.ts'
 
 export type ShareStatus = 'accepted' | 'pending' | 'declined'
@@ -28,4 +28,28 @@ export interface GiveBody { email: string; role: CmRole; accounts: { platform: P
 export interface AccountAccessPerson {
   user_id: number | null; name: string | null; email: string; role: CmRole; owner?: boolean; you?: boolean; pending?: boolean
   scope: { all: boolean; groups: number[]; accounts: string[] }
+}
+
+export interface Invitation {
+  id: number; group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string
+  group_avatar_url?: string | null; group_description?: string | null
+  owner: string | null; invited_by: string | null; accounts: number; created_at: string
+  /** Adresse pas encore confirmée : accepter est refusé (on propose de renvoyer l'e-mail de confirmation). */
+  needs_verification?: boolean
+}
+
+/** Groupe avec mes droits dessus (GET /groups) : `can_share` = admin du groupe, `can_rename` = son créateur. */
+export type ManagedGroup = Group & { my_role?: CmRole; can_share?: boolean; can_rename?: boolean }
+
+export interface GiveResult {
+  org_id: number | null; invited: boolean; group: { id: number; name: string; color: GroupColor | null; avatar_url?: string | null; accounts: { platform: Platform; id: number }[] }
+  share: { id: number; group_id: number; email: string; role: CmRole; status: ShareStatus }
+}
+
+export interface InviteLink { token: string; url: string; web_url: string; role: CmRole; role_label: string; expires_at: string; group_name: string }
+
+export interface LinkPreview {
+  group_id: number; group_name: string; group_color: GroupColor | null; role: CmRole; role_label: string; accounts: number
+  group_avatar_url?: string | null; group_description?: string | null
+  owner: string | null; invited_by: string | null; expires_at: string; already_member: boolean
 }

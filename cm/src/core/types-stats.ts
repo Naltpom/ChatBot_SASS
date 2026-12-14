@@ -1,4 +1,6 @@
 // FICHIER COPIÉ depuis shared/cm-core/types-stats.ts : ne le modifiez pas ici (node shared/sync.mjs).
+import type { Account } from './types-accounts.ts'
+import type { Video } from './types-library.ts'
 import type { GroupColor, Platform } from './types.ts'
 
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
@@ -20,3 +22,18 @@ export interface DetailedStats {
   posts: { platform: Platform; published_at: string; views: number | null; interactions: number }[]
   metrics: Record<Platform, Metric[]>
 }
+
+/** Un jour : cumul (`views`, `followers`) et gain du jour (`*_gained`, calculé compte par compte : null le jour où un
+ *  compte apparaît, abonnés négatifs possibles). */
+export interface SeriesValues { views: number | null; followers: number | null; views_gained: number | null; followers_gained: number | null
+  // Vidéos publiées : ce jour-là, et cumul depuis le début de la série (absent : plateforme sans vidéo sur la période).
+  posts?: number | null; posts_gained?: number | null }
+
+export interface Overview {
+  days: number
+  totals: { views: number | null; followers: number | null; likes: number | null; views_gained: number | null; followers_gained?: number | null
+    accounts: number; upcoming: number; published: number; failed_recent: number }
+  series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
+}
+
+export interface SeriesPoint extends SeriesValues { day: string; by_platform: Partial<Record<Platform, SeriesValues>> }

@@ -5,3 +5,7 @@ export interface SessionRow {
   created_at: string | null; last_seen_at: string | null; trusted: boolean; mfa: boolean
 }
 export interface TrustedRow { id: number; label: string; created_at: string | null; expires_at: string | null; last_used_at: string | null; current: boolean }
+
+export interface TwoFAStatus { totp_enabled: boolean; passkeys: Passkey[]; recovery_remaining: number; required: boolean; enabled: boolean }
+
+export interface Passkey { id: number; name: string | null; created_at: string | null; last_used_at: string | null }
