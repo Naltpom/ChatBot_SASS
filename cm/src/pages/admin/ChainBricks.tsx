@@ -9,7 +9,7 @@ import { getChainBricks, type AdminBrick, type BrickException } from '../../api/
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtDateTime } from '../../format'
-import { getLang, t } from '../../i18n'
+import { getLang, t } from '../../lib/i18n'
 import {
   KINDS, KIND_LABEL, NO_FILTER, brickGroups, brickLabel, brickSummary, costLines, effectLabel, exceptionCounts,
   filterBricks, providerLabel, providersOf, type BrickFilter,

@@ -16,7 +16,7 @@ import {
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import '../launch.css'
 
 const FILTERS: [WaitlistFilter, string][] = [['', 'Tous'], ['waiting', 'En attente'], ['android', 'Android'], ['beta', 'Bêta'], ['suspect', 'Suspects']]

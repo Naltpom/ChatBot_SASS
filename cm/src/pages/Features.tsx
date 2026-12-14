@@ -19,7 +19,7 @@ import {
 } from '../core/apps/accueil/landing/features.ts'
 import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { sectionPath } from '../guides/guides'
-import { getLang, t } from '../i18n/index.ts'
+import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'
 import { useAfterHydration } from '../hydration'
 import '../landing.css'

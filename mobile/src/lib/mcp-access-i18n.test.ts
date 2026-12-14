@@ -8,7 +8,7 @@ import { MCP_ACCESS_TEXTS, mcpSourceText, type McpSource } from '../core/socle/m
 import { mcpAccessStateText, mcpGlobalStateText } from '../features/admin/mcp-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
-const dir = new URL('../i18n/en/', import.meta.url).pathname
+const dir = new URL('./i18n/en/', import.meta.url).pathname
 const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
 for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))

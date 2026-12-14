@@ -9,7 +9,7 @@ import { getAiPublic, type AiPublic } from '../api'
 import { BrandMark } from '../components/ui'
 import policy from '../legal/ai-policy.md?raw'
 import policyEn from '../legal/ai-policy.en.md?raw'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'
 
 // Paragraphe propre au prestataire (vérifié pour Anthropic ; à compléter avant d'en changer).

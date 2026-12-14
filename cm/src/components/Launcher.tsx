@@ -14,7 +14,7 @@ import {
 } from '../core/socle/apps.ts'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { Icon, Sheet } from './ui'
 
 type PrefsState = { user: number; prefs: AppsPrefs | null; failed: boolean }

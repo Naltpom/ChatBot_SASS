@@ -1,7 +1,7 @@
 // Pied de page des pages publiques (textes légaux, politique IA, avis, guides) : liens légaux, dont les mentions
 // légales, guides, et pages de confidentialité par réseau du registre (legal/platform-legal.ts).
 import { Link } from 'react-router-dom'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'
 import { legalPath, PLATFORM_LEGAL } from '../legal/platform-legal'
 import { sectionPath } from '../guides/guides'

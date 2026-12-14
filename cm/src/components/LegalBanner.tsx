@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { acceptLegal, getLegalPending, type PendingLegal } from '../api/admin'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { Icon } from './ui'
 import '../admin.css'
 

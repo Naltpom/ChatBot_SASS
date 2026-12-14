@@ -10,7 +10,7 @@ import {
   originLabel, placeLabel, riskBadge, riskMethodLabel, riskReasons, rowNetworks, rowStep, secs, stepPct, type Shown,
 } from './beta-admin-logic'
 import { Icon, Msg } from '../components/ui'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 
 // Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) et non plateformes connectées : ils ne
 // suivent pas le registre. Les pseudos y sont saisis tels quels (YouTube : @chaîne ou lien complet ; Facebook : nom ou

@@ -15,7 +15,7 @@ import {
 import { accountKey } from '../core/socle/accounts.ts'
 import { useSession } from '../session'
 import { Icon, Msg, Sheet, Skeleton } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')
 

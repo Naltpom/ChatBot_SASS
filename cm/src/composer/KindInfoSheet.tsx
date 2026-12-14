@@ -7,7 +7,7 @@ import { isPlatform } from '../core/socle/platforms.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Sheet } from '../components/ui'
 import { num } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { kindAccounts, kindInfo, offText, type KindInfo } from './kind-info-logic'
 
 const FORMAT: RuleFormat = { t, num }

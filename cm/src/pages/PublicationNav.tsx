@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { swipeDirection, type SwipeDirection } from '../core/apps/content/planning/planning-nav.ts'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useOpenEdits } from './publication-editing'
 import { keyDirection, SWIPE_OWNERS, type SheetNav } from './publication-nav.ts'
 

@@ -4,7 +4,7 @@
 // l'app, des consoles développeur et des écrans d'autorisation des plateformes y mènent depuis toutes les langues.
 // Google les lit en français (pré-rendu, robots reconnus par i18n). `?lang=fr|en` sur ces adresses, la connexion et
 // l'inscription impose la langue de la page sans toucher au réglage.
-import type { Lang } from './i18n/index.ts'
+import type { Lang } from './lib/i18n'
 import { POST_KINDS_PAGE } from './core/socle/post-kinds-page.ts'
 import { pageAlternates, servedIndexes, type GuidePage } from './guides/guides.ts'
 import { EN_PREFIX, hreflangLinks } from './lang-path.ts'

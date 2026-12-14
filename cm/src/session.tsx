@@ -13,7 +13,7 @@ import {
   type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from './api'
 import { getIdentity, type Identity } from './api/journeys'
-import { t } from './i18n'
+import { t } from './lib/i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
 import { useChanged } from './hooks'

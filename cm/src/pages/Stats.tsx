@@ -28,7 +28,7 @@ import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../compo
 import { METRIC_LABEL, num, pct, short } from '../format'
 import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../components/list'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { can, cmPlatform } from '../platforms'
 import { metricWord } from '../core/socle/planning-actions.ts'
 import { isOAuth, isPlatform, platformDef } from '../core/socle/platforms.ts'

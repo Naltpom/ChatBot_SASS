@@ -14,7 +14,7 @@ migration crée un dossier cible.
 |---|---|
 | écrans et composants | `cm/src/pages/`, `cm/src/components/`, `mobile/src/app/`, `mobile/src/features/` |
 | appels HTTP | `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
-| textes anglais | `cm/src/i18n/en/<fichier>.ts`, `mobile/src/i18n/en/<fichier>.ts` (+ import dans `mobile/src/lib/i18n.ts`) |
+| textes anglais | `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
 | logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
 | API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` |
 | tests API | `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` |
@@ -39,7 +39,7 @@ migration crée un dossier cible.
 | écran | `<Nom>Page.tsx` (site), `<Nom>Screen.tsx` (app) | `PlanningPage.tsx` |
 | logique pure | `<sujet>-logic.ts` ou `<sujet>.ts`, avec son `.test.ts` à côté | `planning-menu.ts`, `planning-menu.test.ts` |
 | appels HTTP | `api.ts` de l'app (cible) | `apps/community/api.ts` |
-| textes anglais | `i18n.en.ts` de la feature (cible, étape 3) | `apps/community/inbox/i18n.en.ts` |
+| textes anglais | `i18n.en.ts` de la feature | `apps/community/inbox/i18n.en.ts` |
 | API | `router.py`, `service.py`, `schemas.py`, `jobs.py`, `models.py` (cible) | `apps/community/inbox/service.py` |
 | fonctions, variables | anglais ; TS en camelCase, Python en snake_case | `canPublish`, `can_publish` |
 | constantes | MAJUSCULES | `GROUP_NAME_MAX` |
@@ -128,12 +128,11 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 ## i18n
 
 - La clé est le texte français ; la valeur, le texte anglais.
-- Aujourd'hui : textes dans `cm/src/i18n/en/<partie>.ts` ou `mobile/src/i18n/en/<partie>.ts` ; un nouveau fichier côté
-  mobile s'ajoute aussi aux imports de `mobile/src/lib/i18n.ts`. Ce sont les seuls fichiers lus par les chargeurs et
-  par `i18n-check.mjs`.
-- Cible (étape 3) : textes d'une feature dans son `i18n.en.ts`, textes vus à l'identique sur le site et l'app dans
-  `shared/cm-core/<chemin>/i18n.en.ts`, textes de la coque dans `lib/i18n/en/`. Un `i18n.en.ts` ne sert qu'une fois que
-  le chargeur et `i18n-check.mjs` le lisent.
+- Textes d'un thème du site ou de l'app : `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts` ; texte
+  utilisé par plusieurs thèmes : `common.ts`. Côté mobile, un nouveau fichier s'ajoute aux imports de
+  `mobile/src/lib/i18n/index.ts` (Metro n'a pas de glob ; `i18n-dictionaries.test.ts` le vérifie).
+- Textes vus à l'identique sur le site et l'app : `i18n.en.ts` à côté de la logique dans `shared/cm-core/`.
+- Les chargeurs et `i18n-check.mjs` lisent `lib/i18n/en/*.ts` et tous les `i18n.en.ts` de `src/`.
 - `npm run i18n:check` (cm et mobile) échoue sur une clé absente.
 - Pas de texte assemblé par concaténation : une phrase entière avec ses variables.
 

@@ -9,7 +9,7 @@ import {
   BEST_LABEL, severalAccounts, showTrialCompare, trialGrid, versionLabel, type TrialComparison, type TrialVersion,
 } from '../core/apps/content/composer/trial-compare.ts'
 import { fmtDateTime, fmtDayTime, num } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import './trial-compare.css'
 
 /** Chiffres des versions de la publication ; `null` tant qu'ils ne sont pas là, ni en cas d'erreur (route absente ou

@@ -25,7 +25,7 @@ import { SearchBox } from '../components/list'
 import { short } from '../format'
 import { useLoad, useSession } from '../session'
 import { useChangedOrMount, useNow } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,

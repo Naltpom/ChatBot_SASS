@@ -196,7 +196,7 @@ def _kind_problems(rows: list[dict], accepted: tuple[str, ...], kind_platforms: 
     by_kind = {r.get("kind"): r for r in rows}
     problems = [f"{k} : type accepté par POST /posts sur {', '.join(kind_platforms[k])}, sans ligne dans le bloc "
                 f"POST_KINDS de {REFERENCE} ; ajoutez-la avec libellé et description (et leur anglais dans "
-                "cm/src/i18n/en/post-kinds.ts, mobile/src/i18n/en/post-kinds.ts)" for k in wanted if k not in by_kind]
+                "cm/src/lib/i18n/en/post-kinds.ts, mobile/src/lib/i18n/en/post-kinds.ts)" for k in wanted if k not in by_kind]
     problems += [f"{k} : ligne du bloc POST_KINDS sans type correspondant dans l'API ; retirez-la" for k in by_kind
                  if k not in wanted]
     for k, r in by_kind.items():

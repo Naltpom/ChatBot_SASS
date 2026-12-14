@@ -5,7 +5,7 @@ import { BrandMark } from '../components/ui'
 import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { legalPath, PLATFORM_LEGAL } from '../legal/platform-legal'
 import { sectionPath } from '../guides/guides'
-import { getLang, t } from '../i18n/index.ts'
+import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'
 import './footer.css'
 

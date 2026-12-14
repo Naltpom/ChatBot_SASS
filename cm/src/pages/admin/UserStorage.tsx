@@ -8,7 +8,7 @@ import { deleteStorageQuota, getStorageOverview, getStorageQuotas, setStorageQuo
 import { confirmDialog } from '../../components/confirm'
 import { Msg, Skeleton } from '../../components/ui'
 import { fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/socle/storage.ts'
 import type { AdminStorageQuota } from '../../core/socle/types.ts'
 import { Progress, errorText, useAdmin } from './shared'

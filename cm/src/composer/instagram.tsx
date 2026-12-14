@@ -5,7 +5,7 @@ import type { PostKind } from '../api'
 import { isImageFile, storyDurationOk } from '../compose-kinds'
 import { fmtSize } from '../format'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useSession } from '../session'
 import { bool, Check, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 

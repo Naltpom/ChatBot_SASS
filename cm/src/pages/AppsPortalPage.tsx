@@ -9,7 +9,7 @@ import {
 import { AppMark, useAppsPrefs } from '../components/Launcher'
 import { BrandMark } from '../components/ui'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const PITCH: Record<AppId, string> = {
   content: 'Planning, publication et statistiques',

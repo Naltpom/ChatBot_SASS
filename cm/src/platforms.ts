@@ -20,7 +20,7 @@
 // (composants légers ici ; l'app les met dans lib/platforms-ui.tsx, car ce fichier-là tourne sous Node).
 import type { ComponentType } from 'react'
 import type { Account, Config } from './api'
-import { t } from './i18n'
+import { t } from './lib/i18n'
 import { isPlatform, platformDef, type Platform } from './core/socle/platforms.ts'
 import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/apps/content/composer/podcast.ts'
 import { threadsKindDetails } from './core/apps/content/composer/threads-kinds.ts'

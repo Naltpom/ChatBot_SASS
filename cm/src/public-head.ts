@@ -1,7 +1,7 @@
 // En-tête des pages publiques pré-rendues (scripts/prerender.mjs) : titre et description des pages qui ne viennent pas
 // d'un registre, texte de l'image d'aperçu, données structurées de l'accueil. Clés françaises : la version anglaise
 // passe par t() (i18n/en/showcase.ts et les dictionnaires des pages, qui posent le même titre dans l'onglet).
-import type { Lang } from './i18n/index.ts'
+import type { Lang } from './lib/i18n'
 import { EN_PAGES } from './public-pages.ts'
 
 export const SITE = 'https://cm.chapote.fr'

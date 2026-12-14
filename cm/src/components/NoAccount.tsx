@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty, Icon, Msg, type IconName } from './ui'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export function useNoAccount(): boolean {
   const { accounts, accountsReady } = useSession()

@@ -21,7 +21,7 @@ import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
 import { useChanged } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
 type Tab = 'todo' | 'keyword' | 'messages'

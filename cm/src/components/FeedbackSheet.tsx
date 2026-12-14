@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { sendFeedback } from '../api'
 import { Msg, Sheet } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const QUESTIONS: [string, string, string][] = [
   ['how', 'Comment publiez-vous vos vidéos aujourd’hui ?', 'Ex. 4 comptes, je publie le soir depuis mon téléphone…'],

@@ -6,7 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { consentNeeded, getConsent, onConsent, setConsent, type Consent } from '../analytics'
 import { CONSENT_CLASS, otherModalOpen } from '../consent-logic'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { Sheet } from './ui'
 
 function useConsent(): Consent {

@@ -1,5 +1,5 @@
 // Version du site, discrète, en bas de la barre latérale (ordinateur) : « v1.1.2 », « dev » en local.
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { WEB_VERSION } from '../version'
 
 export function AppVersion() {

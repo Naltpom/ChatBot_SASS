@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { Pill, toneColor, useAdmin } from '../pages/admin/shared'
-import { locale, t } from '../i18n/index.ts'
+import { locale, t } from '../lib/i18n'
 import { fmtCount, fmtTime, type LaunchSettings } from '../core/apps/clip/jobs/clip.ts'
 import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/socle/twitch.ts'
 import {

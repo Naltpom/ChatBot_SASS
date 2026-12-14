@@ -2,7 +2,7 @@
 // s'affiche juste au-dessus du bouton.
 import type { ReactNode } from 'react'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export function LaunchFooter({ disabled, sending, onLaunch, label, reasons = [], children }: {
   disabled: boolean; sending: boolean; onLaunch: () => void; label: string

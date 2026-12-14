@@ -427,7 +427,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 3 — i18n par dossier
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/i18n/**` → `cm/src/lib/i18n/**`, `mobile/src/i18n/**` et `mobile/src/lib/i18n.ts` →
   `mobile/src/lib/i18n/**`, `cm/scripts/i18n-check.mjs`, `mobile/scripts/i18n-check.mjs`.
 - Le chargeur fusionne `lib/i18n/en/*.ts`, `core/**/i18n.en.ts` et les dictionnaires des manifestes ; les deux
@@ -487,14 +487,14 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
     `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
-    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts`, menus par app
+    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/lib/i18n/en/apps.ts`, menus par app
     `cm/src/home-nav.ts` (+ test) ;
   - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
     `mobile/src/app/(tabs)/{_layout,index,drafts,clip,comments,inbox,messages,keyword}.tsx`,
     `mobile/src/features/apps/PortalScreen.tsx`, `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`,
     `mobile/src/lib/nav-logic.ts` (+ test), `mobile/src/ui/AppTabBar.tsx`, `mobile/src/ui/ScopeBar.tsx`,
-    `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
-    `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
+    `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/lib/i18n/en/apps.ts`,
+    `mobile/src/lib/i18n/index.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
 - Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible de
   qui a `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain a sa liste
   d'automatisations, leur fiche et l'éditeur, sur l'API `/api/cm/chain/…` (moteur : étape 14).

@@ -7,7 +7,7 @@ import { TikTokLegal } from '../composer/tiktok'
 import { Avatar, Icon } from '../components/ui'
 import { TIKTOK_PRIVACY } from '../format'
 import { errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../core/apps/clip/jobs/clip.ts'
 import {
   AUTO_PLATFORMS, AUTO_PROBLEM, NO_KEY, SERIES_PROBLEM, accountKey, autoSchedulePayload, autoScheduleProblems, deviceTimeZone, parseAutoPrefs,

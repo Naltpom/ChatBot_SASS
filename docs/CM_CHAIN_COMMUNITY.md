@@ -133,7 +133,7 @@ de `community.dm.send` (§6).
 ## 3. Raisons des actions de Community
 
 Codes de `cm_bricks.Reason`, mêmes valeurs que `ReasonCode` de `shared/cm-core/apps/chain/rules/chain.ts`, qui donne leur texte
-(`REASON_TEXT`, anglais dans `cm/src/i18n/en/chain.ts` et `mobile/src/i18n/en/chain.ts`). Une raison `<code>:<détail>`
+(`REASON_TEXT`, anglais dans `cm/src/lib/i18n/en/chain.ts` et `mobile/src/lib/i18n/en/chain.ts`). Une raison `<code>:<détail>`
 s'affiche « texte (détail) » (`parseReason`, `reasonText`). Quand chaque action les rend : §6. Le texte d'une raison
 est celui d'un commentaire ; pour le message privé, quand le refus vient de l'envoi (`send_dm`), `message` précise le
 cas (`already_replied` : « Message privé déjà envoyé à cette personne par cette automatisation il y a moins de 24 h. »

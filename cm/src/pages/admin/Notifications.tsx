@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminLevels, type AdminNotifType, type Level } from '../../api/admin'
 import { Msg, Seg, Skeleton } from '../../components/ui'
 import type { CSSProperties } from 'react'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { useSaved } from '../settings/shared'
 import { AdminHead, Pill, errorText, toneColor, useAdmin, type Tone } from './shared'
 

@@ -7,7 +7,7 @@ import LangSwitch from '../../components/LangSwitch'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
 import NetworksBanner from '../../landing/NetworksBanner'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 /** Lecture indispensable en échec (réseau, serveur en panne) : message et « Réessayer », sans déconnecter. */
 export function LoadError({ onRetry }: { onRetry: () => Promise<void> }) {

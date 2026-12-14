@@ -9,7 +9,7 @@ import { LoadError } from '../components/LoadError'
 import { GUIDE_SECTIONS, pageBySlug, relatedPages, sectionPath, type GuideKind, type GuidePage } from '../guides/guides'
 import { loadPageText, PAGES, pageHeadline, pageText } from '../guides/guide-texts'
 import { headingId } from '../legal/platform-legal'
-import { locale, t, type Lang } from '../i18n'
+import { locale, t, type Lang } from '../lib/i18n'
 import { localPath } from '../public-links'
 
 const textOf = (children: ReactNode): string =>

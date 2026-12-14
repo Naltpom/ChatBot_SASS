@@ -19,7 +19,7 @@ import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { can } from '../platforms'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 
 const scopedFlag = (f: Flag) => f.accounts.length > 0 || f.groups.length > 0
 

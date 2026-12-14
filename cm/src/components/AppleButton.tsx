@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, appleLogin } from '../api'
 import { appleCancelled, type SignupContext } from '../core/socle/sso.ts'
 import { Msg } from './ui'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import {
   appleButtonBusy, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn,
   type AppleIdAuth, type AppleRequest,

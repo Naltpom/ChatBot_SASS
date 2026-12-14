@@ -8,15 +8,17 @@ import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, wit
 import { MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS } from '../../core/socle/post-preview.ts'
 import { STORAGE_TEXTS } from '../../core/socle/storage.ts'
 import { APPLY_OTHERS_TEXTS } from '../../core/apps/content/composer/apply-others.ts'
+import applyOthersEn from '../../core/apps/content/composer/i18n.en.ts'
 import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryBlocked, retryTargets, rightsOf, rowBadge, rowKind, rowMenu, rowRemoved } from './menu.ts'
 
-// Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers src/i18n/en/*.ts).
-const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
+// Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers lib/i18n/en/*.ts et du dictionnaire commun).
+const dictDir = new URL('../../lib/i18n/en/', import.meta.url).pathname
 const EN_KEYS = new Set<string>()
 for (const f of readdirSync(dictDir)) {
   const s = readFileSync(join(dictDir, f), 'utf8')
   for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) EN_KEYS.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 }
+for (const k of Object.keys(applyOthersEn)) EN_KEYS.add(k)
 const fr = (k: string, v?: Record<string, string | number>) => k.replaceAll(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))
 
 const target = (id: number, platform: string, status: string, extra: Record<string, unknown> = {}) =>

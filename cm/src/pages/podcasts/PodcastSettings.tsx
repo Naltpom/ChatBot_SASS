@@ -9,7 +9,7 @@ import {
   CLIENT_LABEL, DIRECTORIES, categoryLabel, listingUrlOk, type DirectoryId, type PodcastShow, type PodcastStats,
 } from '../../core/apps/content/composer/podcast.ts'
 import { fmtDate } from '../../format'
-import { getLang, t } from '../../i18n'
+import { getLang, t } from '../../lib/i18n'
 import { useLoad } from '../../session'
 import { PodcastEpisodes } from './PodcastEpisodes'
 import { ShowForm } from './ShowForm'

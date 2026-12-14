@@ -7,7 +7,7 @@ import { getJourneyFunnel, type JourneyFunnel as Data } from '../api/journeys'
 import { Msg, Seg, Skeleton } from '../components/ui'
 import { fmtSize } from '../format'
 import { JOURNEY_PATHS, type Journey } from '../journeys'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import '../journeys.css'
 
 const NAME: Record<Journey, string> = { classique: 'Classique', planifier: 'Planifier d’abord', discussion: 'Discussion guidée' }

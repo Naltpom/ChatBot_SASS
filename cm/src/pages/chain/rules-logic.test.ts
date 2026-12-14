@@ -7,7 +7,7 @@ import { CHAIN_FORM_TEXTS } from '../../core/apps/chain/rules/chain-form.ts'
 import { offeredTemplates, replaceRule, templateHref } from './rules-logic.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
-const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
+const dictDir = new URL('../../lib/i18n/en/', import.meta.url).pathname
 const keys = new Set<string>()
 for (const f of readdirSync(dictDir)) {
   const s = readFileSync(join(dictDir, f), 'utf8')

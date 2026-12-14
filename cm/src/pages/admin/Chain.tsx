@@ -2,7 +2,7 @@
 // rubrique. Réservé aux superadmins comme toute l'administration (AdminLayout : « Page introuvable » sinon).
 import { useNavigate } from 'react-router-dom'
 import { Seg } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import ChainBricks from './ChainBricks'
 import ChainPlans from './ChainPlans'
 import { AdminHead } from './shared'

@@ -9,7 +9,7 @@ import type { ManagedAccount } from '../api/accounts'
 import { reconnectShow } from '../api/podcasts'
 import { canReconnectAccount, connectsByForm } from '../accounts-logic'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { Avatar, Msg, Sheet } from './ui'
 import { upgradeOf } from '../platforms'
 

@@ -10,7 +10,7 @@ import {
   ACCES_META, AFFICHAGE_LABEL, ATTENTE_LABEL, AUDIT_TIKTOK, CASES, ETATS, ETAT_INFO, FONCTIONS, INFO_PLATEFORMES, PLATEFORMES,
   RELEVE, REVUES, TRANSVERSES, VUES, affichage, type Affichage, type Vue, type VueClient,
 } from '../../core/apps/accueil/landing/features.ts'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { AdminHead, Pill, type Tone } from './shared'
 
 const VUE_COURTE: Record<Vue, string> = { aujourdhui: 'Aujourd’hui', finalisation: 'Finalisation' }

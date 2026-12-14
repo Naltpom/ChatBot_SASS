@@ -11,7 +11,7 @@ import { getAdminQuotas, setGlobalQuotas, type AdminQuotas, type QuotaAccount, t
 import { KIND_LABEL } from '../../compose-kinds'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { Icon, Msg, Skeleton } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { AdminHead, errorText, useAdmin } from './shared'
 import { UsersTabs } from './Users'
 import { StorageSection } from './StorageCard'

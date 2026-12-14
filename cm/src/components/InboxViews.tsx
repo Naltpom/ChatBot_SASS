@@ -26,7 +26,7 @@ import { Empty, Icon, Msg, Skeleton } from './ui'
 import { fmtAgo } from '../format'
 import { useLoad, useSession } from '../session'
 import { useChanged, useChangedOrMount } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Lus'], ['all', 'Tous']]
 const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')

@@ -5,7 +5,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { AI_SETTINGS_TAB_LABEL, aiSettingsTab, showAiSettingsTabBar, type AiSettingsTab } from '../../core/apps/espace/settings/ai-settings.ts'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import AssistantSettings from '../AssistantSettings'
 import type { SettingsCtx } from '../Settings'
 import AiConnectionsSettings from './AiConnections'

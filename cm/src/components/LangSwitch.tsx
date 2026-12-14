@@ -1,6 +1,6 @@
 // Lien vers la même page publique dans l'autre langue que celle affichée (public-pages.ts) ; rien sans autre version.
 import { Link, useLocation } from 'react-router-dom'
-import { getLang, settingLang, type Lang } from '../i18n'
+import { getLang, settingLang, type Lang } from '../lib/i18n'
 import { switchTarget } from '../public-pages'
 
 /** Nom de chaque langue dans cette langue : le lien se lit par qui parle la langue de la page visée. */

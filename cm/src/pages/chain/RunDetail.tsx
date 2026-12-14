@@ -4,7 +4,7 @@ import type { Catalog } from '../../core/apps/chain/rules/chain.ts'
 import { Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { useLoad } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { runView, stepViews, TONE_COLOR, type StepView } from './journal-logic'
 
 const PRE: CSSProperties = {

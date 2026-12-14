@@ -5,7 +5,7 @@ import { fmtDuration, fmtSize } from '../format'
 import { isWebpFile, KIND_LABEL, linkOk, topicOk } from '../compose-kinds'
 import { threadsLength } from '../core/socle/platforms'
 import { isThreadsTextKind } from '../core/apps/content/composer/threads-kinds'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export type ReplyControl = 'everyone' | 'accounts_you_follow' | 'mentioned_only' | 'parent_post_author_only' | 'followers_only'

@@ -17,7 +17,7 @@ import { confirmDialog } from './confirm'
 import { FlagChips, FlagDialog, useFlagsOn } from './Flags'
 import { agentText, keywordStateText } from './keyword-text'
 import { keepListFields } from './comment-merge'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const TINTS = [['#DBEAFE', '#1E3A8A'], ['#FFEDD5', '#9A3412'], ['#DCFCE7', '#166534'], ['#F3E8FF', '#6B21A8'], ['#FCE7F3', '#9D174D']]
 function tint(name: string | null) {

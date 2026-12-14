@@ -5,7 +5,7 @@
 // au bouton d'origine à la fermeture. Une nouvelle demande pendant qu'une autre est ouverte annule la première.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Sheet } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export type ConfirmOptions = {
   /** Titre court (facultatif) ; sans titre, la question seule fait office de titre. */

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Catalog, Run } from '../../core/apps/chain/rules/chain.ts'
 import { Empty } from '../../components/ui'
 import { fmtDayTime } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { runView, TONE_COLOR } from './journal-logic'
 import RunDetail from './RunDetail'
 

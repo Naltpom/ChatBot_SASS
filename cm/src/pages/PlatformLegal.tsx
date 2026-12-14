@@ -8,7 +8,7 @@ import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import LegalFooter from '../components/LegalFooter'
 import { accessNotice, headingId, legalFiles, platformLegalBySlug } from '../legal/platform-legal'
-import { getLang, t, type Lang } from '../i18n'
+import { getLang, t, type Lang } from '../lib/i18n'
 import { localPath } from '../public-links'
 import { useLegalText } from '../legal/use-legal-text'
 

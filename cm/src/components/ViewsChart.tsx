@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../api'
 import { num, short, signed } from '../format'
 import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 
 const color = (p: Platform) => `var(--chart-${p})`
 const PAD_L = 44, PAD_T = 16, PAD_B = 30

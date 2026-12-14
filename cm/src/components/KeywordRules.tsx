@@ -31,7 +31,7 @@ import {
 } from '../core/socle/keyword-targets.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/socle/references.ts'
 import { fmtDateTime } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 /** La fonction « Références » est-elle ouverte (GET /api/cm/config → features.references) ? */
 export function useRefsOn(): boolean {

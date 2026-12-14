@@ -7,7 +7,7 @@ import { getLaunchStatus } from '../api'
 import { Brand } from '../components/ui'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import '../launch.css'
 
 function endText(iso: string | null, now: number): { when: string; left: string | null; late: boolean } | null {

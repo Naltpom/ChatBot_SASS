@@ -8,7 +8,7 @@ import JourneyFunnel from './JourneyFunnel'
 import { Bar } from './BetaAdminList'
 import { LAST, PRICE, SCREENS, STEPS, dateLabel, secs, stepPct } from './beta-admin-logic'
 import { Skeleton } from '../components/ui'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 
 type Stats = Data['stats']
 

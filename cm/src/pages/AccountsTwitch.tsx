@@ -8,7 +8,7 @@ import { confirmDialog } from '../components/confirm'
 import { TwitchLogo } from '../components/TwitchLogo'
 import { Avatar } from '../components/ui'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../core/socle/networks.ts'
 import {
   isTwitchAuthorizeUrl, twitchErrorLabel, twitchName, twitchNeedsReconnect, twitchStatusView, type TwitchAccount, type TwitchAccounts,

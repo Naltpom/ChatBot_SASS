@@ -8,7 +8,7 @@ import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 /** Clés du dictionnaire anglais, lues comme scripts/i18n-check.mjs. */
 function englishKeys(): Set<string> {
-  const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
+  const dir = fileURLToPath(new URL('./lib/i18n/en/', import.meta.url))
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))

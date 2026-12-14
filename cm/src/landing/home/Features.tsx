@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppMark } from '../../components/Launcher'
 import { APPS, type AppId } from '../../core/socle/apps.ts'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { useAfterHydration } from '../../hydration'
 import type { EtatDemo } from './home-logic.ts'
 import DemoCommentaires from '../home/DemoComments'

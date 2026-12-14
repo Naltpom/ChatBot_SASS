@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from 'react'
 import type { Account, Config, CreatorInfo, PostKind } from '../api'
 import type { MediaLimits } from '../compose-kinds'
 import { FramePicker, fmtTime as fmtMs } from '../components/FramePicker'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 
 export const MB = 1024 * 1024
 

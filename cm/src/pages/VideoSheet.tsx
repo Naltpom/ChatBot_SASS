@@ -14,7 +14,7 @@ import { cap, fmtDate, num } from '../format'
 import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
 import { mediaRemovedState } from '../core/socle/post-preview.ts'
 import { useLoad, useRole } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
 

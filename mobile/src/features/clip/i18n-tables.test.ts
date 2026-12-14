@@ -25,7 +25,7 @@ import {
 } from '../../core/apps/clip/jobs/clip-twitch.ts'
 import type { Clip, ClipPublication, ClipQuota, Cut, Layer } from '../../core/apps/clip/jobs/clip.ts'
 
-const dir = new URL('../../i18n/en/', import.meta.url)
+const dir = new URL('../../lib/i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()
 // clip.ts ne fait que réunir les clip-*.ts (imports sans extension, illisibles par Node).
 for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'clip.ts')) {
@@ -33,7 +33,7 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'clip.ts
 }
 const EN: Record<string, string> = Object.assign({}, ...dicts.values())
 
-// Même règle que `lookup` de lib/i18n.ts : texte exact, sinon modèle {nom} avec au moins 12 caractères fixes.
+// Même règle que `lookup` de lib/i18n/index.ts : texte exact, sinon modèle {nom} avec au moins 12 caractères fixes.
 const patterns = Object.keys(EN)
   .filter(k => /\{\w+\}/.test(k) && k.replaceAll(/\{\w+\}/g, '').trim().length >= 12)
   .map(k => new RegExp(`^${k.split(/(\{\w+\})/).map(p => (/^\{\w+\}$/.test(p) ? '[\\s\\S]+?' : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('')}$`))
@@ -231,8 +231,8 @@ test('dictionnaire de Clip Maker : 11 parties, chargé dans l’app, sans traduc
   const parts = [...dicts.keys()].filter(f => /^clip-.+\.ts$/.test(f))
   assert.equal(parts.length, 11)
   for (const f of parts) assert.ok(agg.includes(`from './${f.replace(/\.ts$/, '')}'`), f)
-  const lib = readFileSync(new URL('../../lib/i18n.ts', import.meta.url), 'utf8')
-  assert.ok(lib.includes("import clip from '../i18n/en/clip'"))
+  const lib = readFileSync(new URL('../../lib/i18n/index.ts', import.meta.url), 'utf8')
+  assert.ok(lib.includes("import clip from './en/clip'"))
   const clash: string[] = []
   for (const f of parts) {
     const dict = dicts.get(f)

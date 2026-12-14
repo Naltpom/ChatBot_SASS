@@ -221,7 +221,7 @@ test('podcast dans Stats et Vidéos : sa ligne et sa colonne, ses écoutes, ni a
 })
 
 test('noms des chiffres passés à t() par variable : traduits', () => {
-  const dir = new URL('../../i18n/en/', import.meta.url).pathname
+  const dir = new URL('../../lib/i18n/en/', import.meta.url).pathname
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2])
   assert.deepEqual([...VIEWS_KEYS, 'J’aime', 'Commentaires', 'Partages'].filter(k => !keys.has(k)), [])

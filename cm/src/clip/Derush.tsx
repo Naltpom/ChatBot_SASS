@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Msg, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 import * as api from './api'
 import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from './api'
 import { fmtTime, fmtUsd } from '../core/apps/clip/jobs/clip.ts'

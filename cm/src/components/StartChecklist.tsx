@@ -13,7 +13,7 @@ import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '
 import { useSession } from '../session'
 import { myDrawer } from '../core/socle/spaces.ts'
 import { driveVisible } from '../core/socle/storage.ts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon } from './ui'
 

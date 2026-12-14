@@ -7,7 +7,7 @@ import type { Platform } from '../api'
 import { Glyph } from '../components/Glyph'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { KIND_GLYPHS, kindLabel } from '../core/apps/content/composer/post-kinds.ts'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import {
   DEMO_KEY, DEMO_KIND, DEMO_KINDS, DEMO_TITLE, WHEN, choiceNames, choosable, demoNets, doneText, finalStatuses,
   hintText, parseDemoChoice, programText, statusText, type DemoChoice, type Status, type Text, type When,

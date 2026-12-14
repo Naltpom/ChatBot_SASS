@@ -16,7 +16,7 @@ import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } fr
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { platformDef } from '../core/socle/platforms.ts'
 import NetworksBanner from '../landing/NetworksBanner'
 

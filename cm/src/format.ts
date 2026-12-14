@@ -1,4 +1,4 @@
-import { locale, t } from './i18n'
+import { locale, t } from './lib/i18n'
 import { createFormat } from './core/socle/format.ts'
 
 export {

@@ -33,7 +33,7 @@ import { useChangedOrMount } from '../../hooks'
 import { JOURNEY_PATHS } from '../../journeys'
 import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, minutesLeft, remaining, tooSoon, urgency } from '../../journey-logic'
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { platformDef, PLATFORM_IDS } from '../../platforms'
 import { isOAuth } from '../../core/socle/platforms.ts'
 

@@ -17,7 +17,7 @@
 // aussi un simple drapeau visiteur ou membre (data-audience, état actuel seulement, sans
 // historique), qui choisit le menu de départ. Aucune donnée de compte (nom, e-mail, téléphone,
 // jetons) n'est transmise.
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Palette } from '../palette'
 import { audienceOf, widgetDataset, type Audience, type Look } from './assistant-logic.ts'

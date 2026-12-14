@@ -14,7 +14,7 @@ import {
   createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
 } from '../api/sharing'
 import { useLoad, useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import {
   accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,

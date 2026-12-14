@@ -23,7 +23,7 @@ import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../format'
 import { useChanged, useDesktop } from '../hooks'
 import { useLoad, useRole, useSession } from '../session'
-import { t, locale } from '../i18n'
+import { t, locale } from '../lib/i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'
 /** Filtre d'état, à choix multiple (aucun coché = tout) : failed = échec ; app = brouillon TikTok ou publication à

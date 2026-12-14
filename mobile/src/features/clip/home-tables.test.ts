@@ -12,7 +12,7 @@ import {
 } from '../../core/apps/clip/jobs/clip-settings.ts'
 import { AGO_TEXTS, CLIP_COUNTS, MODEL_TASKS, SECTION_LEAD, agoPhrase } from './parts/home-texts.ts'
 
-const dir = new URL('../../i18n/en/', import.meta.url)
+const dir = new URL('../../lib/i18n/en/', import.meta.url)
 const EN: Record<string, string> = {}
 // clip.ts ne fait que réunir les clip-*.ts (imports sans extension, illisibles par Node).
 for (const f of readdirSync(dir).filter(f => f.endsWith('.ts') && f !== 'clip.ts')) {

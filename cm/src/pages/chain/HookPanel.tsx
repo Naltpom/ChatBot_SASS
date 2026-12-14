@@ -12,7 +12,7 @@ import { SENSITIVE_ATTRS } from '../../analytics'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtDayTime, num } from '../../format'
 import { useLoad } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import RunDetail from './RunDetail'
 import { TONE_COLOR } from './journal-logic'
 import {

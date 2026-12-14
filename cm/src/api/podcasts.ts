@@ -4,7 +4,7 @@
 // (disconnect de api.ts, chemin du registre commun). Contrat : api/src/routers/cm_podcast.py (docs/CM_ROUTINES.md §13).
 import { ApiError, call, scopeQuery, type Account } from '../api'
 import type { Category, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType } from '../core/apps/content/composer/podcast.ts'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 
 export type { PodcastEpisode, PodcastShow, PodcastStats } from '../core/apps/content/composer/podcast.ts'
 

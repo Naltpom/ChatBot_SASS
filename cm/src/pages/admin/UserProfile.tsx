@@ -14,7 +14,7 @@ import { getUserNetworks, getUserProfile, setUserMcp, setUserMembership, type Ad
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { useSession } from '../../session'
 import {
   PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, personalRuleCount, profileTabSummary, type OpenCount,

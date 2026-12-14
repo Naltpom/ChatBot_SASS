@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, getLaunchMe, requestEmailVerification } from '../api'
 import { Msg } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { confirmCheckFailure } from '../waitlist-logic'
 
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null

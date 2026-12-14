@@ -12,7 +12,7 @@ import { stepUpCancelled, useStepUp } from '../../components/StepUp'
 import { Msg, Sheet } from '../../components/ui'
 import { PasswordInput } from '../auth/fields'
 import { useSession } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { deletionFailure, sendWhileLeaving, type DeletionFailure } from './delete-account-logic'
 
 export default function DeleteAccountDialog({ onClose }: { onClose: () => void }) {

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 import './creator.css'
 

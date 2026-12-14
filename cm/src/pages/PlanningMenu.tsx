@@ -12,7 +12,7 @@ import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../components/
 import { confirmDialog } from '../components/confirm'
 import { Msg } from '../components/ui'
 import { useRole, useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import {
   confirmationOf, planningActions, refreshAction, resultMessage, runSteps, stepsOf, subjectFromItems, withPost,
   type PlanningAction, type PlanningActionId,

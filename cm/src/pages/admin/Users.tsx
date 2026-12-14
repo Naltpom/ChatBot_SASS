@@ -14,7 +14,7 @@ import {
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
-import { getLang, t } from '../../i18n'
+import { getLang, t } from '../../lib/i18n'
 import BetaAdmin from '../BetaAdmin'
 import { isPlatformFeatureKey } from '../../core/socle/networks.ts'
 import { MCP_DEFAULT_LABEL, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, type McpDefaultChoice } from '../../core/socle/mcp-access.ts'

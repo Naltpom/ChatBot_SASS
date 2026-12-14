@@ -18,7 +18,7 @@ import { useLoad, useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { routerPath } from '../app-base'
 import { confirmDialog } from './confirm'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { fmtDayTime } from '../format'
 import { noteDriveReturn } from '../drive-return'
 

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { runTrial } from '../../api/chain'
 import type { Trial } from '../../core/apps/chain/rules/chain.ts'
 import { Msg } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { trialExamples } from './editor-logic'
 
 export default function TrialPanel({ ruleId, last, dirty, onDone }: {

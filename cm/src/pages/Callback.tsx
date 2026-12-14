@@ -23,7 +23,7 @@ import { current, finished, recordFailure, recordReturn } from '../core/apps/esp
 import { loadQueue, saveQueue } from './reconnect-store'
 import { Loading, Msg } from '../components/ui'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { CM_PLATFORMS, platformDef } from '../platforms'
 
 export default function Callback({ platform }: { platform: Platform }) {
