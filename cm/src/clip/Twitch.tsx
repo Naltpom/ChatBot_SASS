@@ -1,18 +1,18 @@
 // Clip Maker → Nouveau, source Twitch : chaîne, clips faits par tout le monde en grille de vignettes à cocher (un projet
 // par clip, 10 au plus) avec une barre d'action collée en bas, streams de la chaîne et passage à découper. Règles dans
-// core/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
+// core/apps/clip/jobs/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { Pill, toneColor, useAdmin } from '../pages/admin/shared'
 import { locale, t } from '../i18n/index.ts'
-import { fmtCount, fmtTime, type LaunchSettings } from '../core/clip.ts'
-import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/twitch.ts'
+import { fmtCount, fmtTime, type LaunchSettings } from '../core/apps/clip/jobs/clip.ts'
+import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/socle/twitch.ts'
 import {
   TWITCH_CLIPS_FULL, TWITCH_CLIPS_MAX, TWITCH_DEFAULT_PERIOD, TWITCH_PERIODS, TWITCH_TYPE_LABEL, canCheckClip, checkPassage, copyView,
   defaultPassage, expiryLine, fmtClock, pickTwitchAccount, toggleClip, videoExpiry, videoUsable,
   type TwitchClip, type TwitchLaunch, type TwitchPage, type TwitchPeriod, type TwitchVideo,
-} from '../core/clip-twitch.ts'
+} from '../core/apps/clip/jobs/clip-twitch.ts'
 import * as api from './api'
 import { CLIP_ROOT } from './home-parts'
 import { TwitchLaunchSheet, twitchErrorText } from './TwitchLaunch'

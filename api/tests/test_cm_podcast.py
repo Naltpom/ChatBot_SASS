@@ -34,7 +34,7 @@ from src.services import cm_service as cm
 
 SERVICE = "svc-podcast-token"
 ROOT = Path(__file__).resolve().parents[2]
-SHARED_TS = ROOT / "shared/cm-core/podcast.ts"
+SHARED_TS = ROOT / "shared/cm-core/apps/content/composer/podcast.ts"
 NS = {"itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd", "podcast": "https://podcastindex.org/namespace/1.0",
       "content": "http://purl.org/rss/1.0/modules/content/", "atom": "http://www.w3.org/2005/Atom"}
 APPLE_UA = "AppleCoreMedia/1.0.0.21E236 (iPhone; U; CPU OS 17_4 like Mac OS X; fr_fr)"

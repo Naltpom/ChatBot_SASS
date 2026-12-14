@@ -2,7 +2,7 @@
 // d'un clip validé. Tailles en parts de la largeur de l'aperçu, comme sur le site.
 import { ActivityIndicator, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import Svg, { Rect } from 'react-native-svg'
-import { SAFE_ZONES, type Clip, type Platform9x16, type Style, type Word } from '../../../core/clip.ts'
+import { SAFE_ZONES, type Clip, type Platform9x16, type Style, type Word } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import type { Placement } from '../contracts'
 import { overlayContent } from './bridge-logic.ts'

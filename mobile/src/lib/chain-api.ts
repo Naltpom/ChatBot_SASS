@@ -1,6 +1,6 @@
 // Appels de Chain Maker (mêmes routes que le site) : catalogue, automatisations, exécutions. Contrat : docs/CM_CHAIN.md.
 import { call } from './http'
-import { chainCatalogPath, chainRuleEnabledPath, chainRulePath, chainRuleReactivatePath, chainRuleRunsPath, chainRulesPath, chainRuleTrialPath, chainRunPath, type Catalog, type Definition, type Rule, type Run, type Trial } from '../core/chain.ts'
+import { chainCatalogPath, chainRuleEnabledPath, chainRulePath, chainRuleReactivatePath, chainRuleRunsPath, chainRulesPath, chainRuleTrialPath, chainRunPath, type Catalog, type Definition, type Rule, type Run, type Trial } from '../core/apps/chain/rules/chain.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })

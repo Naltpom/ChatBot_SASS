@@ -21,14 +21,14 @@ import {
   APP_SHORT, STATUS_LABEL, STATUS_TONE, USER_FILTERS, USER_SORTS, appName, appsOf, badgesOf, draftKey, enabledOf, globalChoiceOf,
   globalDraft, groupByApp, kindLabel, knownLimit, overridesOf, ruleChanges, statusOf, usersQuery, type GlobalChoice,
 } from './logic'
-import { gbInput, parseGb, storageTone } from '../../core/storage.ts'
+import { gbInput, parseGb, storageTone } from '../../core/socle/storage.ts'
 import {
   AppSquares, Bar, Pill, QuotaChip, StorageCurve, confirmStorageQuota, dayTime, size, useAdminData, useStorageSeries, useToneColor,
 } from './ui'
 import { adminCall, adminError } from './stepup'
 import { McpDefaultSetting, McpGlobalCard } from './mcp'
-import { isPlatformFeatureKey } from '../../core/networks.ts'
-import { APP_IDS } from '../../core/apps.ts'
+import { isPlatformFeatureKey } from '../../core/socle/networks.ts'
+import { APP_IDS } from '../../core/socle/apps.ts'
 
 type Tab = 'people' | 'features' | 'quotas'
 type Item =

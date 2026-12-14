@@ -4,7 +4,7 @@ import { File } from 'expo-file-system'
 import { ApiError, call } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { putBytes } from '../../lib/upload'
-import { CLIP_BASE, type UploadStart, type UploadState } from '../../core/clip.ts'
+import { CLIP_BASE, type UploadStart, type UploadState } from '../../core/apps/clip/jobs/clip.ts'
 import { nextStep, startImport, type ImportEvent } from './import-logic.ts'
 
 export interface UploadVideo {

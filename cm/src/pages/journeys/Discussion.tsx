@@ -29,7 +29,7 @@ import { COMPOSER } from '../../composer/platforms'
 import { fmtDuration, fmtSize } from '../../format'
 import { locale, t } from '../../i18n/index.ts'
 import { CM_PLATFORMS } from '../../platforms'
-import { isOAuth } from '../../core/platforms.ts'
+import { isOAuth } from '../../core/socle/platforms.ts'
 import { PALETTES, THEMES, setAppearance } from '../../palette'
 import { JOURNEY_PATHS } from '../../journeys'
 import {

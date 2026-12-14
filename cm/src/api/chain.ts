@@ -6,11 +6,11 @@ import {
   chainCatalogPath, chainRuleEnabledPath, chainRulePath, chainRuleReactivatePath, chainRuleRunsPath, chainRulesPath,
   chainRuleTrialPath, chainRuleVersionsPath, chainRunPath,
   type Catalog, type Definition, type Rule, type RuleVersion, type Run, type Trial,
-} from '../core/chain.ts'
+} from '../core/apps/chain/rules/chain.ts'
 import {
   chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath, chainSecretPath, chainSecretsPath,
   type ChainSecret, type Hook, type HookCall, type HookMode, type HookSecrets,
-} from '../core/chain-hooks.ts'
+} from '../core/apps/chain/rules/chain-hooks.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })

@@ -1,11 +1,11 @@
 // Clip Maker (/clip-maker, app Clip) : une vidéo longue → des clips verticaux sous-titrés.
-// Rubriques selon les droits (core/clip-access.ts), choisies par le menu de Clip de la coque (`?onglet=`) : « Nouveau »
+// Rubriques selon les droits (core/apps/clip/jobs/clip-access.ts), choisies par le menu de Clip de la coque (`?onglet=`) : « Nouveau »
 // (NewTab.tsx), « Projets » (Jobs.tsx), « Réglages » pour les admins de CM (Settings.tsx). Sur ordinateur la barre de
 // gauche porte ces rubriques, sur téléphone la barre d'onglets du bas. La page d'un projet est ClipMakerJob.tsx.
 import { useSearchParams } from 'react-router-dom'
 import { useSession } from '../session'
 import { t } from '../i18n/index.ts'
-import { clipRights, clipTabOf } from '../core/clip-access.ts'
+import { clipRights, clipTabOf } from '../core/apps/clip/jobs/clip-access.ts'
 import { useLaunchSettings } from './home-parts'
 import { TAB_LEAD, TAB_TITLE } from './home-texts'
 import JobsTab from '../clip/Jobs'

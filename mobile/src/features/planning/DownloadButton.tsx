@@ -2,7 +2,7 @@
 // (downloadPlan) ; bandeau discret dessous : avancement, fichiers enregistrés, échec avec « Réessayer », accès à la
 // Galerie refusé avec « Ouvrir les réglages ». Désactivé avec son motif quand le fichier principal manque.
 import { Pressable, View } from 'react-native'
-import { downloadLabel, type DownloadPlan, type TextRef } from '../../core/post-preview.ts'
+import { downloadLabel, type DownloadPlan, type TextRef } from '../../core/socle/post-preview.ts'
 import { t } from '../../lib/i18n'
 import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { useTheme } from '../../ui/theme'

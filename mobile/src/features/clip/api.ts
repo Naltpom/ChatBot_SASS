@@ -4,18 +4,18 @@
 import { call } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { adminCall, adminError } from '../admin/stepup'
-import { CLIP_BASE, derushPath } from '../../core/clip.ts'
-import type { derushBody } from '../../core/clip-derush.ts'
-import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../../core/clip-twitch.ts'
+import { CLIP_BASE, derushPath } from '../../core/apps/clip/jobs/clip.ts'
+import type { derushBody } from '../../core/apps/clip/editor/clip-derush.ts'
+import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../../core/apps/clip/jobs/clip-twitch.ts'
 import type {
   TwitchClip, TwitchClipJobs, TwitchClipJobsBody, TwitchPage, TwitchPeriod, TwitchStorage, TwitchStorageAccount, TwitchVideo, TwitchVodJobBody,
-} from '../../core/clip-twitch.ts'
+} from '../../core/apps/clip/jobs/clip-twitch.ts'
 import type {
   Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source,
   Status, SuggestCost, Template, Transcript, TrackResult, Word,
-} from '../../core/clip.ts'
+} from '../../core/apps/clip/jobs/clip.ts'
 
-export type * from '../../core/clip.ts'
+export type * from '../../core/apps/clip/jobs/clip.ts'
 
 const seg = (s: string) => encodeURIComponent(s)
 const get = <T>(path: string) => call<T>(`${CLIP_BASE}${path}`)

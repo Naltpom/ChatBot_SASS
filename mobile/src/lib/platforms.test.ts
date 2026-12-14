@@ -9,7 +9,7 @@ import {
 } from './platforms.ts'
 import {
   YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
-} from '../core/youtube.ts'
+} from '../core/socle/youtube.ts'
 import type { Config } from './api'
 import { kindAllows } from '../features/planning/compose.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'

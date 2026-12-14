@@ -1,6 +1,6 @@
 // Avancement d'un projet étape par étape ; en échec, relance à l'étape qui a échoué.
 import { View } from 'react-native'
-import { STEPS, type Job, type Step } from '../../../core/clip.ts'
+import { STEPS, type Job, type Step } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Msg, Row, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'

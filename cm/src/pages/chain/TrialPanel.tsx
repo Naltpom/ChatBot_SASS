@@ -1,7 +1,7 @@
 // « Tester sur 7 jours » : rejoue la version enregistrée sans aucun effet ; nombre de passages et 10 exemples au plus.
 import { useState } from 'react'
 import { runTrial } from '../../api/chain'
-import type { Trial } from '../../core/chain.ts'
+import type { Trial } from '../../core/apps/chain/rules/chain.ts'
 import { Msg } from '../../components/ui'
 import { t } from '../../i18n'
 import { trialExamples } from './editor-logic'

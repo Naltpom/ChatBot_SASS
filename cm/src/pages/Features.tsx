@@ -4,7 +4,7 @@
 // PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) dans la vue « Aujourd'hui », affichée par défaut.
 // Ne jamais mentir : « Aujourd'hui » = ce qu'une personne de la bêta peut faire maintenant (vue `beta`) ; « En cours de
 // finalisation » = ce qui sera ouvert quand les validations en cours seront passées et les développements en cours
-// finis, sans date promise. Toutes les données viennent de core/features.ts (copie de shared/cm-core/, source
+// finis, sans date promise. Toutes les données viennent de core/apps/accueil/landing/features.ts (copie de shared/cm-core/, source
 // unique partagée avec /admin/fonctionnalites) : aucun état n'est écrit ici.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,8 +16,8 @@ import {
   AFFICHAGES, AFFICHAGE_LABEL, CASES, CONCURRENTS, INFO_PLATEFORMES, PLATEFORMES, RELEVE, TRANSVERSES,
   affichage, comparatif, fonctionsPubliques, statutCm, validationsDe, vueSelon, type Affichage, type Case, type VueClient,
   type VuePublique,
-} from '../core/features.ts'
-import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
+} from '../core/apps/accueil/landing/features.ts'
+import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { sectionPath } from '../guides/guides'
 import { getLang, t } from '../i18n/index.ts'
 import { localPath } from '../public-links'
@@ -27,7 +27,7 @@ import '../features.css'
 
 const dateReleve = () => new Date(`${RELEVE}T12:00:00`).toLocaleDateString(getLang() === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 
-/** Pastille d'état : point de couleur + libellé (libellés de la maquette, core/features.ts → AFFICHAGE_LABEL). */
+/** Pastille d'état : point de couleur + libellé (libellés de la maquette, core/apps/accueil/landing/features.ts → AFFICHAGE_LABEL). */
 function Pastille({ a, label, grande }: { a: Affichage; label?: string; grande?: boolean }) {
   return <span className={`fx-chip fx-${a}${grande ? ' fx-chip-l' : ''}`}><i aria-hidden="true" />{label ? t(label) : t(AFFICHAGE_LABEL[a])}</span>
 }

@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : page publique « Connecteur MCP »
-// (pages/McpConnector.tsx, mcp-connector-logic.ts), libellés des outils de core/mcp-tools.ts (contrôlés par
+// (pages/McpConnector.tsx, mcp-connector-logic.ts), libellés des outils de core/apps/accueil/landing/mcp-tools.ts (contrôlés par
 // mcp-connector-logic.test.ts, puisqu'ils passent à t() par variable) et liens vers la page.
 const EN: Record<string, string> = {
   // --- Page
@@ -42,7 +42,7 @@ const EN: Record<string, string> = {
   'Le connecteur se règle dans Réglages → IA & MCP, onglet MCP.': 'The connector is set up in Settings → AI & MCP, MCP tab.',
   'Ouvrir mes réglages IA & MCP': 'Open my AI & MCP settings',
 
-  // --- Outils (core/mcp-tools.ts)
+  // --- Outils (core/apps/accueil/landing/mcp-tools.ts)
   'Savoir ce que la connexion permet : apps confiées et niveau': 'See what the connection allows: apps entrusted and level',
   'Voir vos comptes de réseaux sociaux, leur état et leurs derniers chiffres': 'See your social accounts, their status and latest numbers',
   'Voir vos groupes de comptes': 'See your account groups',

@@ -6,9 +6,9 @@ import { useRef, type PointerEvent as RPointerEvent, type RefObject } from 'reac
 import type { Box, Candidate, Clip, Composition, Layer } from './api'
 import { BoxEditor, type Drawing } from '../clip/Compose'
 import { useSourceFollow } from './useSourceFollow'
-import { fmtTime } from '../core/clip.ts'
-import { lassoLayer, newLayer, srcAspect, srcAt } from '../core/clip-compose.ts'
-import { framePanel, sourceCropBox, takenZones } from '../core/clip-frame-plan.ts'
+import { fmtTime } from '../core/apps/clip/jobs/clip.ts'
+import { lassoLayer, newLayer, srcAspect, srcAt } from '../core/apps/clip/editor/clip-compose.ts'
+import { framePanel, sourceCropBox, takenZones } from '../core/apps/clip/editor/clip-frame-plan.ts'
 
 const COMPOSE_TEXT = 'Vidéo d’origine : réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.'
 const COMPOSE_READ_TEXT = 'Vidéo d’origine : zone prise par chaque calque.'

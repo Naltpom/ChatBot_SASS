@@ -1,5 +1,5 @@
-// Ligne d'une limite de Clip Maker (core/clip-access.ts) : en petit texte, ou en message quand elle bloque ou prévient.
-import type { QuotaLine } from '../../../core/clip-access.ts'
+// Ligne d'une limite de Clip Maker (core/apps/clip/jobs/clip-access.ts) : en petit texte, ou en message quand elle bloque ou prévient.
+import type { QuotaLine } from '../../../core/apps/clip/jobs/clip-access.ts'
 import { t } from '../../../lib/i18n'
 import { Msg, Txt } from '../../../ui/kit'
 

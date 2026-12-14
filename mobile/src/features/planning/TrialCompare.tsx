@@ -4,7 +4,7 @@
 import { Image } from 'expo-image'
 import { useState } from 'react'
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
-import { BEST_LABEL, severalAccounts, trialGrid, versionLabel, type TrialComparison, type TrialVersion } from '../../core/trial-compare.ts'
+import { BEST_LABEL, severalAccounts, trialGrid, versionLabel, type TrialComparison, type TrialVersion } from '../../core/apps/content/composer/trial-compare.ts'
 import { STATUS, fmtDateTime, num } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Icon, StatusText, Txt } from '../../ui/kit'

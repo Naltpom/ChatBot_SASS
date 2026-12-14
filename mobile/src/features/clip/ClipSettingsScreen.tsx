@@ -2,7 +2,7 @@
 // sommaire.
 import { Redirect, Stack, useLocalSearchParams } from 'expo-router'
 import { t } from '../../lib/i18n'
-import { SETTINGS_SECTION_LABEL, parseSettingsSection } from '../../core/clip-settings.ts'
+import { SETTINGS_SECTION_LABEL, parseSettingsSection } from '../../core/apps/clip/jobs/clip-settings.ts'
 import { useClipAccess } from './guard'
 import { SectionScreen } from './settings/SectionScreen'
 

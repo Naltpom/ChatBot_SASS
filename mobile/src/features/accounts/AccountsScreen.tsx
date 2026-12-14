@@ -24,14 +24,14 @@ import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen
 import { space, useTheme } from '../../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from './components'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './bulk'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../../core/reconnect.ts'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../../core/apps/espace/accounts/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './twitch'
 import { TwitchLogo } from './TwitchLogo'
 import {
   TWITCH_CONNECT_HINT, filterNetworkRows, networkRows, platformOffMessage, twitchCanReconnect, type NetworkFilter,
-} from '../../core/networks.ts'
-import type { TwitchAccount } from '../../core/twitch.ts'
+} from '../../core/socle/networks.ts'
+import type { TwitchAccount } from '../../core/socle/twitch.ts'
 import { GiveAccessSheet } from '../people/components'
 import { patchNotifSettings } from '../../lib/api-notifications'
 import {
@@ -88,7 +88,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (core/reconnect.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
+  // Reconnexion en lot (core/apps/espace/accounts/reconnect.ts) : la file est gardée dans AsyncStorage. À chaque retour dans l'app (et à
   // l'ouverture de l'écran), elle est relue avec les comptes frais : écran oauth-return passé par là, ou connexion
   // finie dans le navigateur (le compte n'est plus à reconnecter).
   const [queue, setQueueState] = useState<ReconnectQueue | null>(null)

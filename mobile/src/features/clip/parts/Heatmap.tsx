@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
-import { fmtTime, heatmapPath } from '../../../core/clip.ts'
+import { fmtTime, heatmapPath } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Row, Txt } from '../../../ui/kit'
 import { GROUP_HEX, radius, useTheme } from '../../../ui/theme'

@@ -1,7 +1,7 @@
 """« Notre vision » (user story 62) : la feuille de route des réseaux, lue par tout le monde (GET /api/cm/vision : lignes
 publiques seulement, sans les champs internes) et modifiée seulement par l'administration (admin de cm en session,
 ou jeton de service d'un compte superadmin, comme /api/cm/admin/analytics). Lignes publiques laissées par les
-migrations = contenu de repli de la page (shared/cm-core/vision.ts). Vraie base jetable."""
+migrations = contenu de repli de la page (shared/cm-core/apps/accueil/landing/vision.ts). Vraie base jetable."""
 import importlib.util
 import json
 import sys
@@ -30,7 +30,7 @@ MIGRATION = VERSIONS / "2026_12_07_c1a0de5e5540_cm_vision.py"
 # Migrations qui changent l'état de lignes de départ (DONE : réseau → état rendu par le retour arrière ;
 # OPEN_STATUSES).
 STATUS_MIGRATIONS = (VERSIONS / "2026_12_12_c7231fbb51bd_cm_vision_podcasts_linkedin_done.py",)
-FALLBACK_TS = ROOT / "shared/cm-core/vision.ts"
+FALLBACK_TS = ROOT / "shared/cm-core/apps/accueil/landing/vision.ts"
 INTERNAL = {"effort", "story_ref", "note", "public", "position", "created_at", "updated_by"}
 
 
@@ -66,7 +66,7 @@ def _after_migrations() -> list[dict]:
 
 
 def _fallback() -> list[dict]:
-    """Bloc JSON VISION_DEPART de shared/cm-core/vision.ts (une ligne par réseau, entre les deux marqueurs)."""
+    """Bloc JSON VISION_DEPART de shared/cm-core/apps/accueil/landing/vision.ts (une ligne par réseau, entre les deux marqueurs)."""
     text = FALLBACK_TS.read_text()
     block = text.split("// VISION_DEPART:debut", 1)[1].split("// VISION_DEPART:fin", 1)[0]
     return [json.loads(line.strip().rstrip(",")) for line in block.splitlines() if line.strip()]

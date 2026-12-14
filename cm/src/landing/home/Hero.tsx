@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import type { Platform } from '../../core/platforms.ts'
+import type { Platform } from '../../core/socle/platforms.ts'
 import { getLang, locale, t } from '../../i18n/index.ts'
 import { useSession } from '../../session'
 import { demoNets } from '../demo-logic.ts'

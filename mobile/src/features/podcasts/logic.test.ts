@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseAccountKey } from '../../core/accounts.ts'
-import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type PodcastShow } from '../../core/podcast.ts'
+import { parseAccountKey } from '../../core/socle/accounts.ts'
+import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type PodcastShow } from '../../core/apps/content/composer/podcast.ts'
 import {
   AUDIO_PICKER_TYPES, EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, LISTING_URL_INVALID, REFRESH_IDLE,
   STALLED_REFRESHES_MAX, UNSUPPORTED_SOUND, addCategory, barShares, chooseSound, clientRows, episodeEdit, episodeEditBody,

@@ -8,7 +8,7 @@ import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type A
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
-import { hidePrefMemory } from '../../core/post-kinds-prefs.ts'
+import { hidePrefMemory } from '../../core/apps/content/composer/post-kinds-prefs.ts'
 import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { kindCards } from './compose'

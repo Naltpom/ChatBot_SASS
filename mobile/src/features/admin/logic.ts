@@ -1,6 +1,6 @@
 // Règles d'affichage de l'administration dans l'app (sans React, testées : logic.test.ts). Mêmes règles que le site
 // (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
-import { APPS, APP_IDS } from '../../core/apps.ts'
+import { APPS, APP_IDS } from '../../core/socle/apps.ts'
 import type { AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureState, MemberRole, MemberStatus, QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort } from '../../lib/api-admin'
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'muted' | 'info' | 'purple'

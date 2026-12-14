@@ -41,7 +41,7 @@ def test_common_changes_are_named_by_meaning_and_mapped_to_each_platform():
 
 
 def test_text_option_mirrors_the_shared_text_key():
-    ts = (Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "platforms.ts").read_text(encoding="utf-8")
+    ts = (Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "socle" / "platforms.ts").read_text(encoding="utf-8")
     keys = dict(re.findall(r"id: '(\w+)',.*?textKey: '(\w+)'", ts, re.S))
     assert keys == {a.name: a.text_option for a in ALL}
 

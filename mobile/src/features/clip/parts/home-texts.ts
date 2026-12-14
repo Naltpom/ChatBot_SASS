@@ -1,7 +1,7 @@
 // Clip Maker : textes des rubriques Nouveau, Projets et Réglages passés à t() par variable, gardés hors des composants
 // pour que home-texts.test.ts vérifie leur traduction.
-import { agoUnit, type AgoUnit, type HomePhrase } from '../../../core/clip-home.ts'
-import type { SettingsSection } from '../../../core/clip-settings.ts'
+import { agoUnit, type AgoUnit, type HomePhrase } from '../../../core/apps/clip/jobs/clip-home.ts'
+import type { SettingsSection } from '../../../core/apps/clip/jobs/clip-settings.ts'
 import type { IconName } from '../../../ui/icons'
 
 /** Date relative : « à l'instant », « hier », sinon le modèle de l'unité (singulier, pluriel). */

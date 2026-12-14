@@ -1,8 +1,8 @@
 // « Clip à la main » : deux phrases touchées dans la transcription (la première puis la dernière) font un clip.
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { fmtTime, type Segment } from '../../../core/clip.ts'
-import { CLIP_MAX_SEC, CLIP_MIN_SEC, manualClip, rangePick, segInClip, segmentSpan } from '../../../core/clip-jobs.ts'
+import { fmtTime, type Segment } from '../../../core/apps/clip/jobs/clip.ts'
+import { CLIP_MAX_SEC, CLIP_MIN_SEC, manualClip, rangePick, segInClip, segmentSpan } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Field, Msg, Sheet, Skeleton, Txt } from '../../../ui/kit'

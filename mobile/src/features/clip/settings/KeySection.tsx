@@ -2,7 +2,7 @@
 // l'IA, réflexion.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { modelShort } from '../../../core/clip-home.ts'
+import { modelShort } from '../../../core/apps/clip/jobs/clip-home.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Field, Row, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'

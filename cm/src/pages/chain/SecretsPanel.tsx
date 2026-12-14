@@ -2,7 +2,7 @@
 // seulement ; une valeur s'ajoute ou se remplace, elle n’est jamais réaffichée (docs/CM_CHAIN_HOOKS.md).
 import { useId, useState, type FormEvent } from 'react'
 import { deleteChainSecret, getChainSecrets, putChainSecret } from '../../api/chain'
-import { SECRET_VALUE_MAX, secretNameError, secretValueError } from '../../core/chain-hooks.ts'
+import { SECRET_VALUE_MAX, secretNameError, secretValueError } from '../../core/apps/chain/rules/chain-hooks.ts'
 import { SENSITIVE_ATTRS } from '../../analytics'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'

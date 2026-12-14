@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// YouTube : réglages du Composer (Studio, miniature d'une vidéo longue), libellés et problèmes de core/youtube.ts
+// YouTube : réglages du Composer (Studio, miniature d'une vidéo longue), libellés et problèmes de core/socle/youtube.ts
 // (passés à t() par variable, contrôlés par lib/platforms.test.ts).
 const EN: Record<string, string> = {
   'Short': 'Short',

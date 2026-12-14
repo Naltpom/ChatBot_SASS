@@ -1,7 +1,7 @@
 // Règles d'affichage de l'administration de Chain Maker (sans React, testées : chain-logic.test.ts). Libellés en
 // français, traduits avec t() à l'affichage.
 import type { AdminBrick, AdminPlan, PlanFields, PlanUsage } from '../../api/admin-chain'
-import type { BrickEffect, BrickKind } from '../../core/chain'
+import type { BrickEffect, BrickKind } from '../../core/apps/chain/rules/chain'
 
 /** Libellé et phrase dans la langue de l'interface : anglais s'il existe, sinon français, sinon la clé. */
 export const brickLabel = (b: Pick<AdminBrick, 'key' | 'label' | 'label_en'>, lang: string): string =>

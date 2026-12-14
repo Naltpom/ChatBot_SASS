@@ -16,8 +16,8 @@ import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import BetaAdmin from '../BetaAdmin'
-import { isPlatformFeatureKey } from '../../core/networks.ts'
-import { MCP_DEFAULT_LABEL, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, type McpDefaultChoice } from '../../core/mcp-access.ts'
+import { isPlatformFeatureKey } from '../../core/socle/networks.ts'
+import { MCP_DEFAULT_LABEL, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, type McpDefaultChoice } from '../../core/socle/mcp-access.ts'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
   APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,

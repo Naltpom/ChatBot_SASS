@@ -1,7 +1,7 @@
 // Fiche d'une publication : cadre de l'aperçu et file du bouton Télécharger (essais, reprise, rangement, bandeau).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { downloadPlan, type PreviewPost } from '../../core/post-preview.ts'
+import { downloadPlan, type PreviewPost } from '../../core/socle/post-preview.ts'
 import {
   afterFailure, bannerOf, fileStep, frameLayout, frameSize, isRunning, leftovers, linkRequest, MAX_ATTEMPTS, mimeOf, needsClamp,
   needsGallery, newJob, nextPending, retryDelay, retryMissing, saveTarget, savedName, withFile,

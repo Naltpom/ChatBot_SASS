@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip } from '../../../core/clip.ts'
-import { FRAME_PLAN_CASES } from '../../../core/clip-frame-plan.cases.ts'
-import { SEEK_PAUSED, SEEK_PLAYING, clipToSource } from '../../../core/clip-frame-plan.ts'
+import type { Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { FRAME_PLAN_CASES } from '../../../core/apps/clip/editor/clip-frame-plan.cases.ts'
+import { SEEK_PAUSED, SEEK_PLAYING, clipToSource } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import {
   BIG_JUMP_S, END_MARGIN_S, MAX_DRIFT_S, MAX_LEAD_S, PLAY_RETRY_MS, RESIDUAL_S, SEEK_GAP_MS, SEEK_GRACE_MS, SOURCE_START, createFollower,
   followKey, followStep, sourceNow, sourceReport, sourceToClip, type FollowTarget, type SourceState,

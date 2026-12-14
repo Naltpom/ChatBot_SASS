@@ -3,7 +3,7 @@
 // Lue par les écrans avec useDownload ; aucune boîte ni notification : le bandeau de DownloadButton suffit.
 import { useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
-import type { DownloadPlan } from '../../core/post-preview.ts'
+import type { DownloadPlan } from '../../core/socle/post-preview.ts'
 import { downloadLink } from '../../lib/api'
 import { authHeaders } from '../../lib/http'
 import {

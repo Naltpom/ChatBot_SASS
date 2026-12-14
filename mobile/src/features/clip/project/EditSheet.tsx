@@ -1,8 +1,8 @@
 // Retouche d'un clip créé : bornes, accroche, titre, légende, style des sous-titres et cadrage, puis nouveau rendu.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { LAYOUT_LABEL, STYLE_LABEL, fmtTime, type Clip, type Job, type Layout, type Style } from '../../../core/clip.ts'
-import { CLIP_MAX_SEC, CLIP_MIN_SEC, editLimit, stepperClamp } from '../../../core/clip-jobs.ts'
+import { LAYOUT_LABEL, STYLE_LABEL, fmtTime, type Clip, type Job, type Layout, type Style } from '../../../core/apps/clip/jobs/clip.ts'
+import { CLIP_MAX_SEC, CLIP_MIN_SEC, editLimit, stepperClamp } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Button, Chip, Field, Msg, Row, Seg, Sheet, Txt } from '../../../ui/kit'

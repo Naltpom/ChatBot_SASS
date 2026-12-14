@@ -104,7 +104,7 @@ const en: Record<string, string> = {
   'Pour chaque personne à qui l’app Clip est ouverte sans être admin de CM (Administration → Utilisateurs). Les admins n’ont aucune limite.':
     'For each person the Clip app is open to without being a CM admin (Administration → Users). Admins have no limits.',
   'Un nombre entier de {min} à {max}.': 'A whole number from {min} to {max}.',
-  // Récupération des streams Twitch (TwitchSection.tsx, libellés de core/twitch.ts)
+  // Récupération des streams Twitch (TwitchSection.tsx, libellés de core/socle/twitch.ts)
   'Twitch': 'Twitch',
   'Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.':
     'Fetching of new streams for each connected channel and space used by their copies on the server.',

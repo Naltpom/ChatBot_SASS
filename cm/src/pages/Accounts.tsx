@@ -40,9 +40,9 @@ import { TwitchLogo } from '../components/TwitchLogo'
 import {
   TWITCH_CONNECT_HINT, filterNetworkRows, networkChips, networkLabel, networkRows, platformOffMessage, postBlockedLabel, twitchCanReconnect,
   type NetworkFilter, type NetworkRow, type TwitchOffer,
-} from '../core/networks.ts'
-import type { TwitchAccount } from '../core/twitch.ts'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/reconnect.ts'
+} from '../core/socle/networks.ts'
+import type { TwitchAccount } from '../core/socle/twitch.ts'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/apps/espace/accounts/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import { reconnectShow, type PodcastShow } from '../api/podcasts'
@@ -89,7 +89,7 @@ export default function Accounts() {
   const bulk = bulkTargets(selected, all)
   const toReconnect = all.filter(needsReconnect)
 
-  // Reconnexion en lot (core/reconnect.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
+  // Reconnexion en lot (core/apps/espace/accounts/reconnect.ts) : la file survit aux allers-retours chez la plateforme (sessionStorage).
   // Chaque relecture des comptes la met à jour ; la première après l'arrivée sur la page compte comme un retour.
   const [queue, setQueueState] = useState<ReconnectQueue | null>(() => loadQueue())
   const setQueue = (q: ReconnectQueue | null) => { saveQueue(q); setQueueState(q) }

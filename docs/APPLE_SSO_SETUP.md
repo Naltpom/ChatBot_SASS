@@ -223,7 +223,7 @@ fenêtre ouverte plus tard. Deux contraintes à garder :
 
 Mon compte et Sécurité, sur le site (`/reglages/compte`, `/reglages/securite`) comme dans l'app : un compte Apple
 (`auth_source = "apple"`) n'a ni formulaire de mot de passe, ni « Créer un mot de passe », ni « Mot de passe
-oublié ? » ; une phrase dit que la connexion passe par Apple (`passwordSection`, `shared/cm-core/sso.ts`).
+oublié ? » ; une phrase dit que la connexion passe par Apple (`passwordSection`, `shared/cm-core/socle/sso.ts`).
 
 ## 7. Révocation et suppression de compte
 

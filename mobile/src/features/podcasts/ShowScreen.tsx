@@ -6,7 +6,7 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
-import { categoryLabel, formatDuration } from '../../core/podcast.ts'
+import { categoryLabel, formatDuration } from '../../core/apps/content/composer/podcast.ts'
 import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
 import { DirectoriesSheet } from './DirectoriesSheet'

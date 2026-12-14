@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { CHAIN_TEXTS, type Catalog, type Rule, type Template } from '../../core/chain.ts'
+import { CHAIN_TEXTS, type Catalog, type Rule, type Template } from '../../core/apps/chain/rules/chain.ts'
 import { usableTemplates, withRule } from './rules-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
@@ -21,7 +21,7 @@ const rule = (id: number, enabled: boolean): Rule => ({
   last_trial: null, created_via: 'app', created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:00:00Z',
 })
 
-test('textes de core/chain.ts : tous traduits en anglais', () => {
+test('textes de core/apps/chain/rules/chain.ts : tous traduits en anglais', () => {
   assert.deepEqual(CHAIN_TEXTS.filter(k => !keys.has(k)), [])
 })
 

@@ -5,7 +5,7 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Platform, TurboModuleRegistry, View, type LayoutChangeEvent } from 'react-native'
-import { proxyPath, type Box } from '../../../core/clip.ts'
+import { proxyPath, type Box } from '../../../core/apps/clip/jobs/clip.ts'
 import { API_URL } from '../../../lib/http'
 import { t } from '../../../lib/i18n'
 import { Button, Txt } from '../../../ui/kit'

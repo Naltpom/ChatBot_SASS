@@ -10,7 +10,7 @@ import { getVideosPage, PLATFORM_LABEL, type Platform } from '../api'
 import { chipPlatforms } from '../accounts-logic'
 import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../components/ui'
 import { cap, fmtDate, fmtDuration, num, pct, short } from '../format'
-import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
+import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 

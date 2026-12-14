@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, Switch, View } from 'react-native'
 import {
   APPLE_CATEGORIES, CATEGORIES_MAX, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, slugify, type Category, type PodcastShow, type ShowType,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 import { createShow, putShowImage, updateShow } from './api'
 import {
   IMAGE_MISSING, addCategory, imageUploadMime, showBody, showForm, showFormProblem, showImageProblem, showImageRequired, slugFrozen,

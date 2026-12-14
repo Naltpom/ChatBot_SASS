@@ -1,13 +1,13 @@
 // Encart « Versions d'essai » de la fiche de publication : les chiffres Instagram de chaque Reel d'essai côte à côte ;
 // un clic sur une colonne affiche sa version dans l'aperçu de la fiche.
-// Règles (ordre des lignes, meilleure valeur, mise en forme) : core/trial-compare.ts ; ici, seulement l'affichage.
+// Règles (ordre des lignes, meilleure valeur, mise en forme) : core/apps/content/composer/trial-compare.ts ; ici, seulement l'affichage.
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from 'react'
 import { getAsset, getPost, getTrialStats, type Asset, type Post } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { StatusText } from '../components/ui'
 import {
   BEST_LABEL, severalAccounts, showTrialCompare, trialGrid, versionLabel, type TrialComparison, type TrialVersion,
-} from '../core/trial-compare.ts'
+} from '../core/apps/content/composer/trial-compare.ts'
 import { fmtDateTime, fmtDayTime, num } from '../format'
 import { t } from '../i18n'
 import './trial-compare.css'

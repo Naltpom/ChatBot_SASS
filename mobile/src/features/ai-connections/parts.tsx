@@ -7,7 +7,7 @@ import {
   AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, claudeCodeCommand, claudeConnectorLink,
   connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl, type AiConnection,
   type AiJournalEntry,
-} from '../../core/mcp-access.ts'
+} from '../../core/socle/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Button, Card, Divider, Label, Row, Skeleton, Txt } from '../../ui/kit'

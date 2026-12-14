@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_IDS } from '../core/platforms.ts'
-import { META } from '../core/features.ts'
+import { PLATFORM_IDS } from '../core/socle/platforms.ts'
+import { META } from '../core/apps/accueil/landing/features.ts'
 import { CURRENT_APPROVALS, betaNetworkStates, isOpen, networkLine, networkState, networkStates, type Approvals } from './platforms-logic.ts'
 
 const ALL: Approvals[] = [

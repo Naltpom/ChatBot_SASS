@@ -1,9 +1,9 @@
-// Aperçu d'une publication dans sa fiche, adapté à sa nature (mise en page et ratio : core/post-preview.ts) :
+// Aperçu d'une publication dans sa fiche, adapté à sa nature (mise en page et ratio : core/socle/post-preview.ts) :
 // vidéo lue sur place (plein écran à la demande), image et carrousel affichés en entier (plein écran au clic),
 // son avec son lecteur, texte, sondage, texte long et fil lisibles en entier.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { postItemPath, postMediaPath, postThumbnailPath, type Platform, type Post } from '../api'
-import { isMediaRemoved, isTextLayout, mediaAvailable, previewRatio, previewTexts, type PreviewLayout } from '../core/post-preview.ts'
+import { isMediaRemoved, isTextLayout, mediaAvailable, previewRatio, previewTexts, type PreviewLayout } from '../core/socle/post-preview.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'

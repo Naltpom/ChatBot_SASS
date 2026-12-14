@@ -44,7 +44,7 @@ Aucun chatbot chapote.fr dans ces équipes. Une seule personne a des comptes per
 3. **Bascule** : l'API ne lit plus que le propriétaire et les groupes ; `org_id` accepté et ignoré (apps déjà
    installées) ; `/spaces` ne renvoie qu'un élément ; le premier partage ne crée plus d'équipe ; connexions toujours
    chez la personne.
-4. **Interfaces** : site et app sans logique d'espace (`shared/cm-core/spaces.ts` simplifié), groupes avec photo,
+4. **Interfaces** : site et app sans logique d'espace (`shared/cm-core/socle/spaces.ts` simplifié), groupes avec photo,
    titre et description, page Partage = membres des groupes.
 5. **Routines claude-cloud** : `compte.json` → `diffusion.org_id` et `scripts/chapote_cm.py` sans équipe.
    **Fait le 01/12/2026.**

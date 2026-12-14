@@ -13,7 +13,7 @@ import {
   DESCRIPTION_MAX, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, TRANSCRIPT_FORMATS,
   episodeProblems, formatDuration, imageSideOk, type EpisodeState, type EpisodeType, type PodcastEpisode, type PodcastShow,
   type PodcastStats,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 import { fmtDateTime, fmtSize } from '../../format'
 import { t } from '../../i18n'
 import { useSession } from '../../session'

@@ -1,10 +1,10 @@
 // Étapes « Alors faire » et sous-étapes des blocs de contrôle (`then`, `else`, `steps`), à tout niveau.
-import type { Block } from '../../core/chain.ts'
-import { SLOT_LABEL, slotsOf, type Path } from '../../core/chain-form.ts'
+import type { Block } from '../../core/apps/chain/rules/chain.ts'
+import { SLOT_LABEL, slotsOf, type Path } from '../../core/apps/chain/rules/chain-form.ts'
 import { t } from '../../i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { appendAt, blockFor, brickOf, getAt } from '../../core/chain-editor.ts'
+import { appendAt, blockFor, brickOf, getAt } from '../../core/apps/chain/rules/chain-editor.ts'
 import type { EditorState } from './editor-logic'
 
 export default function StepList({ ed, listPath }: { ed: EditorState; listPath: Path }) {

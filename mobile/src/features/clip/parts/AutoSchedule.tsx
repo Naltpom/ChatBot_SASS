@@ -4,10 +4,10 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { getCalendars } from 'expo-localization'
 import { useEffect, useRef, useState } from 'react'
 import { Platform as RNPlatform, Pressable, StyleSheet, View } from 'react-native'
-import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../../../core/clip.ts'
+import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   NO_KEY, accountKey, autoSchedulePayload, autoScheduleProblems, deviceTimeZone, parseAutoPrefs, storedAutoPrefs, tiktokChoices, toMin, type AutoPrefs,
-} from '../../../core/clip-jobs.ts'
+} from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { creatorInfo, getAccounts, PLATFORM_LABEL, type Account } from '../../../lib/api'
 import { TIKTOK_PRIVACY } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'

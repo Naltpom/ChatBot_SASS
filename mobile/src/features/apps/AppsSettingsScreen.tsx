@@ -11,7 +11,7 @@ import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
 import { Card, Divider, Icon, Label, Msg, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
-import { APPS, launcherApps, type AppsOpen, type AppsPrefs } from '../../core/apps.ts'
+import { APPS, launcherApps, type AppsOpen, type AppsPrefs } from '../../core/socle/apps.ts'
 
 export default function AppsSettings() {
   const router = useRouter()

@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning (dont
-// « Relancer », propre à l'app) et affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS)
-// et de shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS : aperçu et téléchargement de la fiche) ; ceux déjà
+// « Relancer », propre à l'app) et affichage par nature, textes de shared/cm-core/socle/planning-actions.ts (PLANNING_TEXTS)
+// et de shared/cm-core/socle/post-preview.ts (POST_PREVIEW_TEXTS : aperçu et téléchargement de la fiche) ; ceux déjà
 // traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'Relancer': 'Retry',

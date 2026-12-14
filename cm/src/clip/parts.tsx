@@ -6,8 +6,8 @@ import { giveToComposer } from '../composer/handoff'
 import { Icon } from '../components/ui'
 import { Pill } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
-import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../core/clip.ts'
-import { aiSettingRows, autoScheduleLine, clipFileName, costRows, hasCover, platformTexts, postRef, reviewBadge, reviewProblems } from '../core/clip-jobs.ts'
+import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../core/apps/clip/jobs/clip.ts'
+import { aiSettingRows, autoScheduleLine, clipFileName, costRows, hasCover, platformTexts, postRef, reviewBadge, reviewProblems } from '../core/apps/clip/jobs/clip-jobs.ts'
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

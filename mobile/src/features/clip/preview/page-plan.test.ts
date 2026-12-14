@@ -1,13 +1,13 @@
 // La page de l'aperçu (page.ts) réécrit à la main le calcul de l'image d'après un plan de cadrage rendu de
-// core/clip-frame-plan.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin sont comparés à
+// core/apps/clip/editor/clip-frame-plan.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin sont comparés à
 // `planFrame` et `clipFrame` ; un plan null ou illisible redonne l'image de `screenFrame`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import type { FramePlan } from '../../../core/clip.ts'
-import { screenFrame, type Frame } from '../../../core/clip-compose.ts'
-import { FRAME_PLAN_CASES, type FramePlanCase } from '../../../core/clip-frame-plan.cases.ts'
-import { clipFrame, frameSettings, planFrame } from '../../../core/clip-frame-plan.ts'
+import type { FramePlan } from '../../../core/apps/clip/jobs/clip.ts'
+import { screenFrame, type Frame } from '../../../core/apps/clip/editor/clip-compose.ts'
+import { FRAME_PLAN_CASES, type FramePlanCase } from '../../../core/apps/clip/editor/clip-frame-plan.cases.ts'
+import { clipFrame, frameSettings, planFrame } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import { H, PX, W, base, diff, drawnGaps, json, pageOpener, type Call } from './page-harness.ts'
 
 const openPage = pageOpener(vm.runInNewContext)

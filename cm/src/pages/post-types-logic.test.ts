@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { POST_KIND_ORDER, POST_KIND_RULES, formatRule, kindRules, type RuleFormat } from '../core/post-kinds.ts'
+import { POST_KIND_ORDER, POST_KIND_RULES, formatRule, kindRules, type RuleFormat } from '../core/apps/content/composer/post-kinds.ts'
 import { kindSections, uploadLines } from './post-types-logic.ts'
 
 const fill: RuleFormat['t'] = (text, values) => (values ? text.replaceAll(/\{(\w+)\}/g, (m, k: string) => (k in values ? String(values[k]) : m)) : text)

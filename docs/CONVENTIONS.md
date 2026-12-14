@@ -15,7 +15,7 @@ migration crée un dossier cible.
 | écrans et composants | `cm/src/pages/`, `cm/src/components/`, `mobile/src/app/`, `mobile/src/features/` |
 | appels HTTP | `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
 | textes anglais | `cm/src/i18n/en/<fichier>.ts`, `mobile/src/i18n/en/<fichier>.ts` (+ import dans `mobile/src/lib/i18n.ts`) |
-| logique commune | fichiers à la racine de `shared/cm-core/` |
+| logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
 | API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` |
 | tests API | `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` |
 
@@ -265,7 +265,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 """Contrat d'erreur de l'API : toute réponse d'erreur a le corps `{detail, code, message}`.
 ```
 
-**Historique recopié trois fois** — `shared/cm-core/groups.ts` (et ses copies)
+**Historique recopié trois fois** — `shared/cm-core/socle/groups.ts` (et ses copies)
 
 ```ts
 // avant

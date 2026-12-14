@@ -10,8 +10,8 @@ import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
   STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, gbInput, parseGb, sizeText, storageTone,
-} from '../../core/storage.ts'
-import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/types.ts'
+} from '../../core/socle/storage.ts'
+import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/socle/types.ts'
 import { fmtDateTime, num } from '../../format'
 import { locale, t } from '../../i18n'
 import { Progress, errorText, useAdmin } from './shared'

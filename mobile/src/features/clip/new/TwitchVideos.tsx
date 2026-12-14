@@ -5,8 +5,8 @@ import { StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
 import {
   TWITCH_TYPE_LABEL, checkPassage, copyView, defaultPassage, expiryLine, fmtClock, videoExpiry, videoUsable, type TwitchVideo,
-} from '../../../core/clip-twitch.ts'
-import type { TwitchAccount } from '../../../core/twitch.ts'
+} from '../../../core/apps/clip/jobs/clip-twitch.ts'
+import type { TwitchAccount } from '../../../core/socle/twitch.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Divider, Empty, Field, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

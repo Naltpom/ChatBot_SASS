@@ -1,8 +1,8 @@
 // Fenêtre (i) d'un type de publication : description, plateformes et leurs règles, comptes de la personne.
 import { View } from 'react-native'
 import { PLATFORM_LABEL, type Account, type Config, type PostKind } from '../../lib/api'
-import { isPlatform } from '../../core/platforms.ts'
-import type { RuleFormat } from '../../core/post-kinds.ts'
+import { isPlatform } from '../../core/socle/platforms.ts'
+import type { RuleFormat } from '../../core/apps/content/composer/post-kinds.ts'
 import { num } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Avatar, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'

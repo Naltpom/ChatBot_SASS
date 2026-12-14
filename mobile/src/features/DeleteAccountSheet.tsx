@@ -9,7 +9,7 @@ import { track } from '../lib/analytics'
 import { t } from '../lib/i18n'
 import { Button, Field, Msg, Sheet, Txt } from '../ui/kit'
 import { showDialog } from '../ui/dialog'
-import { deletionDone, deletionMethod, deletionNeedsPassword, deletionReauthHint, deletionWarning } from '../core/account-deletion.ts'
+import { deletionDone, deletionMethod, deletionNeedsPassword, deletionReauthHint, deletionWarning } from '../core/apps/espace/settings/account-deletion.ts'
 import { deletionErrorView, type DeletionErrorView } from './account-delete-logic'
 
 export function DeleteAccountSheet({ visible, me, onClose }: { visible: boolean; me: Me | null; onClose: () => void }) {

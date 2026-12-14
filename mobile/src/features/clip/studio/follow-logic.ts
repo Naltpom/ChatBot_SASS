@@ -1,7 +1,7 @@
 // Vue « Clip créé » du studio, sans interface : la vidéo d'origine suit le clip.mp4 (instant converti, recalage,
 // lecture et pause).
-import type { Clip } from '../../../core/clip.ts'
-import { SEEK_PLAYING, clipToSource, keptRanges, needsSeek, type Span } from '../../../core/clip-frame-plan.ts'
+import type { Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { SEEK_PLAYING, clipToSource, keptRanges, needsSeek, type Span } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 
 /** Ce que l'écran sait de la vidéo d'origine : dernier instant connu (rapporté, ou visé par un déplacement) et quand
  *  (ms), lecture rapportée, lecture demandée (null : rien demandé) et quand (ms), dernier déplacement demandé (ms),

@@ -9,7 +9,7 @@
 // À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from './Storage'
-import { driveVisible } from '../core/storage.ts'
+import { driveVisible } from '../core/socle/storage.ts'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../session'
@@ -32,7 +32,7 @@ import { LoadError } from './LoadError'
 import { GroupAvatar } from './GroupAvatar'
 import { Launcher, useAppsPrefs, useLauncherUpkeep } from './Launcher'
 import { useFlagsOn } from './Flags'
-import { APPS, homeApp, launcherCurrentApp, launcherHas, showLauncher, type AppId } from '../core/apps.ts'
+import { APPS, homeApp, launcherCurrentApp, launcherHas, showLauncher, type AppId } from '../core/socle/apps.ts'
 import { mainNav, manageNav, type MainItem } from '../home-nav'
 
 type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }

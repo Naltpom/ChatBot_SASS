@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Brick, Catalog, Definition, Template } from '../../core/chain.ts'
+import type { Brick, Catalog, Definition, Template } from '../../core/apps/chain/rules/chain.ts'
 import { CATALOG_TEXTS, JOBS, templateView, templatesByJob } from './catalog-logic.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.

@@ -2,9 +2,9 @@
 // d'une personne (les mêmes sur tous ses appareils). Contrats : api/src/routers/cm_notifications.py.
 import { call } from '../api'
 import { settingLang } from '../i18n'
-import type { AccountMode, Channel, Level, NotifAccount, NotifBrowser, NotifKind, NotifPhone, NotifSettingsPatch } from '../core/types-notifications.ts'
-import type { Notif, NotifType } from '../core/types-notifications.ts'
-import type { NotifSettings } from '../core/types-notifications.ts'
+import type { AccountMode, Channel, Level, NotifAccount, NotifBrowser, NotifKind, NotifPhone, NotifSettingsPatch } from '../core/socle/types-notifications.ts'
+import type { Notif, NotifType } from '../core/socle/types-notifications.ts'
+import type { NotifSettings } from '../core/socle/types-notifications.ts'
 export type { NotifSettings }
 export type { Notif, NotifType }
 export type { AccountMode, Channel, Level, NotifAccount, NotifBrowser, NotifKind, NotifPhone, NotifSettingsPatch }

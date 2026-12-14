@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../api'
 import { num, short, signed } from '../format'
-import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
+import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
 import { locale, t } from '../i18n'
 
 const color = (p: Platform) => `var(--chart-${p})`

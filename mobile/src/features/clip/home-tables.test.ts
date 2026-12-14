@@ -1,15 +1,15 @@
 // Textes des rubriques Nouveau, Projets et Réglages passés à t() par variable (`npm run i18n:check` ne voit que les
-// appels littéraux) : phrases de core/clip-home.ts et core/clip-settings.ts, tables de parts/home-texts.ts.
+// appels littéraux) : phrases de core/apps/clip/jobs/clip-home.ts et core/apps/clip/jobs/clip-settings.ts, tables de parts/home-texts.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
-import type { JobStatus, JobSummary, Settings, Status } from '../../core/clip.ts'
+import type { JobStatus, JobSummary, Settings, Status } from '../../core/apps/clip/jobs/clip.ts'
 import {
   DERUSH_SUMMARY, JOB_ACTION_LABEL, JOB_FILTERS, JOB_ORIGIN_LABEL, NEW_SOURCE_LABEL, advancedSummary, autoScheduleSummary, clipSettingsSummary, jobDetail,
-} from '../../core/clip-home.ts'
+} from '../../core/apps/clip/jobs/clip-home.ts'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, WHISPER_LANGS, alertsTitle, sectionState, settingsAlerts, type SettingsFacts,
-} from '../../core/clip-settings.ts'
+} from '../../core/apps/clip/jobs/clip-settings.ts'
 import { AGO_TEXTS, CLIP_COUNTS, MODEL_TASKS, SECTION_LEAD, agoPhrase } from './parts/home-texts.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)

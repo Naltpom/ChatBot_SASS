@@ -2,7 +2,7 @@
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte (une émission
-//   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : core/reconnect.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
+//   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : core/apps/espace/accounts/reconnect.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import type { ManagedAccount } from '../api/accounts'
@@ -14,8 +14,8 @@ import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { reconnectShow } from '../api/podcasts'
 import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from '../accounts-logic'
-import { defaultGroupName } from '../core/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../core/reconnect.ts'
+import { defaultGroupName } from '../core/socle/groups.ts'
+import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../core/apps/espace/accounts/reconnect.ts'
 import { GroupAvatar } from '../components/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }

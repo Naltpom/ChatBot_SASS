@@ -4,7 +4,7 @@
 // qui lit que sa rubrique n'existe pas retire son onglet ; sans onglet restant, retour au sommaire.
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Navigate, useOutletContext, useSearchParams } from 'react-router-dom'
-import { AI_SETTINGS_TAB_LABEL, aiSettingsTab, showAiSettingsTabBar, type AiSettingsTab } from '../../core/ai-settings.ts'
+import { AI_SETTINGS_TAB_LABEL, aiSettingsTab, showAiSettingsTabBar, type AiSettingsTab } from '../../core/apps/espace/settings/ai-settings.ts'
 import { t } from '../../i18n'
 import AssistantSettings from '../AssistantSettings'
 import type { SettingsCtx } from '../Settings'

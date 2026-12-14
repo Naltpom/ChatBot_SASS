@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import type { SettingsSection } from '../../../core/clip-settings.ts'
+import type { SettingsSection } from '../../../core/apps/clip/jobs/clip-settings.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Msg, Screen, Skeleton } from '../../../ui/kit'
 import { space } from '../../../ui/theme'

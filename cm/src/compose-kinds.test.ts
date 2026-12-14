@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountAccepts, availableKinds, DOCUMENT_ACCEPT, facebookFormat, isAudioFile, isImageFile, isPdfFile, isWebpFile, KIND_LABEL, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
-import { isThreadsTextKind, THREADS_TEXT_KINDS } from './core/threads-kinds.ts'
-import { kindLabel, POST_KIND_ORDER } from './core/post-kinds.ts'
+import { isThreadsTextKind, THREADS_TEXT_KINDS } from './core/apps/content/composer/threads-kinds.ts'
+import { kindLabel, POST_KIND_ORDER } from './core/apps/content/composer/post-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }

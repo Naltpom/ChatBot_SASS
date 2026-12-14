@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Chaînes Twitch de Mes réseaux (pages/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
 // (clip/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
-// (clip/Twitch.tsx) et libellés communs de core/twitch.ts et core/clip-twitch.ts.
+// (clip/Twitch.tsx) et libellés communs de core/socle/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
@@ -73,7 +73,7 @@ const EN: Record<string, string> = {
   'Récupérer les nouveaux streams': 'Fetch new streams',
   'La récupération automatique des streams est réservée aux admins de CM. Les clips et les passages restent utilisables.':
     'Automatic stream fetching is reserved for CM admins. Clips and stream sections remain available.',
-  // core/clip-twitch.ts
+  // core/apps/clip/jobs/clip-twitch.ts
   '7 derniers jours': 'Last 7 days',
   '30 derniers jours': 'Last 30 days',
   'Depuis toujours': 'All time',

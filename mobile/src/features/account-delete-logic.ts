@@ -1,6 +1,6 @@
 // Choix de la fenêtre « Supprimer mon compte » de l'app, testés sans téléphone.
-import { deletionErrorOutcome, deletionFallback } from '../core/account-deletion.ts'
-import type { Translate } from '../core/planning-actions.ts'
+import { deletionErrorOutcome, deletionFallback } from '../core/apps/espace/settings/account-deletion.ts'
+import type { Translate } from '../core/socle/planning-actions.ts'
 import { errorInfo } from '../lib/session-logic.ts'
 
 export type DeletionErrorView = { kind: 'message'; text: string } | { kind: 'mailto'; text: string; href: string }

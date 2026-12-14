@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : formulaire des briques de Chain Maker
-// (CHAIN_FORM_TEXTS de shared/cm-core/chain-form.ts) et éditeur des automatisations de l'app.
+// (CHAIN_FORM_TEXTS de shared/cm-core/apps/chain/rules/chain-form.ts) et éditeur des automatisations de l'app.
 const EN: Record<string, string> = {
   'Champ obligatoire.': 'Required field.',
   'À compléter avant d’activer.': 'Fill in before turning on.',

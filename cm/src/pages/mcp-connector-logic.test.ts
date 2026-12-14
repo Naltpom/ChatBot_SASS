@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LEVEL_TEXT, OTHER_ASSISTANTS } from '../core/mcp-access.ts'
-import { MCP_TOOLS_TEXTS } from '../core/mcp-tools.ts'
+import { LEVEL_TEXT, OTHER_ASSISTANTS } from '../core/socle/mcp-access.ts'
+import { MCP_TOOLS_TEXTS } from '../core/apps/accueil/landing/mcp-tools.ts'
 import { CONNECTOR_URL, assistantGuides, pageTexts } from './mcp-connector-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.

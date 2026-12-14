@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { getRun } from '../../api/chain'
-import type { Catalog } from '../../core/chain.ts'
+import type { Catalog } from '../../core/apps/chain/rules/chain.ts'
 import { Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { useLoad } from '../../session'

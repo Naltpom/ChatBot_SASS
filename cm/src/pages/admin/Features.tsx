@@ -1,15 +1,15 @@
 // Administration → Fonctionnalités par plateforme (/admin/fonctionnalites, user story 51) : le tableau complet avec le
 // code couleur interne de docs/PLATEFORMES.md, par case : notes (durées, limites), détail technique, ticket, et ce
 // que voit un client dans chaque vue de la page publique /fonctionnalites. Puis les fonctions hors plateforme et les
-// dates de revue (TikTok, Google, Meta). Aucune donnée de l'API : tout vient de core/features.ts, la même
-// source que la page publique (modifier shared/cm-core/features.ts, puis `node shared/sync.mjs`).
+// dates de revue (TikTok, Google, Meta). Aucune donnée de l'API : tout vient de core/apps/accueil/landing/features.ts, la même
+// source que la page publique (modifier shared/cm-core/apps/accueil/landing/features.ts, puis `node shared/sync.mjs`).
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL } from '../../api.ts'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import {
   ACCES_META, AFFICHAGE_LABEL, ATTENTE_LABEL, AUDIT_TIKTOK, CASES, ETATS, ETAT_INFO, FONCTIONS, INFO_PLATEFORMES, PLATEFORMES,
   RELEVE, REVUES, TRANSVERSES, VUES, affichage, type Affichage, type Vue, type VueClient,
-} from '../../core/features.ts'
+} from '../../core/apps/accueil/landing/features.ts'
 import { t } from '../../i18n/index.ts'
 import { AdminHead, Pill, type Tone } from './shared'
 
@@ -39,7 +39,7 @@ export default function AdminFeatures() {
       <AdminHead title={t('Fonctionnalités par plateforme')} action={
         <Link to="/fonctionnalites" className="btn btn-sm" target="_blank" rel="noopener">{t('Voir la page publique')}</Link>
       }>
-        {t('Ce que cm sait publier, plateforme par plateforme, avec le code couleur interne. Même source que la page publique : shared/cm-core/features.ts (relevé du {date}, d’après docs/PLATEFORMES.md).', { date: RELEVE.split('-').reverse().join('/') })}
+        {t('Ce que cm sait publier, plateforme par plateforme, avec le code couleur interne. Même source que la page publique : shared/cm-core/apps/accueil/landing/features.ts (relevé du {date}, d’après docs/PLATEFORMES.md).', { date: RELEVE.split('-').reverse().join('/') })}
       </AdminHead>
 
       <div className="row" style={{ gap: 8 }}>

@@ -1,6 +1,6 @@
 // Réglages → « Outils du serveur » : outils présents (ffmpeg, yt-dlp, Whisper…) et disque.
-import { TOOL_LABEL } from '../../../core/clip-jobs.ts'
-import type { Status } from '../../../core/clip.ts'
+import { TOOL_LABEL } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import type { Status } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'

@@ -52,16 +52,17 @@ Arborescence cible : seules les étapes « fait » du §7 existent. Avant, le co
 ```
 shared/
   cm-core/                      source unique, pur TypeScript : ni React, ni fetch, ni window, ni API native
-    socle/                      types.ts api-paths.ts platforms.ts accounts.ts spaces.ts groups.ts stats.ts (+ *.test.ts)
+    socle/                      types*.ts api-paths.ts platforms.ts accounts.ts spaces.ts groups.ts stats.ts apps.ts…
+                                (+ *.test.ts) : ce que plusieurs apps ou les types de l'API lisent
       i18n.en.ts                textes communs au site et à l'app
     apps/
-      content/app.ts            identité : { id, label, kind: 'app', maison: 'cm', feature, access }
-      content/planning/         planning-actions.ts planning-card-scope.test.ts i18n.en.ts
+      content/app.ts            identité de l'app (AppDef), lue par socle/apps.ts
+      content/planning/         planning-nav.ts planning-card-scope.test.ts i18n.en.ts
+      content/composer/         post-kinds*.ts post-preview… (+ tests)
       community/app.ts
-      community/flags/          flags.ts (+ test)
-      community/references/     references.ts (+ test)
-      clip/app.ts
-      chain/app.ts
+      clip/app.ts clip/jobs/ clip/editor/
+      chain/app.ts chain/rules/
+      espace/ admin/ accueil/   logique propre à une zone (réglages, fiche d'une personne, pages publiques)
   sync.mjs                      copie récursive shared/cm-core/** → cm/src/core/** et mobile/src/core/** ; --check
   tools/
     check-arch.mjs              règles d'import, routes minces, préfixes de PR, commentaires des lignes ajoutées
@@ -417,10 +418,10 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 2 — shared/cm-core rangé, sync récursif
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `shared/sync.mjs`, `shared/cm-core/**` (`git mv` vers `socle/` et `apps/<app>/`), copies `cm/src/core/**`
   et `mobile/src/core/**`, imports qui lisent `core/`, `mobile/tsconfig.json` (alias `@/*` retiré).
-- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/apps.ts`, règles du lanceur dans `socle/`.
+- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/socle/apps.ts`, règles du lanceur dans `socle/`.
 - Vérification : `--check` signale aussi les sous-dossiers en trop ; tests cm et mobile au même nombre (+ nouveaux) ; tsc.
 - Fin : aucun fichier `.ts` à la racine de `shared/cm-core/`.
 
@@ -478,8 +479,8 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Statut : en cours (`claude/eloquent-tesla-573wkq`)
 - Livrée avant les étapes 2 à 7, donc aux emplacements actuels ; les étapes 2, 4, 6 et 7 déplacent ces fichiers.
 - Fichiers :
-  - shared : `shared/cm-core/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
-    chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
+  - shared : `shared/cm-core/socle/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
+    chemin `profileAppsPath()` dans `shared/cm-core/socle/api-paths.ts`, copies générées ;
   - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
     `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
     migration `2026_12_07_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;

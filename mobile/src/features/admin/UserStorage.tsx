@@ -7,8 +7,8 @@ import { deleteStorageQuota, getStorageOverview, getStorageQuotas, setStorageQuo
 import { t } from '../../lib/i18n'
 import { Button, Card, Field, Label, Msg, Skeleton, Txt } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
-import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/storage.ts'
-import type { AdminStorageQuota } from '../../core/types.ts'
+import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/socle/storage.ts'
+import type { AdminStorageQuota } from '../../core/socle/types.ts'
 import { Bar, StorageCurve, confirmStorageQuota, quotaSize, size, useStorageSeries, useToneColor } from './ui'
 import { adminCall, adminError } from './stepup'
 

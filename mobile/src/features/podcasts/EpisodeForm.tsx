@@ -1,7 +1,7 @@
 // Champs modifiables d'un épisode : titre, description, numéros et type. Le son vient de la publication et ne change
 // pas ici.
 import { View } from 'react-native'
-import { EPISODE_TYPE_LABEL, EPISODE_TYPES } from '../../core/podcast.ts'
+import { EPISODE_TYPE_LABEL, EPISODE_TYPES } from '../../core/apps/content/composer/podcast.ts'
 import type { EpisodeEdit } from './logic.ts'
 import { t } from '../../lib/i18n'
 import { Chip, Field, Row, Txt } from '../../ui/kit'

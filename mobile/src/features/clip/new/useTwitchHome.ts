@@ -3,8 +3,8 @@
 // fixe du bas.
 import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { pickTwitchAccount, toggleClip, type TwitchClip } from '../../../core/clip-twitch.ts'
-import type { TwitchAccount, TwitchAccounts } from '../../../core/twitch.ts'
+import { pickTwitchAccount, toggleClip, type TwitchClip } from '../../../core/apps/clip/jobs/clip-twitch.ts'
+import type { TwitchAccount, TwitchAccounts } from '../../../core/socle/twitch.ts'
 import { getTwitchAccounts } from '../../../lib/api-twitch'
 import { twitchErrorText } from './twitch-text'
 

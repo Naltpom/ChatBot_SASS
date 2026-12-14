@@ -1,8 +1,8 @@
-// Unique bouton Télécharger de la fiche Publication : lance tous les fichiers du média (plan de core/post-preview.ts)
+// Unique bouton Télécharger de la fiche Publication : lance tous les fichiers du média (plan de core/socle/post-preview.ts)
 // et dit dans la page où il en est, sans boîte ni notification.
 import { useEffect, useState } from 'react'
 import { ApiError, fetchFile, postDownloadLink, postItemPath, postMediaPath, postThumbnailPath, type Post } from '../api'
-import { downloadLabel, downloadPlan, downloadStatus, type DownloadFile } from '../core/post-preview.ts'
+import { downloadLabel, downloadPlan, downloadStatus, type DownloadFile } from '../core/socle/post-preview.ts'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
 import { dispositionName, downloadMethod, fallbackFile, runDownloads, savedName, signedLinkOf } from './post-download.ts'

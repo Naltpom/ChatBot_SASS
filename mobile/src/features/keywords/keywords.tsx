@@ -11,7 +11,7 @@ import {
 import {
   keywordErrorText, keywordMembers, keywordProblemText, keywordRuleProblem, keywordTextNeeds, keywordTriggers, ruleTriggers,
   selectionPlatforms, type KeywordTargets, type KeywordTrigger,
-} from '../../core/keyword-targets.ts'
+} from '../../core/socle/keyword-targets.ts'
 import { fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useChangedOrMount } from '../../lib/hooks'

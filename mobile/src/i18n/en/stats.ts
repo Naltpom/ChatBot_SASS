@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : écran Stats aligné sur le site (évolution sur la
-// période d'avant, « À retenir » et tableau par groupe, règles communes de core/stats.ts), chiffres d'un podcast
+// période d'avant, « À retenir » et tableau par groupe, règles communes de core/socle/stats.ts), chiffres d'un podcast
 // (écoutes, épisodes).
 const EN: Record<string, string> = {
   '{p} vs période d’avant': '{p} vs previous period',

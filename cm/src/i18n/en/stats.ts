@@ -44,7 +44,7 @@ const EN: Record<string, string> = {
   'D’où viennent ces chiffres ?': 'Where do these figures come from?',
   'Vues : vues faites chaque jour, toutes vidéos confondues ; engagement et publications : vidéos publiées sur la période.': 'Views: views made each day, across all videos; engagement and posts: videos published during the period.',
 
-  // ---- Résumé et alertes (communs avec l'app : core/stats.ts)
+  // ---- Résumé et alertes (communs avec l'app : core/socle/stats.ts)
   'Cette année': 'This year',
   'Ces {n} derniers jours': 'Last {n} days',
   '{head} : aucune vidéo publiée pour l’instant.': '{head}: no videos posted yet.',

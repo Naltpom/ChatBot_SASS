@@ -1,9 +1,9 @@
 // Bande des clips du studio : ‹ Clip i / n ›, avancement, « Programmer », état de l'enregistrement et une puce par clip.
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { fmtTime, type Clip } from '../../../core/clip.ts'
-import { CLIP_STATE, LOCKED } from '../../../core/clip-editor.ts'
-import { finalDuration } from '../../../core/clip-derush.ts'
-import { PUBLICATION_MARK } from '../../../core/clip-jobs.ts'
+import { fmtTime, type Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { CLIP_STATE, LOCKED } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { finalDuration } from '../../../core/apps/clip/editor/clip-derush.ts'
+import { PUBLICATION_MARK } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Icon, IconButton, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

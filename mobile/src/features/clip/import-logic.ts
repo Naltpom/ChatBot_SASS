@@ -1,7 +1,7 @@
 // Import d'une vidéo du téléphone vers Clip Maker par morceaux (POST /uploads → PUT /uploads/{uid}?offset= ; reprise
 // par GET /uploads/{uid}). Décide, après chaque réponse, du prochain pas : envoyer un morceau, attendre le serveur,
 // relire l'octet reçu, finir ou abandonner. Pur (testé avec Node).
-import { IMPORT_MAX_FAILS, importRetryDelay } from '../../core/clip.ts'
+import { IMPORT_MAX_FAILS, importRetryDelay } from '../../core/apps/clip/jobs/clip.ts'
 
 export interface ImportState {
   size: number

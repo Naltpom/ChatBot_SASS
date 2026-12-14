@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, type YouTubeTargetInput } from '../core/youtube-target.ts'
+import { youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, type YouTubeTargetInput } from '../core/apps/content/composer/youtube-target.ts'
 import { problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options.ts'
 
 const target = (patch: Partial<YouTubeTargetInput> = {}): YouTubeTargetInput => ({

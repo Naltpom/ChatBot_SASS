@@ -9,7 +9,7 @@ import { Card, Msg, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
 import { Pill } from '../admin/ui'
 import type { Tone } from '../admin/logic'
-import { failureReason, runStatusLabel, type Catalog, type Run, type RunStatus, type Step } from '../../core/chain.ts'
+import { failureReason, runStatusLabel, type Catalog, type Run, type RunStatus, type Step } from '../../core/apps/chain/rules/chain.ts'
 
 const TONE: Record<RunStatus | Step['status'], Tone> = {
   running: 'info', waiting: 'warn', succeeded: 'ok', ok: 'ok', failed: 'danger', skipped: 'muted', cancelled: 'muted',

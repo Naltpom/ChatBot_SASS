@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
-import { cookieLines } from '../core/clip-jobs.ts'
+import { cookieLines } from '../core/apps/clip/jobs/clip-jobs.ts'
 import * as api from './api'
 import { SaveNote, SettingsCard, type Notice, type SectionProps } from './home-parts'
 

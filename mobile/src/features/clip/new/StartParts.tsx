@@ -2,9 +2,9 @@
 // la sélection, fichier de la vidéo déjà téléchargée) et bas de feuille (avancement de l'import, ce qui empêche de
 // lancer, bouton).
 import { View } from 'react-native'
-import { fmtSize, fmtTime } from '../../../core/clip.ts'
-import { modelShort } from '../../../core/clip-home.ts'
-import type { TwitchLaunch } from '../../../core/clip-twitch.ts'
+import { fmtSize, fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
+import { modelShort } from '../../../core/apps/clip/jobs/clip-home.ts'
+import type { TwitchLaunch } from '../../../core/apps/clip/jobs/clip-twitch.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

@@ -12,7 +12,7 @@ import { CellDivider, List } from '../../ui/list'
 import { t } from '../../lib/i18n'
 import { radius, space, useTheme } from '../../ui/theme'
 import { apiUrl, useAuthHeaders } from './media'
-import { driveVisible } from '../../core/storage.ts'
+import { driveVisible } from '../../core/socle/storage.ts'
 
 export function LibrarySheet({ visible: asked, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (a: Asset) => void }) {
   const { c } = useTheme()

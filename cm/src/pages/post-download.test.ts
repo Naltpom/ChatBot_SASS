@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { DownloadFile } from '../core/post-preview.ts'
+import type { DownloadFile } from '../core/socle/post-preview.ts'
 import { dispositionName, downloadMethod, fallbackFile, runDownloads, savedName, signedLinkOf } from './post-download.ts'
 
 const video: DownloadFile = { what: 'media', name: 'cm-7.mp4', mime: 'video/mp4' }

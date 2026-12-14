@@ -14,7 +14,7 @@ import {
   PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordPreview, type KeywordRule, type KeywordRuleIn,
   type KeywordSend, type RefKey, type RefKind,
 } from '../api'
-import type { Platform } from '../core/types.ts'
+import type { Platform } from '../core/socle/types.ts'
 import { getFlags, type Flag } from '../api/flags'
 import { byVideo, CommentCard } from './CommentCard'
 import { flagLabel, useFlagsOn } from './Flags'
@@ -23,13 +23,13 @@ import { LiveCount } from './list'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
-import { accountKey, drawerChoices } from '../core/accounts.ts'
+import { accountKey, drawerChoices } from '../core/socle/accounts.ts'
 import {
   effectiveTriggers, keywordAccounts, keywordCapableAccounts, keywordErrorText, keywordGroups, keywordMembers, keywordProblemText,
   keywordRuleProblem, keywordTextNeeds, keywordTriggers, platformTriggers, ruleTriggers, selectionPlatforms,
   type KeywordTargets, type KeywordTrigger,
-} from '../core/keyword-targets.ts'
-import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/references.ts'
+} from '../core/socle/keyword-targets.ts'
+import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/socle/references.ts'
 import { fmtDateTime } from '../format'
 import { t } from '../i18n'
 

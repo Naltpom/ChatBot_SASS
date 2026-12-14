@@ -11,7 +11,7 @@ import {
 } from '../../api/admin'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
-import { dayKey } from '../../core/dates.ts'
+import { dayKey } from '../../core/socle/dates.ts'
 import { locale, t } from '../../i18n'
 import privacy from '../../legal/privacy.md?raw'
 import terms from '../../legal/terms.md?raw'

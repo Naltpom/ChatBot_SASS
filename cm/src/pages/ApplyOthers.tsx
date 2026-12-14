@@ -2,7 +2,7 @@
 // plateformes du post, cochées sauf celles qui ne se modifient plus. Logique : core/apply-others.ts.
 import { useMemo, useState } from 'react'
 import { patchTarget, type Target } from '../api'
-import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../core/apply-others.ts'
+import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../core/apps/content/composer/apply-others.ts'
 import { Check } from '../composer/parts'
 import { t } from '../i18n'
 

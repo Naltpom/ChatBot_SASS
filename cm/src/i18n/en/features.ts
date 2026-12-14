@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Page publique « Fonctionnalités » (pages/Features.tsx), page d'administration « Fonctionnalités par
-// plateforme » (pages/admin/Features.tsx) et textes de core/features.ts (contrôlés par
+// plateforme » (pages/admin/Features.tsx) et textes de core/apps/accueil/landing/features.ts (contrôlés par
 // features-i18n.test.ts, puisqu'ils passent à t() par variable).
 const EN: Record<string, string> = {
   // --- Page publique
@@ -18,8 +18,8 @@ const EN: Record<string, string> = {
   // --- Administration
   'Fonctionnalités par plateforme': "Features by platform",
   'Voir la page publique': "See the public page",
-  'Ce que cm sait publier, plateforme par plateforme, avec le code couleur interne. Même source que la page publique : shared/cm-core/features.ts (relevé du {date}, d’après docs/PLATEFORMES.md).':
-    "What cm can post, platform by platform, with the internal colour code. Same source as the public page: shared/cm-core/features.ts (checked on {date}, from docs/PLATEFORMES.md).",
+  'Ce que cm sait publier, plateforme par plateforme, avec le code couleur interne. Même source que la page publique : shared/cm-core/apps/accueil/landing/features.ts (relevé du {date}, d’après docs/PLATEFORMES.md).':
+    "What cm can post, platform by platform, with the internal colour code. Same source as the public page: shared/cm-core/apps/accueil/landing/features.ts (checked on {date}, from docs/PLATEFORMES.md).",
   'Meta : accès avancé': "Meta: advanced access",
   'Meta : accès Standard (clients bloqués)': "Meta: Standard access (customers blocked)",
   'TikTok : audit accepté': "TikTok: audit accepted",
@@ -44,7 +44,7 @@ const EN: Record<string, string> = {
   'TikTok : audit en revue': "TikTok: audit under review",
   'Aucune validation en attente': "No review pending",
 
-  // --- core/features.ts : fonctions
+  // --- core/apps/accueil/landing/features.ts : fonctions
   'Vidéo verticale': "Vertical video",
   'Vidéo horizontale': "Horizontal video",
   'Image seule': "Single image",
@@ -61,7 +61,7 @@ const EN: Record<string, string> = {
   'Réponse automatique par mot-clé': "Automatic keyword reply",
   'Veille (comptes similaires)': "Monitoring (similar accounts)",
 
-  // --- core/features.ts : notes des cases
+  // --- core/apps/accueil/landing/features.ts : notes des cases
   '3 s → plafond du compte (souvent 3 min, 10 min au plus)': "3 s → account cap (often 3 min, 10 min at most)",
   'Public bloqué par l’audit Direct Post': "Public posting blocked by the Direct Post audit",
   'En brouillon ou en privé jusqu’à l’audit TikTok': "As a draft or private until the TikTok audit",
@@ -129,7 +129,7 @@ const EN: Record<string, string> = {
     "Business Discovery: instagram_manage_insights + pages_read_engagement (Facebook Login route)",
   'threads_keyword_search, threads_profile_discovery': "threads_keyword_search, threads_profile_discovery",
 
-  // --- core/features.ts : plateformes
+  // --- core/apps/accueil/landing/features.ts : plateformes
   'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.':
     "Your videos go out, but as drafts (to finish in the TikTok app) or private until TikTok's audit is passed. TikTok has announced an answer between 15 and 29 December 2026.",
   'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.': "Direct public posting, at the chosen time, once TikTok's audit is passed.",
@@ -152,7 +152,7 @@ const EN: Record<string, string> = {
   'Bientôt : la validation de Meta est en cours. D’ici là, un client ne peut pas encore connecter sa Page Facebook.': "Soon: Meta's review is in progress. Until then, a customer cannot connect their Facebook Page yet.",
   '30 Reels / 24 h par Page': "30 Reels / 24 h per Page",
 
-  // --- core/features.ts : fonctions hors plateforme
+  // --- core/apps/accueil/landing/features.ts : fonctions hors plateforme
   'Plusieurs comptes par réseau, une vidéo envoyée une fois': "Several accounts per network, a video uploaded once",
   'Planning de la semaine, avec le statut de chaque publication': "Weekly schedule, with the status of each post",
   'Archivage automatique de chaque vidéo publiée dans votre Google Drive': "Automatic archiving of every posted video in your Google Drive",
@@ -164,7 +164,7 @@ const EN: Record<string, string> = {
   'Assistant IA relié à vos comptes (MCP)': "AI assistant connected to your accounts (MCP)",
   'Inclus pour les comptes de la bêta': "Included for beta accounts",
 
-  // --- core/features.ts : code couleur, accès, attentes
+  // --- core/apps/accueil/landing/features.ts : code couleur, accès, attentes
   'Droits obtenus': "Rights granted",
   'cm le fait': "cm does it",
   'cm ne le fait pas encore': "cm does not do it yet",
@@ -184,7 +184,7 @@ const EN: Record<string, string> = {
   'Impossible par l’API': "Not possible with the API",
   'N’existe pas sur ce réseau': "Does not exist on this network",
 
-  // --- core/features.ts : dates de revue
+  // --- core/apps/accueil/landing/features.ts : dates de revue
   'user.info.basic, video.upload, video.publish': "user.info.basic, video.upload, video.publish",
   'Live depuis le 16/11/2026': "Live since 16/11/2026",
   'console + mail du 16/11': "console + email of 16/11",
@@ -208,7 +208,7 @@ const EN: Record<string, string> = {
   'App Review (23 permissions)': "App Review (23 permissions)",
   'Brouillon, non soumis': "Draft, not submitted",
 
-  // --- core/features.ts : comparatif
+  // --- core/apps/accueil/landing/features.ts : comparatif
   'Archivage automatique de chaque vidéo publiée dans Google Drive, pour les comptes qui en ont déjà relié un': "Automatic archiving of every posted video in Google Drive, for accounts that have already linked one",
   'Prouvé chez 1 seul des 11 outils relevés : Repurpose.io. Chez Metricool, Buffer, Publer et Vista Social, Google Drive est cité pour importer des fichiers.':
     "Proven at only 1 of the 11 tools checked: Repurpose.io. At Metricool, Buffer, Publer and Vista Social, Google Drive is mentioned for importing files.",

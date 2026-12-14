@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import type {
   AutoSchedule, Candidate, Clip, CostSummary, FramePlan, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost,
   Word,
-} from '../../core/clip.ts'
-import type { AutoPrefs } from '../../core/clip-jobs.ts'
+} from '../../core/apps/clip/jobs/clip.ts'
+import type { AutoPrefs } from '../../core/apps/clip/jobs/clip-jobs.ts'
 import type { Account } from '../../lib/api'
 import type { CreatorResult } from './parts/parts-logic'
 

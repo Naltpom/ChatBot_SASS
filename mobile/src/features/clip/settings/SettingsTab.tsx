@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, alertsTitle, sectionState, settingsAlerts, type SettingsAlert, type SettingsFacts, type SettingsSection,
-} from '../../../core/clip-settings.ts'
+} from '../../../core/apps/clip/jobs/clip-settings.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Label, Msg, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

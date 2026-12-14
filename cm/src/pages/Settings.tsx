@@ -18,9 +18,9 @@ import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
 import { MCP_STATUS_FAILED, mcpStatusOf, summaryLine, type McpStatus } from './settings/ai-connections-logic'
 import { aiInSummary, aiPageGate, isAiSettingsPage, siteAiTabs } from './settings/ai-settings-logic'
-import type { AiSettingsTab } from '../core/ai-settings.ts'
-import { myDrawer } from '../core/spaces.ts'
-import { APPS, showLauncher, type AppsPrefs } from '../core/apps.ts'
+import type { AiSettingsTab } from '../core/apps/espace/settings/ai-settings.ts'
+import { myDrawer } from '../core/socle/spaces.ts'
+import { APPS, showLauncher, type AppsPrefs } from '../core/socle/apps.ts'
 import { useAppsPrefs } from '../components/Launcher'
 
 // Ligne d'état des Préférences : chaque valeur dit ce qu'elle règle (« Langue automatique · Thème automatique ·

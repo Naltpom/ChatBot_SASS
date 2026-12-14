@@ -4,8 +4,8 @@ import {
   autoAccountState, autoProblemsAt, clampPerDay, durationChoice, durationOf, heatBands, heatDuration, heatPeaks, kTokens, sliderFraction, sliderValue,
   snapValue, tiktokCreators,
 } from './parts-logic.ts'
-import type { Source } from '../../../core/clip.ts'
-import { AUTO_PROBLEM, SERIES_PROBLEM } from '../../../core/clip-jobs.ts'
+import type { Source } from '../../../core/apps/clip/jobs/clip.ts'
+import { AUTO_PROBLEM, SERIES_PROBLEM } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 
 const src = (o: Partial<Source>): Source => ({ kind: 'url', ...o })
 

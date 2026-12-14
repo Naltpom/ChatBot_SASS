@@ -3,7 +3,7 @@
 // de l'exception d'un compte, outils de la liste des comptes selon leur nombre (règle commune du produit :
 // ≤ 5 la liste seule, ≥ 6 pastilles de filtre, ≥ 15 recherche, ≥ 50 sections par groupe), et ?account=.
 import type { AccountMode, NotifAccount, NotifType } from '../../lib/api-notifications'
-import { ACCOUNT_KEY_RE } from '../../core/platforms.ts'
+import { ACCOUNT_KEY_RE } from '../../core/socle/platforms.ts'
 
 export const CHIPS_AT = 6
 export const SEARCH_AT = 15

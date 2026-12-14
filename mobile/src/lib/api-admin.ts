@@ -1,14 +1,14 @@
 // Ce que l'administration de la plateforme publie pour tout le monde, côté app : « Quoi de neuf » (nouveautés de
 // l'app) et les nouvelles versions des textes légaux à accepter. Contrats : api/src/routers/cm_admin_public.py.
 import { call } from './http'
-import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
-import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
-import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type FeatureChannel, type McpFeatureState, type McpGlobal } from '../core/mcp-access.ts'
-import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/types-admin.ts'
+import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../core/socle/types.ts'
+import { adminUserPlatformsPath, type AdminNetwork } from '../core/socle/network-admin.ts'
+import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type FeatureChannel, type McpFeatureState, type McpGlobal } from '../core/socle/mcp-access.ts'
+import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/socle/types-admin.ts'
 export type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort }
-import type { Level } from '../core/types-notifications.ts'
-import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, FeatureSource, FeatureState, LegalVersionRow, PendingLegal, ProfileApp, QuotaAccount, QuotaPlatform, StoryEvent, StoryMedia } from '../core/types-admin.ts'
-import type { AdminLegal, AdminProfile, UserStoryDetail } from '../core/types-admin.ts'
+import type { Level } from '../core/socle/types-notifications.ts'
+import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, FeatureSource, FeatureState, LegalVersionRow, PendingLegal, ProfileApp, QuotaAccount, QuotaPlatform, StoryEvent, StoryMedia } from '../core/socle/types-admin.ts'
+import type { AdminLegal, AdminProfile, UserStoryDetail } from '../core/socle/types-admin.ts'
 export type { AdminLegal, AdminProfile, UserStoryDetail }
 export type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, FeatureSource, FeatureState, LegalVersionRow, PendingLegal, ProfileApp, QuotaAccount, QuotaPlatform, StoryEvent, StoryMedia }
 export type { Level }

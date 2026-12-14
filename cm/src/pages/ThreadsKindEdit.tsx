@@ -2,7 +2,7 @@
 // choix, le texte long ou les suites, revérifiés par l'API (PATCH /targets/{id}).
 import { useState } from 'react'
 import type { CalendarItem, Target } from '../api'
-import { threadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
+import { threadsKindLimits, type ThreadsTextKind } from '../core/apps/content/composer/threads-kinds'
 import { Msg } from '../components/ui'
 import { num, toLocalInput } from '../format'
 import { t } from '../i18n'

@@ -1,7 +1,7 @@
 // Section Dérush de l'onglet Moment, sans interface : coupes à refaire, choix du rythme, place des coupes sur la frise du
 // moment et coupe sous le doigt.
-import type { Clip, Cut, DerushRhythm } from '../../../core/clip.ts'
-import { DERUSH_CHOICES, RHYTHM_LABEL, isDerushOn } from '../../../core/clip-derush.ts'
+import type { Clip, Cut, DerushRhythm } from '../../../core/apps/clip/jobs/clip.ts'
+import { DERUSH_CHOICES, RHYTHM_LABEL, isDerushOn } from '../../../core/apps/clip/editor/clip-derush.ts'
 
 /** Ce qui fait changer les coupes : bornes et réglages. */
 export const derushKey = (c: Pick<Clip, 'start' | 'end' | 'derush'>): string => JSON.stringify([c.start, c.end, c.derush ?? null])

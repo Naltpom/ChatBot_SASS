@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { KEYWORD_TEXTS } from '../../core/keyword-targets.ts'
+import { KEYWORD_TEXTS } from '../../core/socle/keyword-targets.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../../i18n/en/', import.meta.url).pathname

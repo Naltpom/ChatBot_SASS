@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { patchTarget, type Target } from '../../lib/api'
 import { t } from '../../lib/i18n'
-import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../../core/apply-others.ts'
+import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../../core/apps/content/composer/apply-others.ts'
 import { space } from '../../ui/theme'
 import { Check } from './ui'
 

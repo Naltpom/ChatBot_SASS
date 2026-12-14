@@ -1,14 +1,14 @@
-// La page de l'aperçu (page.ts) réécrit à la main le calcul du plan d'image de core/clip-compose.ts et les plages coupées
-// par le dérush de core/clip-derush.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin
+// La page de l'aperçu (page.ts) réécrit à la main le calcul du plan d'image de core/apps/clip/editor/clip-compose.ts et les plages coupées
+// par le dérush de core/apps/clip/editor/clip-derush.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin
 // sont comparés à `screenFrame` (0,5 px près), ses plages coupées et ses sauts à `activeSpans` et `skipTarget`. Le plan
 // de cadrage rendu : page-plan.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import type { Clip, Cut, Derush } from '../../../core/clip.ts'
-import { FRAME_CASES } from '../../../core/clip-compose.cases.ts'
-import { screenFrame, type Frame } from '../../../core/clip-compose.ts'
-import { activeSpans, changeSetting, derushPreset, skipTarget } from '../../../core/clip-derush.ts'
+import type { Clip, Cut, Derush } from '../../../core/apps/clip/jobs/clip.ts'
+import { FRAME_CASES } from '../../../core/apps/clip/editor/clip-compose.cases.ts'
+import { screenFrame, type Frame } from '../../../core/apps/clip/editor/clip-compose.ts'
+import { activeSpans, changeSetting, derushPreset, skipTarget } from '../../../core/apps/clip/editor/clip-derush.ts'
 import { H, PX, W, base, compose, diff, drawnGaps, layer, pageOpener, type Call } from './page-harness.ts'
 
 const openPage = pageOpener(vm.runInNewContext)

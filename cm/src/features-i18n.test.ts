@@ -1,10 +1,10 @@
-// Traductions des textes de core/features.ts (pages /fonctionnalites et /admin/fonctionnalites). Ces textes sont
+// Traductions des textes de core/apps/accueil/landing/features.ts (pages /fonctionnalites et /admin/fonctionnalites). Ces textes sont
 // passés à t() par variable : `npm run i18n:check` ne les voit pas, ce test les vérifie dans les dictionnaires anglais.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { textes } from './core/features.ts'
+import { textes } from './core/apps/accueil/landing/features.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname

@@ -2,7 +2,7 @@
 // et cm/src/home-nav.ts).
 import {
   APPS, homeApp, launcherCurrentApp, launcherHas, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs,
-} from '../core/apps.ts'
+} from '../core/socle/apps.ts'
 
 /** Ce qui attend, par ligne de la feuille « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
 export interface Waiting { invitations: number; reconnect: number; news: number }
@@ -29,7 +29,7 @@ export interface MeItem { to: string; label: string; icon: MeIcon; wait?: MeWait
 
 /** Feuille « Moi » : pages hors des barres d'app, mêmes libellés que le site. La Bibliothèque n'est dans aucune
  *  barre, même sans Assistant : elle est ici dès que Content est disponible et que le tiroir a un Google Drive
- *  (`drive` : core/storage.ts, driveVisible). */
+ *  (`drive` : core/socle/storage.ts, driveVisible). */
 export const meItems = (content: boolean, whatsNew: boolean, drive = true): MeItem[] => [
   { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },

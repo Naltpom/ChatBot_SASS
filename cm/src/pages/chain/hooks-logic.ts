@@ -1,11 +1,11 @@
 // Webhook d'une automatisation (/chain/:id) et secrets du tiroir (/chain) : lignes du journal des appels, jeton et
 // secret montrés une seule fois, adresses à coller, liste des secrets. Types et chemins : ../../core/chain-hooks.ts.
-import type { CardTone, Definition, Rule } from '../../core/chain.ts'
+import type { CardTone, Definition, Rule } from '../../core/apps/chain/rules/chain.ts'
 import {
   HOOK_BODY_MAX, HOOK_CALLS_PAGE, HOOK_TRIGGER, hookPublicPath, tokenUrl,
   type ChainSecret, type Hook, type HookCall, type HookMode, type HookSecrets,
-} from '../../core/chain-hooks.ts'
-import type { Translate } from '../../core/planning-actions.ts'
+} from '../../core/apps/chain/rules/chain-hooks.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
 import type { FormatDate } from './journal-logic.ts'
 
 export type FormatNumber = (n: number) => string

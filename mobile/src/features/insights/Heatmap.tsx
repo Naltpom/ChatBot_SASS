@@ -6,7 +6,7 @@ import { short } from '../../lib/format'
 import { Txt } from '../../ui/kit'
 import { useTheme } from '../../ui/theme'
 import { DOW, DOW_LONG, heatmap, SLOTS } from './logic'
-import type { SlotGrid } from '../../core/stats.ts'
+import type { SlotGrid } from '../../core/socle/stats.ts'
 import { t } from '../../lib/i18n'
 
 /** `grid` : carte déjà calculée par l'écran (elle sert aussi à « À retenir ») ; sinon calculée ici. */

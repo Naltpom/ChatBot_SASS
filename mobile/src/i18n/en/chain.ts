@@ -1,4 +1,4 @@
-// Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker, textes de shared/cm-core/chain.ts
+// Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker, textes de shared/cm-core/apps/chain/rules/chain.ts
 // (CHAIN_TEXTS), erreurs des variables du webhook de chain-form.ts (CHAIN_FORM_TEXTS ; le reste est dans
 // chain-form.ts) et écrans de l'app ; ceux déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {

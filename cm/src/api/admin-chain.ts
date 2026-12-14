@@ -3,7 +3,7 @@
 // l'exception d'une personne passent par les routes des fonctionnalités (`setFeatureDefault`, `setUserFeature` de
 // ./admin.ts), avec la clé `brick.<clé>`.
 import { call } from '../api'
-import type { BrickEffect, BrickKind } from '../core/chain.ts'
+import type { BrickEffect, BrickKind } from '../core/apps/chain/rules/chain.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })

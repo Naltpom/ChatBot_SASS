@@ -1,4 +1,4 @@
-"""Liste des outils de la page publique /connecteur-mcp (shared/cm-core/mcp-tools.ts) comparée au registre réel du MCP
+"""Liste des outils de la page publique /connecteur-mcp (shared/cm-core/apps/accueil/landing/mcp-tools.ts) comparée au registre réel du MCP
 utilisateur (`TOOLS` de src.services.cm_user_mcp) : même noms, même app, même niveau. Un outil ajouté au registre sans
 sa ligne dans l'instantané fait échouer ce test. Sans base de données."""
 import json
@@ -7,12 +7,12 @@ from pathlib import Path
 from src.services import cm_user_mcp
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOT_TS = ROOT / "shared/cm-core/mcp-tools.ts"
+SNAPSHOT_TS = ROOT / "shared/cm-core/apps/accueil/landing/mcp-tools.ts"
 START, END = "// MCP_TOOLS:debut", "// MCP_TOOLS:fin"
 
 
 def _snapshot() -> list[dict]:
-    """Bloc JSON MCP_TOOLS de shared/cm-core/mcp-tools.ts (une ligne par outil, entre les deux marqueurs)."""
+    """Bloc JSON MCP_TOOLS de shared/cm-core/apps/accueil/landing/mcp-tools.ts (une ligne par outil, entre les deux marqueurs)."""
     text = SNAPSHOT_TS.read_text()
     assert START in text and END in text, f"marqueurs {START} / {END} introuvables dans {SNAPSHOT_TS}"
     block = text.split(START, 1)[1].split(END, 1)[0]
@@ -27,7 +27,7 @@ def _line(name: str, app, level: str) -> str:
 def test_snapshot_lines_are_well_formed():
     rows = _snapshot()
     names = [r["name"] for r in rows]
-    assert len(names) == len(set(names)), "outil en double dans shared/cm-core/mcp-tools.ts"
+    assert len(names) == len(set(names)), "outil en double dans shared/cm-core/apps/accueil/landing/mcp-tools.ts"
     for r in rows:
         assert set(r) == {"name", "app", "level", "label"}, f"{r.get('name')} : champs attendus name, app, level, label"
         assert r["label"].strip(), f"{r['name']} : libellé vide"

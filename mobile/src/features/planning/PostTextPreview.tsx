@@ -2,7 +2,7 @@
 // 12 lignes), choix du sondage, texte long dépliable, suites du fil numérotées.
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { previewTexts, type PreviewLayout } from '../../core/post-preview.ts'
+import { previewTexts, type PreviewLayout } from '../../core/socle/post-preview.ts'
 import type { Post } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { PlatformLogo, Row, Txt } from '../../ui/kit'

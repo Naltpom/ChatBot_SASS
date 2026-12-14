@@ -7,12 +7,12 @@ import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
 import * as api from './api'
 import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from './api'
-import { fmtTime, fmtUsd } from '../core/clip.ts'
+import { fmtTime, fmtUsd } from '../core/apps/clip/jobs/clip.ts'
 import {
   AI_NOTE, BREATH_RANGE, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, SILENCE_RANGE, TOO_SHORT, changeSetting, cutGroups,
   derushBody, derushPreset, derushValues, dropCut, finalDuration, fmtSec, isDerushOn, offTopicProposals, setCutActive, tooShortAfterCuts,
   type DerushValues,
-} from '../core/clip-derush.ts'
+} from '../core/apps/clip/editor/clip-derush.ts'
 
 type Patch = Pick<Clip, 'derush' | 'cuts'>
 const SWITCHES = ['fillers', 'false_starts', 'off_topic', 'keep_reactions'] as const

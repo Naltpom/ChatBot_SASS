@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLATFORM_IDS } from '../core/platforms.ts'
-import { kindLabel } from '../core/post-kinds.ts'
+import { PLATFORM_IDS } from '../core/socle/platforms.ts'
+import { kindLabel } from '../core/apps/content/composer/post-kinds.ts'
 import {
   DEMO_KIND, DEMO_KINDS, DEMO_TITLE, WHEN, choiceNames, choosable, demoNets, doneText, finalStatuses, hintText,
   parseDemoChoice, programText, statusText, type Status,

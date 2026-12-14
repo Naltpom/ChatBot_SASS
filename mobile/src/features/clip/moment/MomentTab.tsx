@@ -1,9 +1,9 @@
 // Onglet Moment du studio : bornes et durée finale du clip, frise de toute la vidéo, détail autour du clip, raison du
 // choix, dérush.
 import { View } from 'react-native'
-import { durationHint } from '../../../core/clip-editor.ts'
-import { finalDuration } from '../../../core/clip-derush.ts'
-import { fmtTime } from '../../../core/clip.ts'
+import { durationHint } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { finalDuration } from '../../../core/apps/clip/editor/clip-derush.ts'
+import { fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Row, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'

@@ -8,8 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform as RNPlatform, Pressable, StyleSheet, View } from 'react-native'
 import {
   DEFAULT_SERIES_PREFS, notBefore, parseSeriesPrefs, scheduleHint, seriesProblems, toMin, type SeriesPrefs,
-} from '../../../core/clip-jobs.ts'
-import { coverage, dayKey, type Clip } from '../../../core/clip.ts'
+} from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { coverage, dayKey, type Clip } from '../../../core/apps/clip/jobs/clip.ts'
 import { creatorInfo, getAccounts, getPosts, PLATFORM_LABEL, type Account } from '../../../lib/api'
 import { fmtDuration, fmtSize } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'

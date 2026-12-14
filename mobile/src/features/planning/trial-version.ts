@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { getAsset, getPost } from '../../lib/api'
 import { useLoad } from '../../lib/session'
-import { showTrialCompare, shownVersion } from '../../core/trial-compare.ts'
+import { showTrialCompare, shownVersion } from '../../core/apps/content/composer/trial-compare.ts'
 import { loadedFor } from './sheet'
 import { getTrialStats } from './trials'
 

@@ -35,7 +35,7 @@ import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired,
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
 import { t } from '../../i18n/index.ts'
 import { platformDef, PLATFORM_IDS } from '../../platforms'
-import { isOAuth } from '../../core/platforms.ts'
+import { isOAuth } from '../../core/socle/platforms.ts'
 
 const DEFAULT_LEAD = 20
 const DEFAULT_MAX = 1024 * 1024 * 1024

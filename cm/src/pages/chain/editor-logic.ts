@@ -1,9 +1,9 @@
 // Éditeur d'une automatisation (/chain/new, /chain/:id/edit), propre au site : erreurs par champ, place d'une erreur de
 // l'API et saisies du navigateur. Brouillon, blocs et contrôle : ../../core/chain-editor.ts, communs avec l'app.
-import type { Catalog, Choice, Definition } from '../../core/chain.ts'
-import { blockPaths, fieldErrorText, type Field, type Path } from '../../core/chain-form.ts'
-import { apiPath, checkDraft, numberInput, pathKey } from '../../core/chain-editor.ts'
-import type { Translate } from '../../core/planning-actions.ts'
+import type { Catalog, Choice, Definition } from '../../core/apps/chain/rules/chain.ts'
+import { blockPaths, fieldErrorText, type Field, type Path } from '../../core/apps/chain/rules/chain-form.ts'
+import { apiPath, checkDraft, numberInput, pathKey } from '../../core/apps/chain/rules/chain-editor.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
 
 export const fieldKey = (path: Path, name: string): string => `${apiPath(path)}.params.${name}`
 

@@ -1,6 +1,6 @@
 // Règles d'affichage du MCP utilisateur dans l'administration de l'app (sans React, testées : mcp-logic.test.ts).
 // Décision du canal mcp et textes de source : core/mcp-access.ts. Libellés en français, traduits avec t() à l'affichage.
-import { mcpGlobalNote, type McpAccess, type McpGlobal } from '../../core/mcp-access.ts'
+import { mcpGlobalNote, type McpAccess, type McpGlobal } from '../../core/socle/mcp-access.ts'
 
 /** Note modifiée par rapport à celle enregistrée (espaces autour ignorés). */
 export const mcpNoteChanged = (g: Pick<McpGlobal, 'note'>, draft: string): boolean => mcpGlobalNote(draft) !== (g.note || null)

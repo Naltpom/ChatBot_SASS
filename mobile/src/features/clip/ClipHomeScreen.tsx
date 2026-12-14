@@ -1,11 +1,11 @@
-// Clip Maker : rubriques Nouveau, Projets et, pour un admin de CM, Réglages (core/clip-access.ts). La rubrique vit dans
+// Clip Maker : rubriques Nouveau, Projets et, pour un admin de CM, Réglages (core/apps/clip/jobs/clip-access.ts). La rubrique vit dans
 // le paramètre `onglet` : un lien ou le retour d'un projet rouvre la bonne ; une rubrique non permise ouvre Nouveau.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { useTheme } from '../../ui/theme'
 import { isSuperadmin } from '../../lib/api-accounts'
 import { useSession } from '../../lib/session'
-import { clipRights, clipTabOf } from '../../core/clip-access.ts'
+import { clipRights, clipTabOf } from '../../core/apps/clip/jobs/clip-access.ts'
 import { useClipAccess } from './guard'
 import { NewTab } from './new/NewTab'
 import { JobsTab } from './jobs/JobsTab'

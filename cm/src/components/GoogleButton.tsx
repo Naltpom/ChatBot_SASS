@@ -10,7 +10,7 @@
 // Google (bouton, One Tap, reconnexion automatique…) est ajouté au contexte.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { googleLogin } from '../api'
-import { signupContext, type SignupContext, type SsoExtras } from '../core/sso.ts'
+import { signupContext, type SignupContext, type SsoExtras } from '../core/socle/sso.ts'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
 

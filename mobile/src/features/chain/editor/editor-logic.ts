@@ -1,9 +1,9 @@
 // Éditeur d'une automatisation dans l'app, saisies propres au téléphone : titres du choix d'une brique, paramètre `?id=`,
 // choix, listes et dates tapés. Brouillon, blocs, contrôle et place d'une erreur 422 de l'API :
 // ../../../core/chain-editor.ts, communs avec le site.
-import type { BrickKind } from '../../../core/chain.ts'
-import { isVariable, type Field } from '../../../core/chain-form.ts'
-import { numberInput } from '../../../core/chain-editor.ts'
+import type { BrickKind } from '../../../core/apps/chain/rules/chain.ts'
+import { isVariable, type Field } from '../../../core/apps/chain/rules/chain-form.ts'
+import { numberInput } from '../../../core/apps/chain/rules/chain-editor.ts'
 
 export const PICKER_TITLE: Record<BrickKind, string> = {
   trigger: 'Choisir un déclencheur', condition: 'Choisir une condition', action: 'Choisir une action',

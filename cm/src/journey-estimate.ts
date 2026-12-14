@@ -7,7 +7,7 @@
 // Les débits ci-dessous sont des ordres de grandeur d'une vidéo verticale filmée au téléphone (H.264 / HEVC) :
 // c'est une estimation, qui se précise avec la vidéo de test de la personne.
 import type { Platform } from './api.ts'
-import { PLATFORM_IDS as PLATFORMS } from './core/platforms.ts'
+import { PLATFORM_IDS as PLATFORMS } from './core/socle/platforms.ts'
 
 export const MB = 1024 ** 2
 export const GB = 1024 ** 3

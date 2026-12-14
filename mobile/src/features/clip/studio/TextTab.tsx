@@ -2,9 +2,9 @@
 // sous-titres, zones des applis.
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { SAFE_ZONES, STYLE_LABEL, captionHits, type Clip, type ClipTexts, type Platform9x16, type Style } from '../../../core/clip.ts'
-import { DEFAULT_PLACEMENT, HASHTAGS_TIKTOK, parseHashtags, sameSubStyleForAll } from '../../../core/clip-editor.ts'
-import { platformTexts } from '../../../core/clip-jobs.ts'
+import { SAFE_ZONES, STYLE_LABEL, captionHits, type Clip, type ClipTexts, type Platform9x16, type Style } from '../../../core/apps/clip/jobs/clip.ts'
+import { DEFAULT_PLACEMENT, HASHTAGS_TIKTOK, parseHashtags, sameSubStyleForAll } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { platformTexts } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Chip, Field, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'

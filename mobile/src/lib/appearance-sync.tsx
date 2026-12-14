@@ -2,13 +2,13 @@
 // Le téléphone garde sa copie (affichage immédiat) et le numéro `prefs_rev` vu en dernier : à l'ouverture et au retour
 // dans l'app, on relit le compte et on n'applique que si ce numéro a changé (choix fait sur le site, par exemple), puis
 // on propose l'icône assortie. Chaque choix fait dans l'app part au compte. Le thème clair / sombre, lui, est propre
-// à ce téléphone (règles : core/appearance.ts).
+// à ce téléphone (règles : core/apps/espace/settings/appearance.ts).
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { getProfile, patchAppearance, type Profile } from './api'
 import { getIconFollow, offerIcon } from './app-icon'
-import { pullDecision, pushBody, type Shared } from '../core/appearance.ts'
+import { pullDecision, pushBody, type Shared } from '../core/apps/espace/settings/appearance.ts'
 import { useSession } from './session'
 import { useTheme } from '../ui/theme'
 import { t } from './i18n'

@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Definition } from '../../core/chain.ts'
-import { CHAIN_HOOK_TEXTS, HOOK_CALLS_PAGE, type Hook, type HookCall } from '../../core/chain-hooks.ts'
-import type { Translate } from '../../core/planning-actions.ts'
+import type { Definition } from '../../core/apps/chain/rules/chain.ts'
+import { CHAIN_HOOK_TEXTS, HOOK_CALLS_PAGE, type Hook, type HookCall } from '../../core/apps/chain/rules/chain-hooks.ts'
+import type { Translate } from '../../core/socle/planning-actions.ts'
 import {
   HOOKS_LOGIC_TEXTS, appendCalls, callView, closeShown, copyView, hasHookTrigger, hasMoreCalls, nextCallsBefore, refusedText,
   removeSecret, sizeText, sortSecrets, splitSecrets, streamDeckUrl, upsertSecret, type Shown,

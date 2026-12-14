@@ -1,5 +1,5 @@
 // Statistiques du périmètre (barre « Afficher » : tout, des groupes ou un compte) sur une période. Calculs et ordre du
-// contenu communs avec l'app (core/stats.ts, copie de shared/cm-core) ; ici, la mise en page du site (ordinateur :
+// contenu communs avec l'app (core/socle/stats.ts, copie de shared/cm-core) ; ici, la mise en page du site (ordinateur :
 // tableau triable, colonnes ; téléphone : listes courtes). Lecture de haut en bas :
 //   0. phrase de résumé, alertes (publications en échec, comptes à reconnecter) ;
 //   1. 4 chiffres clés, comparés à la période d'avant (même durée) ; écran « première vidéo » s'il n'y a rien ;
@@ -30,12 +30,12 @@ import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../components/list'
 import { locale, t } from '../i18n'
 import { can, cmPlatform } from '../platforms'
-import { metricWord } from '../core/planning-actions.ts'
-import { isOAuth, isPlatform, platformDef } from '../core/platforms.ts'
+import { metricWord } from '../core/socle/planning-actions.ts'
+import { isOAuth, isPlatform, platformDef } from '../core/socle/platforms.ts'
 import {
   BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
   splitPeriods, sumGained, trend, trendText, viewsWord, type Insight, type SlotGrid, type Tr,
-} from '../core/stats.ts'
+} from '../core/socle/stats.ts'
 
 /** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
 const byForm = (p: string) => isPlatform(p) && !isOAuth(p)

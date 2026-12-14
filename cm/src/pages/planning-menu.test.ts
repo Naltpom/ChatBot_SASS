@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
-import { POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
-import { APPLY_OTHERS_TEXTS } from '../core/apply-others.ts'
+import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/socle/planning-actions.ts'
+import { POST_PREVIEW_TEXTS } from '../core/socle/post-preview.ts'
+import { APPLY_OTHERS_TEXTS } from '../core/apps/content/composer/apply-others.ts'
 import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.

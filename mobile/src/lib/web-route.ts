@@ -13,8 +13,8 @@
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
 //   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
-import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
-import { AI_SETTINGS_TABS } from '../core/ai-settings.ts'
+import { ACCOUNT_KEY_RE } from '../core/socle/platforms.ts'
+import { AI_SETTINGS_TABS } from '../core/apps/espace/settings/ai-settings.ts'
 
 const ROUTES: [RegExp, string][] = [
   [/^\/(planning)?\/?$/, '/'], [/^\/stats\/?$/, '/stats'], [/^\/bibliotheque\/?$/, '/library'],

@@ -4,7 +4,7 @@
 import { Image, type ImageLoadEventData } from 'expo-image'
 import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View, type ViewStyle } from 'react-native'
-import { isTextLayout, PREVIEW_RATIO_MAX, previewRatio, type PreviewLayout } from '../../core/post-preview.ts'
+import { isTextLayout, PREVIEW_RATIO_MAX, previewRatio, type PreviewLayout } from '../../core/socle/post-preview.ts'
 import type { Post } from '../../lib/api'
 import { t } from '../../lib/i18n'
 import { Icon, SCREEN_MAX_WIDTH, Txt, type IconName } from '../../ui/kit'

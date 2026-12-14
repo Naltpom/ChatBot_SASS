@@ -2,7 +2,7 @@
 // l'appareil). Lecture seule : les prévisions sont écrites par les routines ou le MCP (docs/CM_ROUTINES.md §12).
 // Lecture (04/12/2026) : le RÉEL est le gros chiffre coloré (vert mieux que prévu, bleu comme prévu, rouge moins bien),
 // la PRÉVISION est en violet (barre de la fourchette, trait du chiffre le plus probable) ; avant l'horizon, « dans 2 j ».
-// Mêmes règles que l'app mobile (core/forecast.ts).
+// Mêmes règles que l'app mobile (core/socle/forecast.ts).
 import type { CalendarItem, Forecast, ForecastKpi } from '../api'
 import { PLATFORM_LABEL } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'

@@ -6,7 +6,7 @@ import { View } from 'react-native'
 import { t } from '../../lib/i18n'
 import { Field, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
-import { YT_LICENSES, YT_PLAYLISTS_MAX, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeOpts } from '../../core/youtube.ts'
+import { YT_LICENSES, YT_PLAYLISTS_MAX, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeOpts } from '../../core/socle/youtube.ts'
 import { Check, Choice } from './ui'
 import { isRecordingDate, playlistLines, playlistRefs } from './youtube-studio-logic'
 

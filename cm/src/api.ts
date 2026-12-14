@@ -6,23 +6,23 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo, StorageState } from './core/types.ts'
-import { withRotationBody, withRotationConsent } from './core/storage.ts'
-import { oauthPath, platformDef, PLATFORM_IDS, PLATFORM_LABEL, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, type PostKind } from './core/platforms.ts'
-import type { RefKind } from './core/references.ts'
-import type { KeywordTargets } from './core/keyword-targets.ts'
-import type { AppliedOther } from './core/apply-others.ts'
-import { launcherPrefs, type AppsPrefs } from './core/apps.ts'
-import { hideUnavailableKinds } from './core/post-kinds-prefs.ts'
-import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
-import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
-import { publishableAccounts } from './core/networks.ts'
-import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/sso.ts'
-import type { AccountDeleted } from './core/account-deletion.ts'
-import { trialStatsPath, type TrialComparison } from './core/trial-compare.ts'
+import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo, StorageState } from './core/socle/types.ts'
+import { withRotationBody, withRotationConsent } from './core/socle/storage.ts'
+import { oauthPath, platformDef, PLATFORM_IDS, PLATFORM_LABEL, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, type PostKind } from './core/socle/platforms.ts'
+import type { RefKind } from './core/socle/references.ts'
+import type { KeywordTargets } from './core/socle/keyword-targets.ts'
+import type { AppliedOther } from './core/apps/content/composer/apply-others.ts'
+import { launcherPrefs, type AppsPrefs } from './core/socle/apps.ts'
+import { hideUnavailableKinds } from './core/apps/content/composer/post-kinds-prefs.ts'
+import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/socle/api-paths.ts'
+import type { TwitchAccounts, TwitchExchange } from './core/socle/twitch.ts'
+import { publishableAccounts } from './core/socle/networks.ts'
+import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/socle/sso.ts'
+import type { AccountDeleted } from './core/apps/espace/settings/account-deletion.ts'
+import { trialStatsPath, type TrialComparison } from './core/apps/content/composer/trial-compare.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
-/** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
+/** Les plateformes, dans l'ordre du registre commun (core/socle/platforms.ts). */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
 export { PLATFORM_LABEL }
 
@@ -58,44 +58,44 @@ export const ALL: Scope = { org: null, group: null, scope: 'all' }
 
 /** `post_kind` / `item_count` : nature de la publication Chapote (image, texte, carrousel…) et nombre d'éléments,
  *  quand l'API les donne (absent : inconnue ; vidéo relevée hors Chapote : absent). */
-import type { CmRole, Creator, CreatorInfo, GroupAddStatus, GroupBody, Identities, ListOpts, Order, Rights, TargetStatus, Transfer } from './core/types-accounts.ts'
+import type { CmRole, Creator, CreatorInfo, GroupAddStatus, GroupBody, Identities, ListOpts, Order, Rights, TargetStatus, Transfer } from './core/socle/types-accounts.ts'
 export type { CmRole, Creator, CreatorInfo, GroupAddStatus, Identities, ListOpts, Order, Rights, TargetStatus, Transfer }
-import type { AiAccount, AiConsent, AiKind, AiStatus } from './core/types-ai.ts'
+import type { AiAccount, AiConsent, AiKind, AiStatus } from './core/socle/types-ai.ts'
 export type { AiAccount, AiConsent, AiKind, AiStatus }
-import type { CommentStatus, Conversation, DmMessage, DmPlatform } from './core/types-inbox.ts'
+import type { CommentStatus, Conversation, DmMessage, DmPlatform } from './core/socle/types-inbox.ts'
 export type { CommentStatus, Conversation, DmMessage, DmPlatform }
-import type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus } from './core/types-launch.ts'
+import type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus } from './core/socle/types-launch.ts'
 export type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus }
-import type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet } from './core/types-library.ts'
+import type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet } from './core/socle/types-library.ts'
 export type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet }
-import type { TwoFAChallenge } from './core/types-security.ts'
+import type { TwoFAChallenge } from './core/socle/types-security.ts'
 export type { TwoFAChallenge }
-import type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow } from './core/types-stats.ts'
-import type { Account, DriveSettings, Group, Me, Membership, Scope, Space, Stats, Storage } from './core/types-accounts.ts'
+import type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow } from './core/socle/types-stats.ts'
+import type { Account, DriveSettings, Group, Me, Membership, Scope, Space, Stats, Storage } from './core/socle/types-accounts.ts'
 export type { Account, Group, Me, Membership, Scope, Space, Stats, Storage }
-import type { Config } from './core/types-config.ts'
+import type { Config } from './core/socle/types-config.ts'
 export type { Config }
-import type { Comment, InboxAccount, KeywordMatch, KeywordRule, KeywordRuleIn, KeywordSend } from './core/types-inbox.ts'
+import type { Comment, InboxAccount, KeywordMatch, KeywordRule, KeywordRuleIn, KeywordSend } from './core/socle/types-inbox.ts'
 export type { Comment, InboxAccount, KeywordMatch, KeywordRule, KeywordRuleIn, KeywordSend }
-import type { BetaEntry, BetaForm, BetaNet, BetaNetwork, BetaScreen, BetaTiming, LaunchAccess, LaunchMe } from './core/types-launch.ts'
+import type { BetaEntry, BetaForm, BetaNet, BetaNetwork, BetaScreen, BetaTiming, LaunchAccess, LaunchMe } from './core/socle/types-launch.ts'
 export type { BetaEntry, BetaForm, BetaNet, BetaNetwork, BetaScreen, BetaTiming, LaunchAccess, LaunchMe }
-import type { Proposal } from './core/types-library.ts'
+import type { Proposal } from './core/socle/types-library.ts'
 export type { Proposal }
-import type { CalendarItem, Post, Target } from './core/types-posts.ts'
+import type { CalendarItem, Post, Target } from './core/socle/types-posts.ts'
 export type { CalendarItem, Post, Target }
-import type { Passkey, TwoFAStatus } from './core/types-security.ts'
+import type { Passkey, TwoFAStatus } from './core/socle/types-security.ts'
 export type { Passkey, TwoFAStatus }
-import type { Invitation } from './core/types-sharing.ts'
+import type { Invitation } from './core/socle/types-sharing.ts'
 export type { Invitation }
-import type { Overview, SeriesPoint, SeriesValues } from './core/types-stats.ts'
-import type { GroupAddResult, ScopeArg } from './core/types-accounts.ts'
+import type { Overview, SeriesPoint, SeriesValues } from './core/socle/types-stats.ts'
+import type { GroupAddResult, ScopeArg } from './core/socle/types-accounts.ts'
 export type { GroupAddResult, ScopeArg }
-import type { Calendar } from './core/types-posts.ts'
+import type { Calendar } from './core/socle/types-posts.ts'
 export type { Calendar }
 export type { Overview, SeriesPoint, SeriesValues }
 export type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow }
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
-export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
+export type { Forecast, ForecastKpi, ForecastMetric } from './core/socle/forecast'
 
 export type ApiErrorData = { code?: string; message?: string; claim_token?: string; detail?: string | { code?: string; message?: string }; [key: string]: unknown }
 
@@ -269,10 +269,10 @@ export const sendContact = (body: { name: string; email: string; message: string
 export const getApiVersion = () => call<{ version: string }>('/api/version').then(r => r.version, () => null)
 
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
-/** `guard` : anti-robot exigé par l'API pour une inscription depuis le site, et contexte d'inscription (core/sso.ts). */
+/** `guard` : anti-robot exigé par l'API pour une inscription depuis le site, et contexte d'inscription (core/socle/sso.ts). */
 export const register = (name: string, email: string, password: string, guard?: SignupGuard) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [], ...guard })
-/** `extras` : contexte d'inscription et jeton Turnstile, lus seulement si le compte est créé (core/sso.ts). */
+/** `extras` : contexte d'inscription et jeton Turnstile, lus seulement si le compte est créé (core/socle/sso.ts). */
 export const googleLogin = (credential: string, extras?: SsoExtras) =>
   send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential, ...ssoExtras(extras) })
 /** « Continuer avec Apple » : jeton d'Apple, nonce brut, nom donné à la première autorisation, code d'autorisation
@@ -533,7 +533,7 @@ export const declineTransfer = (id: number) => send<{ ok: boolean }>('POST', `/a
 export const cancelTransfer = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/transfers/${id}`)
 
 
-export type { AgentAction, CommentAgent, RefKind } from './core/references.ts'
+export type { AgentAction, CommentAgent, RefKind } from './core/socle/references.ts'
 /** Compteur de l'onglet Commentaires ; `off` = réglages de notifications coupés (« messages », « instagram:9:comments »…). */
 export const getUnread = (off?: string[]) =>
   call<{ comments: number; messages: number; total: number }>(`/api/cm/inbox/unread${off && off.length ? `?off=${encodeURIComponent(off.join(','))}` : ''}`)
@@ -575,7 +575,7 @@ export const commentAction = (org: number | null, id: number, action: 'reply' | 
     .then(r => { track('commentaire_action', { action }); if (action === 'reply' || action === 'private-reply') track('commentaire_repondu', { prive: action === 'private-reply' }); return r })
 export const getRulePeople = (org: number | null, rule_id: number) => call<Comment[]>(`/api/cm/inbox/keyword${q(org, { rule_id })}`)
 /** Ce que la règle enverrait maintenant (rien n'est envoyé) : messages rendus, et les commentaires écartés avec leur
- *  raison (missing_reference:<clé> | reply_never | already_sent…, core/references.ts → skipReason). */
+ *  raison (missing_reference:<clé> | reply_never | already_sent…, core/socle/references.ts → skipReason). */
 export interface KeywordPreview {
   rule_id: number; auto: boolean
   will_send: (Comment & { message: string })[]

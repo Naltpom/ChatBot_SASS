@@ -7,9 +7,9 @@
 //   crée un avec mes comptes cochés. Un groupe appartient à une personne et ne contient que ses comptes ; photo,
 //   titre et description par défaut : ceux du premier compte (règles communes : ../../core/groups.ts).
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.
-import { addableAccounts, myAccounts } from '../../core/groups.ts'
+import { addableAccounts, myAccounts } from '../../core/socle/groups.ts'
 
-import { PLATFORM_IDS, type Platform } from '../../core/platforms.ts'
+import { PLATFORM_IDS, type Platform } from '../../core/socle/platforms.ts'
 
 export type Role = 'admin' | 'editor' | 'viewer'
 export type { Platform }

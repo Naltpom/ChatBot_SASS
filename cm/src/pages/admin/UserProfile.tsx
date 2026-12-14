@@ -19,8 +19,8 @@ import { useSession } from '../../session'
 import {
   PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, personalRuleCount, profileTabSummary, type OpenCount,
   type ProfileTab,
-} from '../../core/admin-profile.ts'
-import { sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
+} from '../../core/apps/admin/users/admin-profile.ts'
+import { sortAdminNetworks, type AdminNetwork } from '../../core/socle/network-admin.ts'
 import '../settings/notifications.css'
 import { Pill, errorText, useAdmin } from './shared'
 import { size } from './StorageCard'

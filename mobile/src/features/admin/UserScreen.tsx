@@ -23,10 +23,10 @@ import { UserApps } from './UserApps'
 import { UserQuotas } from './UserQuotas'
 import { UserStorage, useUserStorage } from './UserStorage'
 import { UserMcpSwitch } from './mcp'
-import { sortAdminNetworks } from '../../core/network-admin.ts'
+import { sortAdminNetworks } from '../../core/socle/network-admin.ts'
 import {
   PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, profileTabSummary, type ProfileTab,
-} from '../../core/admin-profile.ts'
+} from '../../core/apps/admin/users/admin-profile.ts'
 
 const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
   give: { label: 'Donner l’accès', kind: 'primary' },

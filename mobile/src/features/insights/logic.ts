@@ -3,7 +3,7 @@
 // état d'un compte, totaux, nom des chiffres selon la plateforme. Jamais d'import de react-native ici.
 import type { Account, Comment, CommentStatus, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
 import { appPlatform, isPlatform, platformDef, PLATFORM_IDS, can, type StatMetric } from '../../lib/platforms.ts'
-import { agentActionLabel, agentBy } from '../../core/references.ts'
+import { agentActionLabel, agentBy } from '../../core/socle/references.ts'
 
 // ——— Commentaires ———
 
@@ -162,9 +162,9 @@ export function chartSummary(m: Pick<ChartModel, 'series' | 'totals'>, label: st
   return `${label} du ${fmtDay(m.series[0].day)} au ${fmtDay(m.series[n - 1].day)} : de ${fmt(a)} à ${fmt(b)}, ${diff >= 0 ? 'soit +' : 'soit '}${fmt(diff)}.`
 }
 
-// ——— Meilleurs moments : règles communes avec le site (core/stats.ts, copie de shared/cm-core) ———
+// ——— Meilleurs moments : règles communes avec le site (core/socle/stats.ts, copie de shared/cm-core) ———
 
-export { DOW, DOW_LONG, SLOTS, slotGrid as heatmap, type HeatCell } from '../../core/stats.ts'
+export { DOW, DOW_LONG, SLOTS, slotGrid as heatmap, type HeatCell } from '../../core/socle/stats.ts'
 
 // ——— Comptes, vidéos ———
 
@@ -236,4 +236,4 @@ export function videoFields(platforms: string[]): [VideoField, string][] {
 
 /** Tri : libellé avec flèche du sens. */
 export const sortLabel = (label: string, active: boolean, order: 'asc' | 'desc') => (active ? `${label} ${order === 'asc' ? '↑' : '↓'}` : label)
-// Phrase de résumé de la période : periodText de core/stats.ts (commune avec le site).
+// Phrase de résumé de la période : periodText de core/socle/stats.ts (commune avec le site).

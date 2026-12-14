@@ -1,7 +1,7 @@
 // Géométrie et valeurs des pièces communes de Clip Maker (courbe d'audience, curseur, durées, programmation
 // automatique), sans interface.
-import { DURATIONS, durationIndex, type Clip, type Peak, type Source } from '../../../core/clip.ts'
-import { AUTO_PROBLEM, SERIES_PROBLEM, accountKey } from '../../../core/clip-jobs.ts'
+import { DURATIONS, durationIndex, type Clip, type Peak, type Source } from '../../../core/apps/clip/jobs/clip.ts'
+import { AUTO_PROBLEM, SERIES_PROBLEM, accountKey } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import type { Creator, CreatorInfo } from '../../../lib/api'
 
 /** Durée de référence de la courbe : celle donnée, sinon celle de la fiche, sinon la fin de la courbe. */

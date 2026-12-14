@@ -11,7 +11,7 @@ import { launchHome, launchNeutral, openedForUser, openingTarget, opensInTab } f
 import {
   APP_IDS, APPS, homeCount, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, showLauncher, type AppId, type AppsConfig,
   type AppsPrefs,
-} from '../../core/apps.ts'
+} from '../../core/socle/apps.ts'
 
 /** Délai au-delà duquel l'ouverture se décide avec la copie du téléphone plutôt que la réponse de l'API. */
 const OPENING_WAIT_MS = 2000

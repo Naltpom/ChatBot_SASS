@@ -6,9 +6,9 @@ import { getTwitchAccounts } from '../api.ts'
 import { Avatar, Msg, Skeleton } from '../components/ui'
 import { Pill, Progress, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
-import { accountCopiesLine, clipTwitchErrorLabel, fetchSwitch, storageLine, type TwitchStorage, type TwitchStorageAccount } from '../core/clip-twitch.ts'
+import { accountCopiesLine, clipTwitchErrorLabel, fetchSwitch, storageLine, type TwitchStorage, type TwitchStorageAccount } from '../core/apps/clip/jobs/clip-twitch.ts'
 import { setTwitchFetch, twitchStorage } from './api'
-import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, twitchStatusView, type TwitchAccount, type TwitchAccounts } from '../core/twitch.ts'
+import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, twitchStatusView, type TwitchAccount, type TwitchAccounts } from '../core/socle/twitch.ts'
 
 type Notice = { kind: 'ok' | 'err'; text: string }
 

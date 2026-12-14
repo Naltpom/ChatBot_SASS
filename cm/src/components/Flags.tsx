@@ -2,7 +2,7 @@
 // ✓ confirmer, × retirer), fenêtre « Étiquettes… » du menu d'une carte (catalogue du compte, recherche, valeur,
 // « Créer une étiquette » pour un administrateur) et formulaire d'une étiquette (aussi sur /commentaires/etiquettes).
 // Les libellés saisis par les utilisateurs sont des données : jamais passés à t() ; seuls les libellés système le sont
-// (core/flags.ts, `systemLabel`).
+// (core/socle/flags.ts, `systemLabel`).
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ApiError, type Account, type Comment, type Group } from '../api'
 import {
@@ -11,8 +11,8 @@ import {
 } from '../api/flags'
 import {
   chipText, FLAG_PALETTE, flagMatches, flagSavePlan, flagTone, isUnconfirmed, sortFlags, systemLabel, systemValueLabel, toggleFlag,
-} from '../core/flags.ts'
-import { accountKey } from '../core/accounts.ts'
+} from '../core/socle/flags.ts'
+import { accountKey } from '../core/socle/accounts.ts'
 import { useSession } from '../session'
 import { Icon, Msg, Sheet, Skeleton } from './ui'
 import { t } from '../i18n'
@@ -57,7 +57,7 @@ export function loadCatalog(org: number | null, account: string | null): Promise
 export const forgetCatalogs = () => catalogs.clear()
 
 /** Enregistre la sélection d'un commentaire (clé → valeur) : remplace ses étiquettes par celles cochées, sans jamais
- *  retirer une étiquette posée absente du catalogue chargé (`known`) qui n'a pas été décochée (core/flags.ts,
+ *  retirer une étiquette posée absente du catalogue chargé (`known`) qui n'a pas été décochée (core/socle/flags.ts,
  *  `flagSavePlan`). Rend le commentaire à jour. */
 export async function saveCommentFlags(org: number | null, c: Comment, sel: Record<string, string>, known: Iterable<string>): Promise<Comment> {
   const plan = flagSavePlan(c.flags || [], sel, known)

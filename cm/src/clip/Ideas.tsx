@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n/index.ts'
-import { costUsd, fmtUsd, type Source, type SuggestCost } from '../core/clip.ts'
+import { costUsd, fmtUsd, type Source, type SuggestCost } from '../core/apps/clip/jobs/clip.ts'
 import { suggest } from './api'
 
 export function Ideas({ source, onPick, jobId, onCost }: {

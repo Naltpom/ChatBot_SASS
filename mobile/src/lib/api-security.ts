@@ -1,8 +1,8 @@
 // Sécurité et connexion (Réglages → Sécurité) : appareils connectés et de confiance, vérification en deux étapes.
 // Mêmes routes que le site (api/src/routers/auth.py, twofa.py), servies par chapote.fr (lib/route-logic.ts).
 import { call } from './http'
-import type { SessionRow, TrustedRow } from '../core/types-security.ts'
-import type { TwoFAStatus } from '../core/types-security.ts'
+import type { SessionRow, TrustedRow } from '../core/socle/types-security.ts'
+import type { TwoFAStatus } from '../core/socle/types-security.ts'
 export type { TwoFAStatus }
 export type { SessionRow, TrustedRow }
 

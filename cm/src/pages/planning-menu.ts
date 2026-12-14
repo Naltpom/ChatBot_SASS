@@ -1,5 +1,5 @@
 // Menu d'actions des cartes du planning, côté site : ce qui n'est pas déjà dans la logique commune
-// (src/core/planning-actions.ts, copie de shared/cm-core). Pur, testé sous Node (planning-menu.test.ts) :
+// (src/core/socle/planning-actions.ts, copie de shared/cm-core). Pur, testé sous Node (planning-menu.test.ts) :
 //   - execWith : branche chaque étape (stepsOf) sur la fonction d'API du site ;
 //   - rightsOf : droits du menu (rôle + rôle du compte, comme le reste du site) ;
 //   - menuItemsOf : éléments du menu (libellé traduit, plateformes concernées, icône, rouge pour Retirer, motif d'une
@@ -10,8 +10,8 @@
 //   - viewsTitleOf : mot des vues d'une carte (écoutes pour un podcast).
 import {
   listNames, mediaPreview, metricWord, namesOf, type ActionRights, type PlanningAction, type PlanningActionId, type Step, type Translate,
-} from '../core/planning-actions.ts'
-import { isOAuth, isPlatform } from '../core/platforms.ts'
+} from '../core/socle/planning-actions.ts'
+import { isOAuth, isPlatform } from '../core/socle/platforms.ts'
 
 export interface PlanningApi {
   cancelTarget: (id: number) => Promise<unknown>

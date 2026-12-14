@@ -1,6 +1,6 @@
 // Bouton Télécharger de la fiche Publication : fichiers lancés l'un après l'autre (lien signé ou blob), nom
 // enregistré, repli de la miniature et fichiers à relancer. Le plan (quels fichiers, dans quel ordre) vient de core/post-preview.ts.
-import type { DownloadFile, PostPreviewImage } from '../core/post-preview.ts'
+import type { DownloadFile, PostPreviewImage } from '../core/socle/post-preview.ts'
 
 /** Nom proposé par un en-tête Content-Disposition (`filename*` en UTF-8 d'abord, puis `filename`). */
 export function dispositionName(header: string | null | undefined): string | null {

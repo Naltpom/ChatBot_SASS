@@ -3,8 +3,8 @@
 // partagés avec moi, ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
-import { ownerName } from './core/spaces.ts'
-import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
+import { ownerName } from './core/socle/spaces.ts'
+import { appleWebClientId as readAppleWebClientId } from './core/socle/sso.ts'
 import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './security-logic'
 import { createContext, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {

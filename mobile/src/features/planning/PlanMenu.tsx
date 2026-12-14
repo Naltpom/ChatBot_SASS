@@ -15,8 +15,8 @@ import { radius, space, useTheme } from '../../ui/theme'
 import {
   confirmationOf, listNames, namesOf, refreshAction, resultMessage, runSteps, stepsOf, withPost,
   type PlanningAction, type PlanningSubject,
-} from '../../core/planning-actions.ts'
-import { mediaRemovedState } from '../../core/post-preview.ts'
+} from '../../core/socle/planning-actions.ts'
+import { mediaRemovedState } from '../../core/socle/post-preview.ts'
 import { openTarget, shortTitle, type PlanGroup } from './calendar'
 import { execWith, hasMore, MENU_ICON, RETRY_LABEL, retryAll, retryBlocked, retryTargets, rightsOf, rowMenu } from './menu'
 import { confirm } from './PlatformCard'

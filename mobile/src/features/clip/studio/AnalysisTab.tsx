@@ -2,9 +2,9 @@
 // estimées, conseils.
 import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { fmtCount, type AiSettings, type Clip } from '../../../core/clip.ts'
-import { PLATFORM, SUB, adviceOf, montageChecks, montageScore, platformsByFit, scoreToneStrict } from '../../../core/clip-editor.ts'
-import { aiSettingRows } from '../../../core/clip-jobs.ts'
+import { fmtCount, type AiSettings, type Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { PLATFORM, SUB, adviceOf, montageChecks, montageScore, platformsByFit, scoreToneStrict } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { aiSettingRows } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'

@@ -9,12 +9,12 @@ import { View } from 'react-native'
 import { openAuthorize, putRetention, startDriveOAuth, type Space, type Storage } from '../../lib/api'
 import { fmtDate, fmtSize } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
-import { driveAlert } from '../../core/spaces.ts'
+import { driveAlert } from '../../core/socle/spaces.ts'
 import {
   isRotationCancelled, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions, retentionValue, rotationList,
   rotationNotice, storageFullText, storageGauge, type RotationQuestion,
-} from '../../core/storage.ts'
-import type { RetentionDays } from '../../core/types.ts'
+} from '../../core/socle/storage.ts'
+import type { RetentionDays } from '../../core/socle/types.ts'
 import { errorInfo } from '../../lib/session-logic'
 import { showDialog } from '../../ui/dialog'
 import { Button, Card, Chip, Label, Msg, Row, Txt } from '../../ui/kit'
@@ -86,7 +86,7 @@ export function askRotation(q: RotationQuestion): Promise<boolean> {
   ], { cancelable: true, onDismiss: () => res(false) }))
 }
 
-/** Ce que les règles communes (core/storage.ts) lisent du stockage Chapote. */
+/** Ce que les règles communes (core/socle/storage.ts) lisent du stockage Chapote. */
 const chapoteOf = (s: Storage) => ({ used_bytes: s.used_bytes ?? 0, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited,
   rotation_next: s.rotation_next, rotation_after: s.rotation_after })
 
@@ -162,7 +162,7 @@ function RetentionChoice({ s, onSaved }: { s: Storage; onSaved: (info: Partial<S
 
 /** Bandeau stockage plein / presque plein (ou Drive à relier, pour un tiroir qui en a un), pour mon tiroir
  *  (`space` = `myDrawer(spaces)` ; rien pour le tiroir d'une autre personne). Règle commune avec le site :
- *  `driveAlert` (src/core/spaces.ts). */
+ *  `driveAlert` (src/core/socle/spaces.ts). */
 export function StorageBanner({ space: drawer }: { space: Space | undefined }) {
   const router = useRouter()
   const st = driveAlert(drawer)

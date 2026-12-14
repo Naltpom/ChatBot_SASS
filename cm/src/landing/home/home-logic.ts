@@ -1,6 +1,6 @@
 // Accueil « / » : ce que la page dit des réseaux, tiré de la vue bêta de leur état (plateformes-logic, par demo-logic).
 // Textes : clés françaises à passer à t().
-import type { Platform } from '../../core/platforms.ts'
+import type { Platform } from '../../core/socle/platforms.ts'
 import type { DemoNet } from '../demo-logic.ts'
 
 export interface Repartition {

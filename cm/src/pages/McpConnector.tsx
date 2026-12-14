@@ -1,16 +1,16 @@
 // Page publique /connecteur-mcp : le connecteur MCP de cm expliqué à qui ne connaît pas le MCP (ce qu'il permet, comment
 // le brancher, publier depuis un agent, liste des outils, sécurité ; contrat : docs/CM_MCP_UTILISATEUR.md). Mise en page
 // et classes de /fonctionnalites et /vision. PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) : la liste
-// des outils vient de core/mcp-tools.ts, instantané du registre de l'API vérifié par
+// des outils vient de core/apps/accueil/landing/mcp-tools.ts, instantané du registre de l'API vérifié par
 // api/tests/test_cm_user_mcp_tools_list.py.
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
-import { aiSettingsWebPath } from '../core/ai-settings.ts'
-import { APPS } from '../core/apps.ts'
-import { AGENT_PUBLISH, AGENT_PUBLISH_STEPS, LEVEL_TEXT } from '../core/mcp-access.ts'
-import { mcpToolSections, mcpToolsOf, type McpTool } from '../core/mcp-tools.ts'
+import { aiSettingsWebPath } from '../core/apps/espace/settings/ai-settings.ts'
+import { APPS } from '../core/socle/apps.ts'
+import { AGENT_PUBLISH, AGENT_PUBLISH_STEPS, LEVEL_TEXT } from '../core/socle/mcp-access.ts'
+import { mcpToolSections, mcpToolsOf, type McpTool } from '../core/apps/accueil/landing/mcp-tools.ts'
 import { t } from '../i18n/index.ts'
 import { localPath } from '../public-links'
 import { CONNECTOR_URL, SECURITY_POINTS, assistantGuides, type AssistantGuide } from './mcp-connector-logic'

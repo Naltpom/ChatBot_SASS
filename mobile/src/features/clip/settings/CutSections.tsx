@@ -2,8 +2,8 @@
 // transcription.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { WHISPER_LABEL, optionsOf } from '../../../core/clip-jobs.ts'
-import { WHISPER_LANGS } from '../../../core/clip-settings.ts'
+import { WHISPER_LABEL, optionsOf } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { WHISPER_LANGS } from '../../../core/apps/clip/jobs/clip-settings.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Card, Field, Row, Txt } from '../../../ui/kit'

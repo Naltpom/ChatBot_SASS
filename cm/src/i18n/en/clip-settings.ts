@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Clip Maker, rubrique Réglages (clip/Settings*.tsx) : sommaire, états, alertes et sections, et libellés de
-// core/clip-settings.ts et core/clip-access.ts.
+// core/apps/clip/jobs/clip-settings.ts et core/clip-access.ts.
 const EN: Record<string, string> = {
   'Réglages réservés aux admins de CM.': 'Settings reserved for CM admins.',
   'Tous les réglages': 'All settings',

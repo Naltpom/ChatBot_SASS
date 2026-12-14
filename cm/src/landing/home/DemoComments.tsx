@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { PLATFORM_LABEL } from '../../api.ts'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import type { Platform } from '../../core/platforms.ts'
+import type { Platform } from '../../core/socle/platforms.ts'
 import { t } from '../../i18n/index.ts'
 import type { EtatDemo } from './home-logic.ts'
 import './demo-comments.css'

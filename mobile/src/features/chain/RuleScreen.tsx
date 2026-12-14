@@ -9,7 +9,7 @@ import { t } from '../../lib/i18n'
 import { Button, Card, Empty, H2, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Pill, SwitchRow } from '../admin/ui'
-import { RUNS_PAGE, failureReason, ruleCard, runStatusLabel, type Catalog, type Rule, type Run } from '../../core/chain.ts'
+import { RUNS_PAGE, failureReason, ruleCard, runStatusLabel, type Catalog, type Rule, type Run } from '../../core/apps/chain/rules/chain.ts'
 import { runTone, RunSheet } from './RunSheet'
 
 function RunRow({ run, catalog, onOpen }: { run: Run; catalog: Catalog; onOpen: () => void }) {

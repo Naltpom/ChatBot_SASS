@@ -11,8 +11,8 @@ import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
   AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
   cursorInstallLink, durationText, hostLabel, journalStatus, vscodeInstallLink, type AiConnection, type AiConnections, type AiJournalEntry,
-} from '../../core/mcp-access.ts'
-import { MCP_CONNECTOR_PAGE } from '../../core/mcp-tools.ts'
+} from '../../core/socle/mcp-access.ts'
+import { MCP_CONNECTOR_PAGE } from '../../core/apps/accueil/landing/mcp-tools.ts'
 import { fmtAgo, fmtDayTime } from '../../format'
 import { locale, t } from '../../i18n'
 import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'

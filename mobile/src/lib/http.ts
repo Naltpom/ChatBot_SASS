@@ -7,8 +7,8 @@ import * as SecureStore from 'expo-secure-store'
 import { errorMessage, sessionIsFresh } from './session-logic'
 import { erreurApi } from './analytics'
 import { sessionStore } from './session-events'
-import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
-import { STATUSES_HEADER, STATUSES_HEADER_VALUE } from '../core/networks.ts'
+import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/socle/platforms.ts'
+import { STATUSES_HEADER, STATUSES_HEADER_VALUE } from '../core/socle/networks.ts'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de

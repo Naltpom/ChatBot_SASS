@@ -163,7 +163,7 @@ ceux de l'équipe 3.
 
 ## Interfaces (étape 4)
 - Les identifiants de tiroir négatifs passent partout (vérifier les `Number(x) || null`, `/^\d+$/`, `> 0`).
-- Plus de logique d'« espace » : `shared/cm-core/spaces.ts` (mon tiroir = `null`), libellés « Comptes de <nom> » pour
+- Plus de logique d'« espace » : `shared/cm-core/socle/spaces.ts` (mon tiroir = `null`), libellés « Comptes de <nom> » pour
   un tiroir partagé.
 - Groupes : photo (affichée partout où un groupe apparaît : sélecteur « Afficher », Partage, Comptes), titre,
   description, modifiables (photo : envoyer une image ou revenir à celle du premier compte).
@@ -172,7 +172,7 @@ ceux de l'équipe 3.
   `shared/cm-core/` puis `node shared/sync.mjs`.
 - **Transition (avant la migration)** : tant que mon tiroir n'a aucun compte et qu'UNE équipe dont je suis
   propriétaire en a, les interfaces la prennent pour « mon tiroir » (`homeSpace` / `homeDrawer` de
-  `shared/cm-core/spaces.ts`) : nouveau compte connecté, compte transféré ou repris, Drive (Stockage, bannière,
+  `shared/cm-core/socle/spaces.ts`) : nouveau compte connecté, compte transféré ou repris, Drive (Stockage, bannière,
   `driveAlert`), Bibliothèque et adresses Google. Sinon un compte arriverait seul dans le perso vide avec un autre
   Drive (bug Threads du 30/11). Après la migration, cette règle rendait toujours mon tiroir : retirée au ménage du
   01/12/2026 (`myDrawer`).
@@ -195,7 +195,7 @@ ceux de l'équipe 3.
   rôles, retrait, vue d'équipe), ainsi que `PATCH /google-identities/{id}` (une adresse Google relie toujours à mon
   tiroir) et le transfert direct « vers un de mes espaces » (`to_perso` / `to_org_id` : changer de propriétaire se
   fait vers une personne, qui accepte). Un filtre `group_id` sur un groupe du tiroir qui ne m'est pas partagé répond
-  404 (comme `GET /groups`, qui ne le montre pas). Côté interfaces : `homeSpace` / `homeDrawer` / `ownDrawer` retirés de `shared/cm-core/spaces.ts`
+  404 (comme `GET /groups`, qui ne le montre pas). Côté interfaces : `homeSpace` / `homeDrawer` / `ownDrawer` retirés de `shared/cm-core/socle/spaces.ts`
   (`myDrawer`). Gardés exprès : `org_id` > 0 accepté et traduit pour toujours (cm.json commités) par
   `cm_access.org_drawer_owner` (`cm_migrated_teams.owner_user_id`, sinon `organizations.owner_user_id`) ; le chemin
   d'équipe des modules TikTok / YouTube de l'Espace client chapote.fr (`teams=True`) ; les lignes TikTok / YouTube

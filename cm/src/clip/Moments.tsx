@@ -3,9 +3,9 @@
 // dixième.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import type { Clip } from './api'
-import { fmtTime, heatmapPath, snapTime, type Word } from '../core/clip.ts'
-import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../core/clip-editor.ts'
-import { isDerushOn } from '../core/clip-derush.ts'
+import { fmtTime, heatmapPath, snapTime, type Word } from '../core/apps/clip/jobs/clip.ts'
+import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../core/apps/clip/editor/clip-editor.ts'
+import { isDerushOn } from '../core/apps/clip/editor/clip-derush.ts'
 
 type Draft = Clip
 

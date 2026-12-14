@@ -5,9 +5,9 @@
 import {
   POST_KIND_ORDER, kindAvailability, kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindReason,
   type KindRule, type RuleFormat,
-} from '../core/post-kinds.ts'
-import { canPost, type PostRight } from '../core/networks.ts'
-import type { PostKind } from '../core/platforms.ts'
+} from '../core/apps/content/composer/post-kinds.ts'
+import { canPost, type PostRight } from '../core/socle/networks.ts'
+import type { PostKind } from '../core/socle/platforms.ts'
 import { accountAccepts } from '../compose-kinds.ts'
 
 type PostKinds = Partial<Record<string, readonly string[]>> | null | undefined

@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { t } from '../i18n/index.ts'
 import { useChanged } from '../hooks'
-import { SAFE_ZONES, captionHits, type Platform9x16 } from '../core/clip.ts'
-import { WHISPER_LABEL, optionsOf } from '../core/clip-jobs.ts'
-import { WHISPER_LANGS } from '../core/clip-settings.ts'
+import { SAFE_ZONES, captionHits, type Platform9x16 } from '../core/apps/clip/jobs/clip.ts'
+import { WHISPER_LABEL, optionsOf } from '../core/apps/clip/jobs/clip-jobs.ts'
+import { WHISPER_LANGS } from '../core/apps/clip/jobs/clip-settings.ts'
 import { SaveNote, SettingsCard, type Notice, type SectionProps } from './home-parts'
 import { OptionsForm } from '../clip/Options'
 

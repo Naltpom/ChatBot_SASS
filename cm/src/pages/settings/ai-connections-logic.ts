@@ -4,7 +4,7 @@
 import {
   aiConnectionsSummary, aiConnectionsView, claudeCodeCommand, journalErrorText, mcpConnectorUrl,
   type AiConnections, type AiConnectionsView, type AiJournalEntry, type McpText,
-} from '../../core/mcp-access.ts'
+} from '../../core/socle/mcp-access.ts'
 
 export const JOURNAL_PAGE = 20
 

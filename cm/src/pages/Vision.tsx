@@ -3,14 +3,14 @@
 // les variables du site) ; vision.css n'ajoute que la liste.
 // Données : GET /api/cm/vision (lignes publiques, modifiées seulement depuis l'administration, /admin/vision).
 // PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs), qui ne peut pas appeler l'API : la page affiche
-// d'abord son contenu de repli (core/vision.ts → VISION_DEPART, les lignes publiques de départ), puis les données de
+// d'abord son contenu de repli (core/apps/accueil/landing/vision.ts → VISION_DEPART, les lignes publiques de départ), puis les données de
 // l'API dès qu'elle répond. API injoignable : le repli reste affiché.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { getVision } from '../api/admin'
-import { VISION_STATUT_LABEL, texteVision, visionDepart, type LigneVision, type VisionPublique, type VisionStatut } from '../core/vision.ts'
+import { VISION_STATUT_LABEL, texteVision, visionDepart, type LigneVision, type VisionPublique, type VisionStatut } from '../core/apps/accueil/landing/vision.ts'
 import { getLang, t } from '../i18n'
 import { localPath } from '../public-links'
 import '../landing.css'

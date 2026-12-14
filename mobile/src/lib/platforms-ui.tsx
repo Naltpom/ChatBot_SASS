@@ -15,8 +15,8 @@ import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL } from '../fea
 import { openLink } from '../features/planning/media'
 import { Choice } from '../features/planning/ui'
 import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
-import { EPISODE_TYPE_LABEL } from '../core/podcast.ts'
-import { visibilityLabel } from '../core/youtube.ts'
+import { EPISODE_TYPE_LABEL } from '../core/apps/content/composer/podcast.ts'
+import { visibilityLabel } from '../core/socle/youtube.ts'
 import { LINKEDIN_VISIBILITY_LABEL, youtubeFormat, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
   type PodcastOpts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts } from './platforms'
 

@@ -1,7 +1,7 @@
 // Programmer une série de clips : comptes retenus, cibles d'une publication, lignes de l'aperçu, sans interface.
-import { planSeries, type Clip } from '../../../core/clip.ts'
-import { SERIES_MIN_RANGE_MIN, notBefore, orderClips, toMin, type SeriesPrefs } from '../../../core/clip-jobs.ts'
-import type { Platform } from '../../../core/types.ts'
+import { planSeries, type Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { SERIES_MIN_RANGE_MIN, notBefore, orderClips, toMin, type SeriesPrefs } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import type { Platform } from '../../../core/socle/types.ts'
 import type { Account } from '../../../lib/api'
 import type { Opts } from '../../../lib/platforms'
 

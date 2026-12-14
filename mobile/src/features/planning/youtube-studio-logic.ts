@@ -1,5 +1,5 @@
 // Réglages de YouTube Studio saisis dans le Composer : date d'enregistrement et playlists écrites une par ligne.
-import type { YouTubePlaylistRef } from '../../core/youtube.ts'
+import type { YouTubePlaylistRef } from '../../core/socle/youtube.ts'
 
 /** Date d'enregistrement AAAA-MM-JJ qui existe au calendrier. */
 export function isRecordingDate(v: string): boolean {

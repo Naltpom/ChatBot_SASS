@@ -7,7 +7,7 @@ import { getFeedPreview, getShow, getShowStats, updateShow, type FeedPreview } f
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../../components/ui'
 import {
   CLIENT_LABEL, DIRECTORIES, categoryLabel, listingUrlOk, type DirectoryId, type PodcastShow, type PodcastStats,
-} from '../../core/podcast.ts'
+} from '../../core/apps/content/composer/podcast.ts'
 import { fmtDate } from '../../format'
 import { getLang, t } from '../../i18n'
 import { useLoad } from '../../session'

@@ -19,7 +19,7 @@ import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
   akey, canReconnectAccount, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Section,
 } from './logic'
-import { networkChips, networkLabel, postBlockedLabel, type NetworkFilter, type NetworkRow } from '../../core/networks.ts'
+import { networkChips, networkLabel, postBlockedLabel, type NetworkFilter, type NetworkRow } from '../../core/socle/networks.ts'
 import { TwitchLogo } from './TwitchLogo'
 
 const accName = (a: ManagedAccount) => a.name || a.username || PLATFORM_LABEL[a.platform]

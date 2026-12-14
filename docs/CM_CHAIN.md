@@ -79,7 +79,7 @@ Toutes les fonctions d'exécution sont des coroutines.
   `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
   `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
   `hourly_cap`, `plan_limit`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec
-  son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la
+  son texte dans `REASON_TEXT` (`shared/cm-core/apps/chain/rules/chain.ts`). `reason` reste un texte libre (code d'erreur de la
   plateforme, message de l'adaptateur, que `reasonLabel` affiche en entier).
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
@@ -376,7 +376,7 @@ l'essai.
 Pilotes (`cm_chain_vars.pilots`) : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
 autre, une `enum` à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : ils refusent
 toute variable (422 `variable_type`). Un champ `"x-var": "<type>"` accepte une variable de ce type ou un entier.
-Le formulaire commun (`shared/cm-core/chain-form.ts`) suit ces règles ; `x-filter` et `changeParam` :
+Le formulaire commun (`shared/cm-core/apps/chain/rules/chain-form.ts`) suit ces règles ; `x-filter` et `changeParam` :
 [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §2.
 
 ### Attente et reprise
@@ -465,7 +465,7 @@ puisqu'une automatisation et son journal couvrent tout le tiroir. Un autre tiroi
 catalogue, à la liste et à la création, et 404 `rule_not_found` (ou `run_not_found`) aux routes d'une
 automatisation ou d'une exécution. Les dates des réponses (`created_at`, `started_at`, `at`…) sont en ISO UTC avec
 « Z ». Types des réponses :
-`shared/cm-core/chain.ts` (`Catalog`, `Rule`, `RuleVersion`, `Trial`, `Run`, `Step`).
+`shared/cm-core/apps/chain/rules/chain.ts` (`Catalog`, `Rule`, `RuleVersion`, `Trial`, `Run`, `Step`).
 
 | méthode et chemin | corps | réponse |
 |---|---|---|

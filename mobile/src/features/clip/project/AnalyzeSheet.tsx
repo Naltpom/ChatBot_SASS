@@ -2,9 +2,9 @@
 // gardée, la sélection et le rendu recommencent.
 import { useState } from 'react'
 import { View } from 'react-native'
-import type { LaunchSettings, Options } from '../../../core/clip.ts'
-import { launchMode, launchOptions } from '../../../core/clip-jobs.ts'
-import { claudeReady } from '../../../core/clip-access.ts'
+import type { LaunchSettings, Options } from '../../../core/apps/clip/jobs/clip.ts'
+import { launchMode, launchOptions } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { claudeReady } from '../../../core/apps/clip/jobs/clip-access.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
 import { Button, Msg, Sheet, Txt } from '../../../ui/kit'

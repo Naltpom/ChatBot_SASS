@@ -13,7 +13,7 @@ changer le statut), `api/src/services/bricks/_community_dm.py` (message privé),
 unique), `api/src/services/cm_inbox_messages.py` (gardes des routes de messages, reprises par les automatisations),
 `api/src/services/cm_inbox_waiting.py` (commentaires sans réponse), `api/src/services/ig_live.py` (événement des
 messages privés), `api/src/services/cm_events.py` (réservations, `withdraw`), `api/src/services/cm_bricks.py`
-(`Reason`) ; textes des raisons : `shared/cm-core/chain.ts`.
+(`Reason`) ; textes des raisons : `shared/cm-core/apps/chain/rules/chain.ts`.
 
 ## 1. Actions
 
@@ -132,7 +132,7 @@ de `community.dm.send` (§6).
 
 ## 3. Raisons des actions de Community
 
-Codes de `cm_bricks.Reason`, mêmes valeurs que `ReasonCode` de `shared/cm-core/chain.ts`, qui donne leur texte
+Codes de `cm_bricks.Reason`, mêmes valeurs que `ReasonCode` de `shared/cm-core/apps/chain/rules/chain.ts`, qui donne leur texte
 (`REASON_TEXT`, anglais dans `cm/src/i18n/en/chain.ts` et `mobile/src/i18n/en/chain.ts`). Une raison `<code>:<détail>`
 s'affiche « texte (détail) » (`parseReason`, `reasonText`). Quand chaque action les rend : §6. Le texte d'une raison
 est celui d'un commentaire ; pour le message privé, quand le refus vient de l'envoi (`send_dm`), `message` précise le

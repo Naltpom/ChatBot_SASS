@@ -4,7 +4,7 @@
 import { useEffect } from 'react'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useSession } from '../../lib/session'
-import { launcherHas } from '../../core/apps.ts'
+import { launcherHas } from '../../core/socle/apps.ts'
 
 export function useClipAccess(): boolean {
   const router = useRouter()

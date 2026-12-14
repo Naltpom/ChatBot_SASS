@@ -5,7 +5,7 @@
 import * as Haptics from 'expo-haptics'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { PostKind } from '../../lib/api'
-import { KIND_GLYPHS } from '../../core/post-kinds.ts'
+import { KIND_GLYPHS } from '../../core/apps/content/composer/post-kinds.ts'
 import { t } from '../../lib/i18n'
 import { Glyph } from '../../ui/Glyph'
 import { Icon, Row, Txt } from '../../ui/kit'

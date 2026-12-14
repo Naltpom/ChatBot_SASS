@@ -1,9 +1,9 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Page publique « Notre vision » (pages/Vision.tsx), page d'administration (pages/admin/Vision.tsx), liens depuis
-// l'accueil et /fonctionnalites, et libellés des états de core/vision.ts (contrôlés par vision-i18n.test.ts, puisqu'ils
+// l'accueil et /fonctionnalites, et libellés des états de core/apps/accueil/landing/vision.ts (contrôlés par vision-i18n.test.ts, puisqu'ils
 // passent à t() par variable). Les lignes de la feuille de route sont des données : leur anglais est en base (`*_en`).
 const EN: Record<string, string> = {
-  // --- États (core/vision.ts → VISION_STATUT_LABEL ; « Idée » et « En cours » sont déjà traduits ailleurs)
+  // --- États (core/apps/accueil/landing/vision.ts → VISION_STATUT_LABEL ; « Idée » et « En cours » sont déjà traduits ailleurs)
   'Prévu': 'Planned',
   'Fait': 'Done',
   'Écarté': 'Ruled out',

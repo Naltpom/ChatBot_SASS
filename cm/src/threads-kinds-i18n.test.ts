@@ -1,10 +1,10 @@
-// Traductions des textes du sondage, du texte long et du fil Threads : problèmes de core/threads-kinds.ts passés à t()
+// Traductions des textes du sondage, du texte long et du fil Threads : problèmes de core/apps/content/composer/threads-kinds.ts passés à t()
 // par variable (`npm run i18n:check` ne les voit pas), et textes de la saisie et de la fiche.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS } from './core/threads-kinds.ts'
+import { THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS } from './core/apps/content/composer/threads-kinds.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname
@@ -21,7 +21,7 @@ const SAISIE = [
 ]
 const FICHE = ['Question', 'Choix du sondage', 'Texte long', 'Longueur du texte long', 'Suites du fil', 'Sondage', 'Fil de posts']
 
-test('chaque problème de core/threads-kinds.ts a sa traduction anglaise', () => {
+test('chaque problème de core/apps/content/composer/threads-kinds.ts a sa traduction anglaise', () => {
   assert.deepEqual(Object.values(THREADS_KIND_PROBLEM_TEXT).filter(s => !THREADS_KIND_TEXTS.includes(s)), [])
   assert.deepEqual(THREADS_KIND_TEXTS.filter(s => !keys.has(s)), [])
 })
