@@ -8,8 +8,9 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from src.core.config import settings
 from src.core.time import utcnow
 from src.models.user import User
 from src.models.cm import POST_KIND_TEXT, POST_READY, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
@@ -97,6 +98,30 @@ async def test_load_1000_publications_at_the_same_minute(pg_session, factory, mo
         assert [t.id for t in sorted(mine, key=lambda t: t.published_at)] == [t.id for t in mine]
     # Une à une, la seule attente simulée prendrait 1000 × 0,05 = 50 s.
     assert elapsed < 1000 * fake.latency / 2
+
+
+async def test_load_with_the_worker_reserve(pg_session, pg_engine, monkeypatch):
+    """Worker (src/worker.py) : CM_WORKER_DISPATCH_CONCURRENCY envois à la fois, sur sa propre réserve de connexions."""
+    n = settings.CM_WORKER_DISPATCH_CONCURRENCY
+    engine = create_async_engine(pg_engine.url.render_as_string(hide_password=False), pool_size=n + 2, max_overflow=0)
+    monkeypatch.setattr(cm_jobs, "DISPATCH_CONCURRENCY", cm_jobs.DISPATCH_CONCURRENCY)
+    monkeypatch.setattr(cm_jobs, "_dispatch_sessions", cm_jobs._dispatch_sessions)
+    cm_jobs.configure_dispatch(n, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
+    fake = FakePlatform(latency=0.5)
+    monkeypatch.setitem(cm_jobs._DISPATCH, "instagram", fake.dispatch)
+    ids = await _seed(pg_session, "instagram", accounts=250, per_account=4)
+    try:
+        started = time.monotonic()
+        done = await cm_jobs.dispatch_pass(cm_jobs._dispatch_sessions)
+        elapsed = time.monotonic() - started
+    finally:
+        await engine.dispose()
+    print(f"\n1000 publications, worker ({n} à la fois) : {elapsed:.1f} s")
+
+    assert sorted(done) == sorted(ids) and sorted(fake.calls) == sorted(ids)
+    assert fake.peak == n and max(fake.peak_by.values()) == 1
+    # 6 à la fois (API) : au moins 1000 × 0,5 / 6 ≈ 83 s d'attente simulée.
+    assert elapsed < 1000 * fake.latency / 12
 
 
 async def test_tenant_limited_platform_goes_one_at_a_time_per_tenant(pg_session, factory, monkeypatch):

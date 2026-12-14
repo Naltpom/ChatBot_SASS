@@ -29,7 +29,7 @@ from src.routers.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
-from src.services import cm_bricks, cm_jobs, tiktok_jobs, youtube_jobs
+from src.services import cm_bricks, schedulers
 from src.routers import cm_mobile
 from src.routers import cm_flags as cm_flags_router
 from src.routers import cm_journeys as cm_journeys_router
@@ -58,7 +58,6 @@ from src.routers import cm_twitch
 from src.routers import cm_linkedin
 from src.routers import cm_ai_connections as cm_ai_connections_router
 from src.routers import cm_user_mcp_oauth
-from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
 from src.services import cm_user_mcp, cm_user_mcp_bridge
 from src.services.auth_service import ensure_dev_admin
@@ -105,15 +104,9 @@ async def lifespan(app: FastAPI):
         await ensure_dev_admin(session)
     logger.info("API prête (DB supposée déjà migrée — voir deploy.sh / make migrate)")
     cm_bricks.discover()
-    # Module TikTok : refresh des jetons, suivi des publications, nettoyage
-    # (un seul worker par tick, cf. services/tiktok_jobs). No-op si désactivé.
-    tiktok_jobs.start_scheduler()
-    # Module YouTube : suivi des Shorts envoyés, vérification des chaînes.
-    youtube_jobs.start_scheduler()
-    # cm.chapote.fr : publications programmées, suivi, statistiques, nettoyage.
-    cm_jobs.start_scheduler()
-    # Application mobile : notifications (vidéo publiée, échec, brouillon, commentaires).
-    cm_push.start_scheduler()
+    # Tâches de fond : ici en développement et en tests ; en production, dans le worker (src/worker.py).
+    if settings.SCHEDULERS_IN_API:
+        schedulers.start()
     # Assistant Chapote CM : consignes et connaissances du dépôt (api/scripts/cm_assistant/) remises sur le
     # bot dès qu'elles changent, sans lancer le script à la main. En tâche de fond : jamais bloquant.
     if settings.is_production:
@@ -129,10 +122,8 @@ async def lifespan(app: FastAPI):
     # Gestionnaires Streamable HTTP des serveurs MCP (sans état) : emails.chapote.fr, Assistant, MCP utilisateur de cm.
     async with emails_mcp.running(), cm_mcp.running(), cm_user_mcp.running():
         yield
-    await tiktok_jobs.stop_scheduler()
-    await youtube_jobs.stop_scheduler()
-    await cm_jobs.stop_scheduler()
-    await cm_push.stop_scheduler()
+    if settings.SCHEDULERS_IN_API:
+        await schedulers.stop()
 
 
 # Doc interactive (Swagger /docs, ReDoc /redoc, schema /openapi.json) : on la

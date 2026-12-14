@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # Alerte aux admins sans copie réussie de la base depuis ce nombre d'heures (services/db_backups.py) ; 0 : pas de
     # surveillance, la copie ne tourne qu'en production.
     DB_BACKUP_MAX_AGE_HOURS: int = 0
+    # Boucles de fond (services/schedulers.py) lancées par l'API ; false en production : le worker les fait tourner
+    # (src/worker.py), avec CM_WORKER_DISPATCH_CONCURRENCY envois à l'heure simultanés.
+    SCHEDULERS_IN_API: bool = True
+    CM_WORKER_DISPATCH_CONCURRENCY: int = 40
 
     # --- Demo publique « 1 URL -> chatbot » (page /demo, SANS auth) ---
     # Genere un arbre de demo depuis UNE seule URL. Anti-abus en couches :

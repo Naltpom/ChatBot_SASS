@@ -71,9 +71,12 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     `platform === 'x'` ailleurs.
 - **Publication** : `CmPost` (la vidéo, dans le magasin des médias : bucket privé S3 en production, volume privé
   `cm_media` avec `CM_MEDIA_STORE=local` ; [STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) + une `CmTarget` par compte
-  (heure, options, statut). À l'heure dite, la boucle d'envoi (`cm_jobs.dispatch_loop` : toutes les 15 s calées sur l'horloge,
+  (heure, options, statut). Les boucles de fond (`services/schedulers.py`) tournent en production dans le
+  service `worker` (`python -m src.worker`, même image que l'API, `SCHEDULERS_IN_API=false` pour l'API), pas dans
+  les process de l'API ; en développement et en tests, dans l'API. À l'heure dite, la boucle d'envoi
+  (`cm_jobs.dispatch_loop` : toutes les 15 s calées sur l'horloge,
   à part du tick de fond pour qu'aucune tâche lente ne la retarde ; un seul passage à la fois (verrou Postgres) ; 6 envois en
-  parallèle, l'un après l'autre pour un même compte, ou un même tenant sur TikTok et YouTube ; prise en charge atomique ;
+  parallèle dans l'API, `CM_WORKER_DISPATCH_CONCURRENCY` (40) dans le worker, sur sa propre réserve de connexions, l'un après l'autre pour un même compte, ou un même tenant sur TikTok et YouTube ; prise en charge atomique ;
   notifications des cibles traitées envoyées aussitôt ; une plateforme en publication manuelle ne télécharge pas la
   vidéo) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
