@@ -3,18 +3,18 @@
 // (`?section=`). Ordinateur : sommaire à gauche, section à droite ; téléphone : sommaire, puis la section en pleine page.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Icon, Msg, Skeleton, type IconName } from '../ui/ui'
-import { errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { useDesktop } from '../lib/hooks'
-import { isAdminSettings } from '../core/apps/clip/jobs/clip-access.ts'
-import type { TwitchStorage } from '../core/apps/clip/jobs/clip-twitch.ts'
+import { Icon, Msg, Skeleton, type IconName } from '../../../ui/ui'
+import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { useDesktop } from '../../../lib/hooks'
+import { isAdminSettings } from '../../../core/apps/clip/jobs/clip-access.ts'
+import type { TwitchStorage } from '../../../core/apps/clip/jobs/clip-twitch.ts'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, alertsTitle, parseSettingsSection, sectionState, settingsAlerts,
   type SettingsAlert, type SettingsFacts, type SettingsSection,
-} from '../core/apps/clip/jobs/clip-settings.ts'
-import * as api from './api'
-import type { Costs, Settings, Status } from './api'
+} from '../../../core/apps/clip/jobs/clip-settings.ts'
+import * as api from '../api'
+import type { Costs, Settings, Status } from '../api'
 import { CLIP_ROOT, joinPhrases, type Notice, type SaveSettings, type SectionProps } from './home-parts'
 import { GuestsSection, ServerSection } from './SettingsAccess'
 import { CostsSection, KeySection } from './SettingsAi'

@@ -7,23 +7,23 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ALL, ApiError, PLATFORM_LABEL, createPost, creatorInfo, getAccounts, getPosts, putPart, submitPost, type Account,
-} from '../api.ts'
-import { Avatar, Icon, Msg, Seg, Sheet } from '../ui/ui'
-import { COMPOSER, type Opts } from '../apps/content/composer/platforms'
-import type { CreatorState } from '../apps/content/composer/parts'
-import { useSession } from '../lib/session'
-import { useChanged } from '../lib/hooks'
-import { errorText, useAdmin } from '../pages/admin/shared'
-import { askRotation } from '../components/Storage'
-import { t } from '../lib/i18n'
-import { isRotationCancelled } from '../core/socle/storage.ts'
-import * as api from './api'
-import type { Clip, Job } from './api'
-import { coverage, dayKey, planSeries, postText } from '../core/apps/clip/jobs/clip.ts'
+} from '../../../api.ts'
+import { Avatar, Icon, Msg, Seg, Sheet } from '../../../ui/ui'
+import { COMPOSER, type Opts } from '../../content/composer/platforms'
+import type { CreatorState } from '../../content/composer/parts'
+import { useSession } from '../../../lib/session'
+import { useChanged } from '../../../lib/hooks'
+import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { askRotation } from '../../../components/Storage'
+import { t } from '../../../lib/i18n'
+import { isRotationCancelled } from '../../../core/socle/storage.ts'
+import * as api from '../api'
+import type { Clip, Job } from '../api'
+import { coverage, dayKey, planSeries, postText } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   SERIES_MIN_RANGE_MIN, SERIES_PROBLEM, clipFileName, localInput, notBefore, orderClips, parseSeriesPrefs, postRef, scheduleHint, seriesProblems,
   toMin, type SeriesPrefs,
-} from '../core/apps/clip/jobs/clip-jobs.ts'
+} from '../../../core/apps/clip/jobs/clip-jobs.ts'
 
 const PREFS = 'pc.series'
 const VIDEO_PLATFORMS = new Set(['tiktok', 'youtube', 'instagram', 'facebook'])

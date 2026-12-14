@@ -4,15 +4,15 @@
 // - ComposePanel : modèles, montage proposé par l'IA, liste des calques (ordre = empilement), forme, bord, suivi,
 //   fenêtre d'affichage et effets.
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { Icon, Msg, Seg } from '../ui/ui'
-import { errorText, useAdmin } from '../pages/admin/shared'
-import * as api from './api'
-import type { Box, Clip, Composition, Layer, Shape, Template } from './api'
-import { fmtTime } from '../core/apps/clip/jobs/clip.ts'
+import { Icon, Msg, Seg } from '../../../ui/ui'
+import { errorText, useAdmin } from '../../../pages/admin/shared'
+import * as api from '../api'
+import type { Box, Clip, Composition, Layer, Shape, Template } from '../api'
+import { fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   BGS, EFFECTS, SHAPES, borderShape, boxDrawn, clamp, drawBox, moveBox, resizeBox, srcAt, trackPatch, windowOf,
   type Frame, type Rect,
-} from '../core/apps/clip/editor/clip-compose.ts'
+} from '../../../core/apps/clip/editor/clip-compose.ts'
 
 function shapePath(ctx: CanvasRenderingContext2D, shape: Shape, [x, y, w, h]: Rect, radius: number, path: [number, number][] | null) {
   ctx.beginPath()

@@ -3,12 +3,12 @@
 // le cadre (Fixe), toucher la cible (Cible), régler les zones des calques. En lecture seule, chaque calque montre la zone
 // qu'il prend vraiment à l'instant (zoom et taille suivie compris).
 import { useRef, type PointerEvent as RPointerEvent, type RefObject } from 'react'
-import type { Box, Candidate, Clip, Composition, Layer } from './api'
-import { BoxEditor, type Drawing } from '../clip/Compose'
+import type { Box, Candidate, Clip, Composition, Layer } from '../api'
+import { BoxEditor, type Drawing } from './Compose'
 import { useSourceFollow } from './useSourceFollow'
-import { fmtTime } from '../core/apps/clip/jobs/clip.ts'
-import { lassoLayer, newLayer, srcAspect, srcAt } from '../core/apps/clip/editor/clip-compose.ts'
-import { framePanel, sourceCropBox, takenZones } from '../core/apps/clip/editor/clip-frame-plan.ts'
+import { fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
+import { lassoLayer, newLayer, srcAspect, srcAt } from '../../../core/apps/clip/editor/clip-compose.ts'
+import { framePanel, sourceCropBox, takenZones } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 
 const COMPOSE_TEXT = 'Vidéo d’origine : réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.'
 const COMPOSE_READ_TEXT = 'Vidéo d’origine : zone prise par chaque calque.'

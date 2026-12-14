@@ -1,9 +1,9 @@
 // Clip Maker : fiche d'une vidéo (vignette, chiffres, licence) et courbe des moments les plus revus, avec les clips
 // choisis en bandes de couleur. Servies par la feuille de lancement et la page d'un projet.
 import type { ReactNode } from 'react'
-import { Pill } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, type Clip, type Source } from '../core/apps/clip/jobs/clip.ts'
+import { Pill } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, type Clip, type Source } from '../../../core/apps/clip/jobs/clip.ts'
 
 const HEAT_W = 600
 const HEAT_H = 70

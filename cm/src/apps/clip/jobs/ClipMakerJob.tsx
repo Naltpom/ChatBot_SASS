@@ -4,24 +4,24 @@
 // la transcription, nouvelle sélection avec une autre consigne ; relecture, miniature et programmation automatique.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { confirmDialog } from '../ui/confirm'
-import { Icon, Msg, Seg, Sheet, Skeleton } from '../ui/ui'
-import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
-import * as api from './api'
-import type { Clip, Job, Layout, Options, Segment, Style } from './api'
-import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../core/apps/clip/jobs/clip.ts'
+import { confirmDialog } from '../../../ui/confirm'
+import { Icon, Msg, Seg, Sheet, Skeleton } from '../../../ui/ui'
+import { Pill, Progress, errorText, useAdmin } from '../../../pages/admin/shared'
+import * as api from '../api'
+import type { Clip, Job, Layout, Options, Segment, Style } from '../api'
+import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   CLIP_MAX_SEC, CLIP_MIN_SEC, STATUS_PILL, canEdit as canEditJob, editLimit, isStudio, jobPollActive, launchMode, launchOptions, manualClip,
   publicationLine, publicationPill, publicationShown, rangePick, segInClip, segmentSpan, stepperClamp,
-} from '../core/apps/clip/jobs/clip-jobs.ts'
-import { DEFAULT_PLACEMENT } from '../core/apps/clip/editor/clip-editor.ts'
-import { claudeReady } from '../core/apps/clip/jobs/clip-access.ts'
-import { APPS } from '../core/socle/apps.ts'
+} from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { DEFAULT_PLACEMENT } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { claudeReady } from '../../../core/apps/clip/jobs/clip-access.ts'
+import { APPS } from '../../../core/socle/apps.ts'
 import { AiClipStatus, CostCard, ScheduleButton, usePoll } from './parts'
 import { Heatmap, SourceCard } from './SourceCard'
-import { OptionsForm, StylePreview } from '../clip/Options'
-import { useAutoSchedule } from '../clip/AutoSchedule'
-import Editor from '../clip/Editor'
+import { OptionsForm, StylePreview } from './Options'
+import { useAutoSchedule } from './AutoSchedule'
+import { Editor } from '../editor'
 import './clip.css'
 
 const CLIP_ROOT = APPS.clip.siteHome

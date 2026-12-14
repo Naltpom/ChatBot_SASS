@@ -3,17 +3,17 @@
 // core/apps/clip/jobs/clip-twitch.ts ; la connexion des chaînes se fait dans Mes réseaux.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
-import { Pill, toneColor, useAdmin } from '../pages/admin/shared'
-import { locale, t } from '../lib/i18n'
-import { fmtCount, fmtTime, type LaunchSettings } from '../core/apps/clip/jobs/clip.ts'
-import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/socle/twitch.ts'
+import { Avatar, Empty, Icon, Msg, Seg, Skeleton } from '../../../ui/ui'
+import { Pill, toneColor, useAdmin } from '../../../pages/admin/shared'
+import { locale, t } from '../../../lib/i18n'
+import { fmtCount, fmtTime, type LaunchSettings } from '../../../core/apps/clip/jobs/clip.ts'
+import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../../../core/socle/twitch.ts'
 import {
   TWITCH_CLIPS_FULL, TWITCH_CLIPS_MAX, TWITCH_DEFAULT_PERIOD, TWITCH_PERIODS, TWITCH_TYPE_LABEL, canCheckClip, checkPassage, copyView,
   defaultPassage, expiryLine, fmtClock, pickTwitchAccount, toggleClip, videoExpiry, videoUsable,
   type TwitchClip, type TwitchLaunch, type TwitchPage, type TwitchPeriod, type TwitchVideo,
-} from '../core/apps/clip/jobs/clip-twitch.ts'
-import * as api from './api'
+} from '../../../core/apps/clip/jobs/clip-twitch.ts'
+import * as api from '../api'
 import { CLIP_ROOT } from './home-parts'
 import { TwitchLaunchSheet, twitchErrorText } from './TwitchLaunch'
 

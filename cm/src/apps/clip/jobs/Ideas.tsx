@@ -1,10 +1,10 @@
 // Clip Maker : « Idées de Claude » pour la consigne d'un découpage : Claude lit le titre, la description, les chapitres et
 // la miniature de la vidéo, et propose des consignes qu'un toucher recopie dans le champ.
 import { useState } from 'react'
-import { errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { costUsd, fmtUsd, type Source, type SuggestCost } from '../core/apps/clip/jobs/clip.ts'
-import { suggest } from './api'
+import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { costUsd, fmtUsd, type Source, type SuggestCost } from '../../../core/apps/clip/jobs/clip.ts'
+import { suggest } from '../api'
 
 export function Ideas({ source, onPick, jobId, onCost }: {
   source: Source; onPick: (instruction: string) => void; jobId?: string; onCost?: (c: SuggestCost) => void

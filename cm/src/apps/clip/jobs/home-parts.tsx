@@ -1,15 +1,15 @@
 // Clip Maker : pièces communes des rubriques Nouveau, Projets et Réglages (réglages du lancement, limites, mémoire de
 // l'appareil, logos de source, section repliable, retour d'enregistrement).
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Icon, Msg, type IconName } from '../ui/ui'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { useAdmin } from '../pages/admin/shared'
-import { locale, t } from '../lib/i18n'
-import { APPS } from '../core/socle/apps.ts'
-import type { QuotaLine } from '../core/apps/clip/jobs/clip-access.ts'
-import { agoUnit, type HomePhrase } from '../core/apps/clip/jobs/clip-home.ts'
-import * as api from '../clip/api'
-import type { LaunchSettings, Settings as AdminSettings } from '../clip/api'
+import { Icon, Msg, type IconName } from '../../../ui/ui'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { useAdmin } from '../../../pages/admin/shared'
+import { locale, t } from '../../../lib/i18n'
+import { APPS } from '../../../core/socle/apps.ts'
+import type { QuotaLine } from '../../../core/apps/clip/jobs/clip-access.ts'
+import { agoUnit, type HomePhrase } from '../../../core/apps/clip/jobs/clip-home.ts'
+import * as api from '../api'
+import type { LaunchSettings, Settings as AdminSettings } from '../api'
 
 export const CLIP_ROOT = APPS.clip.siteHome
 

@@ -7,7 +7,8 @@ import { fmtSize } from '../../../lib/format'
 import { Icon } from '../../../ui/ui'
 import { t } from '../../../lib/i18n'
 import { useSession } from '../../../lib/session'
-import { bool, Check, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
+import { Check } from '../../../ui/Check'
+import { bool, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.
 export interface TrialVersion { file: File | null; cover: File | null; text: string }

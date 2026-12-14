@@ -1,10 +1,10 @@
 // Clip Maker → Réglages, « Sources » : accès à YouTube (cookies d'un compte dédié, proxy) et relais par le PC, qui
 // télécharge depuis sa propre connexion quand YouTube refuse le serveur.
 import { useState } from 'react'
-import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { cookieLines } from '../core/apps/clip/jobs/clip-jobs.ts'
-import * as api from './api'
+import { Pill, errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { cookieLines } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import * as api from '../api'
 import { SaveNote, SettingsCard, type Notice, type SectionProps } from './home-parts'
 
 export function YouTubeSection({ s, save, note }: SectionProps) {

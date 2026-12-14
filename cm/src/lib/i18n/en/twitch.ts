@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Chaînes Twitch de Mes réseaux (pages/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
-// (clip/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
-// (clip/Twitch.tsx) et libellés communs de core/socle/twitch.ts et core/clip-twitch.ts.
+// (apps/clip/jobs/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
+// (apps/clip/jobs/Twitch.tsx) et libellés communs de core/socle/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
@@ -36,7 +36,7 @@ const EN: Record<string, string> = {
   'L’autorisation Twitch a expiré ou a été retirée : reconnectez la chaîne.': 'The Twitch authorization expired or was removed: reconnect the channel.',
   'Trop de requêtes vers Twitch. Réessayez dans quelques minutes.': 'Too many requests to Twitch. Try again in a few minutes.',
   'Twitch ne répond pas pour le moment. Réessayez dans quelques minutes.': 'Twitch is not responding right now. Try again in a few minutes.',
-  // Clips et streams dans Nouveau (clip/Twitch.tsx)
+  // Clips et streams dans Nouveau (apps/clip/jobs/Twitch.tsx)
   'Chaîne': 'Channel',
   'Contenus Twitch': 'Twitch content',
   'Clips': 'Clips',

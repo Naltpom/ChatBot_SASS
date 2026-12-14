@@ -1,13 +1,13 @@
 // Clip Maker, studio : panneaux de l'éditeur sans état propre au studio (onglet Texte, onglet Analyse, bandeau des notes,
 // carte et feuille « Monter avec l'IA »).
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { Icon, Msg, Seg, Sheet } from '../ui/ui'
-import { Pill, errorText } from '../pages/admin/shared'
-import type { Clip, Style } from './api'
-import { SAFE_ZONES, STYLE_LABEL, fmtCount, type Platform9x16 } from '../core/apps/clip/jobs/clip.ts'
+import { Icon, Msg, Seg, Sheet } from '../../../ui/ui'
+import { Pill, errorText } from '../../../pages/admin/shared'
+import type { Clip, Style } from '../api'
+import { SAFE_ZONES, STYLE_LABEL, fmtCount, type Platform9x16 } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   HASHTAGS_TIKTOK, IDEAS, PLATFORM, SUB, adviceOf, bestPlatform, durationHint, montageChecks, montageScore, parseHashtags, platformsByFit, scoreToneStrict,
-} from '../core/apps/clip/editor/clip-editor.ts'
+} from '../../../core/apps/clip/editor/clip-editor.ts'
 
 /** Onglet Texte : accroche, titre, légende, hashtags, style et hauteur des sous-titres, zones des applis sur l'aperçu. */
 export function TextFields({ clip, editable, subBottom, safe, hits, onSafe, onChange, onSameForAll }: {

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip } from '../core/apps/clip/jobs/clip.ts'
-import { SEEK_PAUSED, SEEK_PLAYING, clipToSource } from '../core/apps/clip/editor/clip-frame-plan.ts'
+import type { Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { SEEK_PAUSED, SEEK_PLAYING, clipToSource } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import { FOLLOW_START, HAVE_FUTURE_DATA, SEEK_GRACE_MS, followStep, type FollowMemo, type MediaState } from './follow-logic.ts'
 
 const plain: Clip = {

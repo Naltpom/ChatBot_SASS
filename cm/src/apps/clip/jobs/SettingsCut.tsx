@@ -1,13 +1,13 @@
 // Clip Maker → Réglages, « Découpage » : réglages par défaut d'un découpage, emplacement des sous-titres et de
 // l'accroche sur une image 9:16, transcription.
 import { useState } from 'react'
-import { t } from '../lib/i18n'
-import { useChanged } from '../lib/hooks'
-import { SAFE_ZONES, captionHits, type Platform9x16 } from '../core/apps/clip/jobs/clip.ts'
-import { WHISPER_LABEL, optionsOf } from '../core/apps/clip/jobs/clip-jobs.ts'
-import { WHISPER_LANGS } from '../core/apps/clip/jobs/clip-settings.ts'
+import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
+import { SAFE_ZONES, captionHits, type Platform9x16 } from '../../../core/apps/clip/jobs/clip.ts'
+import { WHISPER_LABEL, optionsOf } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { WHISPER_LANGS } from '../../../core/apps/clip/jobs/clip-settings.ts'
 import { SaveNote, SettingsCard, type Notice, type SectionProps } from './home-parts'
-import { OptionsForm } from '../clip/Options'
+import { OptionsForm } from './Options'
 
 export function DefaultsSection({ s, save, note }: SectionProps) {
   return (

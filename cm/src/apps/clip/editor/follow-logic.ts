@@ -1,7 +1,7 @@
 // Proto Cut, vue « Clip créé », sans interface : ce qu'il faut faire à la vidéo d'origine pour qu'elle suive le clip.mp4
 // (instant converti, recalage, vitesse, lecture et pause). Mêmes seuils et même délai que l'app.
-import type { Clip } from '../core/apps/clip/jobs/clip.ts'
-import { clipToSource, needsSeek } from '../core/apps/clip/editor/clip-frame-plan.ts'
+import type { Clip } from '../../../core/apps/clip/jobs/clip.ts'
+import { clipToSource, needsSeek } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 
 /** État d'une vidéo tel que le navigateur le donne (`readyState` : valeurs de HTMLMediaElement). */
 export interface MediaState { t: number; paused: boolean; ended: boolean; seeking: boolean; readyState: number; rate: number }

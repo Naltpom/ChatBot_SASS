@@ -2,19 +2,19 @@
 // Claude, puis sections repliables avec leur résumé (réglages des clips, programmation automatique, avancé). Dans les
 // réglages par défaut : les champs à plat, sans consignes.
 import { useId, type ReactNode } from 'react'
-import { Seg } from '../ui/ui'
-import { t } from '../lib/i18n'
+import { Seg } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 import {
   DURATIONS, LAUNCH_LAYOUTS, LAYOUT_LABEL, STYLE_LABEL, autoClips, durationIndex, fmtTime,
   type Layout, type Options, type Source, type Style, type SuggestCost,
-} from '../core/apps/clip/jobs/clip.ts'
-import { NO_KEY, launchMode } from '../core/apps/clip/jobs/clip-jobs.ts'
-import { autoScheduleSummary, clipSettingsSummary } from '../core/apps/clip/jobs/clip-home.ts'
-import { AutoScheduleBox, type AutoState } from '../clip/AutoSchedule'
-import { DerushChoiceField } from '../clip/Derush'
+} from '../../../core/apps/clip/jobs/clip.ts'
+import { NO_KEY, launchMode } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { autoScheduleSummary, clipSettingsSummary } from '../../../core/apps/clip/jobs/clip-home.ts'
+import { AutoScheduleBox, type AutoState } from './AutoSchedule'
+import { DerushChoiceField } from '../editor'
 import { Fold, joinPhrases } from './home-parts'
 import { CLIP_COUNTS } from './home-texts'
-import { Ideas } from '../clip/Ideas'
+import { Ideas } from './Ideas'
 
 export function OptionsForm({ value, onChange, withInstructions = true, hasKey = true, auto, duration, source, jobId, onCost, advanced }: {
   value: Options; onChange: (o: Options) => void; withInstructions?: boolean; duration?: number | null

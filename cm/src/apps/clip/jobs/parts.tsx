@@ -2,12 +2,12 @@
 // rafraîchissement des listes.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { giveToComposer } from '../apps/content/composer/handoff'
-import { Icon } from '../ui/ui'
-import { Pill } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../core/apps/clip/jobs/clip.ts'
-import { aiSettingRows, autoScheduleLine, clipFileName, costRows, hasCover, platformTexts, postRef, reviewBadge, reviewProblems } from '../core/apps/clip/jobs/clip-jobs.ts'
+import { giveToComposer } from '../../../lib/handoff'
+import { Icon } from '../../../ui/ui'
+import { Pill } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../../../core/apps/clip/jobs/clip.ts'
+import { aiSettingRows, autoScheduleLine, clipFileName, costRows, hasCover, platformTexts, postRef, reviewBadge, reviewProblems } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

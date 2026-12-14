@@ -2,17 +2,17 @@
 // frise et liste des coupes à activer ou non, propositions hors sujet à accepter ou refuser, durée finale), et choix du
 // dérush au lancement d'un projet et dans les réglages.
 import { useState } from 'react'
-import { Msg, Seg } from '../ui/ui'
-import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import * as api from './api'
-import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from './api'
-import { fmtTime, fmtUsd } from '../core/apps/clip/jobs/clip.ts'
+import { Msg, Seg } from '../../../ui/ui'
+import { Pill, errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import * as api from '../api'
+import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from '../api'
+import { fmtTime, fmtUsd } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   AI_NOTE, BREATH_RANGE, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, SILENCE_RANGE, TOO_SHORT, changeSetting, cutGroups,
   derushBody, derushPreset, derushValues, dropCut, finalDuration, fmtSec, isDerushOn, offTopicProposals, setCutActive, tooShortAfterCuts,
   type DerushValues,
-} from '../core/apps/clip/editor/clip-derush.ts'
+} from '../../../core/apps/clip/editor/clip-derush.ts'
 
 type Patch = Pick<Clip, 'derush' | 'cuts'>
 const SWITCHES = ['fillers', 'false_starts', 'off_topic', 'keep_reactions'] as const

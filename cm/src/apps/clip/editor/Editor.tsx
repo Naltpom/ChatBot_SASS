@@ -8,28 +8,28 @@
 // Tout s'enregistre seul (PUT /draft) ; un clip validé est rendu en arrière-plan (POST /clips/{id}/validate) pendant qu'on
 // passe aux suivants. Le serveur décide des statuts : un clip validé ne bouge plus tant qu'il est en création.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { confirmDialog } from '../ui/confirm'
-import { Icon, Msg, Seg } from '../ui/ui'
-import { Pill, errorText, useAdmin } from '../pages/admin/shared'
-import * as api from './api'
-import type { Candidate, Clip, Composition, Job, Layout, Tone } from './api'
-import { BoxEditor, ComposePanel, drawFrame, type Drawing } from '../clip/Compose'
-import { SAFE_ZONES, captionAt, captionHits, costUsd, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/apps/clip/jobs/clip.ts'
-import { TEMPLATES_FALLBACK, fitSrc, newLayer, screenFrame, trackPatch } from '../core/apps/clip/editor/clip-compose.ts'
-import { planFrame, validPlan } from '../core/apps/clip/editor/clip-frame-plan.ts'
+import { confirmDialog } from '../../../ui/confirm'
+import { Icon, Msg, Seg } from '../../../ui/ui'
+import { Pill, errorText, useAdmin } from '../../../pages/admin/shared'
+import * as api from '../api'
+import type { Candidate, Clip, Composition, Job, Layout, Tone } from '../api'
+import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
+import { SAFE_ZONES, captionAt, captionHits, costUsd, fmtTime, fmtUsd, type Platform9x16, type Word } from '../../../core/apps/clip/jobs/clip.ts'
+import { TEMPLATES_FALLBACK, fitSrc, newLayer, screenFrame, trackPatch } from '../../../core/apps/clip/editor/clip-compose.ts'
+import { planFrame, validPlan } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
 import {
   CLIP_STATE, EDIT_LAYOUTS, HOOK_SECONDS, LOCKED, applyPatch, captionGroupSize, clampBounds, editLayout, mergeServerClips, newMoment, nextClipId,
   nextDraft, payload, sameSubStyleForAll,
-} from '../core/apps/clip/editor/clip-editor.ts'
-import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/apps/clip/jobs/clip-jobs.ts'
-import { activeSpans, finalDuration, skipTarget } from '../core/apps/clip/editor/clip-derush.ts'
-import { DerushPanel } from '../clip/Derush'
+} from '../../../core/apps/clip/editor/clip-editor.ts'
+import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../../../core/apps/clip/jobs/clip-jobs.ts'
+import { activeSpans, finalDuration, skipTarget } from '../../../core/apps/clip/editor/clip-derush.ts'
+import { DerushPanel } from './Derush'
 import SourceFrame from './SourceFrame'
 import { Detail, Timeline } from './Moments'
-import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
+import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from '../jobs'
 import ScheduleSheet from './Schedule'
 import { AiCta, AiSheet, Analysis, DurationHint, ScoreStrip, TextFields } from './EditorPanels'
-import { useChanged, useChangedOrMount } from '../lib/hooks'
+import { useChanged, useChangedOrMount } from '../../../lib/hooks'
 
 type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'

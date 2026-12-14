@@ -2,10 +2,10 @@
 // glisser déplace ou étire le moment choisi). Detail : ±20 s autour du moment, mots visibles, coupes du dérush, bornes au
 // dixième.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import type { Clip } from './api'
-import { fmtTime, heatmapPath, snapTime, type Word } from '../core/apps/clip/jobs/clip.ts'
-import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../core/apps/clip/editor/clip-editor.ts'
-import { isDerushOn } from '../core/apps/clip/editor/clip-derush.ts'
+import type { Clip } from '../api'
+import { fmtTime, heatmapPath, snapTime, type Word } from '../../../core/apps/clip/jobs/clip.ts'
+import { DETAIL_PAD, dragBounds, pxToTime, visibleWords } from '../../../core/apps/clip/editor/clip-editor.ts'
+import { isDerushOn } from '../../../core/apps/clip/editor/clip-derush.ts'
 
 type Draft = Clip
 

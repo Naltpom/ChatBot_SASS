@@ -13,12 +13,12 @@ const toClipMaker = ({ pathname, search, hash }: Where) => clipMakerPath(pathnam
 export default defineApp({
   id: 'clip',
   gated: true,
-  frame: () => import('../../clip/ClipFrame'),
+  frame: () => import('./jobs/ClipFrame'),
   backLabels: { [PROJECTS]: 'Retour aux projets' },
   routes: [
     // Clip Maker est une app : sa racine n'a pas de retour, un projet revient à la liste des projets.
-    { path: CLIP_ROOT, page: () => import('../../clip/ClipMaker'), title: 'Clip Maker', tabTitle: 'Clip Maker' },
-    { path: `${CLIP_ROOT}/:id`, page: () => import('../../clip/ClipMakerJob'), back: PROJECTS },
+    { path: CLIP_ROOT, page: () => import('./jobs/ClipMakerPage'), title: 'Clip Maker', tabTitle: 'Clip Maker' },
+    { path: `${CLIP_ROOT}/:id`, page: () => import('./jobs/ClipMakerJob'), back: PROJECTS },
     { path: '/admin/proto-cut', redirect: toClipMaker, open: true },
     { path: '/admin/proto-cut/:id', redirect: toClipMaker, open: true },
   ],

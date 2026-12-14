@@ -2,9 +2,11 @@
 // compte, pseudo affiché, confidentialité SANS valeur présélectionnée, interactions décochées et grisées si coupées
 // chez le créateur, divulgation commerciale, Music Usage Confirmation avant l'envoi.
 import { Avatar, Loading, Msg } from '../../../ui/ui'
-import { fmtDuration, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../../../lib/format'
+import { fmtDuration, TIKTOK_PRIVACY } from '../../../lib/format'
 import { t } from '../../../lib/i18n'
-import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
+import { Check } from '../../../ui/Check'
+import { TikTokLegal } from '../../../ui/TikTokLegal'
+import { bool, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
   commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
@@ -71,11 +73,6 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: PanelB
 }
 
 /** Conditions de TikTok à accepter en publiant (contenu de marque : aussi la Branded Content Policy). */
-export function TikTokLegal({ branded }: { branded: boolean }) {
-  return branded
-    ? <>{t('En publiant, vous acceptez la')} <a href={TIKTOK_BC_URL} target="_blank" rel="noreferrer">Branded Content Policy</a>{t(' et la ')}<a href={TIKTOK_MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</>
-    : <>{t('En publiant, vous acceptez la')} <a href={TIKTOK_MUSIC_URL} target="_blank" rel="noreferrer">Music Usage Confirmation</a>{t(' de TikTok.')}</>
-}
 
 export const tiktokComposer: ComposerDef<TikTokOpts> = {
   defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),

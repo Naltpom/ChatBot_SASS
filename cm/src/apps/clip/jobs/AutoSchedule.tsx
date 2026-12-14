@@ -1,19 +1,20 @@
 // Clip Maker : « Programmer automatiquement » au lancement d'un découpage : comptes d'un même espace, rythme, options
 // TikTok choisies à la main ; préférences gardées sur l'appareil (`pc.auto`).
 import { useEffect, useRef, useState } from 'react'
-import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../api.ts'
-import { Check } from '../apps/content/composer/parts'
-import { TikTokLegal } from '../apps/content/composer/tiktok'
-import { Avatar, Icon } from '../ui/ui'
-import { TIKTOK_PRIVACY } from '../lib/format'
-import { errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../core/apps/clip/jobs/clip.ts'
+import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../../../api.ts'
+
+import { Avatar, Icon } from '../../../ui/ui'
+import { TIKTOK_PRIVACY } from '../../../lib/format'
+import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../../../core/apps/clip/jobs/clip.ts'
 import {
   AUTO_PLATFORMS, AUTO_PROBLEM, NO_KEY, SERIES_PROBLEM, accountKey, autoSchedulePayload, autoScheduleProblems, deviceTimeZone, parseAutoPrefs,
   storedAutoPrefs, tiktokChoices, type AutoPrefs,
-} from '../core/apps/clip/jobs/clip-jobs.ts'
+} from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { store, stored } from './home-parts'
+import { TikTokLegal } from '../../../ui/TikTokLegal'
+import { Check } from '../../../ui/Check'
 
 const AUTO_PREFS = 'pc.auto'
 const PER_DAY_MAX = 24

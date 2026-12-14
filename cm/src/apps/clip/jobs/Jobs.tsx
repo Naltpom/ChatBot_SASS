@@ -3,18 +3,18 @@
 // relue toutes les 3 s tant qu'un projet travaille.
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { confirmDialog } from '../ui/confirm'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
-import { t } from '../lib/i18n'
-import { useNow } from '../lib/hooks'
-import { STEPS, fmtTime } from '../core/apps/clip/jobs/clip.ts'
-import { STATUS_PILL, listPollActive, publicationParts } from '../core/apps/clip/jobs/clip-jobs.ts'
+import { confirmDialog } from '../../../ui/confirm'
+import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
+import { Pill, Progress, errorText, useAdmin } from '../../../pages/admin/shared'
+import { t } from '../../../lib/i18n'
+import { useNow } from '../../../lib/hooks'
+import { STEPS, fmtTime } from '../../../core/apps/clip/jobs/clip.ts'
+import { STATUS_PILL, listPollActive, publicationParts } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import {
   JOB_ACTION_LABEL, JOB_FILTERS, JOB_ORIGIN_LABEL, filterJobs, jobActions, jobDetail, jobFilterCounts, jobOrigin, jobShowsProgress, type JobFilter,
-} from '../core/apps/clip/jobs/clip-home.ts'
-import * as api from './api'
-import type { JobSummary } from './api'
+} from '../../../core/apps/clip/jobs/clip-home.ts'
+import * as api from '../api'
+import type { JobSummary } from '../api'
 import { CLIP_ROOT, SourceLogo, relTime } from './home-parts'
 import { usePoll } from './parts'
 

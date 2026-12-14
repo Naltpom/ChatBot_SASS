@@ -1,9 +1,9 @@
 // Proto Cut, vue « Clip créé » : la vidéo d'origine suit le clip.mp4 qu'on lit, au même instant converti en temps de la
 // source (coupes du dérush comprises), pour voir le cadre et les zones des calques bouger comme au rendu.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { Clip } from '../clip/api'
-import { clipToSource } from '../core/apps/clip/editor/clip-frame-plan.ts'
-import { FOLLOW_START, followStep, type MediaState } from '../clip/follow-logic.ts'
+import type { Clip } from '../api'
+import { clipToSource } from '../../../core/apps/clip/editor/clip-frame-plan.ts'
+import { FOLLOW_START, followStep, type MediaState } from './follow-logic.ts'
 
 const MP4_EVENTS = ['play', 'playing', 'pause', 'ended', 'seeked', 'timeupdate', 'ratechange'] as const
 

@@ -1,6 +1,6 @@
 // Clip Maker : textes des rubriques et des réglages passés à t() par variable, gardés hors des composants pour que
 // clip-i18n.test.ts vérifie leur traduction.
-import type { ClipTab } from '../core/apps/clip/jobs/clip-access.ts'
+import type { ClipTab } from '../../../core/apps/clip/jobs/clip-access.ts'
 
 export const TAB_TITLE: Record<ClipTab, string> = { nouveau: 'Clip Maker', projets: 'Projets', reglages: 'Réglages de Clip Maker' }
 export const TAB_LEAD: Record<ClipTab, string> = {
