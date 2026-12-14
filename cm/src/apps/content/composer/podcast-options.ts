@@ -1,6 +1,6 @@
 // Réglages d'une cible podcast dans la Nouvelle publication, sans React (testés avec Node) : le panneau est dans
 // podcast.tsx. Sans titre ni description propres, l'API reprend le titre et la légende de la publication.
-import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, episodeProblems, type EpisodeType } from '../core/apps/content/composer/podcast.ts'
+import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, episodeProblems, type EpisodeType } from '../../../core/apps/content/composer/podcast.ts'
 
 /** `explicit` vide : le réglage de l'émission. Numéros gardés en texte tels que saisis. */
 export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }

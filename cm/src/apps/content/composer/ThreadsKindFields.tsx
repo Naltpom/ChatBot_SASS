@@ -1,10 +1,10 @@
 // Saisie du sondage, du texte long et du fil Threads : la légende (question, texte affiché ou premier post), puis les
 // choix, le texte long ou les suites. Composant contrôlé, logique dans threads-kind-logic.ts.
-import { threadsLength } from '../core/socle/platforms'
-import { THREADS_POLL_CHOICE_COUNTER, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind } from '../core/apps/content/composer/threads-kinds'
-import { Icon } from '../ui/ui'
-import { num } from '../lib/format'
-import { t } from '../lib/i18n'
+import { threadsLength } from '../../../core/socle/platforms'
+import { THREADS_POLL_CHOICE_COUNTER, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
+import { Icon } from '../../../ui/ui'
+import { num } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 import {
   addChoice, addSuite, canAddChoice, canAddSuite, canRemoveChoice, canRemoveSuite, moveSuite, removeChoice, removeSuite,
   setChoice, setSuite, type ThreadsKindValue,

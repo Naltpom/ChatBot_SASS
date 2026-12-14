@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { PartLoaders } from '../lib/app-parts'
 
 export type PageLoader = () => Promise<{ default: ComponentType<never> }>
 export interface Where { pathname: string; search: string; hash: string }
@@ -35,6 +36,8 @@ export interface AppManifest {
   /** Libellés de flèche pour des retours qui ne sont pas une adresse de route (requête comprise). */
   backLabels?: Record<string, string>
   routes: AppRoute[]
+  /** Composants prêtés aux autres apps (lib/app-parts.ts). */
+  parts?: PartLoaders
 }
 
 export const defineApp = (m: AppManifest): AppManifest => m

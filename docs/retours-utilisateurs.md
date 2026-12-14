@@ -150,7 +150,7 @@ Fichier à créer : `docs/charte-produit.md`, versionné. Chaque décision enreg
  "raison": "2 phrases",
  "regle_charte": "§ cité",
  "titre": "…", "fiche": "comportement attendu, écrans concernés, critères d'acceptation",
- "zones": ["cm/src/pages/Planning.tsx", "api/src/routers/cm_mobile.py"],
+ "zones": ["cm/src/apps/content/planning/PlanningPage.tsx", "api/src/routers/cm_mobile.py"],
  "risques": ["migration", "paiement", "securite", "suppression", "aucun"],
  "taille": "S|M|L"}
 ```

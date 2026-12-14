@@ -1,18 +1,19 @@
 // Toutes les vidéos relevées sur les comptes du périmètre, avec leurs chiffres.
 // Recherche et tri (dans les deux sens) faits par l'API, pages au défilement.
 // Mobile : liste de cartes + tri. Ordinateur : tableau aux en-têtes triables.
-import { StatsTabs } from '../components/StatsTabs'
+import { StatsTabs } from './StatsTabs'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LiveCount, SearchBox, SortControl, SortTh, useListState, useMorePages } from '../ui/list'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { getVideosPage, PLATFORM_LABEL, type Platform } from '../api'
-import { chipPlatforms } from '../accounts-logic'
-import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../ui/ui'
-import { cap, fmtDate, fmtDuration, num, pct, short } from '../lib/format'
-import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
-import { useLoad, useSession } from '../lib/session'
-import { t } from '../lib/i18n'
+import { LiveCount, SearchBox, SortControl, SortTh, useListState, useMorePages } from '../../../ui/list'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { PLATFORM_LABEL, type Platform } from '../../../api'
+import { getVideosPage } from '../api'
+import { chipPlatforms } from '../../../accounts-logic'
+import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../../../ui/ui'
+import { cap, fmtDate, fmtDuration, num, pct, short } from '../../../lib/format'
+import { METRIC_SHORT, metricWord } from '../../../core/socle/planning-actions.ts'
+import { useLoad, useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 
 /** Plateforme dont le chiffre des vues porte un autre nom (écoutes d'un épisode de podcast) : écrit à côté. */
 const ownViews = (p: string) => metricWord(p, 'views') !== METRIC_SHORT.views

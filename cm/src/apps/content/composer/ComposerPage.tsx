@@ -4,60 +4,57 @@
 // 2. les comptes et le jour / l'heure ; puis « Planifier » directement, ou « Réglages » (un onglet par compte,
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
 // Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
-// TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
+// TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (apps/content/composer/platforms.ts).
 // Rien n'est publié avant l'heure choisie (une vidéo YouTube longue peut partir à l'avance, privée jusque-là).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { AccountPicker } from '../components/AccountPicker'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { AccountPicker } from '../../../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import {
-  ALL, ApiError, creatorInfo, createPost, deletePost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
-  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type PostKind, type Rights,
-  type Proposal,
-} from '../api'
+import { ALL, ApiError, creatorInfo, createPost, getAccounts, putPart, submitPost, PLATFORM_LABEL, type Account, type Asset, type PostKind, type Rights, type Proposal } from '../../../api'
+import { deletePost, getAsset, getProposal, getRobot, putCover, RIGHTS_LABEL, RIGHTS_WARNING } from '../api'
 import {
   accountAccepts, availableKinds, DOCUMENT_ACCEPT, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
-} from '../compose-kinds'
-import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { AssetGrid } from './Library'
-import { NoAccount } from '../components/NoAccount'
-import { fmtDuration, fmtSize, num, toLocalInput } from '../lib/format'
-import { peekHandoff, takeFromHandoff } from '../composer/handoff'
-import { KindGrid } from '../composer/KindGrid'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { useChanged, useNow } from '../lib/hooks'
-import { myDrawer, parseDrawer } from '../core/socle/spaces.ts'
-import { driveVisible, isRotationCancelled } from '../core/socle/storage.ts'
-import { platformOffMessage, postBlockedReason } from '../core/socle/networks.ts'
-import { askRotation, depositError } from '../components/Storage'
-import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/apps/content/composer/threads-kinds'
+} from './compose-kinds'
+import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { AssetGrid } from '../library'
+import { NoAccount } from '../../../components/NoAccount'
+import { fmtDuration, fmtSize, num, toLocalInput } from '../../../lib/format'
+import { peekHandoff, takeFromHandoff } from './handoff'
+import { KindGrid } from './KindGrid'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { useChanged, useNow } from '../../../lib/hooks'
+import { myDrawer, parseDrawer } from '../../../core/socle/spaces.ts'
+import { driveVisible, isRotationCancelled } from '../../../core/socle/storage.ts'
+import { platformOffMessage, postBlockedReason } from '../../../core/socle/networks.ts'
+import { askRotation, depositError } from '../../../components/Storage'
+import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../../../core/apps/content/composer/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
 import { timeProblems } from './composer-time-logic'
 import { ThreadsKindFields } from './ThreadsKindFields'
-import { DateParts } from '../ui/DateParts'
-import { AccountPager } from '../components/AccountPager'
-import { ReviewSheet } from '../components/ReviewSheet'
-import { dateLocale } from '../compose'
-import { t } from '../lib/i18n'
-import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platforms'
-import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
-import { Check, Section, type Common, type CommonChoices, type CreatorState, type Media } from '../composer/parts'
-import type { InstaOpts } from '../composer/instagram'
-import { sendCaptions, type YouTubeOpts } from '../composer/youtube'
-import { track } from '../lib/analytics'
+import { DateParts } from '../../../ui/DateParts'
+import { AccountPager } from '../../../components/AccountPager'
+import { ReviewSheet } from './ReviewSheet'
+import { dateLocale } from '../../../lib/dates'
+import { t } from '../../../lib/i18n'
+import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../../../platforms'
+import { COMPOSER, mediaLimits, type Opts } from './platforms'
+import { Check, Section, type Common, type CommonChoices, type CreatorState, type Media } from './parts'
+import type { InstaOpts } from './instagram'
+import { sendCaptions, type YouTubeOpts } from './youtube'
+import { track } from '../../../lib/analytics'
 
-// Réglages, panneaux et règles par plateforme : registre du Composer (composer/platforms.ts). Repris par les
+// Réglages, panneaux et règles par plateforme : registre du Composer (apps/content/composer/platforms.ts). Repris par les
 // parcours (pages/parcours) sous les noms d'avant.
-export type { Opts } from '../composer/platforms'
-export type { TikTokOpts } from '../composer/tiktok'
-export type { YouTubeOpts } from '../composer/youtube'
-export type { InstaOpts } from '../composer/instagram'
-export type { ReplyControl, ThreadsOpts } from '../composer/threads'
-export type { FacebookOpts } from '../composer/facebook'
-export type { Common, Media } from '../composer/parts'
-export { TikTokPanel } from '../composer/tiktok'
-export { YouTubePanel } from '../composer/youtube'
+export type { Opts } from './platforms'
+export type { TikTokOpts } from './tiktok'
+export type { YouTubeOpts } from './youtube'
+export type { InstaOpts } from './instagram'
+export type { ReplyControl, ThreadsOpts } from './threads'
+export type { FacebookOpts } from './facebook'
+export type { Common, Media } from './parts'
+export { TikTokPanel } from './tiktok'
+export { YouTubePanel } from './youtube'
 
 const key = (a: Account) => `${a.platform}:${a.id}`
 const handedOver = () => (new URLSearchParams(window.location.search).get('depuis') ? peekHandoff() : null)

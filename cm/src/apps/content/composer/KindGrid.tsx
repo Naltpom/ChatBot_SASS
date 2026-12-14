@@ -1,13 +1,14 @@
 // Choix du type de publication (Nouvelle publication, étape 1) : une carte par type, et dans son coin un (i) qui ouvre
 // la fenêtre du type sans le choisir. Une carte grisée garde son (i) : la fenêtre dit quels réseaux reçoivent le type.
 import { useEffect, useId, useRef, useState } from 'react'
-import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type PostKind } from '../api'
-import { KIND_GLYPHS, kindLabel } from '../core/apps/content/composer/post-kinds.ts'
-import { hidePrefMemory } from '../core/apps/content/composer/post-kinds-prefs.ts'
-import { Glyph } from '../components/Glyph'
-import { Icon } from '../ui/ui'
-import { t } from '../lib/i18n'
-import { useSession } from '../lib/session'
+import { type Account, type PostKind } from '../../../api'
+import { getHideUnavailableKinds, saveHideUnavailableKinds } from '../api'
+import { KIND_GLYPHS, kindLabel } from '../../../core/apps/content/composer/post-kinds.ts'
+import { hidePrefMemory } from '../../../core/apps/content/composer/post-kinds-prefs.ts'
+import { Glyph } from '../../../components/Glyph'
+import { Icon } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
+import { useSession } from '../../../lib/session'
 import { kindCards } from './kind-info-logic'
 import { KindInfoSheet } from './KindInfoSheet'
 

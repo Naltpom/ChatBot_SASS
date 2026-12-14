@@ -1,9 +1,9 @@
 // Profil LinkedIn dans la Nouvelle publication : texte (3 000 caractères), qui peut voir la publication, texte
 // alternatif d'une image ; vidéo MP4 de 3 s à 30 min ; images JPEG ou PNG (pas de WebP), 2 à 20 dans un carrousel,
 // sans vidéo ; document PDF (100 Mo, 300 pages vérifiées par l'API) dont le titre est celui de la publication.
-import { fmtDuration, fmtSize } from '../lib/format'
-import { isImageFile, isVideoFile, isWebpFile, KIND_LABEL } from '../compose-kinds'
-import { t } from '../lib/i18n'
+import { fmtDuration, fmtSize } from '../../../lib/format'
+import { isImageFile, isVideoFile, isWebpFile, KIND_LABEL } from './compose-kinds'
+import { t } from '../../../lib/i18n'
 import { MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export type LinkedInVisibility = 'PUBLIC' | 'CONNECTIONS'

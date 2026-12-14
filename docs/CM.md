@@ -62,7 +62,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     OAuth, routes de déconnexion, natures par défaut, capacités, lien du profil et du contenu publié). Source unique :
     `node shared/sync.mjs` le recopie dans `cm/src/core/` et `mobile/src/core/` (la CI lance `--check`).
   - Site : `cm/src/platforms.ts` (couleur, logo, lien publié à la main, textes de connexion et de mise à niveau,
-    fiche du compte, messages) et `cm/src/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
+    fiche du compte, messages) et `cm/src/apps/content/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
     Composer, à part pour ne charger les panneaux qu'avec les pages qui publient). Couleurs : `--<id>` et `.dot-<id>`
     dans `cm/src/styles.css`.
   - App : `mobile/src/lib/platforms.ts` (fichier pur, testé sous Node : couleurs, logo, textes, réglages du Composer)
@@ -235,7 +235,7 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 9. Une entrée dans `CM_PLATFORMS` de `cm/src/platforms.ts` (couleur, logo, textes de connexion et de mise à niveau,
    fiche, messages) ; le logo dans `cm/src/components/platform-parts.tsx`.
 10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
-    `cm/src/composer/platforms.ts`.
+    `cm/src/apps/content/composer/platforms.ts`.
 11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
 12. Les traductions anglaises des nouveaux textes dans `cm/src/lib/i18n/en/*.ts` (`npm run i18n:check`).
 
@@ -1331,7 +1331,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   « prévu ≈ N ») ; un horizon pas encore atteint dit « dans 2 j » ; pastille de bilan en haut (vues au dernier horizon
   connu, sinon « Pas encore sortie » / « Chiffres à venir ») ; avant la sortie, une phrase (« On attend environ … ») ;
   j'aime et nouveaux abonnés en « réel / prévu » ; légende sous le bloc ; pied « Prévu le … d'après N vidéos du compte »
-  (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
+  (`apps/content/planning/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
   du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
   horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/socle/forecast.ts`
   (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).

@@ -1,4 +1,4 @@
-// Toutes les vidéos relevées sur les comptes du périmètre, avec leurs chiffres (cm/src/pages/Videos.tsx).
+// Toutes les vidéos relevées sur les comptes du périmètre, avec leurs chiffres (cm/src/apps/content/insights/VideosPage.tsx).
 // Recherche et tri (dans les deux sens) faits par l'API, pages au défilement. Une plateforme choisie ne garde que les
 // tris de ses chiffres (Podcast : écoutes).
 import { useRouter } from 'expo-router'

@@ -4,8 +4,8 @@
 import {
   isThreadsTextKind, threadsKindDetails, threadsKindOptions, threadsKindProblemParams, threadsKindProblems,
   THREADS_KIND_PROBLEM_TEXT, type ThreadsKindInput, type ThreadsKindLimits, type ThreadsKindOptions,
-} from '../core/apps/content/composer/threads-kinds.ts'
-import type { PostKind } from '../core/socle/platforms.ts'
+} from '../../../core/apps/content/composer/threads-kinds.ts'
+import type { PostKind } from '../../../core/socle/platforms.ts'
 
 /** Ce qui s'ajoute à la légende : choix du sondage, texte long, suites du fil. */
 export interface ThreadsKindValue { choices: string[]; longText: string; suites: string[] }

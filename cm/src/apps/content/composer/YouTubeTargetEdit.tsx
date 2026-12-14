@@ -4,25 +4,26 @@
 // YouTube ne laisse plus changer figés.
 // Décisions : core/apps/content/composer/youtube-target.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
-import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post, type Target } from '../api'
+import { type CalendarItem, type Post, type Target } from '../../../api'
+import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo } from '../api'
 import {
   formatChoices, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
-} from '../core/socle/youtube.ts'
-import { Icon, Msg } from '../ui/ui'
-import { confirmDialog, type ConfirmOptions } from '../ui/confirm'
-import { askRotation, depositError } from '../components/Storage'
-import { OwnText } from '../composer/parts'
-import { FormatField } from '../composer/youtube'
-import { YouTubeStudioFields } from '../composer/YouTubeStudioFields'
-import { captionsProblems, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options'
-import { fmtDateTime, toLocalInput } from '../lib/format'
-import { t } from '../lib/i18n'
-import { useSession } from '../lib/session'
+} from '../../../core/socle/youtube.ts'
+import { Icon, Msg } from '../../../ui/ui'
+import { confirmDialog, type ConfirmOptions } from '../../../ui/confirm'
+import { askRotation, depositError } from '../../../components/Storage'
+import { OwnText } from './parts'
+import { FormatField } from './youtube'
+import { YouTubeStudioFields } from './YouTubeStudioFields'
+import { captionsProblems, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from './youtube-options'
+import { fmtDateTime, toLocalInput } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
+import { useSession } from '../../../lib/session'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
   UNPUBLISH_PATCH, frozenOpts, timeProblem, withoutFrozen, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,
-} from '../core/apps/content/composer/youtube-target.ts'
+} from '../../../core/apps/content/composer/youtube-target.ts'
 
 type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 type Act = (fn: () => Promise<unknown>, ask?: ConfirmOptions) => Promise<void>

@@ -61,7 +61,7 @@ const EN: Record<string, string> = {
   'Vos chiffres arrivent avec la première vidéo': 'Your numbers arrive with your first video',
   'Ici : les vidéos qui marchent, la part de chaque réseau, les meilleurs moments pour publier. Les chiffres arrivent quelques heures après la publication.': 'Here: your top videos, each network’s share, the best times to post. Numbers arrive a few hours after posting.',
   'Planifier une vidéo': 'Schedule a video',
-  // ---- Fiche vidéo → Analytics YouTube (components/YouTubeAnalytics.tsx)
+  // ---- Fiche vidéo → Analytics YouTube (apps/content/insights/YouTubeAnalytics.tsx)
   'Analytics YouTube': 'YouTube Analytics',
   'Les analytics YouTube (rétention, durée moyenne regardée, sources de trafic) ne sont pas encore activés pour Chapote.': 'YouTube Analytics (retention, average view duration, traffic sources) are not enabled for Chapote yet.',
   'Reconnectez la chaîne YouTube pour donner l’accès à ses analytics (rétention, durée moyenne regardée).': 'Reconnect the YouTube channel to grant access to its analytics (retention, average view duration).',

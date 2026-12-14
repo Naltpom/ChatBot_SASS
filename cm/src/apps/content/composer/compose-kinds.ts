@@ -6,8 +6,8 @@
 // sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : absents de KINDS, proposés
 // seulement quand l'écran les passe à availableKinds. Une nature fermée pour la personne vaut [] dans post_kinds : elle
 // n'est proposée nulle part (la vidéo ne se ferme jamais).
-import type { PostKind } from './api'
-import { kindLabel, POST_KIND_ORDER } from './core/apps/content/composer/post-kinds.ts'
+import type { PostKind } from '../../../api'
+import { kindLabel, POST_KIND_ORDER } from '../../../core/apps/content/composer/post-kinds.ts'
 
 export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio', 'document']
 export const KIND_LABEL = Object.fromEntries(POST_KIND_ORDER.map(k => [k, kindLabel(k)])) as Record<PostKind, string>

@@ -4,11 +4,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getVideoAnalytics } from '../api'
-import { num } from '../lib/format'
-import { t } from '../lib/i18n'
-import { useChangedOrMount } from '../lib/hooks'
-import { TRAFFIC_LABEL, biggestDrop, fmtSeconds, relativeLevel, retentionPath, type VideoAnalytics } from '../youtube-analytics'
-import { Icon, Skeleton } from '../ui/ui'
+import { num } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
+import { useChangedOrMount } from '../../../lib/hooks'
+import { TRAFFIC_LABEL, biggestDrop, fmtSeconds, relativeLevel, retentionPath, type VideoAnalytics } from './youtube-analytics'
+import { Icon, Skeleton } from '../../../ui/ui'
 
 const W = 600, H = 120
 

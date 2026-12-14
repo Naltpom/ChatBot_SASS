@@ -1,11 +1,11 @@
 // Threads dans la Nouvelle publication : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre,
 // sujet, lien (texte seul), texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig).
 // Pas de texte propre au compte pour le sondage, le texte long et le fil.
-import { fmtDuration, fmtSize } from '../lib/format'
-import { isWebpFile, KIND_LABEL, linkOk, topicOk } from '../compose-kinds'
-import { threadsLength } from '../core/socle/platforms'
-import { isThreadsTextKind } from '../core/apps/content/composer/threads-kinds'
-import { t } from '../lib/i18n'
+import { fmtDuration, fmtSize } from '../../../lib/format'
+import { isWebpFile, KIND_LABEL, linkOk, topicOk } from './compose-kinds'
+import { threadsLength } from '../../../core/socle/platforms'
+import { isThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
+import { t } from '../../../lib/i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export type ReplyControl = 'everyone' | 'accounts_you_follow' | 'mentioned_only' | 'parent_post_author_only' | 'followers_only'

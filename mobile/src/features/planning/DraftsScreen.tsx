@@ -1,10 +1,10 @@
-// Brouillons (comme cm/src/pages/Drafts.tsx) :
+// Brouillons (comme cm/src/apps/content/drafts/DraftsPage.tsx) :
 // - « Mes brouillons » : publications mises en brouillon (« Enregistrer en brouillon » dans Nouvelle publication,
 //   « Mettre en brouillon » dans le planning) ; rien ne part : « Programmer » (date et heure) ou « Supprimer » ; la
 //   carte ouvre la fiche du brouillon (même page que Publication).
 // - « Proposés depuis le Drive » : publications préparées depuis les dossiers Drive. « Vérifier et programmer » ouvre
 //   le composeur pré-rempli ; « Écarter » : la vidéo ne sera plus proposée.
-// En bas : la préparation automatique de chaque dossier (cm/src/components/RecipeSheet.tsx).
+// En bas : la préparation automatique de chaque dossier (cm/src/apps/content/library/RecipeSheet.tsx).
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { RefreshControl, View } from 'react-native'

@@ -3,27 +3,25 @@
 // abonnés jour par jour ; le futur montre les publications programmées.
 // Mobile : vue Agenda (bande des 7 jours + liste). Ordinateur : vue Semaine en 7 colonnes. Mois partout.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { SearchBox } from '../ui/list'
-import { NoAccount, useNoAccount } from '../components/NoAccount'
-import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
-import { PlatformLogo } from '../ui/PlatformLogo'
+import { SearchBox } from '../../../ui/list'
+import { NoAccount, useNoAccount } from '../../../components/NoAccount'
+import { ExampleWeek, PlanningNudge } from './StartChecklist'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { PlanRow, useGroupOf, type Group_ } from './PlanningParts'
 import { PublicationSheet } from './PublicationSheet'
 import { frozenList, navOf, shownGroupsOf } from './publication-nav.ts'
 import { usePlanningMenu } from './PlanningMenu'
 import { ForecastBlock } from './PlanningForecast'
-import { readShown, saveShown } from '../forecast-logic'
+import { readShown, saveShown } from './forecast-logic'
 import { Link, useLocation } from 'react-router-dom'
-import {
-  getCalendar, PLATFORM_LABEL,
-  type CalendarDay, type CalendarItem, type Platform,
-} from '../api'
-import { chipPlatforms } from '../accounts-logic'
-import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
-import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../lib/format'
-import { useChanged, useDesktop } from '../lib/hooks'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { t, locale } from '../lib/i18n'
+import { PLATFORM_LABEL, type CalendarDay, type CalendarItem, type Platform } from '../../../api'
+import { getCalendar } from '../api'
+import { chipPlatforms } from '../../../accounts-logic'
+import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../../../ui/ui'
+import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../../../lib/format'
+import { useChanged, useDesktop } from '../../../lib/hooks'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { t, locale } from '../../../lib/i18n'
 
 type View = 'agenda' | 'day' | 'week' | 'month'
 /** Filtre d'état, à choix multiple (aucun coché = tout) : failed = échec ; app = brouillon TikTok ou publication à

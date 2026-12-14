@@ -14,28 +14,26 @@
 //   7. replié : exports TikTok Studio (provisoire, en attendant les statistiques de l'API TikTok) et sources.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { GroupAvatar } from '../ui/GroupAvatar'
-import {
-  getAccounts, getFunnel, getOverview, getStats, getVideos, syncAccount, PLATFORM_LABEL,
-  type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform,
-} from '../api'
-import ViewsChart, { chartTitle, type ChartMetric, type ChartMode } from '../components/ViewsChart'
-import { StatsTabs } from '../components/StatsTabs'
-import { ExportSheet, FunnelCard, useImportableTikTok } from '../components/TikTokExport'
-import { NoAccount } from '../components/NoAccount'
-import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../ui/ui'
-import { METRIC_LABEL, num, pct, short } from '../lib/format'
-import { useLoad, useSession } from '../lib/session'
-import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../ui/list'
-import { locale, t } from '../lib/i18n'
-import { can, cmPlatform } from '../platforms'
-import { metricWord } from '../core/socle/planning-actions.ts'
-import { isOAuth, isPlatform, platformDef } from '../core/socle/platforms.ts'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
+import { getAccounts, syncAccount, PLATFORM_LABEL, type AccountStats, type DetailedStats, type GroupStats, type Metric, type Platform } from '../../../api'
+import { getFunnel, getOverview, getStats, getVideos } from '../api'
+import ViewsChart, { chartTitle, type ChartMetric, type ChartMode } from './ViewsChart'
+import { StatsTabs } from './StatsTabs'
+import { ExportSheet, FunnelCard, useImportableTikTok } from './TikTokExport'
+import { NoAccount } from '../../../components/NoAccount'
+import { Avatar, Delta, Icon, Msg, Seg, Skeleton, type IconName } from '../../../ui/ui'
+import { METRIC_LABEL, num, pct, short } from '../../../lib/format'
+import { useLoad, useSession } from '../../../lib/session'
+import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../../../ui/list'
+import { locale, t } from '../../../lib/i18n'
+import { can, cmPlatform } from '../../../platforms'
+import { metricWord } from '../../../core/socle/planning-actions.ts'
+import { isOAuth, isPlatform, platformDef } from '../../../core/socle/platforms.ts'
 import {
   BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
   splitPeriods, sumGained, trend, trendText, viewsWord, type Insight, type SlotGrid, type Tr,
-} from '../core/socle/stats.ts'
+} from '../../../core/socle/stats.ts'
 
 /** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
 const byForm = (p: string) => isPlatform(p) && !isOAuth(p)

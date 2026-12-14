@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { launchProposal } from '../api'
-import { Icon, Msg } from '../ui/ui'
-import { t } from '../lib/i18n'
+import { Icon, Msg } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 export function OpenDraft() {
   const { id } = useParams()

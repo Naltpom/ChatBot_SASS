@@ -3,14 +3,12 @@
 // chacune avec « Changer » ; 3. Activer. Rien ne part sans validation (page « À valider »).
 // Chapote lit seulement les noms des dossiers et des fichiers, jamais les vidéos.
 import { useEffect, useRef, useState } from 'react'
-import {
-  analyzeSource, previewRecipe, saveRecipe,
-  type Analysis, type DatePattern, type Recipe, type RecipeExample, type Source,
-} from '../api'
-import { fmtDateTime } from '../lib/format'
-import { useSession } from '../lib/session'
-import { Icon, Loading, Msg, Sheet } from '../ui/ui'
-import { t } from '../lib/i18n'
+import { type Analysis, type DatePattern, type Recipe, type RecipeExample, type Source } from '../../../api'
+import { analyzeSource, previewRecipe, saveRecipe } from '../api'
+import { fmtDateTime } from '../../../lib/format'
+import { useSession } from '../../../lib/session'
+import { Icon, Loading, Msg, Sheet } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 const PATTERNS: DatePattern[] = ['ymd_hm', 'ymd', 'dmy_hm', 'dmy', 'compact', 'none']
 const TITLE_FROM: Record<Recipe['title']['from'], string> = { folder: 'le nom du dossier', file: 'le nom du fichier', txt_first_line: 'la 1re ligne du .txt' }

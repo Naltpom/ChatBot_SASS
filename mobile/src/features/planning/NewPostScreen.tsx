@@ -1,7 +1,7 @@
 // Nouvelle publication, deux grandes étapes : 1. la vidéo, puis (carte qui apparaît) titre et légende, puis public,
 // droits et IA ; 2. les comptes et le jour / l'heure. Ensuite « Planifier » directement, ou « Réglages » (un onglet par
 // compte, on glisse de l'un à l'autre) quand un réseau en demande (TikTok). Avant l'envoi, une fenêtre fait valider
-// chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/pages/Composer.tsx.
+// chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/apps/content/composer/ComposerPage.tsx.
 // Paramètres : `asset` (vidéo de la bibliothèque) et `proposal` (brouillon automatique « À valider »).
 // Nature, selon les comptes et ce que le serveur annonce : vidéo, image, texte, carrousel, story, son (podcast), sondage,
 // texte long et fil de posts (Threads, saisie unique pour tous ses comptes), document PDF (LinkedIn) ; les comptes

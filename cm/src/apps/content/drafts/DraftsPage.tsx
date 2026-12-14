@@ -6,21 +6,18 @@
 //   ouvre le composeur pré-rempli, « Écarter » : la vidéo ne sera plus proposée. Section montrée s'il y en a.
 import { useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import {
-  archiveProposals, deletePost, dismissProposal, getDrafts, getProposalsPage, getProposalCount, postThumbnailPath,
-  type Post, type Proposal,
-} from '../api'
-import { LiveCount, useMorePages } from '../ui/list'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { fmtDateTime, fmtDuration } from '../lib/format'
-import { isMediaRemoved, isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/socle/post-preview.ts'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { useNow } from '../lib/hooks'
-import { t } from '../lib/i18n'
-import { PublicationSheet } from './PublicationSheet'
-import { ScheduleDraftSheet } from './ScheduleDraftSheet'
+import { getProposalCount, type Post, type Proposal } from '../../../api'
+import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalsPage, postThumbnailPath } from '../api'
+import { LiveCount, useMorePages } from '../../../ui/list'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { fmtDateTime, fmtDuration } from '../../../lib/format'
+import { isMediaRemoved, isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../../../core/socle/post-preview.ts'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { useNow } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
+import { PublicationSheet, ScheduleDraftSheet } from '../planning'
 
 function Card({ p, onDismiss, canEdit }: { p: Proposal; onDismiss: () => void; canEdit: boolean }) {
   const nav = useNavigate()

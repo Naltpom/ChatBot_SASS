@@ -2,26 +2,24 @@
 // a déjà relié un Drive (`driveVisible`) ; sinon retour au planning.
 // Les monteurs déposent dans le Drive ; ici on retrouve chaque vidéo (miniature, durée, légende
 // du .txt du même nom) et on la programme sur les comptes, sans rien renvoyer.
-import { StorageCard } from '../components/Storage'
+import { StorageCard } from '../../../components/Storage'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { myDrawer } from '../core/socle/spaces.ts'
-import { driveVisible } from '../core/socle/storage.ts'
-import {
-  addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,
-  removeIdentity, removeSource, scanSource, type Asset, type AssetState, type Identities, type Source,
-} from '../api'
-import GoogleButton from '../components/GoogleButton'
-import { RecipeSheet } from '../components/RecipeSheet'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../lib/format'
-import { useLoad, useRole, useSession } from '../lib/session'
-import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../ui/list'
-import { PLATFORM_LABEL, type Order, type Platform } from '../api'
-import { t } from '../lib/i18n'
-import { GroupAvatar } from '../ui/GroupAvatar'
+import { myDrawer } from '../../../core/socle/spaces.ts'
+import { driveVisible } from '../../../core/socle/storage.ts'
+import { type Asset, type AssetState, type Identities, type Source } from '../../../api'
+import { addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource, removeIdentity, removeSource, scanSource } from '../api'
+import GoogleButton from '../../../components/GoogleButton'
+import { RecipeSheet } from './RecipeSheet'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Empty, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../../../lib/format'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../../../ui/list'
+import { PLATFORM_LABEL, type Order, type Platform } from '../../../api'
+import { t } from '../../../lib/i18n'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
 
 function CopyField({ value }: { value: string }) {
   const [done, setDone] = useState(false)

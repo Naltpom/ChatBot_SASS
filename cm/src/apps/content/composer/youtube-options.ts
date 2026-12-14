@@ -4,7 +4,7 @@
 import {
   captionProblem, defaults, fromApi, isLongVideo, longVideosOn, toApi, youtubeProblems,
   type LongUploads, type YouTubeConfig, type YouTubeFormat, type YouTubeOpts as CoreOpts, type YouTubePlaylistRef,
-} from '../core/socle/youtube.ts'
+} from '../../../core/socle/youtube.ts'
 
 export interface CaptionPick { language: string; file: File }
 export interface YouTubeOpts extends Omit<CoreOpts, 'playlists'> {

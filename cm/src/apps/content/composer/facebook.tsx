@@ -1,9 +1,9 @@
 // Page Facebook dans la Nouvelle publication : texte, et pour une vidéo son format (Reel de 3 à 90 s ou vidéo
 // classique) et son titre ; lien pour un texte seul ; plusieurs photos (carrousel : photos seulement, 10 au plus) ;
 // story (photo, ou vidéo de 3 à 60 s, sans texte).
-import { fmtSize } from '../lib/format'
-import { facebookFormat, isImageFile, isWebpFile, KIND_LABEL, storyDurationOk, linkOk } from '../compose-kinds'
-import { t } from '../lib/i18n'
+import { fmtSize } from '../../../lib/format'
+import { facebookFormat, isImageFile, isWebpFile, KIND_LABEL, storyDurationOk, linkOk } from './compose-kinds'
+import { t } from '../../../lib/i18n'
 import { MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../core/apps/content/composer/post-kinds.ts'
+import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../../../core/apps/content/composer/post-kinds.ts'
 import { accountOff, gridKinds, kindAccounts, kindCards, kindInfo, offText } from './kind-info-logic.ts'
 
 const F: RuleFormat = { t: (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m)), num: String }

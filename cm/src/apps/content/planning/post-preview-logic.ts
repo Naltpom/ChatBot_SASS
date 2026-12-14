@@ -1,8 +1,8 @@
 // Fiche Publication : publication ouverte, miniatures d'une vidéo, diapos d'un carrousel et ce que chaque diapo
 // montre, cibles d'un brouillon (celles qui attendent d'être programmées, celles déjà parties gardent leur carte),
 // mention « Média supprimé ».
-import type { CalendarItem, Post } from '../api'
-import { isReuploadable, mediaBlocked, mediaRemovedState, type MediaRemovedState, type PostMediaItem, type PostPreviewImage } from '../core/socle/post-preview.ts'
+import type { CalendarItem, Post } from '../../../api'
+import { isReuploadable, mediaBlocked, mediaRemovedState, type MediaRemovedState, type PostMediaItem, type PostPreviewImage } from '../../../core/socle/post-preview.ts'
 import type { LightboxSlide } from './PostLightbox'
 
 /** Miniatures d'une vidéo, essayées dans l'ordre : celle du serveur, celle gardée en base, celle de la bibliothèque

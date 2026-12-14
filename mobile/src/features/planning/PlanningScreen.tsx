@@ -1,6 +1,6 @@
 // Planning : un jour à la fois (glisser à gauche / à droite pour changer de jour), bande des semaines qui glisse,
 // recherche faite par le serveur, tirer pour actualiser. Passé : vidéos publiées (avec chiffres) ;
-// futur : publications programmées. Comme cm/src/pages/Planning.tsx (vue Agenda).
+// futur : publications programmées. Comme cm/src/apps/content/planning/PlanningPage.tsx (vue Agenda).
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'

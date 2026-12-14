@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { scheduleDraft, type Post } from '../api'
-import { Icon, Msg, Sheet } from '../ui/ui'
-import { fmtDateTime, toLocalInput } from '../lib/format'
-import { t } from '../lib/i18n'
+import { type Post } from '../../../api'
+import { scheduleDraft } from '../api'
+import { Icon, Msg, Sheet } from '../../../ui/ui'
+import { fmtDateTime, toLocalInput } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 
 /** Programmer un brouillon : une heure (par défaut celle prévue si elle est à venir, sinon dans une heure) ou tout
  *  de suite. `onDone` reçoit le texte à afficher (« Programmée pour le … »). */

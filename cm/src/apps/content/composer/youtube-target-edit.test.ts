@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, type YouTubeTargetInput } from '../core/apps/content/composer/youtube-target.ts'
-import { problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options.ts'
+import { youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, type YouTubeTargetInput } from '../../../core/apps/content/composer/youtube-target.ts'
+import { problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from './youtube-options.ts'
 
 const target = (patch: Partial<YouTubeTargetInput> = {}): YouTubeTargetInput => ({
   status: 'SCHEDULED', scheduled_at: '2027-03-01T20:30:00Z', external_id: null,

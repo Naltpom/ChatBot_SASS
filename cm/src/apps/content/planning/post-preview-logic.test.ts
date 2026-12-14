@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CalendarItem, Target } from '../api'
-import { MEDIA_REMOVED_TEXTS } from '../core/socle/post-preview.ts'
+import type { CalendarItem, Target } from '../../../api'
+import { MEDIA_REMOVED_TEXTS } from '../../../core/socle/post-preview.ts'
 import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, sheetPostId, slideView, videoPosterSources } from './post-preview-logic.ts'
-import { englishKeys } from '../lib/i18n/english-keys.mjs'
+import { englishKeys } from '../../../lib/i18n/english-keys.mjs'
 
 const preview = { url: '/api/cm/posts/7/preview?v=1', width: 1080, height: 1350 }
 const thumbnail = '/api/cm/posts/7/thumbnail'

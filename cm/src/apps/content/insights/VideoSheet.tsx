@@ -2,22 +2,23 @@
 // Filtre Toutes / plateforme en haut : lecteur, chiffres et commentaires suivent le filtre.
 // Lecteur officiel de la plateforme ; à défaut, la vidéo source lue depuis le Drive. Fichier de la publication retiré
 // du stockage : mention « Média supprimé » (chiffres et liens restent).
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ALL, getPost, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
-import { getCommentsPage } from '../apps/community/api'
-import { CommentThreads } from '../apps/community/inbox/CommentCard'
-import { useMorePages } from '../ui/list'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
-import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
-import { cap, fmtDate, num } from '../lib/format'
-import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
-import { mediaRemovedState } from '../core/socle/post-preview.ts'
-import { useLoad, useRole } from '../lib/session'
-import { t } from '../lib/i18n'
+import { ALL, PLATFORM_LABEL, type Platform } from '../../../api'
+import { getPost, getVideoSheet } from '../api'
+import { appPart } from '../../../lib/app-parts'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { YouTubeAnalytics } from './YouTubeAnalytics'
+import { Icon, Msg, Skeleton } from '../../../ui/ui'
+import { cap, fmtDate, num } from '../../../lib/format'
+import { METRIC_SHORT, metricWord } from '../../../core/socle/planning-actions.ts'
+import { mediaRemovedState } from '../../../core/socle/post-preview.ts'
+import { useLoad, useRole } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 
 const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
+
+const VideoComments = appPart('videoComments')
 
 export default function VideoSheet() {
   const { id } = useParams()
@@ -34,10 +35,6 @@ export default function VideoSheet() {
   const shown = d ? d.videos.filter(v => p === 'all' || v.platform === p) : []
   const player = shown.find(v => v.embed) || null
   const ids = shown.map(v => v.id).join(',')
-  const first = useLoad(() => (ids ? getCommentsPage(ALL, { status: 'all', videos: ids }) : Promise.resolve(null)), [ids])
-  const { sentinel, ...pages } = useMorePages(first.data, cursor => getCommentsPage(ALL, { status: 'all', videos: ids, cursor }), [ids])
-  const [changed, setChanged] = useState<Record<number, Comment | null>>({})
-  const comments = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
   const total = (f: 'views' | 'likes' | 'comments' | 'shares') => {
     const vals = shown.map(v => v[f]).filter((x): x is number => x != null)
     return vals.length ? vals.reduce((a, b) => a + b, 0) : null
@@ -133,16 +130,11 @@ export default function VideoSheet() {
 
             <section className="col" style={{ gap: 10 }} aria-labelledby="t-cmt">
               <h2 id="t-cmt" style={{ margin: 0 }}>{t('Commentaires')} <span className="small muted" style={{ fontWeight: 400 }}>· {scope}</span></h2>
-              {!first.data && first.loading && <Skeleton h={70} n={2} />}
-              {first.data && comments.length === 0 && (
-                <Empty title={t('Pas de commentaire relevé')} icon="comment">
-                  {shown.some(v => v.comments) ? t('Les commentaires de cette vidéo apparaîtront ici dès que la plateforme permet à Chapote de les lire.') : t('Aucun commentaire pour l’instant.')}
-                </Empty>
+              {VideoComments && (
+                <Suspense fallback={<Skeleton h={70} n={2} />}>
+                  <VideoComments ids={ids} canEdit={canEdit} counted={shown.some(v => v.comments)} />
+                </Suspense>
               )}
-              {comments.length > 0 && (
-                <CommentThreads items={comments} canEdit={canEdit} onChanged={(id, n) => setChanged(m => ({ ...m, [id]: n }))} />
-              )}
-              <div ref={sentinel} />
               <Link to="/commentaires" className="small">{t('Tous les commentaires')}</Link>
             </section>
           </div>

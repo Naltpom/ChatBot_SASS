@@ -1,12 +1,12 @@
 // Instagram dans la Nouvelle publication. Reel : légende, Reel dans le fil, Reel d'essai (versions montrées d'abord
 // aux non-abonnés), couverture (image de la vidéo ou image envoyée à part). Photo et carrousel (2 à 10 photos et
 // vidéos) : la légende seulement. Story (photo, ou vidéo de 3 à 60 s) : ni légende ni sticker par l'API.
-import type { PostKind } from '../api'
-import { isImageFile, storyDurationOk } from '../compose-kinds'
-import { fmtSize } from '../lib/format'
-import { Icon } from '../ui/ui'
-import { t } from '../lib/i18n'
-import { useSession } from '../lib/session'
+import type { PostKind } from '../../../api'
+import { isImageFile, storyDurationOk } from './compose-kinds'
+import { fmtSize } from '../../../lib/format'
+import { Icon } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
+import { useSession } from '../../../lib/session'
 import { bool, Check, frameAt, MB, num, OwnText, Section, str, Thumb, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 // Reel d'essai (montré d'abord aux non-abonnés) : '' = Reel normal ; versions = vidéos / couvertures / légendes en plus.

@@ -98,3 +98,24 @@ export const scopeQuery = (scope: ScopeArg, extra: Record<string, string | numbe
   const s = p.toString()
   return s ? `?${s}` : ''
 }
+
+/** Morceau d'un envoi en plusieurs parties : relancé 3 fois sur coupure réseau ou erreur serveur. */
+export async function putChunk(path: string, bytes: Blob): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    let res: Response
+    try {
+      res = await fetch(path, {
+        method: 'PUT', body: bytes, credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/octet-stream', ...appHeaders() },
+      })
+    } catch {
+      if (attempt < 3) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
+      throw new ApiError(0, t('Envoi interrompu : vérifiez votre connexion et relancez.'))
+    }
+    if (res.ok) return
+    if (res.status >= 500 && attempt < 3) { await new Promise(r => setTimeout(r, 1500 * (attempt + 1))); continue }
+    let message = t('Envoi refusé ({status})', { status: res.status })
+    try { const b = await res.json(); if (typeof b?.detail === 'string') message = b.detail } catch { /* */ }
+    throw new ApiError(res.status, message)
+  }
+}

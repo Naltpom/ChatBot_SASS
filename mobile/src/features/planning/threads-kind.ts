@@ -1,5 +1,5 @@
 // Sondage, texte long et fil de posts Threads dans la Nouvelle publication et la fiche : logique pure (mêmes règles
-// que cm/src/pages/threads-kind-logic.ts). La légende commune est la question, le texte affiché ou le premier post ;
+// que cm/src/apps/content/composer/threads-kind-logic.ts). La légende commune est la question, le texte affiché ou le premier post ;
 // les choix, le texte long et les suites forment une seule saisie, partagée par tous les comptes Threads choisis.
 import {
   THREADS_KIND_PROBLEM_TEXT, THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,

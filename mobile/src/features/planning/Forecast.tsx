@@ -2,7 +2,7 @@
 // comme le thème). Lecture seule : écrits par les routines ou le MCP (docs/CM_ROUTINES.md §12), jamais par l'app.
 // Lecture (04/12/2026) : le RÉEL est le gros chiffre coloré (vert mieux que prévu, bleu comme prévu, rouge moins bien),
 // la PRÉVISION est en violet (barre de la fourchette, trait du chiffre le plus probable) ; avant l'horizon, « dans 2 j ».
-// Règles communes au site : core/socle/forecast.ts (shared/cm-core). Comme cm/src/pages/PlanningForecast.tsx.
+// Règles communes au site : core/socle/forecast.ts (shared/cm-core). Comme cm/src/apps/content/planning/PlanningForecast.tsx.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'

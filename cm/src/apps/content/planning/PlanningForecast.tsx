@@ -3,15 +3,15 @@
 // Lecture (04/12/2026) : le RÉEL est le gros chiffre coloré (vert mieux que prévu, bleu comme prévu, rouge moins bien),
 // la PRÉVISION est en violet (barre de la fourchette, trait du chiffre le plus probable) ; avant l'horizon, « dans 2 j ».
 // Mêmes règles que l'app mobile (core/socle/forecast.ts).
-import type { CalendarItem, Forecast, ForecastKpi } from '../api'
-import { PLATFORM_LABEL } from '../api'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { fmtDateTime, short } from '../lib/format'
-import { t } from '../lib/i18n'
+import type { CalendarItem, Forecast, ForecastKpi } from '../../../api'
+import { PLATFORM_LABEL } from '../../../api'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { fmtDateTime, short } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 import {
   basis, footKey, grid, missingReason, today, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
   TONE_LABEL, until, type Tone,
-} from '../forecast-logic'
+} from './forecast-logic'
 
 const n = (v: number) => short(Math.round(v))
 

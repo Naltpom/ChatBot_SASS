@@ -1,10 +1,10 @@
 // Avant de planifier (même parcours que l'app) : chaque compte l'un après l'autre. « Valider » passe au suivant ;
 // « Modifier » ouvre ses champs sur place (puis « Enregistrer ») ; « Retirer » l'enlève. Le dernier lance l'envoi.
 import { useState, type ReactNode } from 'react'
-import { PLATFORM_LABEL, type Account } from '../api'
-import { longDate } from '../compose'
-import { Avatar, Icon, Msg, Sheet } from '../ui/ui'
-import { t } from '../lib/i18n'
+import { PLATFORM_LABEL, type Account } from '../../../api'
+import { longDate } from '../../../lib/dates'
+import { Avatar, Icon, Msg, Sheet } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEdit, onRemove, onDone, onDraft, busy, finalLabel }: {
   onClose: () => void; accounts: Account[]; when: (a: Account) => Date | null

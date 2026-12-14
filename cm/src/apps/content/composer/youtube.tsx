@@ -2,12 +2,13 @@
 // Shorts, imposée au-delà ; miniature choisie). Titre,
 // visibilité, description, mots-clés, public enfant (obligatoire), options de YouTube Studio, sous-titres envoyés une
 // fois la publication créée. Règles et conversions : youtube-options.ts et core/youtube.ts.
-import { getPost, putCaptions, type Account } from '../api'
+import { type Account } from '../../../api'
+import { getPost, putCaptions } from '../api'
 import {
   categoryLabel, formatAsked, formatChoices, licenseLabel, visibilityLabel, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
   YT_VISIBILITIES, type YouTubeFormat, type YouTubeFormatChoice,
-} from '../core/socle/youtube.ts'
-import { t } from '../lib/i18n'
+} from '../../../core/socle/youtube.ts'
+import { t } from '../../../lib/i18n'
 import { OwnText, Section, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { isLongUpload, parsePlaylists, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type CaptionPick, type YouTubeOpts } from './youtube-options'

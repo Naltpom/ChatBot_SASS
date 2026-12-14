@@ -1,6 +1,6 @@
 // Nouvelle publication : petites règles pures, les mêmes que l'app (mobile/src/features/planning/compose.ts).
 
-import { locale } from './lib/i18n'
+import { locale } from './i18n'
 
 /** Locale des dates : langue affichée (réglage, ou adresse de la page), lue à chaque appel. */
 export const dateLocale = (): string => locale()

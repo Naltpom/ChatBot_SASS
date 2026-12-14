@@ -1,4 +1,4 @@
-// « Préparer les publications toutes seules » pour un dossier Drive (comme cm/src/components/RecipeSheet.tsx) :
+// « Préparer les publications toutes seules » pour un dossier Drive (comme cm/src/apps/content/library/RecipeSheet.tsx) :
 // 1. un exemple réel ; 2. trois questions résumées, chacune avec « Changer » ; 3. Activer.
 // Rien ne part sans validation (écran « Brouillons à valider »).
 import { useEffect, useRef, useState, type ReactNode } from 'react'

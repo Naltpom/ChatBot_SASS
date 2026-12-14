@@ -1,7 +1,7 @@
 // Podcast dans la Nouvelle publication : la cible devient un épisode de l'émission (titre, description, numéros,
 // type, contenu explicite). Réglages et contrôles : podcast-options.ts.
-import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, type EpisodeType } from '../core/apps/content/composer/podcast.ts'
-import { t } from '../lib/i18n'
+import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, type EpisodeType } from '../../../core/apps/content/composer/podcast.ts'
+import { t } from '../../../lib/i18n'
 import { OwnText, Section, type ComposerDef, type PanelBase } from './parts'
 import { podcastDefaults, podcastFromApi, podcastProblems, podcastRecap, podcastToApi, type PodcastOpts } from './podcast-options'
 

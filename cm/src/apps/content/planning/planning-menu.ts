@@ -10,8 +10,8 @@
 //   - viewsTitleOf : mot des vues d'une carte (écoutes pour un podcast).
 import {
   listNames, mediaPreview, metricWord, namesOf, type ActionRights, type PlanningAction, type PlanningActionId, type Step, type Translate,
-} from '../core/socle/planning-actions.ts'
-import { isOAuth, isPlatform } from '../core/socle/platforms.ts'
+} from '../../../core/socle/planning-actions.ts'
+import { isOAuth, isPlatform } from '../../../core/socle/platforms.ts'
 
 export interface PlanningApi {
   cancelTarget: (id: number) => Promise<unknown>

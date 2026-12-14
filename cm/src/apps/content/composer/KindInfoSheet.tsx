@@ -1,13 +1,13 @@
 // Fenêtre (i) d'un type de publication : description, réseaux ouverts et leurs règles, puis mes comptes, grisés quand ils
 // ne peuvent pas recevoir ce type.
 import { useId } from 'react'
-import { PLATFORM_LABEL, type Account, type PostKind } from '../api'
-import { BY_ACCOUNT, formatRule, type RuleFormat } from '../core/apps/content/composer/post-kinds.ts'
-import { isPlatform } from '../core/socle/platforms.ts'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Avatar, Sheet } from '../ui/ui'
-import { num } from '../lib/format'
-import { t } from '../lib/i18n'
+import { PLATFORM_LABEL, type Account, type PostKind } from '../../../api'
+import { BY_ACCOUNT, formatRule, type RuleFormat } from '../../../core/apps/content/composer/post-kinds.ts'
+import { isPlatform } from '../../../core/socle/platforms.ts'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Avatar, Sheet } from '../../../ui/ui'
+import { num } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 import { kindAccounts, kindInfo, offText, type KindInfo } from './kind-info-logic'
 
 const FORMAT: RuleFormat = { t, num }

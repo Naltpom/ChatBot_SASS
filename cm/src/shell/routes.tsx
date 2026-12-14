@@ -4,7 +4,10 @@ import type { ComponentType, ReactElement } from 'react'
 import { Navigate, Route, useLocation, useParams } from 'react-router-dom'
 import { APPS } from '../apps/index.ts'
 import type { AppManifest, AppRoute, PageLoader } from '../apps/define.ts'
+import { provideParts } from '../lib/app-parts'
 import { lazyPage } from './lazy-page'
+
+for (const app of APPS) if (app.parts) provideParts(app.parts)
 
 const pages = new Map<PageLoader, ComponentType<Record<string, unknown>>>()
 function pageOf(load: PageLoader) {

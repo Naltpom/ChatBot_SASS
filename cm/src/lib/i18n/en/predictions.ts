@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// KPI prédictifs du planning (pages/PlanningForecast.tsx, forecast-logic.ts, bouton « Prévisions » de pages/Planning.tsx).
+// KPI prédictifs du planning (apps/content/planning/PlanningForecast.tsx, forecast-logic.ts, bouton « Prévisions » de apps/content/planning/PlanningPage.tsx).
 const EN: Record<string, string> = {
   'Prévisions': 'Forecasts',
   'KPI prédictifs sous chaque publication (lecture seule)': 'Predicted KPIs under each post (read-only)',
