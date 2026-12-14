@@ -504,7 +504,13 @@ async def test_web_link_logs_browser_into_app_account(pg_session, cmenv):
         path = r.json()["path"]
         assert path.startswith("/api/cm/mobile/web-session?t=")
         c.http.cookies.clear()
+        # Un lien « go=1 » tout fait, sans la page dans ce navigateur : la page, pas de session.
+        r = await anon.get(path + "&go=1", follow_redirects=False)
+        assert r.status_code == 200 and AUTH_COOKIE_NAME not in r.cookies
+        c.http.cookies.clear()
         r = await anon.get(path, follow_redirects=False)
+        assert r.status_code == 200 and "a@t.dev" in r.text and "go=1" in r.text and AUTH_COOKIE_NAME not in r.cookies
+        r = await anon.get(path + "&go=1", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == google
         cookie = r.cookies.get(AUTH_COOKIE_NAME)
         assert cookie
@@ -512,7 +518,7 @@ async def test_web_link_logs_browser_into_app_account(pg_session, cmenv):
         me = await anon.get("/api/auth/me", headers={"Cookie": f"{AUTH_COOKIE_NAME}={cookie}"})
         assert me.status_code == 200 and me.json()["email"] == "a@t.dev"
         # Une seule fois ; jeton trafiqué refusé.
-        r = await anon.get(path, follow_redirects=False)
+        r = await anon.get(path + "&go=1", follow_redirects=False)
         assert r.status_code == 400 and AUTH_COOKIE_NAME not in r.cookies
         assert (await anon.get("/api/cm/mobile/web-session?t=abc", follow_redirects=False)).status_code == 400
 

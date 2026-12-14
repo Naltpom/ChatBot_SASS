@@ -26,6 +26,10 @@ EN = {
         "Don't share it with anyone: it links a phone to your account.",
     "Ouvrir l'application": "Open the app",
     "Lien expiré": "Link expired",
+    "Relier un compte": "Connect an account",
+    "Compte Chapote": "Chapote account",
+    "Ne continuez que si vous venez de relier un compte depuis l'application Chapote CM, sur votre téléphone.":
+        "Only continue if you just started connecting an account from the Chapote CM app, on your phone.",
     "Revenez dans l'app Chapote CM et recommencez la connexion du compte.": "Go back to the Chapote CM app and connect the account again.",
     "Vérification anti-robot": "Anti-robot check",
 

@@ -632,6 +632,7 @@ WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur d
 # (accounts.google.com sert YouTube ET Google Drive) ; une plateforme ajoutée ne s'y ajoute jamais d'elle-même.
 WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com", "threads.com", "www.threads.com",
              "www.facebook.com", "id.twitch.tv")
+WEB_CONFIRM_COOKIE = "cm_web_link"
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
 
@@ -675,15 +676,35 @@ async def web_session(request: Request, t: str = "", db: AsyncSession = Depends(
     nxt = str(claims.get("next") or "")
     if claims.get("scope") != WEB_SCOPE or not claims.get("jti") or not _web_next_ok(nxt):
         return invalid
-    if not await web_store.claim(claims["jti"]):
-        return invalid
     user = await db.get(User, int(claims["sub"]))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or await web_store.is_used(claims["jti"]):
+        return invalid
+    # Le lien connecte ce navigateur au compte qui l'a demandé : envoyé par un tiers, il ferait relier le compte de la
+    # plateforme de la personne à ce compte-là. Une page nomme donc le compte d'abord ; « Continuer » ne marche que
+    # dans le navigateur qui l'a affichée (cookie SameSite=Strict), un lien « go=1 » envoyé tout fait n'y suffit pas.
+    proof = hashlib.sha256(f"{claims['jti']}:{settings.JWT_SECRET_KEY}".encode()).hexdigest()
+    if request.query_params.get("go") != "1" or not hmac.compare_digest(request.cookies.get(WEB_CONFIRM_COOKIE, ""),
+                                                                          proof):
+        who = html.escape(user.email or user.name or "")
+        go = html.escape("web-session?" + urlencode({"t": t, "go": "1"}))
+        page = _page(
+            "<h1>" + _tx("Relier un compte", lang) + "</h1>"
+            '<div class="card"><p>' + _tx("Compte Chapote", lang) + f"</p><strong>{who}</strong></div>"
+            "<p><strong>" + _tx("Ne continuez que si vous venez de relier un compte depuis l'application Chapote CM, "
+                                "sur votre téléphone.", lang) + "</strong></p>"
+            f'<a class="btn" href="{go}">' + _tx("Continuer", lang) + "</a>",
+            lang=lang)
+        page.set_cookie(WEB_CONFIRM_COOKIE, proof, max_age=int(WEB_TTL.total_seconds()),
+                        path="/api/cm/mobile/web-session", httponly=True, samesite="strict",
+                        secure=settings.is_production)
+        return page
+    if not await web_store.claim(claims["jti"]):
         return invalid
     resp = RedirectResponse(nxt, status_code=status.HTTP_303_SEE_OTHER,
                             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     # Vraie session (listée, révocable), courte : ce navigateur ne sert qu'à finir la connexion du compte.
     await auth_sessions.open_session(db, user, request, resp, method="mobile_link", max_age=WEB_SESSION_TTL)
+    resp.delete_cookie(WEB_CONFIRM_COOKIE, path="/api/cm/mobile/web-session")
     return resp
 
 
