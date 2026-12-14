@@ -29,7 +29,7 @@ import { PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
 import { t, withLang, type Lang } from './i18n'
-import { EN_PAGES, PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
+import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
 import { homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head'
 
 const GUIDE_INDEXES = servedIndexes(GUIDE_PAGES)
@@ -127,8 +127,6 @@ export const PAGE_META: Record<string, PageHead> = Object.fromEntries(ENTRIES.fl
 export const SITEMAP = sitemapXml(SITE, ENTRIES)
 export const SITEMAP_PATHS = ENTRIES.map(e => e.path)
 
-/** Accueils pré-rendus : cachés quand une session est connue (l'app s'ouvre à la place). */
-export const HOME_ROUTES = ['/', EN_PAGES.home]
 
 /** Langue d'une page pré-rendue : celle de son adresse, sinon le français. */
 export const pageLang = (url: string): Lang => pathLang(url) ?? 'fr'

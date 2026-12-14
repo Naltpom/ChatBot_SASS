@@ -26,6 +26,7 @@ import ConsentBanner from './components/ConsentBanner'
 import { consentWindowAllowed } from './consent-logic'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 import { safeNextPath } from './next-path'
+import { APP_BASE, openAddress, zoneExit, type Zone } from './app-base'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -142,6 +143,11 @@ const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/pri
 /** Page française d'une adresse anglaise du registre (public-pages.ts), sinon l'adresse elle-même. */
 const basePath = (pathname: string) => frAddress(pathname) ?? pathname
 const isPublic = (pathname: string) => PUBLIC.includes(basePath(pathname)) || isLegalPath(pathname) || isGuidePath(pathname)
+/** Connexion, inscription, mot de passe oublié et avis : publics, mais pages de l'app (l'avis d'une personne
+ *  connectée va à l'aide des réglages). */
+const APP_AUTH = new Set(['/connexion', '/inscription', '/mot-de-passe-oublie', '/avis'])
+/** Pages de la vitrine (racine du site) ; toute autre adresse est une page de l'app (app-base.ts). */
+const isSitePage = (pathname: string) => isPublic(pathname) && !APP_AUTH.has(basePath(pathname))
 /** Pages qui posent leur propre titre (et leur version anglaise), avec les pages légales, les guides, /promo et `/` pour
  *  un visiteur. */
 const OWN_TITLE = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp',
@@ -238,9 +244,13 @@ function ClipMakerRedirect() {
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
-function Shell() {
+function Shell({ zone }: { zone: Zone }) {
   const { me, ready, launch, launchStatus, sessionError, refresh } = useSession()
-  const { pathname, search } = useLocation()
+  const { pathname, search, hash } = useLocation()
+  // Lien vers l'autre zone (vitrine ↔ app) : chargement de l'autre zone, à la même place dans l'historique.
+  const exit = zoneExit(zone, pathname, isSitePage)
+  const exitTo = exit && `${exit}${search}${hash}`
+  useEffect(() => { if (exitTo) window.location.replace(exitTo) }, [exitTo])
   // Avant le rendu des pages : une page à version anglaise s'affiche dans la langue de son adresse.
   const fromQuery = queryLang(pathname, search)
   followPath(pathname, fromQuery)
@@ -253,9 +263,10 @@ function Shell() {
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
     const base = basePath(pathname)
+    if (zone === 'site') return
     if ((base === '/' && !me) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
     document.title = `${TITLES[base] ? t(TITLES[base]) + ' · ' : ''}Chapote CM`
-  }, [pathname, me, mode])
+  }, [pathname, me, mode, zone])
 
   // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
   useEffect(() => { if (ready) setUser(me ? { id: me.id, is_superadmin: me.is_superadmin } : null) }, [ready, me?.id, me?.is_superadmin]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par id et is_superadmin, seuls champs envoyés : une relecture de la session (objet me neuf) ne renvoie rien à la mesure d'audience
@@ -274,12 +285,18 @@ function Shell() {
     if (!ready) return
     try { if (me) localStorage.setItem(HINT, '1'); else if (!sessionError) localStorage.removeItem(HINT) } catch { /* stockage indisponible */ }
   }, [ready, me, sessionError])
+  // Vitrine : « Ouvrir l'app » à la place de la connexion (CSS sur html.cm-session, posée avant l'affichage par
+  // public/prerender-hint.js), corrigé dès que la session est lue.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('cm-session', ready && !sessionError ? !!me : hadSession())
+  }, [ready, me, sessionError])
 
-  // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,
-  // sans attendre la réponse de l'API (elle bascule vers l'app si une session existe).
-  if (!ready && (hadSession() || !isPublic(pathname))) return <Splash />
+  if (exitTo) return <Splash />
+
+  // La vitrine, et la connexion d'un visiteur sans session connue, s'affichent tout de suite, sans attendre l'API.
+  if (!ready && zone === 'app' && (hadSession() || !isPublic(pathname))) return <Splash />
   // Page protégée, ou session connue : un écran d'erreur, jamais la connexion ; page publique d'un visiteur : la page.
-  if (sessionError && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
+  if (sessionError && zone === 'app' && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
     return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
   }
   // Parcours d'inscription cachés (cm/src/journeys.ts) : même page pour un visiteur, un compte provisoire ou un compte
@@ -291,7 +308,7 @@ function Shell() {
   if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost />{consent}</>
   return (
     <>
-      {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
+      {mode === 'app' || (zone === 'site' && mode !== 'maintenance') ? <Pages me={!!me && zone === 'app'} ready={ready} zone={zone} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
       {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
       <ConfirmHost />
       {consent}
@@ -378,17 +395,17 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
   )
 }
 
-function Pages({ me, ready }: { me: boolean; ready: boolean }) {
+function Pages({ me, ready, zone }: { me: boolean; ready: boolean; zone: Zone }) {
   if (!me) {
     return (
       <Suspense fallback={<Splash />}>
       <Routes>
         {publicRoutes()}
-        <Route path="/" element={<HomePage />} />
+        <Route path="/" element={zone === 'site' ? <HomePage /> : <Navigate to="/connexion" replace />} />
         <Route path={EN_PAGES.home} element={<HomePage />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
-        {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
+        {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register). */}
         <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
@@ -487,7 +504,6 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
-        <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         <Route path={EN_PAGES.feedback} element={<Navigate to="/reglages/aide?avis=1" replace />} />
@@ -500,13 +516,18 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
   )
 }
 
+const start = openAddress(window.location.pathname, isSitePage)
+if (start.pathname !== window.location.pathname) {
+  window.history.replaceState(window.history.state, '', `${start.pathname}${window.location.search}${window.location.hash}`)
+}
+
 const root = document.querySelector('#root')
 if (!root) throw new Error('#root')
 createRoot(root).render(
   <StrictMode>
     <SessionProvider>
-      <BrowserRouter>
-        <Shell />
+      <BrowserRouter basename={start.zone === 'app' ? APP_BASE : undefined}>
+        <Shell zone={start.zone} />
       </BrowserRouter>
     </SessionProvider>
   </StrictMode>,

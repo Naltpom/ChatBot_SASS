@@ -1,6 +1,11 @@
 // Notifications du navigateur (Web Push) de cm.chapote.fr, même onglet fermé.
 // Affiche la notification envoyée par l'API ; au clic, ouvre (ou remet devant) l'onglet sur la bonne page.
 // Pas de cache ni d'interception des requêtes : ce service worker ne sert qu'aux notifications.
+// Préfixe des pages de l'app (src/app-base.ts), passé dans l'adresse du service worker : seul un onglet de l'app
+// sait ouvrir une page au clic ; un onglet de la vitrine ne la remplace pas.
+const APP_BASE = new URL(self.location.href).searchParams.get('app') || ''
+const inApp = url => url.origin === self.location.origin
+  && (!APP_BASE || url.pathname === APP_BASE || url.pathname.startsWith(APP_BASE + '/'))
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 
@@ -28,12 +33,12 @@ self.addEventListener('notificationclick', event => {
   if (url.origin !== self.location.origin) return       // jamais vers un autre site
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const tab = tabs.find(c => new URL(c.url).origin === url.origin)
+    const tab = tabs.find(c => inApp(new URL(c.url)))
     if (tab) {
       await tab.focus()
       tab.postMessage({ type: 'cm-open', url: url.pathname + url.search })
       return
     }
-    await self.clients.openWindow(url.href)
+    await self.clients.openWindow(url.pathname === '/' && APP_BASE ? APP_BASE + url.search : url.href)
   })())
 })

@@ -1,6 +1,6 @@
 // Pages pré-rendues (scripts/prerender.mjs), avant React : l'apparence gardée sur ce navigateur (comme
-// palette.ts) et, sur l'accueil, la landing pré-rendue cachée si une session est connue (l'app s'affiche
-// ensuite, comme avant le pré-rendu). Fichier externe : la CSP n'autorise pas les scripts en ligne.
+// palette.ts) et, si une session est connue, html.cm-session : la vitrine propose d'ouvrir l'app à la place de
+// la connexion (src/landing/accueil/accueil.css). Fichier externe : la CSP n'autorise pas les scripts en ligne.
 (function () {
   var root = document.documentElement
   try {

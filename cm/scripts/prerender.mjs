@@ -30,7 +30,7 @@ function replaceOnce(html, from, to, what) {
 
 const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'))
-const { render, PAGES, PAGE_META, SITEMAP, SITEMAP_PATHS, HOME_ROUTES, OG_LOCALE } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const { render, PAGES, PAGE_META, SITEMAP, SITEMAP_PATHS, OG_LOCALE } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
 
 // Plan du site = pages pré-rendues, ni plus ni moins.
 const routes = Object.keys(PAGES)
@@ -106,8 +106,6 @@ for (const [route, page] of Object.entries(PAGES)) {
     ...(m.jsonLd ? [jsonLdScript(m.jsonLd)] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
     `<link rel="modulepreload" crossorigin href="/${js}" />`,
-    // Session connue sur l'accueil : la landing pré-rendue reste cachée et l'app s'ouvre.
-    `<style>${HOME_ROUTES.map(r => `.cm-session [data-prerender="${r}"]`).join(',')}{display:none}</style>`,
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')
   let html = template

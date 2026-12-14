@@ -16,6 +16,7 @@ import {
 } from '../api'
 import { useLoad, useSession } from '../session'
 import { Icon, Msg } from './ui'
+import { routerPath } from '../app-base'
 import { confirmDialog } from './confirm'
 import { locale, t } from '../i18n'
 import { fmtDayTime } from '../format'
@@ -55,7 +56,7 @@ const RETENTION: [Retention, string][] = [
 
 async function connectDrive(org: number | null, setErr: (s: string) => void, name?: string) {
   // Retour sur cette page après Google (pages/DriveCallback.tsx).
-  noteDriveReturn(window.location.pathname + window.location.search)
+  noteDriveReturn(routerPath(window.location.pathname) + window.location.search)
   try { window.location.assign((await startDriveOAuth(org, name)).authorize_url) } catch (e) { setErr((e as Error).message) }
 }
 
