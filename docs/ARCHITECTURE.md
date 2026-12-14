@@ -177,7 +177,8 @@ api/src/
       espace/                   team/ sharing/ invite_links/ account_requests/ mobile/ passkey/ biometric/ notifications/ assistant/
       admin/                    admin/ admin_public/ analytics/ user_stories/ changelog/ legal/ journeys/
   models/                       modèles existants (enregistrés par models/__init__.py)
-api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> postérieure à la dernière
+api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> = jour de création, jamais
+                                dans le futur ni avant celle de la migration parente
 api/tests/
   cm/conftest.py                fixtures communes (cmenv, service, client, user)
   cm/core/  cm/apps/<app>/<feature>/test_*.py
@@ -481,7 +482,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
     chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
   - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
     `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
-    migration `2027_01_21_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
+    migration `2026_12_07_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
     `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
@@ -587,7 +588,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Statut : à faire
 - Fichiers : `shared/cm-core/apps/chain/**`, `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`,
   `mobile/src/app/(chain)/**`, `api/src/cm/apps/chain/**` (tables `cm_chain_*`), migration
-  `<date>_<rev>_chain_init.py` (`<date>` postérieure à celle de la dernière migration, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
+  `<date>_<rev>_chain_init.py` (`<date>` = jour de création, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
 - Critère : `check-arch` confirme que le diff ne sort pas de ces préfixes ; `test_alembic_single_head` passe.
 
 ### Étape 15 — Nettoyage final
