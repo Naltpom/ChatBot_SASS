@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { iosPushHelp, isIosDevice, isIosSafari, isStandalone } from './pwa.ts'
+import { APP_BASE } from './app-base.ts'
 
 const publicDir = new URL('../public/', import.meta.url)
 const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', publicDir), 'utf8'))
@@ -22,7 +23,7 @@ test('manifeste : identité et lancement de l’app installée', () => {
   assert.equal(manifest.short_name, 'Chapote CM')
   assert.equal(manifest.lang, 'fr')
   assert.equal(manifest.id, '/')
-  assert.equal(manifest.start_url, '/connexion')
+  assert.equal(manifest.start_url, APP_BASE)
   assert.equal(manifest.scope, '/')
   assert.equal(manifest.display, 'standalone')
 })

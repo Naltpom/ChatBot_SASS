@@ -22,7 +22,7 @@ export default function Fin() {
             {etapes.map((e, i) => <li key={e.title}><b aria-hidden="true">{i + 1}</b><span><strong>{t(e.title)}</strong>{t(e.text)}</span></li>)}
           </ol>
           <Inscription />
-          <Link to={localPath('/connexion')} className="tr-lien">{t('J’ai déjà un compte')}</Link>
+          <Link to={localPath('/connexion')} className="tr-lien tr-visiteur">{t('J’ai déjà un compte')}</Link>
         </div>
       </div>
     </section>

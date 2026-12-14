@@ -16,7 +16,7 @@ export default function Entete() {
           <a href="#questions">{t('Questions')}</a>
         </nav>
         <LangSwitch className="tr-connexion" />
-        <Link to={localPath('/connexion')} className="tr-connexion">{t('Se connecter')}</Link>
+        <Link to={localPath('/connexion')} className="tr-connexion tr-visiteur">{t('Se connecter')}</Link>
         <Inscription compact />
       </div>
     </header>
