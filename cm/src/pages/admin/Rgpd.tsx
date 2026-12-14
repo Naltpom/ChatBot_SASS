@@ -5,8 +5,8 @@
 import { useState, type FormEvent } from 'react'
 import { rgpdEraseAccount, rgpdEraseArchive, rgpdSearch, type RgpdSearch } from '../../api/admin'
 import { PLATFORM_LABEL } from '../../api'
-import { Msg } from '../../components/ui'
-import { fmtDateTime } from '../../format'
+import { Msg } from '../../ui/ui'
+import { fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 

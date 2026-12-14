@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Icon } from '../../components/ui'
+import { Icon } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 
 export function PasswordInput({ value, onChange, autoComplete, id, minLength }:

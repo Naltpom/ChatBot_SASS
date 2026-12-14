@@ -17,14 +17,14 @@ import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
   type AccountRequest, type ManagedAccount, getAllNetworks,
 } from '../api/accounts'
-import { PlatformLogo } from '../components/PlatformLogo'
-import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
-import { MoreMenu } from '../components/CommentCard'
-import { SearchBox } from '../components/list'
-import { short } from '../format'
-import { useLoad, useSession } from '../session'
-import { useChangedOrMount, useNow } from '../hooks'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { MoreMenu } from '../ui/MoreMenu'
+import { SearchBox } from '../ui/list'
+import { short } from '../lib/format'
+import { useLoad, useSession } from '../lib/session'
+import { useChangedOrMount, useNow } from '../lib/hooks'
 import { t } from '../lib/i18n'
 import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
@@ -48,7 +48,7 @@ import { CM_PLATFORMS, upgradeOf } from '../platforms'
 import { reconnectShow, type PodcastShow } from '../api/podcasts'
 import { ShowForm } from './podcasts/ShowForm'
 import './accounts.css'
-import { GroupAvatar } from '../components/GroupAvatar'
+import { GroupAvatar } from '../ui/GroupAvatar'
 
 // Aides et libellés de connexion par plateforme : registre du site (platforms.ts).
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null

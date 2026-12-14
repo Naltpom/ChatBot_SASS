@@ -13,18 +13,18 @@ import {
 import {
   createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
 } from '../api/sharing'
-import { useLoad, useSession } from '../session'
+import { useLoad, useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import {
   accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './groups-logic'
-import { SearchBox } from './list'
-import { PlatformLogo } from './PlatformLogo'
-import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from './ui'
-import { confirmDialog } from './confirm'
+import { SearchBox } from '../ui/list'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
 import { connectChoices } from '../accounts-logic'
-import { GroupAvatar } from './GroupAvatar'
+import { GroupAvatar } from '../ui/GroupAvatar'
 import {
   avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_AVATAR_TYPES, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
 } from '../core/socle/groups.ts'

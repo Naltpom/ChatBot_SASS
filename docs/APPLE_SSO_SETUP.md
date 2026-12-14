@@ -196,7 +196,7 @@ ne joint pas les adresses relais.
 
 ## 6. Site
 
-Le site lit `appleWebClientId` dans la session (`cm/src/session.tsx`, à partir de `apple_web_client_id`, une fois au
+Le site lit `appleWebClientId` dans la session (`cm/src/lib/session.tsx`, à partir de `apple_web_client_id`, une fois au
 chargement de la page). S'il est posé :
 
 - `/connexion` affiche « Continuer avec Apple » sous le bouton Google, `/inscription` « S'inscrire avec Apple » sous

@@ -7,9 +7,9 @@ import {
   analyzeSource, previewRecipe, saveRecipe,
   type Analysis, type DatePattern, type Recipe, type RecipeExample, type Source,
 } from '../api'
-import { fmtDateTime } from '../format'
-import { useSession } from '../session'
-import { Icon, Loading, Msg, Sheet } from './ui'
+import { fmtDateTime } from '../lib/format'
+import { useSession } from '../lib/session'
+import { Icon, Loading, Msg, Sheet } from '../ui/ui'
 import { t } from '../lib/i18n'
 
 const PATTERNS: DatePattern[] = ['ymd_hm', 'ymd', 'dmy_hm', 'dmy', 'compact', 'none']

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api.ts'
-import { Icon, Msg, Sheet, Skeleton } from '../components/ui'
+import { Icon, Msg, Sheet, Skeleton } from '../ui/ui'
 import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { fmtSize, originLabel } from '../core/apps/clip/jobs/clip.ts'

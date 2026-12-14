@@ -2,8 +2,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { forgotPassword } from '../../api'
-import { Msg } from '../../components/ui'
-import { useSession } from '../../session'
+import { Msg } from '../../ui/ui'
+import { useSession } from '../../lib/session'
 import AuthLayout from './AuthLayout'
 import { t } from '../../lib/i18n'
 

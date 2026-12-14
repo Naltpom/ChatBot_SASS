@@ -11,9 +11,9 @@ import {
   getAdminFeatures, getAdminUsers, setFeatureDefault, setFeatureMcpDefault,
   type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort,
 } from '../../api/admin'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
-import { fmtAgo, fmtDateTime } from '../../format'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Seg, Skeleton } from '../../ui/ui'
+import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
 import BetaAdmin from '../BetaAdmin'
 import { isPlatformFeatureKey } from '../../core/socle/networks.ts'

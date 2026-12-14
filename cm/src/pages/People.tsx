@@ -19,13 +19,13 @@ import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, Ro
 import {
   filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
 } from '../components/groups-logic'
-import { SearchBox } from '../components/list'
-import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
-import { useLoad, useSession } from '../session'
-import { useChangedOrMount } from '../hooks'
+import { SearchBox } from '../ui/list'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { useLoad, useSession } from '../lib/session'
+import { useChangedOrMount } from '../lib/hooks'
 import { t } from '../lib/i18n'
-import { GroupAvatar, GroupAvatarOf } from '../components/GroupAvatar'
+import { GroupAvatar, GroupAvatarOf } from '../ui/GroupAvatar'
 import { canLeaveAll, sharedGroupDescription } from '../core/socle/groups.ts'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))

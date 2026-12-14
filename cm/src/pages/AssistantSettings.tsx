@@ -7,8 +7,8 @@ import {
   eraseAiConversations, getAiStatus, PLATFORM_LABEL, putAiConsent, putAiPermissions,
   type AiAccount, type AiKind, type AiStatus,
 } from '../api'
-import { Icon, Msg } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
+import { Icon, Msg } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
 import { t } from '../lib/i18n'
 
 const KINDS: { id: AiKind; label: string; hint: string }[] = [

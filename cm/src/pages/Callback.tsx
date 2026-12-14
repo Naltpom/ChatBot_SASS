@@ -21,8 +21,8 @@ import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, typ
 import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from '../core/apps/espace/accounts/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
-import { Loading, Msg } from '../components/ui'
-import { useSession } from '../session'
+import { Loading, Msg } from '../ui/ui'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { CM_PLATFORMS, platformDef } from '../platforms'
 

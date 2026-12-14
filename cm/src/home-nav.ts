@@ -1,6 +1,6 @@
 // Menus de la coque selon l'app ouverte (sans React, testés : home-nav.test.ts).
 // Les libellés sont en français ; la coque les traduit avec t().
-import type { IconName } from './components/ui'
+import type { IconName } from './ui/ui'
 import { APPS, type AppId } from './core/socle/apps.ts'
 import { clipRights, clipTabOf, clipTabs, type ClipRights, type ClipTab } from './core/apps/clip/jobs/clip-access.ts'
 

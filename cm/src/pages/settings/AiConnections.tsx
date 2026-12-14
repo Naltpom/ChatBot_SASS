@@ -6,14 +6,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
 import { ApiError } from '../../api'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Skeleton } from '../../components/ui'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Skeleton } from '../../ui/ui'
 import {
   AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
   cursorInstallLink, durationText, hostLabel, journalStatus, vscodeInstallLink, type AiConnection, type AiConnections, type AiJournalEntry,
 } from '../../core/socle/mcp-access.ts'
 import { MCP_CONNECTOR_PAGE } from '../../core/apps/accueil/landing/mcp-tools.ts'
-import { fmtAgo, fmtDayTime } from '../../format'
+import { fmtAgo, fmtDayTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
 

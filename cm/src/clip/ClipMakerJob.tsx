@@ -4,8 +4,8 @@
 // la transcription, nouvelle sélection avec une autre consigne ; relecture, miniature et programmation automatique.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { confirmDialog } from '../components/confirm'
-import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
+import { confirmDialog } from '../ui/confirm'
+import { Icon, Msg, Seg, Sheet, Skeleton } from '../ui/ui'
 import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'

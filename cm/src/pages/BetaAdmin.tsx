@@ -13,9 +13,9 @@ import BetaAdminStats from './BetaAdminStats'
 import {
   filterCounts, removeRefusal, toggleId, viewFromParams, withoutRow, withRisk, type WaitlistFilter, type WaitlistView,
 } from './beta-admin-logic'
-import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
-import { useSession } from '../session'
+import { Empty, Icon, Msg, Seg, Skeleton } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import '../launch.css'
 

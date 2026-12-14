@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import type { GroupColor, Platform } from '../api'
 import { groupInitials, groupPhotos } from '../core/socle/groups.ts'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 
 export interface GroupLook {
   name: string; color?: GroupColor | string | null; avatar_url?: string | null

@@ -13,8 +13,8 @@ import {
   chipText, FLAG_PALETTE, flagMatches, flagSavePlan, flagTone, isUnconfirmed, sortFlags, systemLabel, systemValueLabel, toggleFlag,
 } from '../core/socle/flags.ts'
 import { accountKey } from '../core/socle/accounts.ts'
-import { useSession } from '../session'
-import { Icon, Msg, Sheet, Skeleton } from './ui'
+import { useSession } from '../lib/session'
+import { Icon, Msg, Sheet, Skeleton } from '../ui/ui'
 import { t } from '../lib/i18n'
 
 export const errText = (e: unknown) => (e as ApiError)?.data?.message || (e as Error)?.message || t('Erreur')

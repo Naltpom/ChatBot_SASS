@@ -3,10 +3,10 @@
 // (`?section=`). Ordinateur : sommaire à gauche, section à droite ; téléphone : sommaire, puis la section en pleine page.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Icon, Msg, Skeleton, type IconName } from '../components/ui'
+import { Icon, Msg, Skeleton, type IconName } from '../ui/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
-import { useDesktop } from '../hooks'
+import { useDesktop } from '../lib/hooks'
 import { isAdminSettings } from '../core/apps/clip/jobs/clip-access.ts'
 import type { TwitchStorage } from '../core/apps/clip/jobs/clip-twitch.ts'
 import {

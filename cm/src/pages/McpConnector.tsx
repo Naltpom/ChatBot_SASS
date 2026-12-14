@@ -6,7 +6,7 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
-import { BrandMark } from '../components/ui'
+import { BrandMark } from '../ui/ui'
 import { aiSettingsWebPath } from '../core/apps/espace/settings/ai-settings.ts'
 import { APPS } from '../core/socle/apps.ts'
 import { AGENT_PUBLISH, AGENT_PUBLISH_STEPS, LEVEL_TEXT } from '../core/socle/mcp-access.ts'

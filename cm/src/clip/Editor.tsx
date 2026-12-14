@@ -8,8 +8,8 @@
 // Tout s'enregistre seul (PUT /draft) ; un clip validé est rendu en arrière-plan (POST /clips/{id}/validate) pendant qu'on
 // passe aux suivants. Le serveur décide des statuts : un clip validé ne bouge plus tant qu'il est en création.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
-import { confirmDialog } from '../components/confirm'
-import { Icon, Msg, Seg } from '../components/ui'
+import { confirmDialog } from '../ui/confirm'
+import { Icon, Msg, Seg } from '../ui/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Candidate, Clip, Composition, Job, Layout, Tone } from './api'
@@ -29,7 +29,7 @@ import { Detail, Timeline } from './Moments'
 import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
 import { AiCta, AiSheet, Analysis, DurationHint, ScoreStrip, TextFields } from './EditorPanels'
-import { useChanged, useChangedOrMount } from '../hooks'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 
 type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'

@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { startJourney } from '../../api/journeys'
-import { Loading, Msg } from '../../components/ui'
-import { useSession } from '../../session'
+import { Loading, Msg } from '../../ui/ui'
+import { useSession } from '../../lib/session'
 import { JOURNEY_PATHS, markClassique } from '../../journeys'
 import { JourneyFrame, useNoIndex } from './shared'
 

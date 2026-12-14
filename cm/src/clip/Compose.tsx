@@ -4,7 +4,7 @@
 // - ComposePanel : modèles, montage proposé par l'IA, liste des calques (ordre = empilement), forme, bord, suivi,
 //   fenêtre d'affichage et effets.
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { Icon, Msg, Seg } from '../components/ui'
+import { Icon, Msg, Seg } from '../ui/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Box, Clip, Composition, Layer, Shape, Template } from './api'

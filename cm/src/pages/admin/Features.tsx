@@ -5,7 +5,7 @@
 // source que la page publique (modifier shared/cm-core/apps/accueil/landing/features.ts, puis `node shared/sync.mjs`).
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL } from '../../api.ts'
-import { PlatformLogo } from '../../components/PlatformLogo'
+import { PlatformLogo } from '../../ui/PlatformLogo'
 import {
   ACCES_META, AFFICHAGE_LABEL, ATTENTE_LABEL, AUDIT_TIKTOK, CASES, ETATS, ETAT_INFO, FONCTIONS, INFO_PLATEFORMES, PLATEFORMES,
   RELEVE, REVUES, TRANSVERSES, VUES, affichage, type Affichage, type Vue, type VueClient,

@@ -4,13 +4,13 @@
 // (Nouvelle publication) ; ici, on le modifie ou on le retire du flux.
 import { useEffect, useMemo, useState } from 'react'
 import { getFeedPreview, getShow, getShowStats, updateShow, type FeedPreview } from '../../api/podcasts'
-import { Icon, Msg, Seg, Sheet, Skeleton } from '../../components/ui'
+import { Icon, Msg, Seg, Sheet, Skeleton } from '../../ui/ui'
 import {
   CLIENT_LABEL, DIRECTORIES, categoryLabel, listingUrlOk, type DirectoryId, type PodcastShow, type PodcastStats,
 } from '../../core/apps/content/composer/podcast.ts'
-import { fmtDate } from '../../format'
+import { fmtDate } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
-import { useLoad } from '../../session'
+import { useLoad } from '../../lib/session'
 import { PodcastEpisodes } from './PodcastEpisodes'
 import { ShowForm } from './ShowForm'
 import './podcasts.css'

@@ -2,7 +2,7 @@
 // frise et liste des coupes à activer ou non, propositions hors sujet à accepter ou refuser, durée finale), et choix du
 // dérush au lancement d'un projet et dans les réglages.
 import { useState } from 'react'
-import { Msg, Seg } from '../components/ui'
+import { Msg, Seg } from '../ui/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import * as api from './api'

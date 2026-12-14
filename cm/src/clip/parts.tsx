@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { giveToComposer } from '../composer/handoff'
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { Pill } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../core/apps/clip/jobs/clip.ts'

@@ -9,9 +9,9 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../components/LangSwitch'
-import { BrandMark } from '../components/ui'
+import { BrandMark } from '../ui/ui'
 import { PLATFORM_LABEL } from '../api.ts'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import {
   AFFICHAGES, AFFICHAGE_LABEL, CASES, CONCURRENTS, INFO_PLATEFORMES, PLATEFORMES, RELEVE, TRANSVERSES,
   affichage, comparatif, fonctionsPubliques, statutCm, validationsDe, vueSelon, type Affichage, type Case, type VueClient,

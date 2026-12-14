@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useState, type CSSProperties, typ
 import { Link, NavLink } from 'react-router-dom'
 import { ApiError } from '../../api'
 import { useStepUp } from '../../components/StepUp'
-import { Icon, type IconName } from '../../components/ui'
+import { Icon, type IconName } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import { APPS } from '../../core/socle/apps.ts'
 import { MCP_NOTE_MAX, mcpChoiceOf, mcpLocked, mcpSourceText, type McpFeatureState } from '../../core/socle/mcp-access.ts'

@@ -1,7 +1,7 @@
 // Clip Maker → Réglages, « Accès » et « Serveur » : limites des personnes qui ont Clip sans être admins de CM, outils
 // et disque du serveur.
 import { useState } from 'react'
-import { Msg } from '../components/ui'
+import { Msg } from '../ui/ui'
 import { Pill } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { TOOL_LABEL } from '../core/apps/clip/jobs/clip-jobs.ts'

@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react'
 import { getRun } from '../../api/chain'
 import type { Catalog } from '../../core/apps/chain/rules/chain.ts'
-import { Msg, Skeleton } from '../../components/ui'
-import { fmtDayTime } from '../../format'
-import { useLoad } from '../../session'
+import { Msg, Skeleton } from '../../ui/ui'
+import { fmtDayTime } from '../../lib/format'
+import { useLoad } from '../../lib/session'
 import { t } from '../../lib/i18n'
 import { runView, stepViews, TONE_COLOR, type StepView } from './journal-logic'
 

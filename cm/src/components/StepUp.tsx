@@ -14,7 +14,7 @@ import { stepUp } from '../api/security'
 import { TwoFactor } from './TwoFactor'
 import { needsStepUp } from '../security-logic'
 import { t } from '../lib/i18n'
-import { Sheet } from './ui'
+import { Sheet } from '../ui/ui'
 
 export { needsStepUp }
 

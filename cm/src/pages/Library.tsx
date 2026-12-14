@@ -13,15 +13,15 @@ import {
 } from '../api'
 import GoogleButton from '../components/GoogleButton'
 import { RecipeSheet } from '../components/RecipeSheet'
-import { PlatformLogo } from '../components/PlatformLogo'
-import { Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
-import { confirmDialog } from '../components/confirm'
-import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../format'
-import { useLoad, useRole, useSession } from '../session'
-import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
+import { PlatformLogo } from '../ui/PlatformLogo'
+import { Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
+import { confirmDialog } from '../ui/confirm'
+import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../lib/format'
+import { useLoad, useRole, useSession } from '../lib/session'
+import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../ui/list'
 import { PLATFORM_LABEL, type Order, type Platform } from '../api'
 import { t } from '../lib/i18n'
-import { GroupAvatar } from '../components/GroupAvatar'
+import { GroupAvatar } from '../ui/GroupAvatar'
 
 function CopyField({ value }: { value: string }) {
   const [done, setDone] = useState(false)

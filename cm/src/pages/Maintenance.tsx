@@ -4,9 +4,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getLaunchStatus } from '../api'
-import { Brand } from '../components/ui'
-import { useSession } from '../session'
-import { useChanged } from '../hooks'
+import { Brand } from '../ui/ui'
+import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { getLang, t } from '../lib/i18n'
 import '../launch.css'
 

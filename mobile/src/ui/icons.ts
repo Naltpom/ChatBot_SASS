@@ -1,4 +1,4 @@
-// Icônes au trait de l'app, mêmes tracés que celles du site (cm/src/components/ui.tsx).
+// Icônes au trait de l'app, mêmes tracés que celles du site (cm/src/ui/ui.tsx).
 export type IconName = 'left' | 'right' | 'down' | 'upload' | 'refresh' | 'external' | 'home' | 'calendar' | 'chart'
   | 'users' | 'plus' | 'close' | 'video' | 'eye' | 'eye-off' | 'heart' | 'comment' | 'share' | 'bookmark' | 'check'
   | 'settings' | 'copy' | 'more' | 'folder' | 'bell' | 'layers' | 'clock' | 'logout' | 'grid' | 'list' | 'trend' | 'edit' | 'trash' | 'bolt' | 'shield' | 'link' | 'menu' | 'search' | 'star' | 'info' | 'download' | 'mic'

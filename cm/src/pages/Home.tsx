@@ -2,7 +2,7 @@
 // personne de la bêta (plateformes-logic). Rien d'inventé : pas d'avis, pas de chiffre d'utilisateurs, pas de prix futur.
 import { useEffect } from 'react'
 import { t } from '../lib/i18n'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import '../landing/home/home.css'
 import Footer from '../landing/Footer'
 import Controle from '../landing/home/Control'

@@ -3,13 +3,13 @@
 // « Retirer »). Le détail n'est rendu que déplié : la liste peut compter des centaines de lignes, relues à chaque frappe.
 import type { CSSProperties } from 'react'
 import { PLATFORM_LABEL, type BetaNet, type BetaRisk, type BetaRow } from '../api'
-import { PlatformLogo } from '../components/PlatformLogo'
+import { PlatformLogo } from '../ui/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import {
   ACCOUNTS, LAST, PRICE, ROLE, STEPS, authMethodBadge, captchaLabel, cardAuthLabel, confirmationBadge, dateLabel, deviceLabel,
   originLabel, placeLabel, riskBadge, riskMethodLabel, riskReasons, rowNetworks, rowStep, secs, stepPct, type Shown,
 } from './beta-admin-logic'
-import { Icon, Msg } from '../components/ui'
+import { Icon, Msg } from '../ui/ui'
 import { getLang, t } from '../lib/i18n'
 
 // Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) et non plateformes connectées : ils ne

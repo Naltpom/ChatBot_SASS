@@ -4,7 +4,7 @@
 // Champs vides = ligne retirée de la page.
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { BrandMark } from '../components/ui'
+import { BrandMark } from '../ui/ui'
 import LegalFooter from '../components/LegalFooter'
 
 export const EDITOR = {

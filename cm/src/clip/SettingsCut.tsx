@@ -2,7 +2,7 @@
 // l'accroche sur une image 9:16, transcription.
 import { useState } from 'react'
 import { t } from '../lib/i18n'
-import { useChanged } from '../hooks'
+import { useChanged } from '../lib/hooks'
 import { SAFE_ZONES, captionHits, type Platform9x16 } from '../core/apps/clip/jobs/clip.ts'
 import { WHISPER_LABEL, optionsOf } from '../core/apps/clip/jobs/clip-jobs.ts'
 import { WHISPER_LANGS } from '../core/apps/clip/jobs/clip-settings.ts'

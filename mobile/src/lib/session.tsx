@@ -1,4 +1,4 @@
-// Session de l'app (même rôle que cm/src/session.tsx) : utilisateur, groupes de comptes ou compte affichés,
+// Session de l'app (même rôle que cm/src/lib/session.tsx) : utilisateur, groupes de comptes ou compte affichés,
 // configuration. Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : `org_id` null = le mien,
 // -N = celui de la personne N qui me partage des groupes. Le choix affiché est gardé sur le téléphone.
 import AsyncStorage from '@react-native-async-storage/async-storage'

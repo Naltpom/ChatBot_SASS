@@ -3,7 +3,7 @@
 // (NewTab.tsx), « Projets » (Jobs.tsx), « Réglages » pour les admins de CM (Settings.tsx). Sur ordinateur la barre de
 // gauche porte ces rubriques, sur téléphone la barre d'onglets du bas. La page d'un projet est ClipMakerJob.tsx.
 import { useSearchParams } from 'react-router-dom'
-import { useSession } from '../session'
+import { useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import { clipRights, clipTabOf } from '../core/apps/clip/jobs/clip-access.ts'
 import { useLaunchSettings } from './home-parts'

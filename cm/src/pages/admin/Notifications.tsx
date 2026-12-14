@@ -4,7 +4,7 @@
 // La liste vient du catalogue de l'API (api/src/services/cm_notif_catalog.py), rangée par catégorie.
 import { useEffect, useState } from 'react'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminLevels, type AdminNotifType, type Level } from '../../api/admin'
-import { Msg, Seg, Skeleton } from '../../components/ui'
+import { Msg, Seg, Skeleton } from '../../ui/ui'
 import type { CSSProperties } from 'react'
 import { t } from '../../lib/i18n'
 import { useSaved } from '../settings/shared'

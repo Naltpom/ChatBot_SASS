@@ -5,8 +5,8 @@
 // Une copie locale applique le tout avant le premier affichage. `rev` = numéro des préférences sur le compte :
 // au chargement, si le compte a un autre numéro, on reprend sa couleur et sa langue ; sinon rien ne change.
 // Appliquée sur <html data-palette data-theme> ; l'icône d'onglet suit la couleur.
-import { applyLang, resolve, settingLang } from './lib/i18n'
-import { fadeAppearance, isLang, isPalette, isTheme, pullDecision, pushBody, type AccountPrefs, type LangPref, type Palette, type ThemePref } from './core/apps/espace/settings/appearance.ts'
+import { applyLang, resolve, settingLang } from './i18n'
+import { fadeAppearance, isLang, isPalette, isTheme, pullDecision, pushBody, type AccountPrefs, type LangPref, type Palette, type ThemePref } from '../core/apps/espace/settings/appearance.ts'
 export type { Palette, ThemePref }
 export interface Appearance { palette: Palette; theme: ThemePref; language: LangPref; rev: number }
 

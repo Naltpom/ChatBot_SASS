@@ -2,10 +2,10 @@
 // vues → visites du profil → nouveaux abonnés, que l'API ne donne pas du tout.
 import { useMemo, useState } from 'react'
 import { importTikTokExport, type ExportImport, type Funnel } from '../api'
-import { num, pct, short } from '../format'
+import { num, pct, short } from '../lib/format'
 import { locale, t } from '../lib/i18n'
-import { useSession } from '../session'
-import { Icon, Msg, Sheet } from './ui'
+import { useSession } from '../lib/session'
+import { Icon, Msg, Sheet } from '../ui/ui'
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 const ratio = (a: number | null, b: number | null) => (a != null && b ? a / b : null)

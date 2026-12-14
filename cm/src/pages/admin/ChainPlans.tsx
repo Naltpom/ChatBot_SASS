@@ -9,9 +9,9 @@ import {
   assignChainPlan, createChainPlan, deleteChainPlan, getChainBricks, getChainPlans, updateChainPlan,
   type AdminBrick, type AdminPlan, type PlanHolder,
 } from '../../api/admin-chain'
-import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
-import { fmtDateTime } from '../../format'
+import { confirmDialog } from '../../ui/confirm'
+import { Icon, Msg, Sheet, Skeleton } from '../../ui/ui'
+import { fmtDateTime } from '../../lib/format'
 import { getLang, locale, t } from '../../lib/i18n'
 import { PersonSearch } from './ChainBricks'
 import {

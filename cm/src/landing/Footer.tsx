@@ -1,7 +1,7 @@
 // Pied de page de l'accueil : pages vitrine, guides, pages légales de cm et une page de confidentialité par réseau
 // (registre platform-legal).
 import { Link } from 'react-router-dom'
-import { BrandMark } from '../components/ui'
+import { BrandMark } from '../ui/ui'
 import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { legalPath, PLATFORM_LEGAL } from '../legal/platform-legal'
 import { sectionPath } from '../guides/guides'

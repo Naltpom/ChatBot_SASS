@@ -7,16 +7,16 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import type { ManagedAccount } from '../api/accounts'
 import type { ManagedGroup } from '../api/sharing'
-import { SearchBox } from '../components/list'
-import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
-import { useSession } from '../session'
-import { useChangedOrMount } from '../hooks'
+import { SearchBox } from '../ui/list'
+import { Avatar, Icon, Msg, Seg, Sheet } from '../ui/ui'
+import { useSession } from '../lib/session'
+import { useChangedOrMount } from '../lib/hooks'
 import { t } from '../lib/i18n'
 import { reconnectShow } from '../api/podcasts'
 import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from '../accounts-logic'
 import { defaultGroupName } from '../core/socle/groups.ts'
 import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../core/apps/espace/accounts/reconnect.ts'
-import { GroupAvatar } from '../components/GroupAvatar'
+import { GroupAvatar } from '../ui/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */

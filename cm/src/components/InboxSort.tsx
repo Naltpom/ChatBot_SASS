@@ -15,9 +15,9 @@ import { chipText, flagForKey, flagTone, keyedFlags, sortFlags, toggleFlag } fro
 import { CommentCard } from './CommentCard'
 import { errText, flagLabel, flagValueLabel, loadCatalog, saveCommentFlags } from './Flags'
 import { keepListFields } from './comment-merge'
-import { Empty, Icon, Msg, Skeleton } from './ui'
-import { useLoad, useSession } from '../session'
-import { useChanged } from '../hooks'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
+import { useLoad, useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { t } from '../lib/i18n'
 
 type Fate = 'sorted' | 'skipped'

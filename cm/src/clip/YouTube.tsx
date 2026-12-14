@@ -2,10 +2,10 @@
 // résultats (grille sur ordinateur) ; une vidéo qui a déjà un projet le signale, avec un lien vers lui.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Empty, Icon, Msg, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Skeleton } from '../ui/ui'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
-import { useChangedOrMount, useNow } from '../hooks'
+import { useChangedOrMount, useNow } from '../lib/hooks'
 import { THEMES, fmtCount, fmtTime, type Lang } from '../core/apps/clip/jobs/clip.ts'
 import { REGION_LABEL, STATUS_PILL, searchPlan, videoKey, type Current, type Filters, type Region } from '../core/apps/clip/jobs/clip-jobs.ts'
 import * as api from './api'

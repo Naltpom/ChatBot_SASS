@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Platform } from '../api'
 import { Glyph } from '../components/Glyph'
-import { PlatformLogo } from '../components/PlatformLogo'
+import { PlatformLogo } from '../ui/PlatformLogo'
 import { KIND_GLYPHS, kindLabel } from '../core/apps/content/composer/post-kinds.ts'
 import { getLang, t } from '../lib/i18n'
 import {

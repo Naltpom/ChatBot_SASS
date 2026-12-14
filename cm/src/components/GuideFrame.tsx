@@ -2,7 +2,7 @@
 // appel à l'inscription (bouton de la page d'accueil) et pied de page des pages publiques.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { BrandMark } from './ui'
+import { BrandMark } from '../ui/ui'
 import LegalFooter from './LegalFooter'
 import Inscription from '../landing/home/Signup'
 import { t, type Lang } from '../lib/i18n'

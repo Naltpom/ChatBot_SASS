@@ -1,8 +1,8 @@
 // Clip Maker : pièces communes des rubriques Nouveau, Projets et Réglages (réglages du lancement, limites, mémoire de
 // l'appareil, logos de source, section repliable, retour d'enregistrement).
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Icon, Msg, type IconName } from '../components/ui'
-import { PlatformLogo } from '../components/PlatformLogo'
+import { Icon, Msg, type IconName } from '../ui/ui'
+import { PlatformLogo } from '../ui/PlatformLogo'
 import { useAdmin } from '../pages/admin/shared'
 import { locale, t } from '../lib/i18n'
 import { APPS } from '../core/socle/apps.ts'

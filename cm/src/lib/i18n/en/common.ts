@@ -22,7 +22,7 @@ const EN: Record<string, string> = {
   'Action requise': 'Action needed',
   'Non publié': 'Not posted yet',
   'Rien pour ce filtre sur cette période': 'Nothing for this filter in this period',
-  // Demandes de confirmation (components/confirm.tsx) : le bouton du geste
+  // Demandes de confirmation (ui/confirm.tsx) : le bouton du geste
   'Donner le compte': 'Give the account',
   'Tout effacer': 'Erase everything',
   'Publier quand même': 'Post anyway',

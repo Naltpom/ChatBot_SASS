@@ -6,7 +6,7 @@
 // HTML quand son premier rendu est le même (hydration.ts).
 import { renderToReadableStream } from 'react-dom/server.browser'
 import { StaticRouter } from 'react-router-dom/server'
-import { SessionProvider } from './session'
+import { SessionProvider } from './lib/session'
 import { FAQ } from './landing/faq'
 import { POST_KINDS_PAGE } from './core/socle/post-kinds-page.ts'
 import { legalEnPath, legalPath, PLATFORM_LEGAL } from './legal/platform-legal'

@@ -2,7 +2,7 @@
 // réflexion ; dépenses de Claude (total, 30 derniers jours, par personne, par projet).
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Seg } from '../components/ui'
+import { Seg } from '../ui/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { fmtUsd } from '../core/apps/clip/jobs/clip.ts'

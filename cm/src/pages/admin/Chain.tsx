@@ -1,7 +1,7 @@
 // Administration → Chain Maker : briques (/admin/chain) et plans (/admin/chain/plans), deux onglets de la même
 // rubrique. Réservé aux superadmins comme toute l'administration (AdminLayout : « Page introuvable » sinon).
 import { useNavigate } from 'react-router-dom'
-import { Seg } from '../../components/ui'
+import { Seg } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import ChainBricks from './ChainBricks'
 import ChainPlans from './ChainPlans'

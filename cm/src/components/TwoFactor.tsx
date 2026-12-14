@@ -5,8 +5,8 @@
 import { useState, type FormEvent } from 'react'
 import type { ApiError, Me, TwoFAChallenge } from '../api'
 import { codeLogin, passkeyLogin } from '../api/security'
-import { Icon, Msg } from './ui'
-import { passkeysSupported } from '../webauthn'
+import { Icon, Msg } from '../ui/ui'
+import { passkeysSupported } from '../lib/webauthn'
 import { t } from '../lib/i18n'
 
 function codeError(e: unknown): string {

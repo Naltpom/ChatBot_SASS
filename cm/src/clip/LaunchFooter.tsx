@@ -1,7 +1,7 @@
 // Clip Maker : bas de la feuille de lancement, collé en bas de la fenêtre sur un fond plein ; ce qui empêche de lancer
 // s'affiche juste au-dessus du bouton.
 import type { ReactNode } from 'react'
-import { Icon } from '../components/ui'
+import { Icon } from '../ui/ui'
 import { t } from '../lib/i18n'
 
 export function LaunchFooter({ disabled, sending, onLaunch, label, reasons = [], children }: {

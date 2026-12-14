@@ -1,4 +1,4 @@
-import { Icon } from '../../components/ui'
+import { Icon } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import Inscription from './Signup'
 import './control.css'

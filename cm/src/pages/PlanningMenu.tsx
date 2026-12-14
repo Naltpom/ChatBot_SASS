@@ -8,10 +8,10 @@
 // permise n'apparaît pas, le serveur revérifie (un 403 s'affiche comme erreur).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo, type Post } from '../api'
-import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../components/ActionMenu'
-import { confirmDialog } from '../components/confirm'
-import { Msg } from '../components/ui'
-import { useRole, useSession } from '../session'
+import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../ui/ActionMenu'
+import { confirmDialog } from '../ui/confirm'
+import { Msg } from '../ui/ui'
+import { useRole, useSession } from '../lib/session'
 import { t } from '../lib/i18n'
 import {
   confirmationOf, planningActions, refreshAction, resultMessage, runSteps, stepsOf, subjectFromItems, withPost,

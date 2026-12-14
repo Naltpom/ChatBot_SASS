@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api.ts'
-import { Msg, Sheet, Skeleton } from '../components/ui'
+import { Msg, Sheet, Skeleton } from '../ui/ui'
 import { useAdmin } from '../pages/admin/shared'
 import { t } from '../lib/i18n'
 import { fmtTime, type LaunchSettings, type Options } from '../core/apps/clip/jobs/clip.ts'

@@ -4,8 +4,8 @@
 // « discussion »).
 import { useEffect, useState } from 'react'
 import { getJourneyFunnel, type JourneyFunnel as Data } from '../api/journeys'
-import { Msg, Seg, Skeleton } from '../components/ui'
-import { fmtSize } from '../format'
+import { Msg, Seg, Skeleton } from '../ui/ui'
+import { fmtSize } from '../lib/format'
 import { JOURNEY_PATHS, type Journey } from '../journeys'
 import { t } from '../lib/i18n'
 import '../journeys.css'

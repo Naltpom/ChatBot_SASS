@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { dateLocale, dateOrder, fromParts, longDate } from '../compose'
 import { partsOf, type DatePart } from '../core/socle/dates.ts'
 import { t } from '../lib/i18n'
-import { useChanged } from '../hooks'
+import { useChanged } from '../lib/hooks'
 
 type Part = DatePart
 const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
