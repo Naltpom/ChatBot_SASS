@@ -1,10 +1,3 @@
-"""Essai d'une automatisation sur les 7 derniers jours, sans effet.
-
-Événements rejoués : lignes de cm_events du tiroir de la règle (déclencheur `Outbox`, `Hook`, ou `Poll` sans
-`history`), `history` d'un déclencheur `Poll`, occurrences d'un déclencheur `Clock`. Pour chacun : filtre et variables
-du déclencheur (avec les variables `hook.<nom>` d'un webhook reçu), puis conditions. Un passage est un événement dont
-les conditions sont remplies ; les étapes des EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture :
-`rule.last_trial`. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging

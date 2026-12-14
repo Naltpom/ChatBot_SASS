@@ -1,9 +1,3 @@
-"""Pays et ville d'une adresse IP, lus dans la base MMDB de GEOIP_CITY_DB (DB-IP IP to City Lite, licence CC BY 4.0 :
-lien d'attribution vers DB-IP.com sur les pages qui affichent le résultat).
-
-La base est ouverte au premier appel et gardée pour le processus. Chemin vide, fichier absent ou illisible : None,
-avec un seul avertissement par chemin. Adresse privée, réservée ou invalide : None, sans lire la base. L'inscription
-ne dépend jamais de la géolocalisation."""
 import ipaddress
 import logging
 from dataclasses import dataclass

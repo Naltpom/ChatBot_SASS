@@ -1,18 +1,3 @@
-"""Boutique de partitions (music.chapote.fr) : catalogue, prix, codes promo, commandes.
-
-- MusicSheet : une partition (un morceau joué sur un instrument), envoyée par la
-  chaîne de production des vidéos (POST /api/music/ingest). `published` décide si
-  elle est en vente : vrai d'office pour une œuvre du domaine public, faux sinon
-  (badge « privé » dans l'admin) ; l'admin peut changer ce choix pour n'importe
-  quelle partition. Les fichiers (PDF, aperçus) vivent sous MUSIC_DIR, jamais
-  sous UPLOAD_DIR (public).
-- MusicSettings : une seule ligne (id = 1), les prix appliqués par le back :
-  prix d'une partition et prix du lot « plusieurs instruments d'un même morceau ».
-- MusicPromoCode : code en pourcentage ou en montant, plafond d'utilisations, date de fin.
-- MusicOrder / MusicOrderItem : une commande (sans compte client), son montant
-  calculé par le back, le consentement à l'exécution immédiate (perte du droit de
-  rétractation, contenu numérique), l'état du paiement Stripe.
-"""
 from sqlalchemy import (
     Boolean,
     Column,

@@ -1,13 +1,3 @@
-"""Rendu d'un clip avec ffmpeg : découpe, recadrage 9:16 (visage, centre ou fond flou), sous-titres brûlés.
-
-Rendu : `clip.mp4` (sous-titres et accroche brûlés, à publier) et son affiche `poster.jpg`. Le projet HyperFrames
-(`hyperframes.zip` : la même vidéo sans texte + la composition HTML) n'est fabriqué qu'à la première demande.
-Programmation automatique : miniature `cover.jpg` (image du clip + texte court, `cover_frame` puis `cover_image`) et
-fichier publié avec la miniature collée à la fin (`with_cover_end`, TikTok ne prend qu'une image de la vidéo).
-Clip dérushé (`cuts.py`) : cadrage et calques calculés sur le temps de la source, puis passages coupés retirés de
-l'image et du son ensemble ; sous-titres et accroche posés sur le temps du clip final (mots recalés). Sans coupe
-active, la commande ffmpeg ne change pas.
-"""
 from __future__ import annotations
 
 import copy
@@ -87,11 +77,6 @@ def frame_kind(layout: str, w: int, h: int, clip: Optional[dict] = None) -> str:
 def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None,
                  words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
                  plan_out: Optional[dict] = None) -> tuple[str, list]:
-    """Graphe ffmpeg de [0:v] vers [v0] (1080×1920) ; rend aussi les plans de cadrage retenus.
-    Cadrages : auto (suit le visage), center/left/right, fixed (`crop_x` 0-1 choisi dans l'éditeur), track (suit la cible
-    `target` {t, x, y, w, h} touchée dans l'éditeur), speaker (montre la personne qui parle : `words` du clip en temps
-    de la source, `kept` passages gardés, sinon ceux du clip ; plan écrit dans `plan_out["speaker_plan"]`), blur (vidéo
-    entière sur fond flou)."""
     W, H = config.OUT_W, config.OUT_H
     clip = clip or {}
     if frame_kind(layout, w, h) == "whole":
@@ -136,10 +121,6 @@ def _audio(media: dict) -> list[str]:
 def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, clip: dict, out_dir: Path,
                 words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
                 plan_out: Optional[dict] = None) -> tuple[str, list, list[str], str]:
-    """(graphe [0:v] → [v0], plans, entrées ffmpeg en plus, frame_kind) ; graphe et entrées gardés dans frame.txt et
-    frame_inputs.json pour refaire la même image sans texte (HyperFrames). Mise en page par calques (`layout`
-    « compose » + `clip.composition`) : compose.build, les masques et bords PNG sont écrits dans out_dir. `words`,
-    `kept` et `plan_out` : video_filter."""
     kind = frame_kind(layout, media["width"], media["height"], clip)
     if kind == "compose":
         extra, vf = compose.build(clip["composition"], media["width"], media["height"], start, end - start, out_dir)
@@ -154,10 +135,6 @@ def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, c
 
 def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict,
                 style: str, layout: str, progress: Optional[Callable[[float, str], None]] = None) -> dict:
-    """clip.mp4 (sous-titres et accroche brûlés) + poster.jpg. Le cadrage choisi est gardé (frame.txt) pour refaire
-    à l'identique la version sans texte du projet HyperFrames, fabriquée seulement si on la demande. Cadrage
-    « speaker » : le plan de coupe est rendu dans `speaker_plan` (speaker.layout). Plan de cadrage réel dans
-    `frame_plan` (frame_plan)."""
     progress = progress or (lambda *_: None)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "hyperframes.zip").unlink(missing_ok=True)

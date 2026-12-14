@@ -1,33 +1,3 @@
-"""API de Proto Cut (Clip Maker) : /api/cm/admin/proto-cut/…
-
-Accès (docs/PROTO_CUT.md « Accès et limites ») : toute route demande l'app Clip (`app_clip`, session cm normale, sans la
-re-vérification de l'administration ; 403 `clip_off`). La recherche, les tendances, la fiche d'un lien et tout
-téléchargement d'internet demandent aussi « recherche et liens » (`clip_relay`, 403 `clip_relay_off`). Les réglages,
-leurs essais et les dépenses sont réservés aux admins de CM (403 `admin_only`, 2FA de l'administration comprise).
-Chacun ne voit que ses projets et ses imports (ceux d'un autre : 404 comme un id inexistant) ; les projets sans
-propriétaire, aux seuls admins. Les personnes qui ne sont pas admins de CM ont des limites (429 `clip_quota`,
-store.QuotaError) et ne donnent que des liens publics en https (422 sinon).
-
-- `GET  /status`                        : outils présents (ffmpeg, yt-dlp, Whisper, OpenCV, SDK Anthropic).
-- `GET  /settings` · `PUT /settings`    : réglages ; la clé Anthropic, les cookies et le proxy ne ressortent jamais.
-- `POST /settings/test-key`             : vérifie la clé Anthropic enregistrée.
-- `POST /settings/test-pc`              : le relais du PC répond-il (claude-cloud scripts/relais_video.py) ?
-- `GET  /search?q=&sort=&cc=&duration=&upload=` : recherche YouTube (Creative Commons par défaut, triée par vues).
-- `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
-- `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
-- `POST /suggestions {source, job_id?}` : idées de consignes pour Claude (titre, description, chapitres, miniature).
-- `GET  /costs`                         : dépenses de Claude (total, par modèle, outil, jour, projet et personne).
-- `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
-- `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
-- `GET  /jobs` · `GET /jobs/{id}` · `GET /jobs/{id}/transcript` · `DELETE /jobs/{id}`.
-- `POST /jobs/{id}/retry` (reprend où il s'est arrêté) · `POST /jobs/{id}/analyze {…options}` (nouvelle sélection).
-- `POST /jobs/{id}/clips {start,end,…}` (clip choisi à la main) · `PATCH /jobs/{id}/clips/{cid}` (re-rendu) ·
-  `DELETE /jobs/{id}/clips/{cid}`.
-- `POST /jobs/{id}/derush {start,end,derush,cuts?,title?,hook?}` : coupes du dérush d'une plage (clip créé ou non).
-- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|cover.jpg|hyperframes.zip}` (lecture
-  par plages ; `cover.jpg` : miniature de la programmation automatique).
-- `/twitch/*` : clips et streams d'une chaîne Twitch connectée, projets qui en partent (twitch_router.py).
-"""
 from __future__ import annotations
 
 import asyncio

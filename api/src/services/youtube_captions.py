@@ -1,19 +1,3 @@
-"""Sous-titres d'une cible YouTube de cm : un fichier .srt ou .vtt par langue, gardé par cm et envoyé à la vidéo.
-
-- `put(db, t, acc, language, name, data)` (PUT /targets/{id}/captions) : fichier contrôlé (`yt.CAPTION_MAX_BYTES` au
-  plus, horodatage présent), rangé dans le dossier des médias ; un nouveau fichier pour la même langue remplace
-  l'ancien. Chaîne sans youtube.force-ssl : 409 (captions.insert l'exige).
-- `remove(db, t, acc, language)` (DELETE /targets/{id}/captions/{langue}) : piste supprimée chez YouTube
-  (captions.delete) si elle y est, puis fichier effacé.
-- `sync(db, now)` (planificateur, par youtube_sync) : captions.insert une fois l'id de la vidéo connu,
-  captions.update pour une langue déjà envoyée à cette vidéo ; une autre vidéo pour la cible (remplacement, nouvel
-  essai) les reçoit toutes de nouveau. Refus de YouTube : état `failed` et son message, jusqu'au prochain fichier ;
-  erreur passagère ou chaîne à reconnecter : retentée après `RETRY_EVERY` (captions.insert coûte 400 unités).
-- `options.youtube_upload.captions` = [{language, name, state, error?}], `state` : pending | sent | failed ; écrit
-  après les appels à YouTube par `youtube_target.keep_options`.
-- `live_paths(db)` : fichiers gardés par le ménage des médias (cm_jobs.cleanup) : ceux d'une publication dont la
-  vidéo est encore là (un remplacement les renvoie), et ceux pas encore envoyés à une vidéo publiée.
-"""
 import asyncio
 import logging
 import re

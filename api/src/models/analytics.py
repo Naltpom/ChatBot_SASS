@@ -1,16 +1,3 @@
-"""Analytics : evenements d'arbre (funnel) + rapports insights IA.
-
-TreeEvent : un enregistrement par noeud d'arbre SERVI au visiteur (premier
-noeud de session, clic d'option, texte libre en mode tree, degrade hybrid).
-Ecrit en best-effort dans le commit du flux principal de routers/widget.py,
-JAMAIS bloquant. Alimente le funnel d'abandon par noeud (routers/stats.py),
-splitte par variante A/B le cas echeant.
-
-InsightsReport : sortie de l'analyse IA « questions sans reponse »
-(services/insights_service.py) — clusters de questions visiteurs des
-30 derniers jours, generation IA a la demande cote dashboard (limiteur Redis
-3/jour/org = borne anti-cout provider, pas un gating de plan).
-"""
 from datetime import datetime
 from typing import Any
 

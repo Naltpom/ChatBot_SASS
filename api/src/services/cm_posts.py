@@ -1,24 +1,3 @@
-"""Publications de cm : règles des cibles, « compléter un post », relance d'une cible, programmation d'un brouillon,
-créneaux libres.
-
-- `_plan_targets` : règles communes des cibles de POST /posts et POST /posts/{id}/targets (compte, publication
-  possible, options, droits, nature, fichier connu, heure), tout vérifié avant d'écrire.
-- `add_targets` : ajoute des plateformes à un post existant, jamais un 2ᵉ post ; une plateforme déjà présente
-  (ou retirée par une personne, quand `skip_removed`) est ignorée et listée dans `skipped`.
-- `retry_target` : une cible en échec repart à l'heure donnée (tout de suite par défaut).
-- `schedule_draft` : les cibles DRAFT d'un brouillon passent SCHEDULED.
-- `media_state` / `refuse_removed_media` : fichier retiré du stockage (rotation) ; les actions qui relisent le média
-  (relance, ajout de plateformes, publier maintenant, téléchargement) sont refusées en 409 `media_removed` jusqu'au
-  redépôt du fichier.
-- `check_replacement` / `withdraw_sent_videos` : vidéo d'un post remplacée tant qu'aucune cible n'est partie ; ce
-  que les plateformes ont reçu avant la sortie est retiré (`adapter.withdraw_for_replace`). Cibles verrouillées : un
-  envoi anticipé ne part pas pendant le remplacement.
-- `_media_refused` (de `cm_post_files`) : fichiers déjà reçus vérifiés pour des cibles ajoutées.
-- `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
-- `free_slots` / `next_free_slot` : créneaux à une heure au moins des autres publications du compte, 15 minutes
-  d'avance, meilleures heures du compte d'abord.
-Les erreurs sont des HTTPException (messages en français), rendues telles quelles par les routes.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -104,10 +83,6 @@ async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
 
 
 async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list, illimite: bool = False) -> None:
-    """Version d'essai : une seule cible, Instagram en Reel d'essai, sur un compte où la publication principale
-    (même espace, pas annulée) part aussi en essai ; CM_IG_TRIAL_MAX versions au plus, la principale comprise.
-    `illimite` (superadmin) : pas de plafond de versions ; reste la limite d'Instagram (50 publications par compte
-    sur 24 h glissantes, content_publishing_limit), vérifiée à la publication."""
     main = await db.get(CmPost, main_id)
     if main is None or not cm_access._same_tenant(main, tenant) or main.variant_of is not None \
             or main.status == POST_CANCELLED:
@@ -284,10 +259,6 @@ def _common_keys(adapter) -> dict[str, Optional[str]]:
 
 
 def common_changes(adapter, changes: dict, typed: Optional[dict] = None) -> dict:
-    """Changements d'une cible reportables aux autres cibles de son post (PATCH /targets/{id} `others`), nommés par
-    leur sens : `text` (texte principal), `title` (titre propre), `thumb_ms` (instant de la miniature),
-    `scheduled_at`. `changes` : celles de `target_changes` ; `typed` : options reçues, dont le texte saisi passe
-    avant le texte normalisé (les hashtags propres à la plateforme de la cible n'en sont pas)."""
     keys = {**_common_keys(adapter), "scheduled_at": "scheduled_at"}
     out = {field: changes[key] for field, key in keys.items() if key and key in changes}
     for field in ("text", "title"):
@@ -331,11 +302,6 @@ async def withdraw_sent_videos(db: AsyncSession, post: CmPost) -> None:
 async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, user: User,
                       skip_removed: bool, on_added: Optional[Callable[[list[CmTarget]], None]] = None
                       ) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
-    """Complète un post déjà créé, ligne verrouillée par l'appelant. Rend (cibles ajoutées, ignorées, cibles visibles
-    d'avant l'ajout). Nature de la publication ouverte pour `user` et quotas des comptes ajoutés (cm_quotas),
-    après les refus propres à l'ajout. `skip_removed` : une plateforme qu'une personne a retirée du planning
-    (`removed_at`) est ignorée (`status: "REMOVED"`) au lieu d'être rajoutée. `on_added` reçoit les cibles ajoutées, ids connus, avant
-    le commit : ce qu'il écrit l'est dans la même transaction. Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est annulée : recréez-la.")
@@ -380,10 +346,6 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
 
 async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPost,
                        scheduled_at: Optional[datetime]) -> None:
-    """Relance une cible en échec, ligne verrouillée par l'appelant : elle repart à `scheduled_at` (vérifiée), sans
-    l'état laissé par l'essai raté. Ce que la plateforme garde du premier envoi (vidéo YouTube envoyée à l'avance) est
-    retiré d'abord, sinon il sortirait en plus du nouvel envoi (409 si c'est impossible ou s'il est déjà sorti).
-    Commit fait ; lancée tout de suite si elle est due."""
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
@@ -414,10 +376,6 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
 
 async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, immediate: bool,
                          scheduled_at: Optional[datetime]) -> list[CmTarget]:
-    """Programme un brouillon, ligne verrouillée par l'appelant : ses cibles DRAFT (que la personne peut modifier, sur
-    des réseaux qui lui sont ouverts, sinon 403 `platform_off`) passent SCHEDULED, à `scheduled_at`, tout de suite
-    (`immediate`), ou sinon chacune à son heure si elle est encore à venir (400 sinon). Rend toutes les cibles du post.
-    Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status != POST_READY or post.draft_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
@@ -511,10 +469,6 @@ async def free_slots(db: AsyncSession, accounts: list[tuple[str, int]], *, first
 
 
 async def next_free_slot(db: AsyncSession, platform: str, account_id: int, *, after: datetime) -> Optional[datetime]:
-    """Premier créneau libre du compte (UTC) à 15 minutes au moins de `after` et de maintenant, à une heure au moins
-    de ses cibles qui ne sont ni annulées ni retirées et dont la publication n'est pas annulée ; jour après jour,
-    meilleures heures du compte d'abord, puis DEFAULT_HOURS. None si aucun sur SLOT_SEARCH_DAYS jours. `after` et le
-    résultat sont en UTC naïf, comme les colonnes DateTime."""
     start = max(after, utcnow())
     accounts = [(platform, account_id)]
     busy = await _busy(db, accounts, start - GAP, start + timedelta(days=SLOT_SEARCH_DAYS + 1), live_only=True)

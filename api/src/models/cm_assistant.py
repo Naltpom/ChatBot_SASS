@@ -1,15 +1,3 @@
-"""Assistant Chapote CM, mode « mes données » (docs/CM_MCP.md).
-
-- CmAiConsent : accord IA d'un utilisateur (général + types de données + comptes exclus), avec
-  la version de la politique IA et le prestataire affichés au moment de l'accord. `rev` augmente
-  à chaque changement : il est copié dans le jeton assistant (champ `crev`), un jeton émis
-  avant un changement est donc refusé.
-- CmAiConsentEvent : historique de chaque changement (jamais modifié, sans adresse IP).
-- CmAccountAiPermission : tableau de permissions d'un compte connecté, réglé par son possesseur
-  (administrateur de l'espace qui contient le compte). Pas de ligne = rien n'est envoyé.
-- CmAssistantAudit : un appel d'outil = une ligne (qui, quel outil, quand, catégories de données,
-  sans aucun contenu).
-"""
 from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 
 from src.core.database import Base

@@ -1,14 +1,3 @@
-"""Connexions IA de la personne connectée (MCP utilisateur de cm, docs/CM_MCP_UTILISATEUR.md) : liste, révocation,
-journal. Session cm seulement (ni jeton de service ni appel ponté) ; servies même quand l'interrupteur global du MCP
-est coupé, pour que la personne garde la main sur ses connexions.
-
-- GET /api/cm/ai-connections : {mcp_enabled, mcp_global_enabled, connections: [{id, client_name, redirect_host,
-  apps {app: read|write}, created_at, last_used_at, expires_at}]} ;
-- DELETE /api/cm/ai-connections/{id} : {ok: true} ; connexion inconnue ou d'une autre personne : 404 ;
-- DELETE /api/cm/ai-connections : {revoked: n} ;
-- GET /api/cm/ai-connections/journal?cursor=&limit= : [{id, at, client, tool, status, error_code, duration_ms, items,
-  object}], plus récentes d'abord ; page suivante : en-tête X-Next-Cursor (à repasser en `cursor`).
-"""
 from dataclasses import asdict
 from typing import Optional
 

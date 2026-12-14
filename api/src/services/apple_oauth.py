@@ -1,18 +1,3 @@
-"""Vérification d'un jeton d'identité Apple (« Se connecter avec Apple », flux jeton d'identité).
-
-Le client (app iOS ou site) tire un nonce au sort, donne à Apple son SHA-256 hexadécimal, puis nous envoie le jeton
-signé par Apple avec le nonce brut : un jeton intercepté ne sert à rien sans ce nonce brut.
-
-Contrôles : signature RS256 contre les clés publiques d'Apple (JWKS en cache), émetteur, audience (bundle de l'app
-ou Services ID du site), expiration, nonce, `sub`. L'adresse n'est pas exigée ici : Apple peut ne pas la donner, ou
-donner un relais privé. Le nonce ne protège pas du rejeu d'une requête entière (jeton et nonce brut) : l'appelant
-rend chaque jeton à usage unique par `token_digest`.
-
-Le code d'autorisation est échangé contre un jeton de rafraîchissement (`exchange_code`, gardé par
-`keep_refresh_token`), révocable à la suppression du compte (`revoke_refresh_token`), comme l'App Store l'exige. Les
-deux appels signent un client_secret avec la clé de l'équipe : sans APPLE_TEAM_ID, APPLE_KEY_ID et
-APPLE_PRIVATE_KEY, la connexion avec Apple est coupée.
-"""
 import asyncio
 import contextlib
 import hashlib
@@ -241,10 +226,6 @@ async def exchange_code(code: str, client_id: str) -> Optional[str]:
 
 
 async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, client_id: str) -> None:
-    """Échange le code et garde le jeton chiffré, avec l'app ou le site qui l'a obtenu, sur l'identité qui n'en a
-    pas encore. À appeler une fois la connexion commitée : l'appel à Apple (jusqu'à HTTP_TIMEOUT_S) ne tient alors ni
-    connexion du pool ni verrou, et le code n'est pas consommé pour une connexion qui finirait en conflit. Ne lève
-    jamais : un échec laisse l'identité sans jeton et le code de la connexion suivante sera échangé à son tour."""
     refresh = await exchange_code(code, client_id)
     if not refresh:
         return

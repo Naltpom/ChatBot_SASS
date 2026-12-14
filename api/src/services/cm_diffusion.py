@@ -1,19 +1,3 @@
-"""Diffusion par plateforme (Administration → Diffusion, superadmin) : publication programmée active ou non.
-
-Une case par plateforme du registre (services/platforms) dont la publication programmée peut être coupée
-(`manual_switch`) ; le podcast n'en a pas : cm publie lui-même dans son flux, toujours à l'heure. Cochée (défaut, sans
-ligne en base) : cm publie à l'heure prévue. Décochée : à l'heure prévue, cm n'envoie RIEN à la plateforme ; la cible
-passe « à publier à la main » (T_MANUAL, services/cm_jobs.dispatch_target), la personne reçoit la notification
-« C'est l'heure pour … » (type `manual_due`, services/cm_push.py) et publie elle-même depuis la fiche (vidéo,
-miniature et textes à copier), puis « Publié dans l'app » (POST /targets/{id}/published-by-hand).
-
-Exemple : tant que l'application TikTok de Chapote n'a pas passé l'audit de TikTok, un compte public ne reçoit qu'un
-brouillon sans légende ; TikTok est donc décoché.
-
-Vaut pour tous les utilisateurs (réglage de la plateforme, pas d'un compte). Changer la case ne touche pas les
-cibles déjà passées « à la main » : elles attendent la personne. Les cibles encore programmées suivent la case au
-moment de leur heure. Lecture dans un SAVEPOINT : table absente (migration pas encore jouée) = tout coché.
-"""
 from __future__ import annotations
 
 from typing import Optional

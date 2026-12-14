@@ -1,19 +1,3 @@
-"""« Notre vision » (user story 62) : la feuille de route des réseaux que Chapote CM va ajouter, par ordre de priorité.
-Lue par tout le monde sur la page publique /vision, modifiée seulement depuis l'administration (/admin/vision).
-
-Une ligne (`CmVisionEntry`) = un réseau : nom et précision, rang (`position`), état (idée → prévu → en cours → fait,
-ou écarté), audience (ordre de grandeur), ce qu'en font les concurrents, accès à l'API, effort, numéro de la user
-story, note interne, et `public` (affichée sur la page publique ou non). Textes publics en français et en anglais
-(`*_en`, vide : la page anglaise montre le français). Données de départ : docs/RESEAUX_FEUILLE_DE_ROUTE.md, posées
-par la migration c1a0de5e5539 ; leur version publique est aussi le contenu de repli de la page
-(shared/cm-core/vision.ts : pré-rendu, et tant que l'API n'a pas répondu).
-
-Rang : `position` vaut toujours 1, 2… n dans l'ordre de la liste complète (renumérotée à chaque création,
-suppression ou réordonnancement, sous un verrou transactionnel : deux administrateurs ne mélangent pas leurs
-rangs). Le rang PUBLIC est recalculé parmi les seules lignes publiques (1, 2… sans trou).
-
-Lecture publique (`public_out`) : jamais l'effort, la user story, la note, l'auteur ni le drapeau `public`.
-"""
 from __future__ import annotations
 
 from typing import Optional

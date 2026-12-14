@@ -1,9 +1,3 @@
-"""Chaînes Twitch connectées à cm pour Clip Maker (lecture des clips et des streams, aucune publication).
-
-Une chaîne appartient à la personne qui l'a connectée (une ligne par personne et par chaîne). Jetons chiffrés
-(services/crypto), jamais renvoyés ni journalisés. `needs_reconnect` : jeton refusé par Twitch, la personne doit
-reconnecter la chaîne. `checked_at` : dernière validation horaire tentée (services/twitch_service.validate_due).
-"""
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, text
 
 from src.core.database import Base

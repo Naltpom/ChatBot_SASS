@@ -1,14 +1,3 @@
-"""Suivi d'audience de cm.chapote.fr pour la routine du matin (services/cm_analytics.py, docs/ANALYTICS.md).
-
-`GET /api/cm/admin/analytics?jours=1` (1 à 28, défaut 1) : PostHog, Clarity, vitesse (CrUX + PageSpeed) et
-Search Console réunis en un JSON ; chaque source est indépendante (`{"indisponible": "<raison>"}` si elle manque
-ou échoue). Résultat gardé 10 min.
-
-Accès : un admin de cm connecté (même règle que les autres routes /api/cm/admin : `memberships.require_admin("cm")`,
-second facteur en production), ou la routine Claude avec `Authorization: Bearer <CM_SERVICE_TOKEN>` quand le compte
-du jeton (CM_SERVICE_USER_EMAIL) est superadmin ou admin de cm, comme les tickets /api/cm/routine/user-stories.
-Un Bearer présent est toujours lu comme le jeton de service (jamais de repli sur le cookie).
-"""
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 

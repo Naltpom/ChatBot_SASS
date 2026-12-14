@@ -1,15 +1,3 @@
-"""Cadrage d'un clip tiré d'un écran filmé avec une facecam (jeu, logiciel) : repérage de la facecam sans IA, garde-fou
-des réglages choisis par l'IA et cadrage sûr quand le montage par calques n'a pas pu se faire.
-
-Un recadrage (auto, center, left, right) garde une bande verticale de la source : « auto » suit le plus grand visage,
-donc la facecam, et ce dont on parle à l'écran sort du cadre. Un clip facecam passe donc en montage par calques.
-
-La relecture qui signale `topic_offscreen` (ce dont on parle n'est sur aucune image) sur un recadrage le corrige sans
-autre appel à Claude : montage par calques du clip s'il en a un et n'y est pas déjà, sinon cadrage sûr.
-
-Signal facecam d'un clip (`clip.ai_settings.facecam`) : {"value": bool, "reason": str, "boxes": [[x, y, w, h], …]}
-(boîtes du visage repéré, en parts de l'image, seulement quand le repérage l'a vu).
-"""
 from __future__ import annotations
 
 import math
@@ -60,11 +48,6 @@ def _hits(ref: list[float], images: list) -> list:
 
 
 def detect(face_list: list) -> Optional[dict]:
-    """Facecam repérée sur les visages des images d'un clip (`montage.faces` : [(instant, [[x, y, w, h, …], …])]) :
-    petit visage dans un coin, au même endroit sur au moins 2 images sur 3, aucun autre visage stable loin de lui (les
-    personnages d'un jeu bougent, les personnes d'un plan large non), et aucun grand visage. Rend
-    {"boxes": [[x, y, w, h], …], "seen": n, "images": m}, ou None ; `boxes` ne garde que le visage repéré, pas les
-    autres visages de la facecam : apply_template place la tête sur la plus grande boîte, qui pourrait être un poster."""
     images = [[list(b[:4]) for b in boxes] for _, boxes in face_list or []]
     if not images or any(_area(b) > FACECAM_MAX_AREA for boxes in images for b in boxes):
         return None
@@ -127,11 +110,6 @@ def fallback(clip: dict, ratio: float, error: str) -> dict:
 
 
 def topic_fix(clip: dict, patch: dict, problems: list[dict], safe: dict) -> dict:
-    """Correction de la relecture (`patch`, review.fix_patch) complétée pour un problème `topic_offscreen` : si le clip
-    reste en recadrage (GUARDED_FRAMINGS) après `patch`, il passe sur ses calques s'il en a et n'y est pas déjà, sinon
-    sur `safe` (champs de safe_framing) : un clip déjà en calques qui les quitte n'y serait que remis, au même rendu.
-    Rend le patch complété sans les `layout` et `composition` que le clip a déjà : vide s'il ne change rien, pour ne
-    pas lancer un nouveau rendu identique."""
     if not any(p.get("kind") == "topic_offscreen" for p in problems):
         return _changed(clip, patch)
     if patch.get("layout", clip.get("layout") or "auto") not in GUARDED_FRAMINGS:

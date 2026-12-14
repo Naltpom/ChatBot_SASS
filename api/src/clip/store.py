@@ -1,18 +1,3 @@
-"""Réglages et projets de Proto Cut, en fichiers JSON (pas de table : prototype isolé).
-
-- Réglages : PROTO_CUT_DIR/settings.json. La clé Anthropic, les cookies et le proxy sont chiffrés (Fernet,
-  ENCRYPTION_KEY, comme les clés BYOK) et ne ressortent jamais : l'API ne rend qu'un indice (« sk-ant-…a1b2 »).
-- Interrupteur de récupération des streams de chaque chaîne Twitch (`twitch_fetch_off` : chaînes éteintes) dans les
-  mêmes réglages, jamais rendu par `public_settings`.
-- Projets : PROTO_CUT_DIR/jobs/<id>/job.json (+ fichiers du projet à côté). Écritures sous verrou (fcntl) : l'API
-  (plusieurs workers) et le processus de travail écrivent le même fichier. Chaque projet a sa personne
-  (`owner_user_id`) ; chacune garde ses N derniers projets, jamais élagués par ceux d'une autre.
-- Limites des personnes qui ne sont pas admins de CM (réglages `guest_*`) : relevé PROTO_CUT_DIR/usage.jsonl (projets
-  lancés, minutes de vidéo, appels de Claude à la demande, par personne et par jour de Paris), jamais effacé par la
-  suppression d'un projet. Contrôle et écriture du relevé se font sous un seul verrou de fichier : deux requêtes
-  simultanées (deux workers, ou deux requêtes d'un même worker) ne passent pas toutes les deux. Jamais d'`await` sous
-  ce verrou : flock bloque le fil, une autre coroutine du même worker qui l'attendrait bloquerait la boucle.
-"""
 from __future__ import annotations
 
 import contextlib
@@ -440,10 +425,6 @@ def _check_minutes(by_job: dict, lim: dict, seconds: float, exclude: Optional[st
 
 
 def check_minutes(job_id: str, seconds: float) -> None:
-    """Durée de la vidéo d'un projet limité (processus de travail) : 60 min au plus par vidéo et 120 min par jour
-    (valeurs des réglages), comptées sur le jour du contrôle (un projet relancé un autre jour compte ce jour-là).
-    Refus : QuotaError, et les minutes du projet sont relevées à 0 (une vidéo refusée ne compte pas). Projet d'un
-    admin : rien."""
     j = raw_job(job_id)
     if not j or not j.get("limited") or not j.get("owner_user_id"):
         return

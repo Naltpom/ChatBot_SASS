@@ -1,9 +1,3 @@
-"""Commentaires restés sans réponse : événements « sans réponse depuis X h », scrutés par Chain Maker.
-
-Un commentaire attend depuis sa publication ou depuis son arrivée dans cm, la plus tardive des deux : un commentaire
-relu en retard n'est pas signalé aussitôt. Il compte s'il est encore `new`, publié moins de FRESH_DAYS avant l'instant
-du palier, pas écrit par un compte de son tiroir, et sans réponse au sens de cm_inbox_actions.answered_sql.
-"""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -49,10 +43,6 @@ async def _accounts(db) -> dict[str, list[int]]:
 
 
 async def _candidates(db, platform: str, ids: list[int], since: datetime, until: datetime) -> list:
-    """Commentaires `new` de ces comptes dont un palier tombe dans la fenêtre, sans réponse notée, ni action en file,
-    ni « Traité MCP » fort. Leur date de publication borne la lecture de l'index ix_cm_comments_inbox ; les réponses
-    dans le fil sont cherchées ensuite par `_answered_in_thread`, answered_sql les chercherait dans tout l'historique
-    des comptes (pas d'index sur parent_external_id)."""
     ref = func.greatest(CmComment.published_at, CmComment.created_at)
     window = or_(*(and_(ref > since - timedelta(hours=h), ref <= until - timedelta(hours=h))
                    for h in UNANSWERED_HOURS))

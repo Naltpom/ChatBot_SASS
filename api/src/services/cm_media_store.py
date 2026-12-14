@@ -1,24 +1,3 @@
-"""Magasin des médias des publications de cm : fichier principal, diapos d'un carrousel, couverture.
-
-- Deux backends derrière la même interface (`CM_MEDIA_STORE`) : `local` (dossier CM_MEDIA_DIR/objects, dev et CI)
-  et `s3` (bucket privé S3_BUCKET_MEDIA, production).
-- Clé : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<org>` ou `u<personne>`, rôle `main`,
-  `item<n>` ou `cover`) ; les chemins rangés en base valent `s3:<clé>`, un chemin local reste un fichier du volume.
-- Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).
-- `list_objects` parcourt le bucket (contrôle quotidien des objets sans ligne de registre).
-- `store_file`, `delete_object` et `move_object` tiennent le registre (`cm_media_objects`) et écrivent l'événement du journal
-  (`cm_media_events`) dans la même transaction : l'appelant commite.
-- Un objet marqué effacé ne quitte le bucket qu'après le commit de sa ligne : un échec de la transaction ne perd
-  jamais un média encore cité ; un échec de l'effacement laisse un objet sans ligne vivante, que le contrôle
-  quotidien du bucket efface. La clé est retenue par la session, pas par le point de sauvegarde : un `delete_object`
-  fait dans un `begin_nested` annulé serait quand même effacé au commit extérieur ; aucun appelant ne le fait.
-- Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
-  sinon quota par défaut ; nul ou 0 = sans limite.
-- Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
-- `forget_person` (suppression d'un compte) : registre, journal et totaux par jour perdent tout lien avec la
-  personne ; un objet sans tiroir garde sa clé jusqu'à son effacement par le ménage, puis la perd (elle contient
-  l'identifiant du tiroir) ; les envois directs de ses tiroirs sont supprimés.
-"""
 import asyncio
 import logging
 import os
@@ -415,10 +394,6 @@ def forgotten_key(object_id: int) -> str:
 
 
 async def forget_person(db: AsyncSession, user_id: int, org_ids: list[int]) -> None:
-    """Suppression d'un compte (services/account_purge.py) : la personne disparaît des lignes où elle a agi, et son
-    tiroir et ceux de ses équipes deviennent anonymes (chiffres gardés pour les totaux globaux) ; états, alertes et
-    envois directs de ces tiroirs supprimés (un envoi multipart encore ouvert est effacé du bucket par sa règle de
-    cycle de vie). Dans la transaction de l'appelant."""
     for model in (CmMediaEvent, CmMediaDaily):
         await db.execute(update(model).where(model.user_id == user_id).values(user_id=None)
                          .execution_options(synchronize_session=False))

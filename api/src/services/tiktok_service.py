@@ -1,25 +1,3 @@
-"""Client TikTok (Login Kit + Content Posting API) — côté serveur.
-
-Module « Chapote Publisher » de l'Espace client : chaque tenant connecte ses
-propres comptes TikTok et y publie ses vidéos. TOUS les appels TikTok passent
-par ici : le navigateur ne voit ni le client_secret ni les jetons.
-
-Contrats TikTok (https://developers.tiktok.com/doc/) :
-- OAuth (/v2/oauth/token/, /v2/oauth/revoke/) : formulaire urlencoded ; erreur
-  au niveau racine {error, error_description, log_id}. Access token 24 h,
-  refresh token 365 j ; le refresh token renvoyé PEUT changer (rotation).
-- API v2 (user/info, post/publish/*) : {data, error: {code, message, log_id}},
-  succès ⇔ error.code == "ok".
-- Direct Post : POST /v2/post/publish/video/init/ (video.publish), post_info +
-  source_info. Brouillon : POST /v2/post/publish/inbox/video/init/
-  (video.upload), source_info seul. upload_url valable 1 h. 6 init / min / jeton.
-- PULL_FROM_URL (si TIKTOK_PULL_BASE_URL est posé) : TikTok télécharge la vidéo
-  sur une URL signée de notre domaine vérifié (routers/tiktok_media.py) ; sinon :
-- FILE_UPLOAD (media transfer guide) : chunks de 5 à 64 MB, le dernier absorbe
-  le reste (jusqu'à 128 MB) ; total_chunk_count = floor(video_size / chunk_size),
-  1 à 1000 ; < 5 MB => envoi en un bloc ; > 64 MB => plusieurs chunks ; envoi
-  séquentiel. 4 GB max, MP4 / MOV / WebM, 10 min max à l'init.
-"""
 import asyncio
 import logging
 from datetime import datetime, timedelta

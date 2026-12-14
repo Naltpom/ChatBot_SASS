@@ -1,23 +1,3 @@
-"""Boîte de réception centralisée : commentaires de toutes les vidéos, réponses, masquage,
-réponses privées, et messages privés Instagram.
-
-D'où viennent les commentaires :
-- Instagram connecté officiellement : API (permission `instagram_business_manage_comments`, demandée
-  seulement quand INSTAGRAM_EXTRA_SCOPES la liste, après la revue Meta) ;
-- Instagram géré par la routine : la routine remonte les commentaires (`POST /routine/comments`) et
-  exécute les actions demandées dans cm (`GET /routine/actions`) avec ses propres accès ;
-- YouTube : lecture avec `youtube.readonly` (déjà accordé) ; répondre / masquer : `youtube.force-ssl` ;
-- Threads : réponses sous les publications (`threads_read_replies` ; répondre / masquer : `threads_manage_replies`) ;
-- Pages Facebook : commentaires des vidéos et Reels (`pages_read_engagement`, auteurs : `pages_read_user_content` ;
-  répondre / masquer : `pages_manage_engagement` ; réponse privée Messenger : `pages_messaging`) ;
-- TikTok : pas d'API de commentaires pour cette application.
-
-Sans la permission, rien n'est inventé : l'action renvoie « permission en attente ».
-Qui a aimé un commentaire : aucune API ne le donne (seulement le nombre).
-
-Lecture, réponse, masquage, réponse privée et capacités de chaque plateforme : son adaptateur (services/platforms) ;
-ce module garde l'enregistrement, la planification et l'ordre des contrôles des actions.
-"""
 import logging
 from contextvars import ContextVar
 from datetime import datetime, timedelta
@@ -196,11 +176,6 @@ def is_named_agent(via: Optional[str]) -> bool:
 
 
 def unmark_queued_agent(c: CmComment) -> None:
-    """Action du jeton de service, d'une automatisation ou d'un assistant du MCP utilisateur en file pour la routine,
-    annulée ou en échec (routine
-    ok=false, étiquette « never », compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire
-    revient dans agent=todo (rien n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide
-    pas."""
     act = c.pending_action or {}
     via = act.get("via")
     mine = via == "service" or (is_named_agent(via) and c.agent_processed_by == str(via)[:48])
@@ -344,10 +319,6 @@ def _have_counts(platform: str, acc_id: int):
 
 
 def _gap_query(platform: str, acc_id: int):
-    """Vidéos du compte à relire entièrement : jamais relues entièrement et dont le nombre de commentaires de la
-    plateforme (relevé des chiffres, CmVideo.comments) dépasse ceux de cm ; ou relues entièrement mais dont ce nombre a
-    changé depuis, même sans écart visible (un commentaire supprimé par son auteur, ou masqué, peut cacher un
-    commentaire manquant). Plus grand écart d'abord, puis les plus récentes. Rend (requête, expression de l'écart)."""
     have = _have_counts(platform, acc_id)
     gap = CmVideo.comments - func.coalesce(have.c.n, 0)
     stmt = (select(CmVideo).outerjoin(have, have.c.media_id == CmVideo.external_id)
@@ -411,10 +382,6 @@ def _error_kind(e: Exception) -> str:
 
 
 async def all_replies(platform: str, fetch, embedded: list, comment_id: str) -> list:
-    """Relecture complète (adaptateurs, `deep`) : toutes les réponses d'un commentaire (`fetch`, coroutine du client),
-    ou celles incluses quand la plateforme refuse pour ce seul commentaire (supprimé entre la liste et la lecture de ses
-    réponses : Instagram 100, YouTube commentNotFound…) : le reste de la vidéo est lu quand même. Limite de requêtes,
-    accès du compte et erreurs passagères remontent (la vidéo est retentée au passage suivant)."""
     try:
         return await fetch
     except _inbox_errors() as e:
@@ -431,13 +398,6 @@ def _reconnect_errors() -> tuple:
 
 async def _read_videos(db: AsyncSession, a, acc, videos: list, token: str, *, deadline: Optional[float] = None,
                        account_ok: bool = False) -> tuple[int, int, Optional[str]]:
-    """Relit entièrement chaque vidéo (commentaires et réponses, toutes les pages) et la note relue ; une validation par
-    vidéo. Rend (éléments vus, vidéos relues ou laissées, arrêt : None, « limit » (limite de la plateforme, ou
-    MAX_FAILURES_IN_ROW échecs de suite) ou « deadline » (`deadline`, time.monotonic, dépassée)).
-    Une erreur de la plateforme ne perd jamais ce qui a été lu de la vidéo avant elle (lignes valides : validées).
-    Vidéo disparue ou en échec : laissée (notée relue) ou comptée en échec seulement si le compte se lit à ce passage
-    (`account_ok` : vidéos récentes lues, ou une autre vidéo de la liste lue), sinon c'est le compte qui ne se lit pas
-    et rien n'est noté. Les erreurs d'accès du compte remontent."""
     import time
     n = done = 0
     stop: Optional[str] = None
@@ -510,13 +470,6 @@ async def _read_videos(db: AsyncSession, a, acc, videos: list, token: str, *, de
 
 async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False, *, gaps: bool = False,
                        deadline: Optional[float] = None) -> int:
-    """Commentaires des vidéos récentes, par l'API (si la permission le permet) : première page de chaque vidéo (1 appel ;
-    webhook Instagram, tâche planifiée). `force` : toutes les vidéos (bouton « Relire ») ; sinon, sur YouTube,
-    seulement celles dont le nombre de commentaires a changé.
-    `gaps` (tâche planifiée, bouton « Relire ») : aussi les vidéos en retard, quel que soit leur âge (gap_videos),
-    relues entièrement, GAP_VIDEOS_PER_PASS au plus et jusqu'à `deadline` (time.monotonic) ; le reste au passage
-    suivant (journalisé). Une erreur sur une vidéo récente n'empêche pas les vidéos en retard (sauf limite de la
-    plateforme ou accès du compte)."""
     caps = capabilities(platform, acc)
     if not caps["read"] or caps["source"] != "api":
         return 0
@@ -563,14 +516,6 @@ async def sync_account(db: AsyncSession, platform: str, acc, force: bool = False
 
 async def backfill(db: AsyncSession, accounts: list[tuple[str, object, int]], *, limit: Optional[int] = None,
                    budget: Optional[float] = None) -> dict:
-    """Relecture complète (POST /inbox/sync?full=1) : relit entièrement les vidéos jamais relues de ces comptes
-    ((plateforme, modèle, id)), `limit` vidéos (FULL_VIDEOS_PER_CALL) et `budget` secondes (FULL_TIME_BUDGET) au plus
-    pour l'appel. Les commentaires anciens ainsi retrouvés arrivent « à traiter » (status new, agent todo) sans
-    notification ni réponse automatique par mot-clé (FRESH_DAYS). L'échec d'un compte n'arrête pas les autres.
-    Rend `remaining` (vidéos encore à relire des comptes lisibles : rappeler tant que > 0), `blocked` (celles des
-    comptes en erreur d'accès, `errors` : rappeler n'y change rien), `stopped` (comptes arrêtés par la limite de la
-    plateforme ou des échecs de suite : rappeler plus tard) et `partial` (comptes interrompus par la durée de l'appel :
-    rappeler tout de suite)."""
     import time
     limit = FULL_VIDEOS_PER_CALL if limit is None else limit
     deadline = time.monotonic() + (FULL_TIME_BUDGET if budget is None else budget)
@@ -679,11 +624,6 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
 
 async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str], user_id: int,
               via: Optional[str] = None) -> CmComment:
-    """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine. `via = "service"` : demandé avec
-    le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags) ; le
-    statut ne change pas, l'action est notée « Traité MCP » (agent_*). `via = "rule:<id>"` : règle de mot-clé (cm
-    lui-même : statut comme pour une personne). `via = "chain:<règle>"` : automatisation (statut comme une règle de
-    mot-clé, et « Traité MCP » à son nom, en file dès la demande)."""
     known = platforms.find(c.platform)
     if known is not None and not known.has_inbox:
         raise pending("tiktok")         # seule plateforme sans boîte de réception (code PENDING « tiktok »)
@@ -755,10 +695,6 @@ async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
 
 def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime,
          via: Optional[str] = None) -> None:
-    """Action faite (par l'API ou par la routine). Demandée par le jeton de service (`via = "service"`) : la réponse
-    est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*). Demandée par une
-    automatisation (`via = "chain:<règle>"`) ou un assistant du MCP utilisateur (`via = "mcp:<personne>"`) : statut
-    changé, et « Traité MCP » à son nom."""
     agent = via == "service"
     if kind == "reply":
         c.reply_text, c.replied_at, c.replied_by_user_id = text, when, user_id

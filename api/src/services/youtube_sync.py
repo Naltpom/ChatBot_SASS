@@ -1,32 +1,3 @@
-"""Vidéo YouTube envoyée par cm, tenue à jour avec YouTube Studio et avec cm après sa sortie.
-
-- `sync(db, now)` (planificateur de cm, par l'adaptateur YouTube, après `youtube_ahead.upload_ahead`) :
-  - relecture de Studio (`_reread`) toutes les `REREAD_EVERY` à partir de l'envoi, par lots de
-    `yt.VIDEOS_LIST_MAX` (`videos.list`, 1 unité par lot), des vidéos envoyées par cm (à l'avance ou à l'heure,
-    Shorts compris) pas encore sorties ou sorties depuis moins de `WINDOW`. Un champ changé dans Studio depuis la
-    relecture précédente (`YouTubePost.remote`) est repris dans les options de la cible, sauf s'il a aussi changé
-    dans cm : cm l'emporte et l'envoie. La visibilité n'est relue qu'après la sortie
-    (avant, YouTube la garde privée jusqu'à `publishAt`) ; miniature et playlists ne sont pas relues.
-    `options.youtube_upload` reçoit `checked_at` et `age_restricted` (restriction d'âge, posée dans Studio
-    seulement). Vidéo absente de la chaîne, absence confirmée par une seconde lecture (`videos.list` peut rendre
-    une liste vide par erreur) : cible en échec avant la sortie, notice après.
-  - changements faits dans cm sur une vidéo sortie (`_push`) : seuls les champs changés, après lecture (les
-    réglages modifiés dans Studio sont gardés) ; visibilité (dépublier, republier) ; couverture remplacée →
-    miniature reposée (`youtube_thumbnail`). Vidéos sorties depuis moins de `WINDOW`, ou dont la cible ou la
-    couverture a changé dans cm depuis le dernier report (`YouTubePost.push_due_at`, posé par `mark_push`) : une
-    vidéo plus ancienne est relue d'abord, comme par `_reread`.
-  - sous-titres (`youtube_captions.sync`), playlists et premier commentaire (`youtube_playlists.sync`).
-- `push_studio(db)` (avant `youtube_ahead.upload_ahead`) : réglages de `STUDIO` (langue de l'audio, licence,
-  intégration, statistiques publiques, date d'enregistrement, placement de produit payant) changés dans cm reportés
-  sur une vidéo envoyée à l'avance et pas sortie ; après la sortie, `_push` les envoie avec le reste.
-- `withdraw_for_replace(db, t)` (vidéo du post remplacée, PUT /posts/{id}/video avec `replace`) : la vidéo envoyée
-  à l'avance et pas sortie est supprimée chez YouTube ; `youtube_ahead.upload_ahead` envoie la nouvelle avec la
-  même date, les mêmes options, la couverture et les sous-titres. Une vidéo sortie n'est jamais supprimée.
-- `mark_push(db, t)` (PATCH /targets/{id} et couverture d'une cible publiée, par l'adaptateur) : report à faire.
-
-Les options de la cible sont écrites par `youtube_target.keep_options` (une modification commitée pendant les appels
-à YouTube est gardée).
-"""
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta

@@ -1,16 +1,3 @@
-"""Bibliothèque de cm.chapote.fr : vidéos des dossiers Google Drive partagés avec le robot.
-
-- Relier un dossier : l'utilisateur colle son lien. Le robot doit y avoir accès (partage
-  Lecteur ou Éditeur). Un dossier n'est relié qu'à un seul tiroir. `verified` : la personne
-  qui a partagé (ou le propriétaire) est l'utilisateur, le propriétaire du tiroir ou une personne qui en a
-  accepté un groupe partagé.
-- Relecture (toutes les GDRIVE_SCAN_MINUTES) : vidéos du dossier et de ses sous-dossiers ;
-  un fichier .txt du même nom que la vidéo (clip.txt pour clip.mp4) donne sa légende, tant
-  qu'elle n'a pas été modifiée dans cm. Une vidéo qui disparaît du dossier est marquée retirée.
-- Publication : la vidéo est téléchargée depuis le Drive à l'heure de la 1re publication
-  (une seule fois pour tous les comptes), puis la copie locale est supprimée quand tout est
-  terminé. Avec le rôle Éditeur et l'option activée, la vidéo est rangée dans « Publié ».
-"""
 import json
 import re
 import logging
@@ -78,10 +65,6 @@ def infos_for(meta: Optional[dict], video_name: str) -> Optional[dict]:
 
 
 def classify(meta: Optional[dict], path: str) -> tuple[Optional[str], Optional[str]]:
-    """(kind, origin_ref). Ordre : published (déjà en ligne, avec ses liens) > routine (statut « prete » :
-    programmée par l'outil, arrive par l'API) > reserve (dossier réserves/) > waiting (décrite par l'outil
-    mais pas encore planifiée : statut vide, version longue… — c'est l'outil qui la programmera) > None
-    (vidéo ordinaire, brouillon possible). Seul None peut devenir « à valider »."""
     segs = {x.strip().lower() for x in (path or "").split("/") if x.strip()}
     ref = None
     kind = "reserve" if segs & RESERVE_DIRS else None

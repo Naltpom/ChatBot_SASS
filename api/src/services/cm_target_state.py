@@ -1,8 +1,3 @@
-"""Fin d'une cible de cm : en échec (`fail_target`) ou publiée (`record_published`), avec leurs événements.
-
-Partagé par le planificateur (cm_jobs, qui les réexporte) et par les modules d'une plateforme appelés par son
-adaptateur (youtube_ahead, youtube_sync) : ces modules n'importent pas cm_jobs. Pas de commit.
-"""
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession

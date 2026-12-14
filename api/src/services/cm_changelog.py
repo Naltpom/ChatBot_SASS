@@ -1,11 +1,3 @@
-"""« Quoi de neuf » de Chapote CM : les nouveautés écrites par l'admin de la plateforme (/admin/nouveautes),
-lues par tout le monde (/quoi-de-neuf sur le site, whats-new dans l'app).
-
-Une nouveauté vise le site, l'app ou les deux (`platform`) ; elle est visible si elle est publiée et que sa date
-est passée (une date future = programmée). Pastille « nouveau » : nombre de nouveautés visibles plus récentes que
-la dernière ouverture de la page par la personne ; jamais ouverte : depuis son inscription (un nouveau compte ne
-voit pas tout l'historique comme « nouveau »).
-"""
 from __future__ import annotations
 
 from datetime import datetime, timezone

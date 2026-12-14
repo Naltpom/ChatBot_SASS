@@ -100,10 +100,6 @@ async def _with_files(db: AsyncSession, outs: list[dict], posts: list[CmPost]) -
 
 
 def _preview_later(background: Optional[BackgroundTasks], db: AsyncSession, post_id: int) -> None:
-    """Miniature en base refaite après la réponse, dans sa propre session : la requête n'attend ni ffmpeg ni le
-    Drive. Appel direct d'une route depuis un autre routeur (pas de tâches de réponse) ou appel ponté du MCP
-    utilisateur (ses tâches de réponse tourneraient dans l'appel, attendues par l'outil, au nom de la personne et au
-    canal mcp) : en tâche de fond. Session sans moteur (simulée) : rien."""
     bind = getattr(db, "bind", None)
     if bind is None:
         return

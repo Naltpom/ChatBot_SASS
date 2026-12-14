@@ -1,10 +1,3 @@
-"""2FA : TOTP (authenticator) + codes de secours + cérémonies WebAuthn (passkeys).
-
-Encapsule les libs `pyotp` et `webauthn` (py_webauthn) pour que les routeurs
-restent déclaratifs. Les secrets TOTP sont chiffrés (Fernet) AVANT la base via
-crypto.encrypt_secret ; ce module ne manipule que du clair. Les codes de secours
-sont stockés HASHÉS (bcrypt) — seul leur affichage initial est en clair.
-"""
 import secrets
 from typing import Optional
 

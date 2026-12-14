@@ -1,46 +1,3 @@
-"""Message privé et commentaire d'appel envoyés par une automatisation de Chain Maker : gardes, réservation, un seul
-envoi.
-
-Message privé (`send_dm`).
-
-Contrôles dans l'ordre, le premier qui refuse donne le résultat (`cm_inbox_actions.AutoResult`) :
-1. droits : edit du tiroir et du compte, compte visible et non révoqué -> skipped access_removed ;
-2. compte en mode routine -> skipped not_supported ;
-3. permission « messages » absente -> skipped platform_refused:permission_pending ;
-4. message reçu il y a 24 h ou plus -> failed dm_window_closed, sans appel à Instagram ;
-5. réservation de moins de 24 h de la même règle pour la même personne sur le même compte -> skipped
-   already_replied ;
-6. limite de débit `reply_limiter` -> skipped quota ;
-7. lecture de la conversation : permission -> skipped permission_pending ; autre erreur -> failed
-   platform_refused:<code>. Heure du message reçu connue : la fenêtre est ouverte (Meta la compte depuis ce message,
-   que la conversation peut ne pas montrer encore) et le compte a déjà répondu s'il a écrit après lui -> skipped
-   already_replied. Inconnue : fenêtre de 24 h fermée dans la conversation -> failed dm_window_closed ; le compte a
-   écrit après le dernier message de la personne -> skipped already_replied ;
-8. sous verrou consultatif sur (règle, compte, personne) : réservation relue, écrite dans cm_events
-   (`community.dm.sent`, jamais le texte) et validée ; relue ensuite à son run_id (une ligne de même clé déjà là :
-   skipped already_replied), puis un seul envoi. Refus certain d'Instagram : réservation
-   retirée ; issue incertaine : gardée, jamais de nouvel essai.
-
-L'essai (`dm_refusal`) s'arrête au contrôle 5 : rien n'est écrit, rien n'est appelé, la limite de débit n'est pas
-consommée.
-
-Commentaire d'appel sous une publication Instagram (`call_comment`), un seul par cible toutes règles confondues :
-1. droits -> skipped access_removed ;
-2. compte en mode routine -> skipped not_supported ;
-3. permission « commentaires » absente ou compte à reconnecter -> skipped platform_refused:permission_pending ;
-4. réservation `content.target.call_comment` de la cible (dedup `target:<id>:call_comment`), ou commentaire de premier
-   niveau du compte déjà enregistré sous le média -> skipped already_present. La route `/inbox/media/comment` ne prend
-   ni ce verrou ni cette réservation : un commentaire qu'elle a enregistré avant la relecture sous verrou (contrôle 6)
-   est vu ; un commentaire enregistré après cette relecture, ou après l'automatisation, ne l'est pas ;
-5. limite de débit `reply_limiter` -> skipped quota ;
-6. sous verrou consultatif sur la cible : 4 relu, réservation écrite (jamais le texte) et validée, relue à son run_id,
-   puis un seul appel. Refus certain : réservation retirée ; issue incertaine : gardée, jamais de nouvel essai ;
-   épinglage refusé : ok, `pinned` faux. L'essai (`call_comment_refusal`) s'arrête au contrôle 4.
-
-`run_id` est attendu des deux envois (id de l'exécution). Avec None, l'unicité reste tenue par le verrou pris avant la
-relecture.
-Aucune transaction ne reste ouverte pendant un appel à Instagram.
-"""
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -257,12 +214,6 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
 
 async def send_dm(db: AsyncSession, tenant: Tenant, account_id: int, recipient_id: str, text: Optional[str],
                   at: Received, *, rule_id: int, run_id: Optional[int]) -> AutoResult:
-    """Envoie `text` en message privé à la personne `recipient_id` (id Instagram) depuis le compte Instagram
-    `account_id`, au nom de l'automatisation `rule_id` (exécution `run_id`), au plus une fois par règle, personne et
-    compte sur 24 h. `at` : heure du message reçu de la personne (ISO 8601 ou datetime), None si inconnue (la
-    fenêtre de 24 h est alors lue dans la conversation seulement). Texte vide ou de plus de MAX_TEXT caractères :
-    failed invalid. `called` : l'envoi a été tenté. Chaque sortie valide : aucune transaction ne reste ouverte.
-    `run_id` attendu (voir l'en-tête du module)."""
     text = (text or "").strip()
     if not text or len(text) > MAX_TEXT:
         await db.commit()
@@ -373,11 +324,6 @@ async def _post(db: AsyncSession, acc, target_id: int, media_id: str, text: str,
 
 async def call_comment(db: AsyncSession, tenant: Tenant, account_id: int, target_id: int, media_id: Optional[str],
                        text: Optional[str], *, pin: bool, rule_id: int, run_id: Optional[int]) -> CallComment:
-    """Commentaire de premier niveau `text` du compte Instagram `account_id` sous sa publication `media_id`
-    (`external_id` de la cible `target_id`, relue par l'appelant), épinglé si `pin` et si Instagram l'accepte, au nom
-    de l'automatisation `rule_id` (exécution `run_id`, attendu), au plus une fois par cible. Texte vide ou de plus de
-    MAX_COMMENT caractères : failed invalid ; `media_id` vide : skipped not_found. Chaque sortie valide : aucune
-    transaction ne reste ouverte."""
     text = (text or "").strip()
     if not text or len(text) > MAX_COMMENT:
         await db.commit()

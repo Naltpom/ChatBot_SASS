@@ -1,11 +1,3 @@
-"""Lancement de cm.chapote.fr : liste d'attente et bêta (services/cm_launch.py).
-
-`CmWaitlist` : la place d'une personne sur la liste d'attente (une ligne par compte, créée dès sa première
-visite pendant la bêta privée : elle a tout de suite son numéro) et son formulaire « bêta » (`filled_at`).
-Ses pseudos sur les réseaux, l'adresse de son compte Google (celle que Google Play demande pour le test
-fermé Android), et ce qu'elle accepte : être prévenue à l'ouverture, tester l'app Android. Supprimée avec
-le compte. L'accès lui-même est sur `users.cm_access`.
-"""
 from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, text
 
 from src.core.database import Base

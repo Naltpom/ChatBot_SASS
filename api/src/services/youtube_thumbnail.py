@@ -1,12 +1,3 @@
-"""Miniature d'une vidéo longue YouTube (`yt_options.is_long`) envoyée par cm : la couverture du post
-(PUT /posts/{id}/cover).
-
-`thumbnail(db, t, post, yp)` (suivi de la cible, report avant et après la sortie) : posée par `thumbnails.set` dès que
-YouTube a l'id de la vidéo (envoyée à l'avance comme à l'heure), reposée si la couverture est plus récente que
-`thumbnail_set_at`. Pas de miniature pour un Short. Refus de YouTube (chaîne non vérifiée) ou couverture illisible :
-notice, sauf si la cible en a déjà une autre, la vidéo continue ; erreur passagère : retentée après `RETRY_EVERY`
-(`options.youtube_upload.thumbnail_retry_at`).
-"""
 import asyncio
 import logging
 import os

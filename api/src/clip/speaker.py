@@ -1,18 +1,3 @@
-"""Cadrage « Qui parle » : quand plusieurs personnes sont à l'image, le cadre montre celle qui parle, et parfois une
-autre pour ses réactions, en plans fixes coupés comme au montage (docs/PROTO_CUT.md, « Cadrage Qui parle »).
-
-- `observe` : visages (YuNet, avec le nez et les coins de la bouche) sur des images de 360 px, SCAN_FPS par seconde,
-  et vignettes de la bouche et du haut du visage de chacun ;
-- `persons` : visages reliés d'une image à l'autre, gardés s'ils sont vus sur au moins MIN_PRESENCE des images ;
-- `mouth_activity` : différence de la bouche d'une image à l'autre, moins celle du haut du visage (mouvement de la
-  tête, lumière) ;
-- `sentences` et `turns` : phrases (mots d'un même segment Whisper, coupés aux silences de SENTENCE_GAP ou plus),
-  chacune donnée à la personne dont la bouche bouge le plus ; sans écart net (× LEAD_RATIO), la personne d'avant garde
-  la parole ;
-- `cut_plan` : plan de coupe, fonction pure et déterministe (règles R1 à R4 de la doc), durées mesurées sur le temps
-  du clip final, coupes placées sur le temps de la source ;
-- `layout` : le tout, et les plans [(t, x du nez)] pour reframe.crop_filter.
-"""
 from __future__ import annotations
 
 import time
@@ -165,13 +150,6 @@ def turns(spans: list[tuple[float, float]], times: list[float], activity: list[d
 
 
 def cut_plan(said: list[Turn], word_starts: list[float], kept: list[tuple[float, float]], people: int) -> list[dict]:
-    """Plan de coupe [{start, end, person, role: "speaker"|"reaction"}] en secondes de la source, du début à la fin du
-    clip. `kept` : passages gardés du clip (cuts.kept_ranges, le clip entier sans coupe). Durées comptées sur le temps
-    du clip final ; une coupe tombe au début d'un mot gardé.
-    R1 chaque plan dure au moins MIN_SHOT ; R2 coupes aux débuts de mots ; R3 la parole change → coupe vers la
-    nouvelle personne au premier début de mot où le plan en cours a MIN_SHOT ; R4 après REACTION_AFTER sur la même
-    personne qui parle, réaction de REACTION_SPAN sur une autre, puis retour ; jamais de réaction en premier ni en
-    dernier plan."""
     if not kept or not said:
         return []
     ranges, total = [], 0.0

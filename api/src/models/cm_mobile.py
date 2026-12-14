@@ -1,12 +1,3 @@
-"""Application mobile de cm.chapote.fr : appareils connectés et notifications envoyées.
-
-- `CmMobileDevice` : un téléphone connecté. Il garde un jeton longue durée (seulement son empreinte
-  SHA-256 est stockée) qui lui donne des sessions courtes (cookie `chapote_session` d'une heure),
-  révocable à tout moment, et, si l'utilisateur l'accepte, son jeton de notifications Expo (« Recevoir ici » :
-  `enabled` ; les réglages par type sont ceux de la personne, services/cm_notif_prefs.py).
-- `CmPushEvent` : une notification déjà envoyée (vidéo publiée, échec, brouillon, commentaire) pour
-  ne jamais l'envoyer deux fois, quel que soit le nombre de workers.
-"""
 from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, PrimaryKeyConstraint, String, Text, true
 
 from src.core.database import Base

@@ -82,10 +82,6 @@ def only_account(accounts):
 
 
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Personne du pont du MCP utilisateur (services/cm_user_mcp_bridge.py) d'abord, traitée comme une session ;
-    sinon Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
-    minimum (services/cm_identity.py) : 403 `age_blocked` jusqu'à son anniversaire, sur le site comme dans l'app.
-    Restent ouverts : /api/auth (déconnexion, sessions) et /api/cm/mobile/identity (get_current_user)."""
     bridged = cm_user_mcp_bridge.PRINCIPAL.get()
     if bridged is not None:
         user = await cm_user_mcp_bridge.principal_user(db, bridged)

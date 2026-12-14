@@ -1,9 +1,3 @@
-"""E-mails envoyés aux personnes (compte Chapote, équipes, reprise de compte cm), en anglais.
-
-Clé = texte français exact du code (services/email_service.py, routers/cm_account_requests.py) ; ``{}`` = une valeur,
-dans l'ordre du français, remplie par ``trf()`` (valeurs jamais traduites). Les e-mails internes à l'équipe Chapote
-(avis, contact, réclamations au support) restent en français.
-"""
 EN = {
     # ---- Commun (en-tête, pied de page, signature)
     "Bonjour {},": "Hi {},",

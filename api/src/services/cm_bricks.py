@@ -1,16 +1,3 @@
-"""Registre des briques de Chain Maker : déclencheurs, conditions et actions déclarés par les modules.
-
-Un module déclare ses briques dans un fichier du paquet `services/bricks/`, à l'import, par `trigger(...)`,
-`condition(...)` ou `action(...)`. `discover()` importe chaque fichier du paquet sauf ceux dont le nom commence par
-`_` (code partagé) ; `catalog()` rend les briques.
-Le contrôle des briques et des modèles est dans `cm_bricks_check`.
-
-Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, par `announce(...)` les briques
-prévues que ces modèles citent déjà, et par `source(...)` les résolveurs des listes de choix `x-source`.
-
-Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (exception par personne,
-réglage global, plan de la personne), avec la règle `auto` de la brique.
-"""
 from __future__ import annotations
 
 import importlib
@@ -151,11 +138,6 @@ def in_drawer(tenant: Tenant, event: Emitted) -> bool:
 
 @dataclass
 class RunContext:
-    """Exécution d'une automatisation : `owner` est la personne à qui elle appartient, `depth` le nombre d'automatisations
-    enchaînées avant elle, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
-    essai, `deadline` l'échéance du tick (`time.monotonic()`, None hors du tick), `again` l'état qu'une action
-    rejouée avait rendu dans `Outcome.again`, `path` le chemin de l'action jouée dans la définition (`(0,)`,
-    `(2, "then", 0)`, `(1, "steps", 3, 0)`), vide hors d'une exécution."""
     db: Any
     tenant: Tenant
     owner: User
@@ -188,14 +170,6 @@ class Outcome:
 
 @dataclass(frozen=True)
 class Brick:
-    """Fonctions d'exécution, toutes des coroutines :
-    - déclencheur : `evaluate(ctx, params, event) -> bool` filtre l'`Emitted`, `run(ctx, params, event) -> dict`
-      rend ses variables ;
-    - condition : `evaluate(ctx, params) -> bool` ;
-    - action : `run(ctx, params) -> Outcome`, et `dry_run(ctx, params) -> Outcome` qui décrit sans rien écrire ;
-    - `history(db, since, until) -> list[Emitted]` : événements passés, pour l'essai.
-    `validate(params) -> (champ, message) | None`, fonction ordinaire facultative : contrôle propre à la brique, appelé
-    à l'enregistrement d'une règle après le contrôle des paramètres contre le schéma."""
     key: str
     kind: Kind
     version: int
@@ -226,15 +200,6 @@ class Brick:
 
 @dataclass(frozen=True)
 class Template:
-    """Modèle d'automatisation : `definition` est une automatisation pré-remplie.
-
-    Un bloc est un dictionnaire `{"key": <clé d'une brique>, "version": <entier ≥ 1>, "params": {...}}` ; un paramètre
-    à compléter par la personne vaut `to_fill()`. Les blocs sont portés par :
-    - `trigger` : un bloc, d'une brique de type trigger ;
-    - `conditions` : liste de blocs de conditions, ou de nœuds `{"all": [...]}`, `{"any": [...]}`, `{"not": nœud}` ;
-    - `steps` : liste de blocs exécutés dans l'ordre ;
-    - dans un bloc de contrôle (fournisseur `chain`), les sous-étapes sont dans `then`, `else` et `steps`.
-    Rien sous `params` n'est un bloc."""
     key: str
     provider: str
     jobs: tuple[str, ...]

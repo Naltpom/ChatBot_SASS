@@ -1,19 +1,3 @@
-"""Interface d'administration d'emails.chapote.fr (/api/emails/*), relayée par son nginx.
-
-Réservé au superadmin avec une session 2FA validée (services/emails_access), sauf
-/public-config (bouton Google) et /access (l'interface y lit la raison d'un refus).
-
-- Boîtes : liste, ajout (préréglages ovh-email-pro / gmail), modification, suppression,
-  test de connexion IMAP + SMTP, droits (envoi, corbeille). Le mot de passe est écrit
-  chiffré et jamais relu par l'interface (`has_password` seulement).
-- Accès Claude : clients OAuth inscrits et jetons actifs (par famille), révocation.
-- Journal d'audit des appels MCP (pages par curseur, du plus récent au plus ancien).
-- Consentement OAuth : lecture de la demande signée par /oauth/authorize, puis accord ou
-  refus (le code d'autorisation naît ici).
-
-Les tables OAuth et le journal sont communs aux serveurs MCP (services/mcp_oauth.py) : ces routes ne voient et ne
-révoquent que les lignes d'`app` emails ; un objet d'une autre app est introuvable (404).
-"""
 from typing import Optional
 from urllib.parse import urlencode, urlparse
 

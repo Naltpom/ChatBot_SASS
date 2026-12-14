@@ -1,8 +1,3 @@
-"""MCP utilisateur de cm (services/cm_user_mcp*.py, services/cm_ai_connections.py, routers/cm_user_mcp_oauth.py,
-routers/cm_ai_connections.py), en anglais : messages des outils, pages de consentement, connexions IA.
-
-Clé = texte français exact du code ; ``{}`` = une valeur, dans l'ordre du français, remplie par ``trf()``.
-"""
 EN = {
     # ---- Contrôles de la personne
     "Le MCP de Chapote CM est temporairement coupé.": "The Chapote CM MCP is temporarily switched off.",

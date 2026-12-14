@@ -1,17 +1,3 @@
-"""Administration du stockage des médias de cm (cm.chapote.fr/admin), mêmes droits que routers/cm_admin.py
-(`require_cm_admin` : admins de cm, second facteur en production). Règles : services/cm_media_admin.py ;
-contrat : docs/STOCKAGE_MEDIAS.md « Administration ».
-
-- `GET /api/cm/admin/storage` : état global.
-- `PUT /api/cm/admin/storage/default-quota {quota_bytes}` : quota par défaut (null ou 0 = sans limite).
-- `GET /api/cm/admin/storage/quota-impact?quota_bytes=[&user_id=]` : tiroirs au-delà de ce quota et octets en trop
-  (quota par défaut, ou exception d'une personne).
-- `GET /api/cm/admin/storage/quotas[?q=&offset=]` : exceptions par personne (50 par page) ;
-  `PUT /api/cm/admin/storage/quotas/{user_id} {quota_bytes, note}` (0 = sans limite) ;
-  `DELETE /api/cm/admin/storage/quotas/{user_id}` (retour au défaut).
-- `GET /api/cm/admin/storage/series[?days=|start=&end=][&user_id=]` : journal par jour de Paris (90 jours par défaut).
-- `GET /api/cm/admin/storage/monthly[?months=&user_id=]` : dépôts par mois et par type de média.
-"""
 from datetime import date
 from typing import Optional
 

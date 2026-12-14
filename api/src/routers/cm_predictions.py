@@ -1,14 +1,3 @@
-"""cm.chapote.fr — KPI prédictifs des publications (services/cm_predictions.py ; docs/CM_ROUTINES.md §12).
-
-Écriture réservée au jeton de service (routines) et à l'assistant MCP : une session du site ou de l'appli reçoit
-403 `read_only`. Lecture : session ou jeton.
-
-  POST /api/cm/predictions                  ajouter des prévisions en lot (≤ 200) ; jamais de réécriture
-  GET  /api/cm/predictions                  publications qui ont une prévision, avec le réel (pages)
-  GET  /api/cm/predictions/history          toutes les prévisions d'une publication ou d'une vidéo (lignes brutes)
-  GET  /api/cm/videos/snapshots             relevés datés des vidéos (chiffres à un instant)
-  GET  /api/cm/predictions/followers        abonnés jour par jour d'un compte (relevé quotidien), pour les modèles
-"""
 import logging
 from datetime import datetime, timedelta
 from typing import Literal, Optional
@@ -182,10 +171,6 @@ async def list_predictions(response: Response, org_id: Optional[int] = Query(Non
                            days: int = Query(60, ge=1, le=365),
                            limit: int = Query(200, ge=1, le=500), cursor: Optional[str] = Query(None, max_length=300),
                            db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Publications du périmètre qui ont une prévision faite dans les `days` derniers jours, les plus récentes
-    d'abord : {target_id, video_id, platform, account_id, published_at, scheduled_at, ref, title, forecast}.
-    `forecast` : étape principale, fourchettes, révision « early », réel (relevés de cm) et `hit` (réel dans la
-    fourchette). Page suivante : en-tête X-Next-Cursor."""
     tenant = await _tenant(db, user, org_id)
     accounts, _ = await tenant_index(db, tenant)
     offset = _decode_cursor(cursor)

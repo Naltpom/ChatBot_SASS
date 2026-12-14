@@ -1,10 +1,3 @@
-"""Cache des generations de la demo publique « 1 URL -> chatbot ».
-
-Une URL deja generee n'appelle PAS l'IA : on resert le tree_json mis en cache
-(dans la limite du TTL DEMO_CACHE_TTL_DAYS). La liste des URLs testees est aussi
-un signal commercial (prospects). Table alimentee UNIQUEMENT par l'endpoint
-public /api/public/demo-tree — aucune donnee personnelle/sensible.
-"""
 from sqlalchemy import JSON, Column, DateTime, Integer, String, Text, text
 
 from src.core.database import Base

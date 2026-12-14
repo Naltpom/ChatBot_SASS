@@ -1,32 +1,3 @@
-"""Relevé anti-fraude d'un compte (table `signup_signals`, modèle src/models/signup_signal.py) et son score.
-
-Un relevé par compte : à sa création par e-mail, Google ou Apple depuis le site ou l'app cm (`signup`,
-`records_signup`), ou à son arrivée sur la liste d'attente de cm s'il a été créé ailleurs ou plus tôt (`join`). Jamais l'adresse IP en clair : HMAC de l'adresse et de son
-sous-réseau (/24 en IPv4, /48 en IPv6), préfixe tronqué affichable, pays et ville lus à l'instant du relevé
-(services/geoip.py). Supprimé avec le compte (ON DELETE CASCADE) et au bout de SIGNUP_SIGNALS_RETENTION_DAYS (`purge`).
-
-Score explicable, sans aucun blocage automatique (`score`) :
-
-| code | points | condition |
-|---|---|---|
-| guard_would_reject | 3 | la garde en observe aurait refusé, ou jeton Turnstile envoyé et refusé |
-| unprotected_client | 1 | client en observe sans champ piège ou sans chrono |
-| no_captcha | 1 | pas de Turnstile vérifié (jeton absent, clés absentes) ; jamais avec unprotected_client |
-| disposable_email | 3 | domaine d'adresse jetable |
-| same_subnet | 1 / 2 | 2 comptes / 3 comptes ou plus créés sur le même sous-réseau en 24 h |
-| burst | 1 | une autre création de compte dans les 2 minutes |
-| geo_mismatch | 1 | pays de l'IP hors des pays du fuseau horaire de l'appareil (les deux connus) |
-| automation_ua | 3 | user-agent absent ou d'automatisation |
-
-`same_subnet` et `burst` ne comptent que les relevés `signup` (créations de compte) et ne notent jamais un relevé
-`join` : le compte a été créé plus tôt, ailleurs.
-
-Niveaux : 0–1 `low`, 2–3 `watch`, 4 et plus `suspect`. La langue est relevée, jamais notée.
-
-Administration (routers/cm_launch.py) : `risk_out` rend le relevé d'une ligne de /admin/beta, `set_suspect` pose le
-marquage d'un superadmin, qui prime sur le score (`is_suspect`). La notification « a rejoint la bêta » est rédigée par
-services/signup_notice.py.
-"""
 import hashlib
 import hmac
 import ipaddress
@@ -212,10 +183,6 @@ def automation_ua(user_agent: Optional[str]) -> bool:
 def score(*, captcha: Optional[str], guard: Optional[str], unprotected: bool, email: Optional[str],
           subnet_accounts: int, recent_signups: int, ip_country: Optional[str], tz: Optional[str],
           user_agent: Optional[str]) -> Score:
-    """Points et raisons d'un relevé. `captcha` : état Turnstile (None : inconnu, relevé `join`) ; `guard` : refus
-    qu'aurait fait la garde ; `unprotected` : client en observe sans champ piège ou sans chrono ; `subnet_accounts` :
-    comptes du même sous-réseau en 24 h, celui-ci compris ; `recent_signups` : autres créations de compte dans les
-    2 minutes."""
     reasons: list[dict] = []
 
     def add(code: str, points: int) -> None:

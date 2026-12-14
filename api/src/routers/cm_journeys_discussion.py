@@ -1,17 +1,3 @@
-"""Parcours d'inscription « discussion » : routes de la conversation guidée (règles : services/cm_discussion.py ;
-docs/CM.md « Parcours d'inscription »). Toutes sous /api/cm/journeys/ : ouvertes à la session provisoire
-(cm_provisional.path_allowed), rien d'autre à élargir. Le départ, la vidéo, la programmation de la publication de
-test et la finalisation sont les routes communes (routers/cm_journeys.py).
-
-- `GET  /discussion/state` : l'état du compte provisoire (comme GET /me) + la conversation gardée, la publication
-  de test, les limites des plateformes, « Me prévenir » et la disponibilité de l'aide à l'écriture.
-- `PUT  /discussion/chat {step, answers}` : où en est la conversation (reprise après une connexion ou un
-  rechargement).
-- `POST /discussion/caption {mode, …}` : titre, légende et hashtags (proposer, orthographe seulement, reformuler),
-  limité par compte provisoire.
-- `GET  /discussion/comments` : les commentaires reçus sous la publication de test (relus par l'API, limité).
-- `PUT  /discussion/plan-notify {on}` : « Me prévenir » de la future offre de stockage au Go.
-"""
 from typing import Literal, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status

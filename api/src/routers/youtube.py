@@ -1,27 +1,3 @@
-"""Module YouTube « Chapote Publisher » (Shorts) de l'Espace client (/app/youtube).
-
-Chaque tenant (organisation, ou espace perso) connecte SES chaînes YouTube
-(OAuth Google) et y envoie SES vidéos (YouTube Data API v3). Tous les appels
-Google sont faits côté serveur (services/youtube_service.py).
-
-Mêmes règles que le module TikTok (routers/tiktok.py, dont on reprend le
-scoping tenant) : `org_id` absent = espace perso ; sinon il faut être MEMBRE de
-l'organisation ; une ressource d'un autre tenant répond 404.
-
-Jeton de service : les routes de publication (config, chaînes, posts)
-acceptent `Authorization: Bearer <YOUTUBE_SERVICE_TOKEN>`, au nom de
-YOUTUBE_SERVICE_USER_EMAIL (chaîne de production claude-cloud). Connexion et
-déconnexion d'une chaîne : session seulement.
-
-OAuth : POST /oauth/start (state JWT signé, 10 min, usage unique) -> Google ->
-https://chapote.fr/youtube/callback (page SPA) -> POST /oauth/exchange.
-
-Publication (rien n'est envoyé à YouTube avant « Publier ») :
-  1. POST /posts                 -> métadonnées validées
-  2. PUT  /posts/{id}/parts/{n}  -> vidéo envoyée à Chapote (morceaux de 8 Mio)
-  3. POST /posts/{id}/submit     -> validation (format, durée Short), envoi en tâche de fond
-  4. GET  /posts/{id}            -> statut (video_id, URL du Short)
-"""
 import hmac
 import logging
 import os

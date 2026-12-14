@@ -1,15 +1,3 @@
-"""OAuth 2.1 du serveur MCP d'emails.chapote.fr : découverte, inscription, autorisation, jetons.
-
-Routes HORS /api (chemins imposés par la spécification d'autorisation MCP et les RFC),
-relayées par le nginx d'emails : /.well-known/oauth-protected-resource (RFC 9728),
-/.well-known/oauth-authorization-server (RFC 8414), /oauth/register (RFC 7591),
-/oauth/authorize, /oauth/token, /oauth/revoke (RFC 7009). Logique : services/emails_oauth.
-
-/oauth/authorize n'émet jamais de code lui-même : il valide la demande, vérifie la session
-(superadmin + 2FA validée ; sinon page de connexion) puis renvoie vers l'écran de
-consentement de l'interface (/consentement?req=…, demande signée 10 min). Le code naît de
-POST /api/emails/oauth/consent (routers/emails.py), clic explicite du superadmin.
-"""
 import base64
 import binascii
 from datetime import timedelta

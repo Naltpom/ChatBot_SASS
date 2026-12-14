@@ -1,12 +1,3 @@
-"""Agrégations de statistiques par bot.
-
-Fonctions pures qui prennent une session `db` + des paramètres déjà validés et
-renvoient les structures sérialisables consommées par le dashboard (StatsPanel) ;
-les routes de `routers/stats.py` ne font que l'authentification puis délèguent ici.
-
-Périmètre : seules les agrégations venant de `stats.py` vivent ici. L'appel
-`count_ai_messages_today` reste dans `usage_service` (importé, non déplacé).
-"""
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -156,15 +147,6 @@ async def list_bot_conversations(db: AsyncSession, bot_id: int, limit: int) -> l
 
 
 async def compute_bot_funnel(db: AsyncSession, bot_id: int, days: int) -> dict:
-    """Funnel de l'arbre par noeud servi + abandons, split A/B (cf. GET /funnel).
-
-    Abandon = dernier noeud servi de la conversation (sous-requete max(id)
-    par conversation sur la fenetre). Les evenements orphelins (conversation
-    purgee, FK SET NULL) restent comptes dans `count` mais sont EXCLUS du
-    calcul des exits — on ne sait plus les rattacher a une conversation. Les
-    evenements sans variante (A/B inactif) alimentent count/exits mais ni
-    `variants` ni `variant_totals`.
-    """
     since = utcnow() - timedelta(days=days)
 
     count_rows = (await db.execute(

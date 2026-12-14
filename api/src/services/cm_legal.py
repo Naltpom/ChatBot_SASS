@@ -1,26 +1,3 @@
-"""Textes légaux de Chapote CM versionnés : conditions d'utilisation (/terms), confidentialité (/privacy),
-conditions de vente (/cgv). Écrits et publiés par l'admin de la plateforme (/admin/legal).
-
-Cycle d'une version
-- Brouillon : un seul par texte, modifiable, invisible des utilisateurs.
-- Publication : la version reçoit le numéro suivant (1, 2…) et n'est plus modifiable. Elle s'applique à partir de
-  sa date d'entrée en vigueur (`effective_at`, la publication si vide) : avant, la page publique montre encore la
-  version en vigueur avec un lien vers la prochaine. Sans aucune version publiée, la page garde son texte
-  d'origine (cm/src/legal/*.md).
-- `requires_acceptance` : chaque personne inscrite AVANT la publication voit un bandeau « Nos conditions
-  évoluent — Lire / J'accepte » (site et app) jusqu'à son accord. Le bandeau ne bloque rien (choix assumé : pas
-  de blocage de la publication après la date d'entrée en vigueur, qui couperait des publications programmées).
-  Une personne inscrite après a accepté le texte du moment en créant son compte. Accepter une version vaut pour
-  les précédentes ; une version plus récente qui demande un accord le redemande.
-- `notify` : un e-mail (français ou anglais selon la personne) prévient chaque personne inscrite avant la
-  publication. Envoi par lots, au rythme de `BATCH` par minute (tâche planifiée de services/cm_jobs.py) : la ligne
-  cm_legal_emails est posée AVANT l'envoi, une seule par personne et version (contrainte unique) ; un nouvel
-  essai, un redémarrage ou deux serveurs n'envoient donc jamais deux fois (au pire un e-mail perdu si le serveur
-  s'arrête pendant l'envoi : il passe en « échec » au bout de `STALE`).
-
-Personnes concernées : les comptes actifs qui utilisent Chapote CM (site ou app : user_apps « cm », profil cm,
-inscription dans l'app ou téléphone relié), pas les seuls clients de chapote.fr.
-"""
 from __future__ import annotations
 
 import asyncio

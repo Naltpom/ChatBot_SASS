@@ -1,21 +1,3 @@
-"""Routes Twitch de Clip Maker : /api/cm/admin/proto-cut/twitch/… (incluses par router.py ;
-règles dans twitch.py et twitch_copies.py).
-
-Accès : celui de l'import d'un fichier (`clip_person` : app Clip ou admin de CM, sinon 403 `clip_off`) ; projets
-soumis aux limites des invités comme un fichier importé (429 `clip_quota`). Seulement les chaînes de la personne
-(celle d'une autre : 404 `twitch_not_found`, comme un id inexistant).
-
-- `GET  /twitch/clips?account_id=&period=7d|30d|all&after=`  → `{items, cursor}` : clips de la chaîne, tous auteurs.
-- `GET  /twitch/videos?account_id=&type=all|archive|highlight|upload&after=` → `{items, cursor}` : streams.
-- `POST /twitch/clips/jobs {account_id, clip_ids: [1 à 10], …options}` → `{items: [projet], refused}`.
-- `POST /twitch/videos/{video_id}/jobs {account_id, start, end, …options}` → projet d'un passage du stream.
-- `GET  /twitch/storage` · `PUT /twitch/storage/{account_id} {fetch}` : copies des streams, interrupteur par chaîne
-  (`fetch_auto` faux pour qui n'est pas admin de CM : ses streams ne sont pas copiés).
-
-Erreurs `{code, message}` dans `detail` : 404 `twitch_not_found`, `twitch_clip_not_found`, `twitch_video_not_found`,
-409 `twitch_reconnect`, `twitch_vod_expired`, 422 `twitch_too_many_clips`, `twitch_bad_clip`, `twitch_bad_passage`,
-429 `twitch_rate_limited`, `clip_quota`, 502 `twitch_unavailable`, 503 `twitch_disabled`.
-"""
 from __future__ import annotations
 
 from typing import Literal, Optional

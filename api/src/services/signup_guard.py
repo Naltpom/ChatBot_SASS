@@ -1,18 +1,3 @@
-"""Garde anti-robot de l'inscription par e-mail (POST /api/auth/register) : champ piège `website`, durée de saisie
-`elapsed_ms` et jeton Turnstile, selon l'en-tête X-Chapote-App brut (espaces retirés, minuscules) :
-
-- « cm » (site cm) : enforce ;
-- « cm-mobile » (app) : SIGNUP_GUARD_MOBILE ;
-- absent (chapote.fr) ou « music » : SIGNUP_GUARD_OTHER ;
-- toute autre valeur : enforce, aucun client légitime ne l'envoie.
-
-enforce : refus 400 `signup_rejected` (champ piège rempli, `elapsed_ms` absent ou sous SIGNUP_MIN_MS) ou
-`captcha_failed` (jeton absent ou refusé, vérifié seulement si les deux clés Turnstile sont posées).
-observe : l'inscription passe et le refus qu'aurait fait la garde est rendu pour le relevé (services/signup_signals.py) :
-champ piège rempli, `elapsed_ms` envoyé et sous SIGNUP_MIN_MS, jeton envoyé et refusé. Un champ absent n'y est pas un
-refus (client pas encore équipé du piège ou du chrono) : il est rendu dans `missing`.
-
-Google et Apple (`check_sso`) : le jeton Turnstile joint est vérifié et noté, jamais bloquant."""
 import logging
 from dataclasses import dataclass
 from typing import Optional

@@ -1,11 +1,3 @@
-"""Vidéos lues par TikTok en PULL_FROM_URL (Content Sharing Guidelines, « Technical considerations ») :
-une vidéo déjà sur nos serveurs part en PULL_FROM_URL, pas en FILE_UPLOAD.
-
-GET /api/tiktok/media/{post_id}/{sig}.{ext} : PUBLIC (TikTok télécharge sans session), hors de la garde du
-lancement de cm. Servie seulement si la signature HMAC correspond au post, que le post attend TikTok
-(envoi ou traitement en cours) et que son fichier temporaire existe ; sinon 404. Le préfixe public
-(TIKTOK_PULL_BASE_URL) doit être sous un domaine vérifié chez TikTok (Manage apps > URL properties).
-"""
 import hashlib
 import hmac
 import os

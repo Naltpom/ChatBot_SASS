@@ -1,26 +1,3 @@
-"""Administration du stockage des médias de cm (routes `/api/cm/admin/storage…` de routers/cm_admin_storage.py ;
-docs/STOCKAGE_MEDIAS.md « Administration »).
-
-- `overview` : quota par défaut, espace total utilisé, objets, plafond global, tiroirs presque pleins et pleins,
-  nombre d'exceptions.
-- `set_default_quota` : quota par défaut (`cm_media_settings`, null ou 0 = sans limite).
-- `list_quotas` / `set_user_quota` / `delete_user_quota` : exceptions par personne (`cm_media_user_quotas`, 0 = sans
-  limite), avec la note et la personne qui l'a posée.
-- Une baisse effective de quota (défaut, exception, retour à un défaut plus bas) reprend à zéro le préavis de 30 jours
-  des tiroirs déjà pleins qu'elle touche (cm_media_quota.restart_notice).
-- `quota_impact` : avant de baisser un quota, tiroirs qui le dépasseraient et octets au-delà (rotation passive après
-  le préavis de cm_media_quota.FULL_NOTICE).
-- `series` : journal `cm_media_events`, et ses totaux par jour au-delà de 24 mois (`cm_media_daily`), agrégé par
-  jour de Paris : octets ajoutés, retirés, net, et espace occupé en fin de jour (cumul depuis le début du journal) ;
-  global, ou les tiroirs d'une personne (le sien et ceux des équipes dont elle est propriétaire, comme le quota).
-  Les lignes anonymes (comptes supprimés) ne comptent que dans le global ; le report des totaux de plus de 5 ans,
-  seulement dans l'espace occupé.
-- `monthly` : octets déposés (`upload`, journal et totaux par jour) par mois de Paris et par type de média, total,
-  personnes qui ont déposé (les tiroirs anonymes comptent pour une), moyenne par personne ; ou ceux d'une personne.
-
-Aucun journal d'administration n'existe dans cm : un changement de quota garde son auteur (`updated_by_id`,
-`set_by_id`) et passe dans le journal applicatif (identifiants seulement).
-"""
 from __future__ import annotations
 
 import logging

@@ -1,19 +1,3 @@
-"""Dérush d'un clip : silences, hésitations, faux départs et répétitions, passages hors sujet → coupes (`cuts.py`).
-
-- Silence : trou d'au moins `silence_min` entre deux mots de la transcription (ou entre un bord du clip et le mot le
-  plus proche), réduit à `breath` (moitié après le dernier mot, moitié avant le suivant). Avec `keep_reactions`, un
-  trou où le son reste fort (rire, réaction, applaudissements ; niveau mesuré par ffmpeg sur la plage du clip) est
-  gardé.
-- Hésitation (`fillers`) : mot de `FILLER_RE` (fr et en) ; « bah », « ben » seulement isolés (pause avant et après)
-  ou signalés par Claude.
-- Faux départs et répétitions (`false_starts`), hors sujet (`off_topic`) : un appel à Claude (modèle du réglage
-  « montage ») sur les mots numérotés du clip, réponse gardée pour la plage (`derush_ai.json` du projet) : changer le
-  rythme, le seuil ou les bornes à l'intérieur de la plage ne rappelle pas Claude. Sans clé : répétitions immédiates
-  de 1 à 3 mots (la première occurrence est coupée), hors sujet indisponible. Une coupe hors sujet est proposée
-  inactive : seule la personne l'active.
-- Bords d'une coupe de mots : marge `MARGIN` au moins autour des mots gardés (jamais un mot gardé entamé), et au plus
-  la moitié de `breath` de la pause d'origine de chaque côté.
-"""
 from __future__ import annotations
 
 import re

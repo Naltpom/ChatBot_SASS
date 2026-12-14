@@ -57,17 +57,6 @@ def _disk_errors():
 async def download(url: str, dest: Union[str, os.PathLike], max_bytes: int, accept: Sequence[str], *,
                    timeout: float = DOWNLOAD_TOTAL_S, connect_timeout: float = 10,
                    read_timeout: float = 30) -> Downloaded:
-    """GET d'un fichier distant ecrit en flux dans `dest`, rend `Downloaded(size, content_type)`.
-
-    `accept` : types admis, un element finissant par `/` est un prefixe (`"video/"`), sinon un type exact
-    (`"application/pdf"`), compare au `Content-Type` sans ses parametres. `timeout` borne tout le
-    telechargement, `connect_timeout` et `read_timeout` chaque connexion et chaque lecture.
-    Un `Content-Encoding` autre que `identity` est refuse et le corps est lu brut : aucun decodeur ne tourne.
-    Ecrit dans un fichier temporaire (0600) du dossier de `dest`, synchronise sur le disque puis renomme en `dest`
-    seulement en cas de succes : en cas d'erreur, rien ne reste sur le disque. Leve TypeError si `accept` est une
-    chaine, UrlRefused (`scheme`, `credentials`, `url`, `not_public` avant toute connexion), HostNotFound,
-    RedirectRefused (3xx, corps non lu), HttpError, ResponseRefused (`content_type`, `content_encoding`,
-    `too_large`), FetchTimeout, Unreachable ou FetchError `disk` (ecriture impossible, reessayable si disque plein)."""
     if isinstance(accept, str):
         raise TypeError("accept doit être une suite de types, pas une chaîne")
     _check_download_url(url)

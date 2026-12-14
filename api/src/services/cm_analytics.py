@@ -1,23 +1,3 @@
-"""Suivi d'audience de cm.chapote.fr : les chiffres de 4 outils gratuits réunis en un seul JSON, pour la routine
-Claude qui écrit chaque matin un bilan et des suggestions (GET /api/cm/admin/analytics, routers/cm_analytics.py,
-docs/ANALYTICS.md).
-
-Sources, chacune indépendante (une source absente ou en panne répond `{"indisponible": "<raison>"}`, jamais une
-erreur 500) :
-- `posthog` : visiteurs, sessions, pages vues, chemins, web/app, entonnoirs, événements, clics de frustration
-  (API query de PostHog, requêtes HogQL) ;
-- `clarity` : métriques de Microsoft Clarity (API Data Export : 1 à 3 derniers jours, 10 appels par jour) ;
-- `vitesse` : Chrome UX Report (terrain, p75) + historique, et PageSpeed Insights (labo) ;
-- `recherche` : Google Search Console (compte de service, jeton OAuth2 fabriqué ici, données en retard de 2-3 j) ;
-- `media_storage` : espace du magasin des médias (octets, objets, plafond global, pourcentage), lu en base.
-
-Période : les N derniers jours complets, heure de Paris (de minuit il y a N jours à minuit aujourd'hui), plus un
-résumé du jour en cours pour PostHog. Résultat gardé 10 min en mémoire par valeur de N ; Clarity a son propre
-cache (3 h) et un plafond d'appels par jour, pour ne jamais dépasser son quota.
-
-Aucun jeton n'est écrit dans un journal ni dans la réponse : les messages d'erreur sont courts et les valeurs
-secrètes y sont masquées.
-"""
 import asyncio
 import base64
 import json

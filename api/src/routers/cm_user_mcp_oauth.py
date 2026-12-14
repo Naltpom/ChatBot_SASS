@@ -1,14 +1,3 @@
-"""OAuth 2.1 du MCP utilisateur de cm (docs/CM_MCP_UTILISATEUR.md) : découverte (RFC 9728, RFC 8414),
-inscription dynamique (RFC 7591), autorisation avec écran de consentement, jetons, révocation (RFC 7009).
-
-Chemins publics sur cm.chapote.fr, relayés par le nginx de cm vers /api/cm/user-mcp/… : /.well-known/oauth-*,
-/oauth/register, /oauth/authorize, /oauth/consent, /oauth/token, /oauth/revoke.
-Interrupteur global coupé (`cm_ai_connections.global_enabled`) : inscription et jetons → 503
-`temporarily_unavailable` (rien n'est révoqué), autorisation et consentement → page de refus 503 sans code ;
-découverte et révocation toujours servies.
-Logique : services/cm_ai_connections (serveur d'autorisation de l'app « cm », contrôles de la personne) et
-services/cm_user_mcp_consent (pages, demande signée).
-"""
 import base64
 import binascii
 from typing import Optional

@@ -1,13 +1,3 @@
-"""cm : lien d'invitation à un groupe de comptes, à envoyer par message (WhatsApp, SMS…), plutôt que de
-taper une adresse e-mail (le partage par e-mail est dans cm_team).
-
-- `POST /api/cm/groups/{id}/invite-link {role}` (admin du groupe) : nouveau lien valable 7 jours.
-- `DELETE /api/cm/groups/{id}/invite-link` : désactive les liens du groupe.
-- `GET /api/cm/invite-links/{token}` (connecté) : aperçu (groupe, propriétaire, rôle, nombre de comptes).
-- `POST /api/cm/invite-links/{token}/accept` (connecté) : rejoint le groupe avec ce rôle (comme une invitation acceptée).
-- `GET /api/cm/join?t=…` : page web du lien (celle qu'on envoie) : continuer sur le site (`web_url` :
-  cm.chapote.fr/partage?lien=<jeton>, connexion ou inscription d'abord, puis aperçu et « Rejoindre ») ou ouvrir l'app.
-"""
 import hashlib
 import html
 import secrets

@@ -1,14 +1,3 @@
-"""Fichier d'une publication en réception, reçu par morceaux, et sa couverture : écriture commune aux routes de session
-(PUT /posts/{id}/parts/{n}, /posts/{id}/items/{i}/parts/{n}, /posts/{id}/cover) et aux liens d'envoi signés
-(PUT /uploads/{post_id}/{target}/parts/{n}, PUT /uploads/{post_id}/cover), qui n'ont pas de session.
-
-Lien d'envoi : signé pour une personne, une publication, une cible et une expiration (`LINK_TTL` au plus) ; cible
-`main` (fichier unique), `item-<i>` (élément i d'un carrousel) ou `cover`. Le message signé a son propre préfixe :
-une signature de lien de téléchargement (/dl/) n'ouvre jamais un envoi, et l'inverse. Personne, expiration et
-signature sont des paramètres d'URL : les journaux d'accès d'uvicorn et du nginx de cm n'écrivent pas les paramètres.
-À l'usage, la personne doit toujours pouvoir utiliser le MCP de cm (compte actif, accès « MCP disponible » allumé…,
-`cm_ai_connections.access_problem`) et modifier la publication.
-"""
 from __future__ import annotations
 
 import hmac
@@ -101,10 +90,6 @@ def _parts_url(user_id: int, post_id: int, target: str, exp: int) -> str:
 
 
 def links(post: CmPost, user_id: int) -> dict:
-    """Liens d'envoi de la publication pour cette personne. `parts_url` (`{index}` = numéro du morceau, à partir de
-    0) seulement pendant la réception d'un fichier unique de taille annoncée : un fichier que cm télécharge depuis
-    une adresse n'en a pas et ne reçoit aucun morceau. `items` (un `parts_url` par élément) pour un carrousel en
-    réception ; `cover_url` tant que la publication n'est pas annulée."""
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
     until = (utcnow() + LINK_TTL).replace(microsecond=0)

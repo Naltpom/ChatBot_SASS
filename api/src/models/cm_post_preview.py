@@ -1,8 +1,3 @@
-"""Miniature d'une publication gardée en base (WebP inscrit dans 480×854, 60 Ko au plus), avec sa largeur et sa
-hauteur : l'aperçu s'affiche à son ratio dès l'ouverture, même quand les fichiers ne sont plus sur le serveur.
-
-Table à part : les listes de publications lisent largeur, hauteur et date sans jamais charger les octets.
-"""
 from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, Integer, LargeBinary, String
 
 from src.core.database import Base

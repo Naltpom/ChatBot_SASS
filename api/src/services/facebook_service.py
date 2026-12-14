@@ -1,32 +1,3 @@
-"""Client Pages Facebook (API Graph de Meta, Facebook Login for Business) — côté serveur, pour cm.chapote.fr.
-
-TOUS les appels Facebook passent par ici : le navigateur ne voit ni la clé secrète de l'app ni les jetons.
-
-Contrats Meta (https://developers.facebook.com/docs/pages-api/, …/facebook-login/facebook-login-for-business/) :
-- App : app Meta « Chapote Publisher » (META_APP_ID / META_APP_SECRET).
-- Autorisation : www.facebook.com/v27.0/dialog/oauth avec `config_id` (configuration Facebook Login for
-  Business créée dans l'app, qui porte les permissions ; pas de `scope`). redirect_uri en correspondance exacte
-  (mode strict) : https://cm.chapote.fr/facebook/callback.
-- Code -> jeton utilisateur (court) -> jeton utilisateur long (60 jours, fb_exchange_token) -> GET /me/accounts :
-  un jeton par Page, SANS expiration tant que la personne garde son rôle et l'accès de l'app.
-- Publication d'une vidéo courte (Reel de Page) : POST /{page-id}/video_reels upload_phase=start ->
-  POST rupload.facebook.com/video-upload/{version}/{video-id} (en-tête file_url : lien PUBLIC que Meta
-  télécharge) -> POST /{page-id}/video_reels upload_phase=finish video_state=PUBLISHED (3 à 90 s, 30 Reels par
-  24 h). Vidéo classique : POST graph-video.facebook.com/{version}/{page-id}/videos (file_url). Suivi :
-  GET /{video-id}?fields=status. Texte (+ lien) : POST /{page-id}/feed (message, link). Photo :
-  POST /{page-id}/photos (url, caption). Plusieurs photos : chacune par POST /{page-id}/photos published=false,
-  puis POST /{page-id}/feed attached_media[i]={"media_fbid": id}. Story (Page Stories API) : photo envoyée
-  published=false puis POST /{page-id}/photo_stories (photo_id) ; vidéo (3 à 60 s) par POST
-  /{page-id}/video_stories upload_phase=start -> rupload (file_url) -> upload_phase=finish, suivie comme un Reel.
-- Commentaires : GET /{object-id}/comments ; répondre : POST /{comment-id}/comments ; masquer : POST /{comment-id}
-  is_hidden ; réponse privée : POST /{page-id}/messages recipient={comment_id}.
-- Messenger (pages_messaging) : GET /{page-id}/conversations?platform=messenger, POST /{page-id}/messages
-  (fenêtre de 24 h après le dernier message de la personne), webhook « messages » (POST /{page-id}/subscribed_apps).
-- Désautorisation / suppression des données : `signed_request` signé avec la clé secrète de l'app Meta ; son
-  user_id est l'ID « app-scoped » de la PERSONNE qui a connecté les Pages (FacebookPage.fb_user_id).
-
-Aucun jeton n'est jamais loggé.
-"""
 import json
 import logging
 from typing import Any, Optional

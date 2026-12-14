@@ -1,41 +1,3 @@
-"""Client Threads (API Threads de Meta) — côté serveur, pour cm.chapote.fr.
-
-TOUS les appels Threads passent par ici : le navigateur ne voit ni la clé secrète de l'app ni les jetons.
-
-Contrats Meta (https://developers.facebook.com/docs/threads/) :
-- App : l'app Threads a SON identifiant et SA clé secrète (différents de l'app Meta « Chapote Publisher ») :
-  THREADS_APP_ID / THREADS_APP_SECRET.
-- Autorisation : threads.com/oauth/authorize (redirect_uri en correspondance exacte :
-  https://cm.chapote.fr/threads/callback). Code échangé sur graph.threads.com/oauth/access_token (jeton court,
-  1 h), puis graph.threads.com/access_token?grant_type=th_exchange_token (jeton long, 60 jours), rafraîchi par
-  /refresh_access_token?grant_type=th_refresh_token (jeton d'au moins 24 h, encore valable).
-- Publication : POST /{user-id}/threads (media_type TEXT | IMAGE | VIDEO | CAROUSEL ; image_url / video_url
-  PUBLICS que Meta télécharge ; carrousel : 2 à 20 conteneurs is_carousel_item=true, puis un conteneur CAROUSEL
-  avec children), suivi du conteneur (GET /{id}?fields=status,error_message : IN_PROGRESS -> FINISHED | ERROR |
-  EXPIRED | PUBLISHED), puis POST /{user-id}/threads_publish (creation_id). 250 publications par 24 h et par
-  profil (GET /{user-id}/threads_publishing_limit). Texte : 500 caractères (un emoji compte pour sa longueur en
-  UTF-8), 5 liens au plus, un sujet (topic_tag). Image : JPEG ou PNG, 8 Mo. Vidéo : MP4 ou MOV, 5 min, 1 Go.
-- Sondage (https://developers.facebook.com/docs/threads/create-posts/polls) : poll_attachment
-  {"option_a", "option_b"[, "option_c", "option_d"]} en JSON sur un conteneur TEXT seulement ; 2 à 4 choix de 1 à
-  25 caractères ; incompatible avec text_attachment.
-- Texte long (https://developers.facebook.com/docs/threads/create-posts/text-attachments) : text_attachment
-  {"plaintext"} en JSON sur un conteneur TEXT seulement ; 10 000 caractères ; incompatible avec poll_attachment.
-  Chapote n'y joint jamais de link_attachment : le lien est refusé sur un texte long (choix de produit), et les URL
-  du texte et du texte long comptent ensemble dans la limite de 5 liens.
-- Fil : chaque suite est un conteneur TEXT avec reply_to_id = id publié du post précédent (répondre à son propre post
-  est permis), publié comme les autres ; 1 000 réponses par 24 h et par profil. Chapote borne un fil à THREAD_MAX
-  suites de 500 caractères, la limite de 5 liens s'appliquant à chaque post.
-- Partage en story Instagram : crossreshare_to_ig=true sur le conteneur (permission threads_share_to_instagram, profil
-  Threads relié à un compte Instagram). La réponse de threads_publish porte crossreshare_to_ig_status
-  (SUCCESS | FAILED) ; un échec du partage ne bloque pas la publication Threads.
-- Réponses (commentaires) : GET /{media-id}/conversation ; répondre = conteneur TEXT avec reply_to_id puis
-  publication ; masquer : POST /{reply-id}/manage_reply (hide=true|false).
-- Statistiques : GET /{media-id}/insights (views, likes, replies, reposts, quotes, shares) et
-  GET /{user-id}/threads_insights (followers_count).
-- Désautorisation / suppression des données : `signed_request` signé avec la clé secrète de l'app Threads.
-
-Aucun jeton n'est jamais loggé.
-"""
 import json
 import logging
 from datetime import datetime, timedelta
@@ -214,11 +176,6 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
                            reply_to_id: Optional[str] = None, crossreshare_to_ig: bool = False,
                            poll_attachment: Optional[list[str]] = None,
                            text_attachment: Optional[str] = None) -> str:
-    """Conteneur Threads (TEXT, IMAGE, VIDEO, CAROUSEL ; élément de carrousel avec carousel_item). Sondage :
-    `poll_attachment` = choix dans l'ordre, envoyés en option_a..option_d sur un conteneur TEXT seulement (autre
-    conteneur ou nombre de choix hors limites : ValueError). Texte long : `text_attachment` envoyé en plaintext sur
-    un conteneur TEXT seulement, non vide, LONG_TEXT_MAX caractères au plus, jamais avec un sondage (sinon
-    ValueError)."""
     if poll_attachment is not None and (media_type != "TEXT"
                                         or not POLL_CHOICES_MIN <= len(poll_attachment) <= POLL_CHOICES_MAX):
         raise ValueError(f"poll_attachment : conteneur TEXT et {POLL_CHOICES_MIN} à {POLL_CHOICES_MAX} choix")

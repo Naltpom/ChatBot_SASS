@@ -1,17 +1,3 @@
-"""Surface EMBED (prefix /api/embed) : éditeur de bot embarqué (front dashboard
-rendu en iframe dans le back-office WordPress du plugin).
-
-Authentification = access token scope='embed' (require_embed_token), qui porte le
-bot_id ET l'user : AUCUN endpoint ne prend de path param bot_id (le bot vient du
-token). Couche MINCE réutilisant l'existant : validation d'arbre (tree_engine),
-sanitisation d'apparence + gating module (widget_helpers / bot_service /
-entitlement_service), exactement comme la surface /api/account du plugin.
-
-Les permissions par champ du dashboard s'appliquent (FIELD_PERMS) : require_embed_token
-résout la membership (via require_bot_access ; l'owner perso / superadmin = accès complet)
-et la fournit aux handlers, pour qu'un membre d'org SANS la perm requise ne puisse pas
-éditer via l'embed (anti-escalade).
-"""
 import logging
 from typing import Optional
 
@@ -68,10 +54,6 @@ async def get_bot(ctx: tuple[Bot, User, Optional[Membership]] = Depends(require_
 async def mint_preview_token(
     ctx: tuple[Bot, User, Optional[Membership]] = Depends(require_embed_token),
 ):
-    """Jeton d'aperçu court (scope widget_preview) pour afficher le VRAI widget.js
-    en iframe dans l'éditeur d'apparence embarqué (parité avec l'étape « Aperçu »
-    du plugin). Le widget bypasse servabilité+origine avec ce token (bot non payé
-    prévisualisable par l'owner), side-effects neutralisés en aval."""
     bot, user, _m = ctx
     return {
         "preview_token": create_widget_preview_token(bot.id, user.id),
@@ -107,10 +89,6 @@ async def patch_appearance(
     ctx: tuple[Bot, User, Optional[Membership]] = Depends(require_embed_token),
     db: AsyncSession = Depends(get_db),
 ):
-    """Édite UNIQUEMENT design_json. Même pipeline que la surface /api/account du
-    plugin : sanitisation widget + gating module (retrait du « Powered by » ->
-    white-label), permission par champ `design_json` = 'appearance'. Aucune garde de
-    facturation (l'apparence reste éditable hors abonnement, décision actée plugin)."""
     bot, user, membership = ctx
     _check_bot_perm(user, membership, bot, FIELD_PERMS["design_json"])
 

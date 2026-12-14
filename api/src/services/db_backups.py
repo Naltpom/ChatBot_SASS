@@ -1,16 +1,3 @@
-"""Surveillance des copies de la base, lancée une fois par heure par cm_jobs.housekeeping.
-
-Le service de copie note ses passages dans `db_backup_runs` ; l'API n'a pas les clés du stockage et ne voit que cette
-table. Un e-mail part aux admins de chapote (superadmins compris) pour :
-- une copie en échec (`failed`) ;
-- une copie dont le contrôle de restauration a échoué (`ok`, `restore_ok` faux) ;
-- une copie sans résultat de contrôle plus de RESTORE_LIMIT après sa fin (`ok`, `restore_ok` vide : contrôle
-  interrompu, service arrêté pendant le contrôle) ;
-- un passage resté `running` plus de RUNNING_LIMIT, passé en `failed` (`interrupted`) ;
-- aucune copie réussie depuis DB_BACKUP_MAX_AGE_HOURS (service arrêté ou jamais lancé) : ligne `missing`, au plus
-  une par MISSING_EVERY.
-Chaque ligne n'est alertée qu'une fois. DB_BACKUP_MAX_AGE_HOURS à 0 : aucune surveillance (dev, CI).
-"""
 from __future__ import annotations
 
 import logging

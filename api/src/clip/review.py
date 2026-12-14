@@ -1,18 +1,3 @@
-"""Relecture d'un clip rendu par l'IA (réglages choisis par l'IA) : Claude regarde des images du clip.mp4, sous-titres et
-accroche compris, avec ce qui y est dit (mots gardés par les coupes, en temps du clip), ce qui est affiché dans la
-source (`analysis.screen`) et le signal facecam du clip, et dit ce qui ne va pas : visage coupé, sous-titre sur un visage
-ou sur du texte affiché, élément important dans les zones des applis, bande ou zone vide, sujet perdu, sujet hors de
-l'image (`topic_offscreen` : ce dont on parle n'est sur aucune image alors que la source le montre). Il propose une
-correction (réglages du clip).
-
-Un calque dont le suivi a été perdu (`track_lost`, posé par montage.fill_tracks) est toujours un problème, même si
-Claude ne le voit pas sur les images : la zone fixe peut ne plus montrer l'élément. La correction le retire s'il reste
-d'autres calques, sinon le clip repasse en recadrage sur le visage, ou en cadrage sûr (framing.safe_framing) s'il a une
-facecam : un clip facecam n'est jamais corrigé vers un recadrage (auto, center, left, right).
-
-Résultat gardé sur le clip (`clip.ai_review`) : `ok`, `problems` ([{kind, detail}]), `fixed` (une correction a été
-rendue), `reviews` (1 ou 2), `changes` (réglages changés par la correction) ; « à revoir » = `ok` faux.
-"""
 from __future__ import annotations
 
 import base64
@@ -171,10 +156,6 @@ def _num(v, lo: float, hi: float) -> Optional[float]:
 
 
 def fix_patch(clip: dict, fix: dict, problems: list[dict], safe: Optional[dict] = None) -> dict:
-    """Champs du clip à changer pour la correction ({} si rien ne change). Un calque au suivi perdu est retiré même si
-    Claude ne l'a pas demandé ; un montage sans calque restant repasse en recadrage « auto ». Clip facecam
-    (`ai_settings.facecam.value`) : un recadrage (framing.GUARDED_FRAMINGS) demandé est ignoré, et un montage sans calque
-    restant prend `safe` (champs de framing.safe_framing), « blur » sans lui."""
     facecam = bool(((clip.get("ai_settings") or {}).get("facecam") or {}).get("value"))
     patch: dict = {}
     fix = fix or {}

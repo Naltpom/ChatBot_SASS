@@ -1,21 +1,3 @@
-"""Source `url` de `content.post.publish`, aiguillée par `content` : le fichier d'une vidéo, d'une image ou d'une
-story est téléchargé en tâche de fond depuis `media_url` (`cm_post_download`) dans une publication en réception
-(`cm_post_receive`), programmée à la reprise de l'étape, qui attend en `waiting` entre deux lectures.
-
-- Premier passage : adresse jugée sans réseau (`url_refused:<raison>`), publication de l'étape retrouvée par sa
-  référence, puis compte, cible et `cm_post_ready.plan` (Drive, refus de l'adaptateur) avant tout téléchargement,
-  puis création et départ. Trop d'envois en cours : nouvel essai au tick suivant pendant `DOWNLOAD_MAX_MIN`, puis
-  `quota`.
-- Reprise toutes les `POLL` : fichier reçu, `finish` (objets produits notés dans sa transaction), sauf s'il ne
-  reste aucune cible en brouillon (publication supprimée, `removed`) ; transfert en échec, publication supprimée et
-  raison de la ligne ; signe de vie figé depuis `STALE`, un seul nouveau départ, si le premier départ date de moins
-  de `DOWNLOAD_MAX_MIN` - `STALE` ; sinon, ou au-delà de `DOWNLOAD_MAX_MIN` + `STALE` depuis le premier départ,
-  `download_failed:timeout`. Publication supprimée, ou annulée (personne, Composer, ménage des envois : fichier déjà
-  effacé) pendant l'attente : `removed`, sans y toucher.
-- Lectures dans la session du moteur ; création, fin, suppression et nouveau départ dans une session à part
-  (`AsyncSessionLocal`) : ces écritures commitent ou annulent leur transaction, ce qui expirerait les objets du moteur.
-- L'adresse n'est lue que dans les paramètres rendus de l'étape : ni `again`, ni les sorties ne la portent.
-"""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -194,10 +176,6 @@ async def _failed(ctx: b.RunContext, params: dict, post_id: int, reason: str) ->
 
 
 async def _gone(ctx: b.RunContext, params: dict, post_id: int) -> b.Outcome:
-    """Publication qui n'est plus en réception : programmée par un passage de l'étape interrompu avant son journal,
-    elle est reprise comme une étape rejouée ; supprimée, ou annulée par une personne, le Composer ou le ménage des
-    envois (qui effacent son fichier), `removed` sans y toucher ; encore en réception avec sa ligne de
-    téléchargement, supprimée, `removed` ; en réception sans elle (envoi du Composer), `removed` sans y toucher."""
     post = await ctx.db.get(CmPost, post_id, populate_existing=True)
     if post is None or post.status == POST_CANCELLED:
         return b.Outcome("failed", R.REMOVED, _platform(params), attempts=0)

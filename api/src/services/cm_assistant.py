@@ -1,19 +1,3 @@
-"""Assistant Chapote CM, mode « mes données » : jeton, accord IA, permissions, alias, outils.
-
-Conception : docs/CM_MCP.md. Règle d'or : l'identité et le périmètre viennent du serveur, jamais
-de l'IA. Aucun outil n'accepte d'identifiant d'utilisateur, d'espace ou de compte ; le seul filtre
-« compte » est un alias (« Compte TikTok 1 ») résolu ici, dans le périmètre de l'utilisateur.
-
-Ordre des contrôles, à CHAQUE appel d'outil, sans cache :
-1. jeton assistant valide (signature, portée, audience, bot, domaine, expiration) -> user_id ;
-2. accord IA actif, à la version courante de la politique et du prestataire, et `rev` du jeton ;
-3. périmètre cm (cm_access : rôles, groupes) ;
-4. permissions du compte, réglées par son possesseur (pas de ligne = rien) ;
-5. choix de l'utilisateur (types de données, comptes exclus) et plateformes autorisées.
-
-Jamais lus par les outils : nom, e-mail, téléphone, date de naissance, jetons et identifiants de
-plateforme, pseudo, image, commentaires, liens des publications.
-"""
 from __future__ import annotations
 
 import hashlib
@@ -152,10 +136,6 @@ def consent_active(c: Optional[CmAiConsent], current_provider: Optional[str]) ->
 
 
 async def set_consent(db: AsyncSession, user: User, change: dict, source: str) -> CmAiConsent:
-    """Applique un changement d'accord (champs connus seulement), journalise avant / après, et
-    augmente `rev` (les jetons déjà émis deviennent invalides). Activer enregistre la version de la
-    politique IA et le prestataire affichés, et propose les permissions par défaut sur les comptes
-    dont l'utilisateur est le possesseur (s'ils n'en ont pas encore)."""
     c = await db.get(CmAiConsent, user.id)
     before = consent_view(c)
     if c is None:
@@ -449,10 +429,6 @@ def _day_window(day: str) -> tuple[datetime, datetime]:
 
 async def tool_schedule(db, refs, consent, when: str = "upcoming", days: int = 7, account: Optional[str] = None,
                         group: Optional[str] = None, day: Optional[str] = None) -> dict:
-    """Périodes en JOURS ENTIERS (heure de Paris), comme le planning de l'app :
-    - `day` : un jour précis (hier, aujourd'hui, demain, une date) ;
-    - sinon `days` : à venir = de maintenant à la fin du N-ième jour ; publiées / en échec = du début du
-      jour il y a N-1 jours jusqu'à maintenant (days=1 : aujourd'hui seulement)."""
     if when not in ("upcoming", "published", "failed"):
         raise AssistantDenied("`when` : upcoming, published ou failed.", "invalid")
     days = max(1, min(31, int(days or 7)))
@@ -975,10 +951,6 @@ async def _run_tool(db: AsyncSession, token: str, name: str, args: Optional[dict
 # --------------------------------------------------------------------------
 
 async def erase_for_account(db: AsyncSession, acc) -> int:
-    """Compte déconnecté (YouTube : suppression sous 7 jours exigée par Google ; idem Meta, TikTok) :
-    supprime TOUT DE SUITE les conversations « mes données » des personnes qui voyaient le compte : son
-    propriétaire et chaque personne qui a accepté le partage d'un groupe qui le contient (compte TikTok / YouTube d'une
-    équipe de l'Espace client chapote.fr : ses membres). Ne valide pas : l'appelant commit."""
     from sqlalchemy import delete as sa_delete
     from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
     from src.models.conversation import Conversation

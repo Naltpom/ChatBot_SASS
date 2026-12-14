@@ -1,12 +1,3 @@
-"""Montage proposé par l'IA pour un moment : Claude regarde quelques images du moment (avec les visages repérés par OpenCV et
-la transcription) et rend une mise en page par calques (modèle, zones prises dans la vidéo, placement sur l'image verticale,
-ordre, éléments à suivre et quand les montrer, effets). Ses boîtes sont recalées ensuite : la zone du calque qui
-montre une personne (visage d'au moins reframe.NOSE_MIN_SHARE de la zone, un seul calque par visage) centrée sur son
-nez, un élément suivi par le traqueur (reframe.track_object, calé sur le nez s'il suit cette personne).
-
-Le format rendu est celui de compose.py (champ `composition` d'un clip, `layout` = « compose »), plus l'auto-critique
-de Claude : `score` (0-100 ou None) et `advice` (conseils en français), lus par kpis.montage_score.
-"""
 from __future__ import annotations
 
 import base64
@@ -156,11 +147,6 @@ def _boxes(face_boxes: list[list[float]]) -> list[tuple]:
 
 def _person(src: dict, dst: dict, face_boxes: list[list[float]], ratio: float, head: bool
             ) -> Optional[tuple[tuple[float, float, float, float, float, float], float]]:
-    """Visage de la personne que montre le calque et sa part de la zone prise : ((x, y, w, h, x du nez, y du nez) en
-    parts, médiane des images où on la voit, part). Visage d'au moins reframe.NOSE_MIN_SHARE de la zone prise et nez
-    dans cette zone ; pour un calque de tête seulement, à 0,1 près si aucun nez n'y est (zone de Claude approximative) :
-    un jeu ou un objet à côté d'une facecam ne la montre pas. Parmi ces visages, celui dont le nez est le plus proche
-    du centre de la zone, pour qu'en duo chacun garde sa personne. None sinon."""
     boxes = _boxes(face_boxes)
     zone = _taken(src, dst, ratio)
     area = zone["w"] * zone["h"]
@@ -200,13 +186,6 @@ def _seen_noses(face: tuple, face_list: list, t0: float) -> list[float]:
 
 
 def _frame_on(face: tuple, src: dict, dst: dict, ratio: float, noses: Optional[list[float]] = None) -> dict:
-    """Zone src au rapport de dst, centrée horizontalement sur le nez, visage aux deux cinquièmes de la hauteur avec une
-    marge au-dessus de la tête. Taille de la zone prise (_taken), agrandie à la tête et aux épaules si elle ne tient pas
-    le visage ; tête en incrustation (place dst de moins de 0,6 de large) : 4 hauteurs de visage au plus, pour qu'il
-    reste lisible. Si le bord de la source décentrerait le nez de plus de 5 % de la zone (facecam dans un coin) : zone
-    réduite autour du nez jusqu'à le centrer, 1,8 hauteur de visage au moins. `noses` : x du nez sur les images où la
-    personne d'un calque suivi apparaît ; la réduction se mesure sur le plus éloigné du bord, pour qu'une personne qui
-    quitte le bord ne garde pas une zone réduite."""
     fx, fy, fw, fh, nx, _ = face
     aspect = (dst["w"] * 1080) / max(dst["h"] * 1920, 1) / ratio
     zone = _taken(src, dst, ratio)
@@ -280,12 +259,6 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
 
 
 def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict:
-    """Montage de Claude → composition (format de compose.py) : bornes, suivis à calculer (`track.t`), zone du calque
-    qui montre une personne recalée sur son nez (calque suivi : d'après l'image la plus proche de `track_t`). Un visage
-    n'est recalé que sur un calque : un calque de tête qui le montre, sinon celui où il tient la plus grande part de la
-    zone ; les autres gardent la zone de Claude. Un calque recalé est cadré comme une tête quel que soit son nom
-    (_frame_on). Le suivi d'un calque recalé est calé sur le nez (`track.nose`, lu par fill_tracks). Modèle « plein »
-    et une seule personne dans le moment : le calque recalé prend toute la largeur."""
     dur = clip["end"] - clip["start"]
     face_list = face_list or []
     all_faces = [b for _, boxes in face_list for b in boxes]
@@ -395,10 +368,6 @@ def _overlap(a: dict, b: dict) -> bool:
 
 
 def clear_faces(composition: dict, ratio: float, sub_bottom: float) -> Optional[float]:
-    """Sort les visages des calques recalés (`_faces`, retiré) de la bande des sous-titres et de la légende des applis
-    (sous kpis.CAPTION_Y) en remontant la place dst, même taille, si elle ne recouvre alors aucun autre calque. Sinon,
-    rend un sub_bottom dont la bande ne touche aucun visage (le plus proche de l'actuel), None si rien ne convient ou
-    s'il n'en faut pas."""
     faces = composition.pop("_faces", None) or {}
     spans = []
     layers = composition.get("layers") or []

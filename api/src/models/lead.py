@@ -1,9 +1,3 @@
-"""Leads captures par le widget : formulaire d'un noeud d'arbre type 'lead'
-(source=tree) ou action IA capture_lead (source=ai).
-
-La conversation d'origine est conservee si elle existe encore (SET NULL a sa
-suppression) : le lead survit a la purge des conversations.
-"""
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict

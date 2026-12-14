@@ -41,21 +41,6 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
                       timestamped: bool = True, delivery: Optional[str] = None,
                       ip: Optional[str] = None, max_chars: int = 2000,
                       headers: Optional[dict] = None, max_bytes: Optional[int] = None) -> SignedResponse:
-    """POST JSON signe vers une URL https publique, connexion epinglee sur `ip`
-    (resolue ici si absente), aucune redirection, 10 s au total, lecture de la reponse comprise.
-
-    Horodate : `X-Chapote-Timestamp: <ts>`, `X-Chapote-Delivery: <delivery>` et
-    `X-Chapote-Signature: sha256=HMAC(secret, "<ts>." + corps)`.
-    Corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC(secret, corps)`.
-    Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`. La reponse est lue en flux,
-    decompressee comme par `_read_bounded`, et s'arrete a `max_bytes` octets decodes (1 Mio sans `max_bytes`) :
-    texte et JSON ne portent que sur ce debut, un JSON coupe n'est pas du JSON. Un corps refuse a la lecture (codage
-    non decode, flux compresse illisible) est ignore : le statut est rendu avec un texte vide, `is_json` faux.
-    `Accept-Encoding: gzip, deflate` est impose ; `headers` s'ajoutent tels quels, Host, Content-Type, Content-Length,
-    Transfer-Encoding, Accept-Encoding et les X-Chapote-Timestamp, -Signature et -Delivery qu'ils contiendraient
-    sont ignores, quelle que soit la casse.
-    Leve FetchError (https, IP invalide ou non publique, en-tete hors ASCII imprimable, hote injoignable,
-    delai depasse, UrlRefused `url` pour une URL que httpx ou l'encodage IDNA refuse) ou RedirectRefused."""
     if urlparse(url).scheme != "https":
         raise FetchError("URL invalide (https:// requis)")
     if ip is None:

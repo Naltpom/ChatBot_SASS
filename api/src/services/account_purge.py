@@ -1,31 +1,3 @@
-"""Purge des comptes fermés par « Supprimer mon compte » (services/account_deletion.py), ou par la suppression des
-comptes non confirmés de la liste d'attente de cm (services/cm_waitlist_purge.py, qui les purge aussitôt et laisse
-ici ceux dont la purge a échoué), au ménage horaire (cm_jobs.housekeeping) qui suit la fermeture, retentée chaque
-heure jusqu'à DELETION_DAYS jours au plus.
-
-Ordre, pour un compte (`purge_user`), sous un verrou par compte (chaque worker fait le ménage) :
-1. Révocations chez les plateformes, jetons déchiffrés en mémoire seulement : Apple (`account_deletion.revoke_apple`),
-   TikTok, YouTube (`revoke_remote`), Google Drive : ses liens et ceux qu'elle a reliés dans le tiroir d'un autre,
-   ces derniers marqués déconnectés pour que le tiroir reconnecte son Drive ; ses chaînes Twitch de Clip Maker
-   (`twitch_service.revoke_remote`, lignes supprimées avec le compte). Une révocation TikTok, YouTube, Drive ou
-   Twitch en échec est journalisée et n'arrête rien (comme pour les comptes provisoires) ; Apple, exigé par l'App Store,
-   repousse la purge à l'heure suivante jusqu'à APPLE_FORCE_AFTER, puis la purge se fait quand même et l'adresse
-   RGPD est prévenue.
-2. Comptes réseau de la personne et de ses équipes : tout ce que cm garde sur eux, effacé par
-   `cm_account_data.rgpd_erase_account`, qui valide chaque compte à part ; une purge interrompue reprend aux comptes
-   qui restent. Ceux qu'elle a connectés dans le tiroir d'un autre appartiennent à ce tiroir : ils restent.
-3. Le reste en une transaction (`_delete_rows`), puis la ligne `users` ; les autres tables suivent par clé étrangère
-   (CASCADE ou SET NULL). Les commandes music sont ainsi détachées du compte et gardées : ce sont des pièces
-   comptables. Le magasin des médias (registre, journal, totaux par jour) perd tout lien avec la personne et ses
-   équipes (`cm_media_store.forget_person`) : ses objets, sans publication, sont effacés par le ménage du registre.
-   Après le commit : photo de profil et images des bots (UPLOAD_DIR), photos des groupes (volume média).
-Rien n'est touché dans le Drive de la personne : les fichiers rangés y sont à elle.
-
-Une équipe dont la personne est propriétaire et qui a d'autres membres (rejoints après la fermeture) bloque la purge
-(`PurgeBlocked`) : c'est un échec comme un autre.
-Un échec annule la transaction du compte, les autres comptes continuent. À partir de FAILURE_ALERT_AFTER, un e-mail à
-l'adresse RGPD par compte et par ALERT_EVERY au plus (users.deletion_alerted_at). Cas normal : aucun e-mail.
-"""
 from __future__ import annotations
 
 import contextlib
@@ -181,12 +153,6 @@ async def _erase_network_accounts(db: AsyncSession, user_id: int, org_ids: list[
 
 
 async def _delete_rows(db: AsyncSession, user_id: int, email: str, org_ids: list[int]) -> None:
-    """Lignes effacées avant la ligne `users`, qui sinon la bloqueraient ou resteraient : clés étrangères sans
-    ON DELETE (bots, clés WebAuthn, adhésions, équipes et leurs invitations), journal d'événements (sans clé), copies
-    masquées (clé SET NULL), invitations, partages et transferts en attente à son adresse (aucune clé vers le compte),
-    publications (leurs fichiers supprimés avec elles), exécutions de Chain Maker (sans clé vers le compte, gardées sans
-    leur règle sinon ; leurs étapes suivent par clé étrangère). Magasin des médias anonymisé (identifiants sans clé
-    étrangère, qui resteraient sinon)."""
     await db.execute(delete(CmErasedData).where(_tenant(CmErasedData, user_id, org_ids)))
     await db.execute(delete(CmChainRun).where(_tenant(CmChainRun, user_id, org_ids)))
     await db.execute(delete(CmEvent).where(_tenant(CmEvent, user_id, org_ids)))

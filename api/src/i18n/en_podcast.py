@@ -1,8 +1,3 @@
-"""Messages des podcasts (routers/cm_podcast.py, services/cm_podcast.py, services/cm_podcast_feed.py,
-services/platforms/podcast.py), en anglais.
-
-Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français.
-"""
 EN = {
     # Accès et routes
     "Émission introuvable": "Show not found",

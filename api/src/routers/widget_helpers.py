@@ -1,12 +1,3 @@
-"""Helpers PURS / utilitaires non-endpoint du widget public.
-
-Extraits de routers/widget.py pour l'alleger : sanitisation des entrees
-client (design / journey / triggers, toutes SILENCIEUSES), verifications
-d'origine & de session, gardes anti-abus par bot, helpers A/B & funnel.
-
-Ce module ne doit JAMAIS importer routers/widget.py (cycle) : tout helper qui
-a besoin de `trigger_handoff` ou des messages de live chat reste dans widget.py.
-"""
 import logging
 import re
 from typing import Any, Optional
@@ -64,27 +55,6 @@ def _domain_allowed(host: Optional[str], allowed: list[str]) -> bool:
 
 
 async def _assert_bot_servable(db: AsyncSession, bot: Optional[Bot]) -> Bot:
-    """Garde commune : le bot existe, est actif, et — s'il est d'équipe — son
-    organisation est active. Sinon 404 (anti-enumeration). Source UNIQUE de la
-    garde de servabilité, appelée après résolution du bot (bootstrap via
-    public_key dans _get_active_bot, session via id signé dans _session_active_bot).
-
-    Bot d'équipe : organisation suspendue (impayé, abus...) -> widgets coupés.
-    Bot perso (organization_id null) : pas de suspension d'org applicable.
-
-    DÉCISION plugin WordPress (activation = payante, côté CLIENT) : le bootstrap ET
-    la session servent un bot quel que soit son billing_status PAYANT
-    (active|inactive|past_due). Le verrou « n'activer le widget sur le site QUE si
-    le bot est payé » est 100 % dans le plugin WordPress (il lit billing_status via
-    /api/account et n'injecte la balise que si 'active'). On NE rejette donc PAS ici
-    un bot non payé — rationale : (a) l'apparence reste éditable / en aperçu avant
-    paiement ; (b) on évite de couper un visiteur pendant la fenêtre de latence du
-    webhook Stripe juste après un paiement réussi (pas d'état pending_payment).
-
-    SEULE EXCEPTION — `status='suspended'` (BLOCAGE ADMIN pour abus) : ce bot
-    précis est COUPÉ côté serveur (404). C'est la seule éligibilité-billing qui
-    coupe réellement le widget (décision produit : « bloquer un bot » bloque le
-    bot, pas seulement ses modules)."""
     if bot is None or not bot.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Widget inconnu ou désactivé")
     if bot.organization_id is not None:
@@ -140,10 +110,6 @@ async def _check_ip_flood(request: Request) -> None:
 
 
 def _check_session_origin(request: Request, session: dict) -> None:
-    """Coherence avec la session : le domaine a deja ete valide au handshake
-    (whitelist) et signe dans le JWT. On ne re-parse PAS body.page_url
-    (controle client). En iframe, l'Origin reste celui de l'API : le parent
-    a ete verifie a la creation de session."""
     host = _origin_host(request)
     if not (
         (settings.ENV == "dev" and host in ("localhost", "127.0.0.1"))
@@ -159,23 +125,6 @@ _PREVIEW_DOMAIN = "__preview__"
 
 
 async def _session_active_bot(db: AsyncSession, request: Request, session: dict) -> Bot:
-    """Revalidation post-handshake commune aux endpoints de session (lead,
-    feedback, handoff, poll, message) : recharge le bot via l'id signe dans le
-    JWT et verifie qu'il est toujours servable, PUIS controle l'origine.
-
-    Memes checks actifs que _get_active_bot (la porte d'entree bootstrap/session)
-    mais a partir de l'id de session :
-    - bot existe + actif ;
-    - bot d'equipe (organization_id non null) : organisation toujours active
-      (suspension impayé/abus -> widgets coupés) ;
-    - bot perso (organization_id null) : aucune suspension d'org applicable.
-
-    APERÇU (session preview_token de l'owner) : on charge le bot SANS servabilité
-    ni contrôle d'origine — un bot inactif/non payé est prévisualisable par son
-    owner, et l'Origin est l'iframe de l'API (pas un domaine whitelisté). Cohérent
-    avec bootstrap/session ; chaque endpoint gère ENSUITE le cas aperçu (réponse
-    neutralisée, sans side-effect). Sans ça, lead/handoff/feedback/poll renvoyaient
-    un 403 « Origine incohérente » en aperçu."""
     bot = await db.get(Bot, session["bot_id"])
     if session.get("domain") == _PREVIEW_DOMAIN:
         if bot is None:
@@ -200,14 +149,6 @@ _HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3,8}")
 
 
 def sanitize_design(design: dict) -> dict:
-    """design_json est saisi par les membres de l'org et injecte dans le
-    <style> du widget cote client : on ne renvoie que des valeurs sures
-    (anti injection CSS/URL). Les textes sont bornes par precaution meme si
-    le widget les insere en textContent.
-
-    TOUTE nouvelle cle design doit etre ajoutee ICI (whitelist/borne) : seul
-    le bootstrap sanitise, le PATCH dashboard stocke tel quel (volontaire,
-    l'export/import config.json reste fidele)."""
     out = dict(design)
 
     def _hex(value, default):
@@ -324,12 +265,6 @@ _JOURNEY_MAX_ENTRIES = 10
 
 
 def _sanitize_journey(journey: Any) -> Optional[list[dict]]:
-    """Parcours du visiteur envoye par le widget (contexte IA, pas analytics).
-
-    Donnee 100% controlee par le client -> validation stricte mais SILENCIEUSE :
-    toute entree invalide est ignoree, les paths sont tronques, jamais de 4xx.
-    Format attendu : [{"p": "/tarifs", "t": 1750000000}, ...] (10 max).
-    """
     if not isinstance(journey, list):
         return None
     out: list[dict] = []
@@ -365,10 +300,6 @@ def _sanitize_audience(audience: Any) -> Optional[str]:
 
 
 def _sanitize_triggers(triggers: Any) -> list[dict]:
-    """Triggers proactifs du bootstrap widget : validation stricte mais
-    SILENCIEUSE (jamais de 4xx — une entree invalide est ignoree), re-projection
-    sur les seules cles {type, value, message, once_per_session} (value omise
-    pour exit_intent). Evalues 100% cote client, aucun appel serveur au tir."""
     if not isinstance(triggers, list):
         return []
     out: list[dict] = []
@@ -432,11 +363,6 @@ def _record_tree_event(db: AsyncSession, bot: Bot, conversation: Optional[Conver
 # --- Gardes anti-abus par bot ---
 
 def _tree_has_node_type(bot: Bot, node_type: str) -> bool:
-    """True si l'arbre principal OU la variante A/B contient un noeud du type
-    donne. Les DEUX arbres sont scannes : un noeud teste uniquement dans la
-    variante B est servi aux conversations 'b' (_active_tree) — la garde doit
-    le couvrir, sans discriminer par conversation (anti-abus, pas un controle
-    d'acces fin, et aucune fuite du variant au visiteur)."""
     for tree in (bot.tree_json, bot.tree_variant_json):
         nodes = (tree or {}).get("nodes", {})
         if any(isinstance(n, dict) and n.get("type") == node_type for n in nodes.values()):
@@ -465,10 +391,6 @@ def _bot_has_handoff(bot: Bot) -> bool:
 # --- Session glissante ---
 
 def _maybe_refresh(response: dict, bot: Bot, session: dict) -> dict:
-    """Contrat de session glissante : si le JWT widget expire dans <10 min,
-    la reponse contient `refresh_token` (meme conversation_id + domaine).
-    Le widget remplace alors son token courant — la conversation et son
-    contexte serveur sont conserves au-dela des 30 min initiales."""
     if widget_token_needs_refresh(session):
         response["refresh_token"] = create_widget_token(bot.id, session["sub"], session["domain"])
     return response

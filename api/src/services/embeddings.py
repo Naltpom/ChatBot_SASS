@@ -1,12 +1,3 @@
-"""Embeddings 100 % locaux (fastembed / ONNX CPU) pour la base de connaissances.
-
-Init PARESSEUSE : le modele (download ~100-400 Mo au premier usage, cache
-persistant FASTEMBED_CACHE_PATH) n'est JAMAIS charge au startup — premiere
-demande seulement, dans asyncio.to_thread sous lock. Echec de chargement
-(reseau coupe, modele inconnu de la version fastembed) -> log UNE fois,
-_failed jusqu'au prochain restart du process, les appelants degradent en
-FTS seul (embeddings NULL).
-"""
 import asyncio
 import logging
 from typing import Optional

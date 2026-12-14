@@ -1,9 +1,3 @@
-"""Bots : listes/creation par organisation, operations par bot (acces = membre
-de l'org du bot, ou superadmin). Export/import config JSON versionnable,
-snippets d'integration (script HTML, iframe, GTM).
-
-Les helpers d'acces/permission et la validation metier des champs riches sont
-factorises dans routers/bots_helpers.py (partages avec inbox.py et kb.py)."""
 import logging
 from datetime import timedelta
 from typing import Any
@@ -73,25 +67,11 @@ logger = logging.getLogger("billing")
 
 @router.get("/meta/permissions")
 async def permissions_meta(user: User = Depends(get_current_user)):
-    """Expose les deux sources de verite backend des permissions, en lecture
-    seule (aucun effet sur l'enforcement) :
-    - bot_perms : permissions par bot accordables aux members (models/user.py)
-    - field_perms : permission requise par champ modifiable (bots_helpers.py)
-    Sert au front a verifier la parite avec ses propres tables (anti-divergence).
-    Auth dashboard requise, comme les autres routes du router."""
     return {"bot_perms": BOT_PERMS, "field_perms": FIELD_PERMS}
 
 
 @router.get("/meta/billing-catalog")
 async def billing_catalog_meta(user: User = Depends(get_current_user)):
-    """Source canonique FIGEE de la facturation modulaire (spec §7.2) — sert a
-    la parite `billing-catalog-parity.spec.ts` (calque permissions-parity).
-
-    Ce sont les CLES (modules, axes metres, formats de facture), pas les prix :
-    les montants/labels variables vivent dans `billing_products` et sont exposes
-    par GET /api/billing/catalog. Ici, ordre stable depuis core/constants.py
-    (MODULE_KEYS) -> comparaison toEqual stricte cote e2e. Aucun effet sur
-    l'enforcement (lecture seule, auth dashboard comme /meta/permissions)."""
     return {
         "modules": list(MODULE_KEYS),
         "metered_axes": [MODULE_AI],
@@ -138,18 +118,6 @@ async def list_my_bots(db: AsyncSession = Depends(get_db), user: User = Depends(
 
 
 async def _seed_pending_entitlement(db: AsyncSession, bot_id: int) -> None:
-    """A la creation d'un bot, billing ACTIF : pose un entitlement EN ATTENTE de
-    Checkout (`status='inactive'`, `modules=[]`, aucun quota IA).
-
-    Modèle d'essai AVEC CARTE : il n'y a plus d'essai gratuit créé à la création du
-    bot. L'essai = un abonnement Stripe `trialing` ouvert via le Checkout (carte
-    requise) ; tant que l'owner n'a pas validé le Checkout, le bot est GATÉ (le
-    resolver dégrade tous les modules pour un status='inactive'). On NE pose donc
-    SURTOUT PAS un état débloqué/gratuit ici.
-
-    Billing OFF -> on ne cree RIEN : le resolver renvoie ALL_UNLOCKED (RÈGLE 1,
-    invariant D0 — app 100 % gratuite). Un bot sans entitlement reste gratuit
-    (RÈGLE 2). A commiter par l'appelant (le bot vient d'etre commit)."""
     if not billing_enabled():
         return
     # Seed GATÉ (inactive) via l'unique writer : pose le statut + la ligne de genèse
@@ -179,18 +147,6 @@ class MoveRequest(_BaseModel):
 
 async def _billing_on_move_payer_change(db: AsyncSession, bot_id: int,
                                         old_scope_key: str, new_scope_key: str) -> None:
-    """Hook billing au move perso->equipe quand le PAYEUR change (spec §4.3, D2).
-
-    No-op si billing OFF, ou si le payeur ne change pas (meme owner avant/apres).
-    Sinon, cote ancien payeur : retirer les items de ce bot de ses subscriptions
-    (proration credit cote Stripe, best-effort). Cote nouveau payeur : tant qu'il
-    n'a pas regularise (pas de sub couvrant le bot), poser l'entitlement en GRACE
-    (`status='past_due'`) -> le resolver degrade les modules payants sans casser
-    le socle gratuit. La (re)souscription chez le nouveau payeur passe ensuite par
-    le configurateur / le webhook (volet grouping §4).
-
-    Defensif : toute erreur Stripe est avalee (le move ne doit jamais echouer a
-    cause de la facturation) ; l'etat local reste coherent (grace + items retires)."""
     if not billing_enabled():
         return
     old_owner = await billing_owner_user_id(old_scope_key, db)
@@ -214,11 +170,6 @@ async def _billing_on_move_payer_change(db: AsyncSession, bot_id: int,
 @router.post("/bots/{bot_id}/move", response_model=BotOut)
 async def move_bot_to_org(bot_id: int, body: MoveRequest,
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """Deplace un bot PERSO vers une organisation (equipe). Sens unique :
-    une fois en equipe, le bot suit la hierarchie de l'org (pas de retour
-    perso). Le bot adopte l'org comme proprietaire (owner_user_id efface) ;
-    le deplaceur doit etre membre de la cible (s'il n'en est pas admin il
-    retombe a son role member sur ce bot — comportement voulu)."""
     bot = await db.get(Bot, bot_id)
     if bot is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bot introuvable")
@@ -296,10 +247,6 @@ def _enforce_field_perms(user: User, membership: "Membership | None", bot: Bot, 
 
 
 def _vt(value: Any) -> None:
-    """Validation structurelle d'un arbre -> 422 si invalide. PAS de garde None
-    interne (volontaire) : import_config valide tree_json meme quand null (le
-    moteur leve 422), contrairement a _validate_trees. La garde `is not None`
-    reste donc chez chaque appelant."""
     try:
         validate_tree(value)
     except TreeError as e:
@@ -333,16 +280,6 @@ def _normalize_handoff_url(data: dict) -> None:
 
 
 async def _apply_secrets(bot: Bot, data: dict, ent) -> None:
-    """Secrets en clair a l'entree : chiffres au stockage, jamais renvoyes en
-    clair. Retires (pop) de data pour ne pas finir dans la boucle setattr.
-
-    Garde BYOK (spec §3.5, corrige D5) : passer un bot en `api_key_mode='byok'`
-    exige l'entitlement variante `mod_ai_byok` (module IA). MAIS un bot gratuit
-    ne doit jamais etre bloque : si le billing est OFF (billing_enabled()==False)
-    OU si le bot n'a pas d'entitlement (legacy/dev), le resolver renvoie
-    ALL_UNLOCKED (status active, IA presente) ⇒ `has_module(ent, MODULE_AI)`
-    True ⇒ aucun blocage. La garde ne mord donc que sur un bot reellement gere
-    par le billing qui n'a pas souscrit l'IA."""
     if data.get("api_key_mode") == "byok":
         # gate -> 402 si module IA absent (et BILLING_ENFORCE actif). En mode
         # observe ou billing OFF, no-op (comportement actuel preserve).
@@ -528,10 +465,6 @@ async def generate_tree_endpoint(bot_id: int, body: TreeGenerateRequest,
 @router.post("/bots/{bot_id}/insights/generate", response_model=InsightsReportOut)
 async def generate_insights_endpoint(bot_id: int, db: AsyncSession = Depends(get_db),
                                      user: User = Depends(get_current_user)):
-    """Analyse IA « questions sans réponse » : clusterise les messages visiteurs
-    adressés à l'IA sur les 30 derniers jours et suggère des bulles d'arbre.
-    3 analyses/jour/organisation. Le rapport est persisté (insights_reports)
-    et renvoyé."""
     from src.services.insights_service import InsightsError, generate_insights
 
     bot, membership = await _get_accessible_bot(db, bot_id, user)
