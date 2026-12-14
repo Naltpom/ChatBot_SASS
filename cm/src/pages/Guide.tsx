@@ -1,12 +1,13 @@
 // Guide ou page « alternative » (/guides/<slug>, /alternatives/<slug> et leurs versions sous /en), lisible sans compte.
-// Registre et règles : guides/guides.ts ; texte en Markdown lu au build (guides/guide-texts.ts).
-import { useEffect, type ReactNode } from 'react'
+// Registre et règles : guides/guides.ts ; texte en Markdown chargé à la demande (guides/guide-texts.ts).
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
+import { LoadError } from '../components/LoadError'
 import { GUIDE_SECTIONS, pageBySlug, relatedPages, sectionPath, type GuideKind, type GuidePage } from '../guides/guides'
-import { PAGES, pageHeadline, pageText } from '../guides/guide-texts'
+import { loadPageText, PAGES, pageHeadline, pageText } from '../guides/guide-texts'
 import { headingId } from '../legal/platform-legal'
 import { locale, t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
@@ -32,20 +33,43 @@ function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   return <a href={href} target="_blank" rel="noreferrer">{children}</a>
 }
 
-function Article({ page }: { page: GuidePage }) {
+/** Page dont le texte est chargé : `page` dès que son texte est là ; d'ici là, celle affichée avant (passage d'un guide
+ *  à l'autre sans page à moitié vide). `failed` : texte de `page` injoignable. */
+function useShownPage(page: GuidePage | null): { shown: GuidePage | null; failed: boolean; retry: () => Promise<void> } {
+  const [ready, setReady] = useState<GuidePage | null>(() => (page && pageText(page) != null ? page : null))
+  const [failed, setFailed] = useState<GuidePage | null>(null)
+  const load = useCallback((p: GuidePage, live: () => boolean = () => true) => loadPageText(p).then(
+    () => { if (live()) { setReady(p); setFailed(null) } },
+    () => { if (live()) setFailed(p) },
+  ), [])
+  useEffect(() => {
+    if (!page || page === ready) return
+    let live = true
+    void load(page, () => live)
+    return () => { live = false }
+  }, [page, ready, load])
+  const current = page && pageText(page) != null ? page : ready
+  return { shown: current, failed: !!page && failed === page, retry: () => (page ? load(page) : Promise.resolve()) }
+}
+
+function Heading({ page, children }: { page: GuidePage; children: ReactNode }) {
+  return <>
+    <h1>{children}</h1>
+    <p className="gd-date"><time dateTime={page.updated}>{t('Mis à jour le {date}', { date: dateOf(page.updated) })}</time></p>
+  </>
+}
+
+function Article({ page, text }: { page: GuidePage; text: string }) {
   const related = relatedPages(PAGES, page)
   return (
     <>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-        h1: ({ children }) => <>
-          <h1>{children}</h1>
-          <p className="gd-date"><time dateTime={page.updated}>{t('Mis à jour le {date}', { date: dateOf(page.updated) })}</time></p>
-        </>,
+        h1: ({ children }) => <Heading page={page}>{children}</Heading>,
         h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
         h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
         a: MdLink,
         table: ({ children }) => <div className="gd-table"><table>{children}</table></div>,
-      }}>{pageText(page)}</ReactMarkdown>
+      }}>{text}</ReactMarkdown>
       {related.length > 0 && (
         <section className="gd-related" aria-labelledby="gd-related-titre">
           <h2 id="gd-related-titre">{t('À lire aussi')}</h2>
@@ -61,23 +85,31 @@ function Article({ page }: { page: GuidePage }) {
 export default function Guide({ kind, lang }: { kind: GuideKind; lang: Lang }) {
   const { slug } = useParams()
   const { hash } = useLocation()
-  const page = pageBySlug(PAGES, kind, lang, slug)
+  const asked = pageBySlug(PAGES, kind, lang, slug)
+  const { shown, failed, retry } = useShownPage(asked)
+  const page = asked && shown
   const section = GUIDE_SECTIONS[kind][lang]
-  const title = page ? page.title : `${t('Page introuvable')} · Chapote CM`
-  useEffect(() => { showPage(title, hash) }, [title, hash])
+  const title = asked ? asked.title : `${t('Page introuvable')} · Chapote CM`
+  useEffect(() => { showPage(title, hash) }, [title, hash, page])
 
   const otherLang: Lang = lang === 'fr' ? 'en' : 'fr'
+  const framed = page ?? asked
   return (
     <GuideFrame
-      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label, to: sectionPath(kind, lang) }, { label: page ? pageHeadline(page) : t('Page introuvable') }]}
-      other={page?.other ? { path: page.other, lang: otherLang } : null}
+      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label, to: sectionPath(kind, lang) }, { label: framed ? pageHeadline(framed) : t('Page introuvable') }]}
+      other={framed?.other ? { path: framed.other, lang: otherLang } : null}
     >
-      {page ? <Article page={page} /> : (
+      {!asked ? (
         <>
           <h1>{t('Page introuvable')}</h1>
           <p><Link to={sectionPath(kind, lang)}>{section.label}</Link> · <Link to={localPath('/')}>{t('Retour à l’accueil')}</Link></p>
         </>
-      )}
+      ) : failed ? (
+        <>
+          <Heading page={asked}>{pageHeadline(asked)}</Heading>
+          <LoadError onRetry={retry} />
+        </>
+      ) : page ? <Article page={page} text={pageText(page) ?? ''} /> : <Heading page={asked}>{pageHeadline(asked)}</Heading>}
     </GuideFrame>
   )
 }

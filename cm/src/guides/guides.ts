@@ -238,6 +238,12 @@ export function pageBySlug(pages: readonly GuidePage[], kind: GuideKind, lang: L
   return pages.find(p => p.guide.kind === kind && p.lang === lang && p.slug === slug) ?? null
 }
 
+/** Page servie à l'adresse `pathname` (barre finale ignorée), ou null. */
+export function pathPage(pages: readonly GuidePage[], pathname: string): GuidePage | null {
+  const path = pathname.replace(/\/+$/, '')
+  return pages.find(p => p.path === path) ?? null
+}
+
 /** Pages « À lire aussi » d'une page : les liées servies dans la même langue. */
 export function relatedPages(pages: readonly GuidePage[], page: GuidePage): GuidePage[] {
   return page.guide.related.flatMap(slug => pages.find(p => p.lang === page.lang && p.guide.slug === slug) ?? [])
