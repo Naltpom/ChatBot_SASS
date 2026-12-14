@@ -1,21 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { avatarBadge, backLabel, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
 import { clipMakerPath } from '../apps/clip/manifest.ts'
 import { podcastShowPath } from '../apps/content/manifest.ts'
 import { legacyTarget, SECTIONS } from '../pages/settings/sections.ts'
-
-/** Clés du dictionnaire anglais, lues comme scripts/i18n-check.mjs. */
-function englishKeys(): Set<string> {
-  const dir = fileURLToPath(new URL('../lib/i18n/en/', import.meta.url))
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-  return keys
-}
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
   assert.equal(pageTitle('/planning'), 'Planning')

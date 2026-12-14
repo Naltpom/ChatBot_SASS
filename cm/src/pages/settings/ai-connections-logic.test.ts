@@ -1,12 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { MCP_ACCESS_TEXTS, type AiConnections } from '../../core/socle/mcp-access.ts'
 import { AI_SETTINGS_TAB_LABEL } from '../../core/apps/espace/settings/ai-settings.ts'
 import {
   connectorTexts, inSummary, journalError, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, withoutConnection,
 } from './ai-connections-logic.ts'
+import { englishKeys } from '../../lib/i18n/english-keys.mjs'
 
 const conn = (id: number, apps: AiConnections['connections'][number]['apps'] = { content: 'read' }) =>
   ({ id, client_name: 'Claude', redirect_host: 'claude.ai', apps, created_at: null, last_used_at: null, expires_at: null })
@@ -57,10 +56,7 @@ test('révocation d’une ou de toutes les connexions', () => {
 })
 
 // Même lecture des clés que scripts/i18n-check.mjs.
-const dir = new URL('../../lib/i18n/en/', import.meta.url).pathname
-const keyRe = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(keyRe)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+const keys = englishKeys()
 
 test('textes communs du MCP, nom de la rubrique et de ses onglets traduits', () => {
   assert.deepEqual([...MCP_ACCESS_TEXTS, 'IA & MCP', ...Object.values(AI_SETTINGS_TAB_LABEL)].filter(s => !keys.has(s)), [])

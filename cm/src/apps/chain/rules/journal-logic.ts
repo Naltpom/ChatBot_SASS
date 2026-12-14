@@ -1,10 +1,10 @@
 // Page d'une automatisation (/chain/:id) : ligne de chaque exécution, détail de ses étapes et versions enregistrées.
-// Libellés des statuts et des raisons : ../../core/chain.ts, communs avec l'app.
+// Libellés des statuts et des raisons : ../../../core/apps/chain/rules/chain.ts, communs avec l'app.
 import {
   reasonText, ruleSummary, runStatusLabel,
   type CardTone, type Catalog, type Rule, type RuleVersion, type Run, type RunStatus, type Step,
-} from '../../core/apps/chain/rules/chain.ts'
-import type { Translate } from '../../core/socle/planning-actions.ts'
+} from '../../../core/apps/chain/rules/chain.ts'
+import type { Translate } from '../../../core/socle/planning-actions.ts'
 
 /** Date et heure lisibles, fournies par la page (format du navigateur). */
 export type FormatDate = (iso: string) => string

@@ -12,10 +12,10 @@ migration crée un dossier cible.
 
 | sujet | emplacement actuel |
 |---|---|
-| écrans et composants | `cm/src/pages/`, `cm/src/components/`, `mobile/src/app/`, `mobile/src/features/` ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
+| écrans et composants | `cm/src/apps/<app>/<feature>/` pour les apps rangées (chain), sinon `cm/src/pages/`, `cm/src/components/` ; `mobile/src/app/`, `mobile/src/features/` ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
 | socle technique du site | `cm/src/lib/` (http, session, hooks, format, analytics…) |
-| appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
-| textes anglais | `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
+| appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/apps/<app>/api.ts` (apps rangées), `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
+| textes anglais | `i18n.en.ts` d'une feature de `cm/src/apps/`, `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
 | logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
 | API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` ; registre des apps : `api/src/cm/apps/` ; fonctionnalités : `api/src/cm/core/features.py` |
 | tests API | `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` |

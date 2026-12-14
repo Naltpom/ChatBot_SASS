@@ -1,18 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { CHAIN_TEXTS, type Brick, type Catalog, type Definition, type Rule, type Template } from '../../core/apps/chain/rules/chain.ts'
-import { CHAIN_FORM_TEXTS } from '../../core/apps/chain/rules/chain-form.ts'
+import { CHAIN_TEXTS, type Brick, type Catalog, type Definition, type Rule, type Template } from '../../../core/apps/chain/rules/chain.ts'
+import { CHAIN_FORM_TEXTS } from '../../../core/apps/chain/rules/chain-form.ts'
 import { offeredTemplates, replaceRule, templateHref } from './rules-logic.ts'
+import { englishKeys } from '../../../lib/i18n/english-keys.mjs'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
-const dictDir = new URL('../../lib/i18n/en/', import.meta.url).pathname
-const keys = new Set<string>()
-for (const f of readdirSync(dictDir)) {
-  const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-}
+const keys = englishKeys()
 
 const brick = (key: string, kind: Brick['kind'], summary: string, properties: Brick['params']['properties'] = {}): Brick =>
   ({ key, kind, version: 1, provider: key.split('.')[0], label: key, summary, params: { type: 'object', properties }, outputs: {} })

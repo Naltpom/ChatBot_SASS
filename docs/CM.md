@@ -856,7 +856,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   avec une session connue de ce navigateur : le même message en plein écran, jamais la connexion ; visiteur sur une
   page publique : la page.
 - **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/apps/chain/rules/chain.ts`) :
-  sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
+  sur le site, `/chain` liste les automatisations (`cm/src/apps/chain/rules/`) : bloquées, arrêtées, actives puis
   inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première
   condition et première étape, les autres en « +N »), l'état (Active, Inactive, Bloquée, Arrêtée) et sa raison, le
   nombre de déclenchements ignorés parce qu'une brique est coupée, le dernier essai sur 7 jours et sa version,

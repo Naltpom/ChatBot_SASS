@@ -2,7 +2,7 @@
 // personne qui regarde.
 import { blocksOf, type Catalog, type MissingReason, type Template } from '../../core/apps/chain/rules/chain.ts'
 import type { Translate } from '../../core/socle/planning-actions.ts'
-import { templateHref } from './rules-logic.ts'
+import { templateHref } from '../../apps/chain/rules/rules-logic.ts'
 
 /** Métiers de l'API (`JOBS` de services/cm_bricks.py), dans l'ordre d'affichage. */
 export const JOBS: readonly { key: string; label: string }[] = [

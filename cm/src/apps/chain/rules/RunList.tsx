@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { Catalog, Run } from '../../core/apps/chain/rules/chain.ts'
-import { Empty } from '../../ui/ui'
-import { fmtDayTime } from '../../lib/format'
-import { t } from '../../lib/i18n'
+import type { Catalog, Run } from '../../../core/apps/chain/rules/chain.ts'
+import { Empty } from '../../../ui/ui'
+import { fmtDayTime } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
 import { runView, TONE_COLOR } from './journal-logic'
 import RunDetail from './RunDetail'
 

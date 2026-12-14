@@ -1,17 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import type { Brick, Catalog, Definition, Template } from '../../core/apps/chain/rules/chain.ts'
 import { CATALOG_TEXTS, JOBS, templateView, templatesByJob } from './catalog-logic.ts'
+import { englishKeys } from '../../lib/i18n/english-keys.mjs'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
-const dictDir = new URL('../../lib/i18n/en/', import.meta.url).pathname
-const keys = new Set<string>()
-for (const f of readdirSync(dictDir)) {
-  const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-}
+const keys = englishKeys()
 const pageSource = readFileSync(new URL('./TemplatesCatalogPage.tsx', import.meta.url), 'utf8')
 
 const brick = (key: string, label: string): Brick =>

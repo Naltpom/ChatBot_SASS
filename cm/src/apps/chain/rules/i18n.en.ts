@@ -1,6 +1,6 @@
-// Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker (pages/chain/), textes de
-// shared/cm-core/apps/chain/rules/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS) et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux
-// déjà traduits ailleurs ne sont pas répétés ici.
+// Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker (liste, fiche et éditeur des
+// automatisations), textes de shared/cm-core/apps/chain/rules/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS)
+// et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'raison inconnue ({code})': 'unknown reason ({code})',
   'ignorée : {reason}': 'skipped: {reason}',
@@ -225,5 +225,48 @@ const EN: Record<string, string> = {
   'Podcasteur': 'Podcaster',
   'Social media manager': 'Social media manager',
   'Clipper': 'Clipper',
+  'Modifier l’automatisation': 'Edit automation',
+  'Modèle : {title}': 'Template: {title}',
+  'Modèle introuvable : vous partez d’une page blanche.': 'Template not found: you’re starting from a blank page.',
+  'Ce modèle utilise des briques qui vous manquent : {keys}.': 'This template uses blocks you don’t have: {keys}.',
+  'Nom de l’automatisation': 'Automation name',
+  'Ce qui lance l’automatisation.': 'What starts the automation.',
+  'Choisir un déclencheur…': 'Choose a trigger…',
+  'Et si': 'And if',
+  'Facultatif : toutes ces conditions doivent être remplies.': 'Optional: all these conditions must be met.',
+  'Alors faire': 'Then do',
+  'Les actions, dans l’ordre.': 'The actions, in order.',
+  'Automatisation enregistrée.': 'Automation saved.',
+  'Voir l’automatisation': 'View automation',
+  'Corrigez les champs signalés.': 'Fix the highlighted fields.',
+  'Unité': 'Unit',
+  'Retirer la variable': 'Remove variable',
+  'Une valeur par ligne': 'One value per line',
+  '{label} (obligatoire)': '{label} (required)',
+  'À compléter': 'To fill in',
+  'Brique indisponible ou coupée : retirez ce bloc.': 'Block unavailable or turned off: remove it.',
+  'Aucune brique disponible.': 'No blocks available.',
+  'Inverser': 'Negate',
+  'inversée': 'negated',
+  'Ne plus inverser': 'Stop negating',
+  'Toutes ces conditions': 'All of these conditions',
+  'L’une de ces conditions': 'Any of these conditions',
+  'Retirer le groupe': 'Remove group',
+  'Ajouter une condition…': 'Add a condition…',
+  'Ajouter un groupe « l’une de »': 'Add an “any of” group',
+  'Ajouter une action…': 'Add an action…',
+  'Si oui': 'If yes',
+  'Sinon': 'Otherwise',
+  'Pour chaque élément': 'For each item',
+  'Insérer une variable dans « {field} »': 'Insert a variable into “{field}”',
+  'Variable…': 'Variable…',
+  'Essai sur 7 jours': '7-day trial',
+  'Rejoue les 7 derniers jours sans rien publier ni prévenir personne.':
+    'Replays the last 7 days without publishing anything or notifying anyone.',
+  'Enregistrez l’automatisation pour la tester.': 'Save the automation to test it.',
+  'L’essai porte sur la version enregistrée : enregistrez d’abord vos changements.':
+    'The trial runs on the saved version: save your changes first.',
+  'Essai en cours…': 'Trial running…',
+  'Tester sur 7 jours': 'Test on 7 days',
 }
 export default EN

@@ -1,20 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Brick, Catalog, Definition, Rule, Run, Step } from '../../core/apps/chain/rules/chain.ts'
-import type { Translate } from '../../core/socle/planning-actions.ts'
+import type { Brick, Catalog, Definition, Rule, Run, Step } from '../../../core/apps/chain/rules/chain.ts'
+import type { Translate } from '../../../core/socle/planning-actions.ts'
 import {
   appendRuns, dataText, JOURNAL_LOGIC_TEXTS, nextBefore, ruleEditHref, ruleIdOf, runView, sortSteps, statusText,
   stepView, stepViews, versionViews,
 } from './journal-logic.ts'
+import { englishKeys } from '../../../lib/i18n/english-keys.mjs'
 
-const dictDir = new URL('../../lib/i18n/en/', import.meta.url).pathname
-const keys = new Set<string>()
-for (const f of readdirSync(dictDir)) {
-  const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-}
+const keys = englishKeys()
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const fmt = (iso: string) => `<${iso}>`
 

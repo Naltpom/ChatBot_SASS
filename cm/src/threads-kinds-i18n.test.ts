@@ -2,15 +2,11 @@
 // par variable (`npm run i18n:check` ne les voit pas), et textes de la saisie et de la fiche.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS } from './core/apps/content/composer/threads-kinds.ts'
+import { englishKeys } from './lib/i18n/english-keys.mjs'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
-const dir = new URL('./lib/i18n/en/', import.meta.url).pathname
-const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+const keys = englishKeys()
 
 const SAISIE = [
   'Question du sondage', 'Choix {n}', 'Ajouter un choix', 'Retirer le choix {n}', 'Pas plus de {max} choix.', 'Texte affiché',
