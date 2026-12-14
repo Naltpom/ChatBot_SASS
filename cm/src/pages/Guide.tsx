@@ -1,12 +1,12 @@
 // Guide ou page « alternative » (/guides/<slug>, /alternatives/<slug> et leurs versions sous /en), lisible sans compte.
-// Registre et règles : guides/guides.ts ; texte en Markdown lu au build (guides/guide-texts.ts).
-import { useEffect, type ReactNode } from 'react'
+// Registre et règles : guides/guides.ts ; texte en Markdown chargé à la demande (guides/guide-texts.ts).
+import { useEffect, useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
 import { GUIDE_SECTIONS, pageBySlug, relatedPages, sectionPath, type GuideKind, type GuidePage } from '../guides/guides'
-import { PAGES, pageHeadline, pageText } from '../guides/guide-texts'
+import { loadPageText, PAGES, pageHeadline, pageText } from '../guides/guide-texts'
 import { headingId } from '../legal/platform-legal'
 import { locale, t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
@@ -32,20 +32,37 @@ function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
   return <a href={href} target="_blank" rel="noreferrer">{children}</a>
 }
 
+/** Texte de la page (null tant qu'il n'est pas chargé) ; la page se redessine quand il arrive. */
+function useGuideText(page: GuidePage): string | null {
+  const text = pageText(page)
+  const [, setLoaded] = useState(0)
+  useEffect(() => {
+    if (text == null) loadPageText(page).then(() => setLoaded(n => n + 1), () => {})
+  }, [page, text])
+  return text
+}
+
+function Heading({ page, children }: { page: GuidePage; children: ReactNode }) {
+  return <>
+    <h1>{children}</h1>
+    <p className="gd-date"><time dateTime={page.updated}>{t('Mis à jour le {date}', { date: dateOf(page.updated) })}</time></p>
+  </>
+}
+
 function Article({ page }: { page: GuidePage }) {
   const related = relatedPages(PAGES, page)
+  const text = useGuideText(page)
+  // Texte pas encore là (passage d'un guide à l'autre) ou injoignable : le titre, connu sans lui.
+  if (text == null) return <Heading page={page}>{pageHeadline(page)}</Heading>
   return (
     <>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-        h1: ({ children }) => <>
-          <h1>{children}</h1>
-          <p className="gd-date"><time dateTime={page.updated}>{t('Mis à jour le {date}', { date: dateOf(page.updated) })}</time></p>
-        </>,
+        h1: ({ children }) => <Heading page={page}>{children}</Heading>,
         h2: ({ children }) => <h2 id={headingId(textOf(children))}>{children}</h2>,
         h3: ({ children }) => <h3 id={headingId(textOf(children))}>{children}</h3>,
         a: MdLink,
         table: ({ children }) => <div className="gd-table"><table>{children}</table></div>,
-      }}>{pageText(page)}</ReactMarkdown>
+      }}>{text}</ReactMarkdown>
       {related.length > 0 && (
         <section className="gd-related" aria-labelledby="gd-related-titre">
           <h2 id="gd-related-titre">{t('À lire aussi')}</h2>

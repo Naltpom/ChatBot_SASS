@@ -47,11 +47,11 @@ const jsonLdScript = ld => `<script type="application/ld+json">${JSON.stringify(
 const shownText = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
 const escShown = text => esc(text).replace(/'/g, '&#x27;')
 
-/** CSS et morceaux JS d'une page chargée à la demande (et de ses imports statiques), hors point d'entrée et ses
+/** CSS et morceaux JS des modules d'une page chargée à la demande (et de leurs imports statiques), hors point d'entrée et ses
  *  imports, que index.html charge déjà : tout part en même temps que le point d'entrée, pas après lui. */
 const entry = Object.values(manifest).find(c => c.isEntry)
 const fromEntry = new Set(entry?.imports ?? [])
-function assetsOf(src) {
+function assetsOf(...srcs) {
   const css = new Set(), js = [], seen = new Set()
   const walk = key => {
     const c = manifest[key]
@@ -61,8 +61,10 @@ function assetsOf(src) {
     js.push(c.file)
     for (const k of c.imports || []) walk(k)
   }
-  walk(src)
-  if (!manifest[src]?.file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
+  for (const src of srcs) {
+    if (!manifest[src]?.file) throw new Error(`prerender : ${src} absent du manifeste de Vite`)
+    walk(src)
+  }
   return { css: [...css], js }
 }
 
@@ -86,7 +88,7 @@ for (const [route, page] of Object.entries(PAGES)) {
   if (cookieIds > 1) throw new Error(`prerender : /privacy porte ${cookieIds} id="cookies"`)
   const url = SITE + (route === '/' ? '/' : route)
   const { lang, alternates } = m
-  const { css, js } = assetsOf(page.src)
+  const { css, js } = assetsOf(page.src, ...(page.also ?? []))
   const head = [
     `<link rel="canonical" href="${url}" />`,
     ...alternates.map(a => `<link rel="alternate" hreflang="${a.hreflang}" href="${SITE}${a.path}" />`),

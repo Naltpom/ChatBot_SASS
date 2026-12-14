@@ -87,7 +87,11 @@ const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
-const Guide = lazyPage(() => import('./pages/Guide'))
+// Guide ouvert directement : son texte arrive avec la page, pas après elle.
+const Guide = lazyPage(async () => {
+  const [page] = await Promise.all([import('./pages/Guide'), import('./guides/guide-texts').then(g => g.loadTextAt(window.location.pathname)).catch(() => {})])
+  return page
+})
 const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).

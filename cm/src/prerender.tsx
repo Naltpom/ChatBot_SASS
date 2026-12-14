@@ -24,8 +24,8 @@ import PlatformLegal from './pages/PlatformLegal'
 import { legalEnPath, legalPath, PLATFORM_LEGAL, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
 import Guide from './pages/Guide'
 import GuidesIndex from './pages/GuidesIndex'
-import { GUIDE_SECTIONS, guideFaq, guideJsonLd, guideRoute, sectionJsonLd, servedIndexes } from './guides/guides'
-import { PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
+import { GUIDE_SECTIONS, guideFaq, guideFile, guideJsonLd, guideRoute, sectionJsonLd, servedIndexes } from './guides/guides'
+import { loadAllPageTexts, PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
 import { loadEn, t, withLang, type Lang } from './i18n'
@@ -33,13 +33,14 @@ import { loadAllLegalTexts } from './legal/texts'
 import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
 import { homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head'
 
-await Promise.all([loadEn(), loadAllLegalTexts()])
+await Promise.all([loadEn(), loadAllLegalTexts(), loadAllPageTexts()])
 
 const GUIDE_INDEXES = servedIndexes(GUIDE_PAGES)
 const ENTRIES = publicEntries(GUIDE_PAGES)
 
-/** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
-export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
+/** Route → page et modules sources (pour retrouver ses CSS et morceaux JS dans le manifeste de Vite) : celui de la
+ *  page, et `also`, ceux qu'elle charge à la demande dès son affichage. */
+export const PAGES: Record<string, { el: () => ReactElement; src: string; also?: string[] }> = {
   '/': { el: () => <Accueil />, src: 'src/pages/Accueil.tsx' },
   '/privacy': { el: () => <Legal doc="privacy" />, src: 'src/pages/Legal.tsx' },
   '/terms': { el: () => <Legal doc="terms" />, src: 'src/pages/Legal.tsx' },
@@ -70,6 +71,7 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   ...Object.fromEntries(GUIDE_PAGES.map(p => [p.path, {
     el: () => <Routes><Route path={guideRoute(p.guide.kind, p.lang)} element={<Guide kind={p.guide.kind} lang={p.lang} />} /></Routes>,
     src: 'src/pages/Guide.tsx',
+    also: [`src/guides/articles/${guideFile(p.guide, p.lang)}?raw`],
   }])),
 }
 // Versions anglaises des autres pages : même composant, rendu dans la langue de l'adresse.
@@ -101,7 +103,7 @@ function headOf(path: string, lang: Lang): Head | null {
   if (legal) return { title: `${t(legal.title)} · Chapote CM`, description: t(legal.description) }
   const guide = GUIDE_PAGES.find(p => p.path === path)
   if (guide) {
-    const md = pageText(guide)
+    const md = pageText(guide) ?? ''
     return {
       title: guide.title, description: guide.description, ogType: 'article',
       jsonLd: guideJsonLd(SITE, guide, md, { home: t('Accueil'), section: GUIDE_SECTIONS[guide.guide.kind][guide.lang].label }),
