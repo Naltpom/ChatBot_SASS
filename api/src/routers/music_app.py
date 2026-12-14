@@ -1,0 +1,386 @@
+"""API de l'app Ghost Hands (Android) : connexion par le navigateur (PKCE) et jeton d'appareil, catalogue des
+partitions jouables, notes, droit Pro (abonnement Google Play, ou abonnement de music.chapote.fr déjà actif)."""
+import base64
+import hashlib
+import hmac
+import html
+import json
+import logging
+import re
+import secrets
+import uuid
+from datetime import timedelta
+from typing import Optional
+from urllib.parse import urlencode
+
+import jwt
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.database import get_db
+from src.core.security import _encode, bearer_scheme, get_current_user, get_optional_user, require_verified_session
+from src.core.time import utcnow
+from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicSheet, MusicSubscription
+from src.models.user import User
+from src.services import google_play
+from src.services import music_service as ms
+from src.services.music_app_connect import CONNECT_JS, GSI, page
+from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services.user_apps import client_ip
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/music/app", tags=["music-app"])
+
+SCOPE = "music_app"
+CODE_SCOPE = "music_app_code"
+CODE_TTL = timedelta(minutes=3)
+ACCESS_TTL = timedelta(hours=1)
+IDLE_LIMIT = timedelta(days=60)
+_TAIL = r"://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$"
+REDIRECT_RE = re.compile(r"^ghosthands" + _TAIL)
+DEV_REDIRECT_RE = re.compile(r"^(exp|exps)" + _TAIL)
+CHALLENGE_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+
+code_store = SingleUseTokens("rl:ghcode:", int(CODE_TTL.total_seconds()))
+connect_limiter = RateLimiter("rl:ghconnect:", 30, 3600)
+token_limiter = RateLimiter("rl:ghtoken:", 60, 3600)
+billing_limiter = RateLimiter("rl:ghbilling:", 30, 3600)
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _s256(verifier: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+
+
+def _access_token(user_id: int, device_id: int) -> str:
+    return _encode({"sub": str(user_id), "scope": SCOPE, "did": device_id}, ACCESS_TTL)
+
+
+def _user_out(user: User) -> dict:
+    return {"id": user.id, "email": user.email, "name": user.name}
+
+
+async def _device_by_token(db: AsyncSession, token: str) -> MusicAppDevice:
+    gone = HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    if not token or len(token) > 200:
+        raise gone
+    dev = (await db.execute(select(MusicAppDevice).where(MusicAppDevice.token_hash == _hash(token)))).scalar_one_or_none()
+    if dev is None or dev.revoked_at is not None:
+        raise gone
+    if dev.last_used_at is not None and utcnow() - dev.last_used_at > IDLE_LIMIT:
+        dev.revoked_at = utcnow()
+        await db.commit()
+        raise gone
+    return dev
+
+
+async def app_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+                   db: AsyncSession = Depends(get_db)) -> Optional[User]:
+    """Compte de l'app (jeton d'accès `music_app`), ou None sans jeton. Un jeton invalide ou d'un appareil
+    déconnecté : 401, pour que l'app se reconnecte."""
+    if credentials is None:
+        return None
+    try:
+        claims = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
+    if claims.get("scope") != SCOPE:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
+    dev = await db.get(MusicAppDevice, int(claims.get("did") or 0))
+    user = await db.get(User, int(claims["sub"]))
+    if dev is None or dev.revoked_at is not None or user is None or not user.is_active or dev.user_id != user.id:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    return user
+
+
+async def require_app_user(user: Optional[User] = Depends(app_user)) -> User:
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
+    return user
+
+
+async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
+    """Droit Pro : abonnement Google Play en cours, sinon abonnement music.chapote.fr en cours (lu, jamais modifié)."""
+    if user is None:
+        return {"pro": False, "source": None, "expires_at": None}
+    rows = (await db.execute(select(MusicAppPurchase).where(MusicAppPurchase.user_id == user.id)
+                             .order_by(MusicAppPurchase.expires_at.desc().nullslast()))).scalars().all()
+    for p in rows:
+        if google_play.entitled(p.state, p.expires_at):
+            return {"pro": True, "source": "google", "expires_at": p.expires_at.isoformat() + "Z",
+                    "product_id": p.product_id, "renewing": p.state != "SUBSCRIPTION_STATE_CANCELED"}
+    now = utcnow()
+    subs = (await db.execute(select(MusicSubscription).where(
+        MusicSubscription.user_id == user.id, MusicSubscription.status.in_(SUB_ACTIVE_STATES)))).scalars().all()
+    for sub in subs:
+        end = sub.current_period_end
+        if (end is None and settings.MOCK_BILLING) or (end is not None and end > now):
+            return {"pro": True, "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
+    return {"pro": False, "source": None, "expires_at": None}
+
+
+# --------------------------------------------------------------------------
+# Connexion
+# --------------------------------------------------------------------------
+
+def _check_connect(redirect_uri: str, challenge: str, state: str) -> None:
+    redirect_ok = REDIRECT_RE.fullmatch(redirect_uri or "") or (
+        not settings.is_production and DEV_REDIRECT_RE.fullmatch(redirect_uri or ""))
+    if not redirect_ok or not CHALLENGE_RE.fullmatch(challenge or "") or len(state or "") > 200:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid sign-in link: start again from the app.")
+
+
+@router.get("/connect.js")
+async def connect_js():
+    return Response(CONNECT_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/connect")
+async def connect_page(request: Request, redirect_uri: str = "", challenge: str = "", state: str = "",
+                       db: AsyncSession = Depends(get_db)):
+    _check_connect(redirect_uri, challenge, state)
+    user = await get_optional_user(request, db)
+    here = html.escape(str(request.url))
+    if user is None:
+        site = html.escape(settings.MUSIC_URL.rstrip("/") + "/account")
+        client = settings.GOOGLE_CLIENT_ID
+        google = (f'<div id="g" data-client="{html.escape(client)}" style="display:flex;justify-content:center;min-height:44px"></div>'
+                  '<form id="f" hidden><p>Two-factor code</p>'
+                  '<input name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="Code" '
+                  'style="font:inherit;width:100%;box-sizing:border-box;min-height:48px;border-radius:12px;border:1px solid var(--line);padding:0 12px;margin:8px 0">'
+                  '<button class="btn" type="submit">Confirm</button></form>'
+                  '<p id="m" role="status"></p>'
+                  f'<script src="{GSI}client" async></script><script src="connect.js"></script>') if client else ""
+        return page(
+            "<h1>Sign in</h1><p>Sign in with your Chapote account (the one of music.chapote.fr) to link the app.</p>"
+            + google
+            + f'<a class="btn sec" href="{site}">Email and password on music.chapote.fr</a>'
+            + f'<a class="btn sec" href="{here}">I am signed in, continue</a>',
+            google=bool(client))
+    fields = "".join(f'<input type="hidden" name="{k}" value="{html.escape(v)}">'
+                     for k, v in (("redirect_uri", redirect_uri), ("challenge", challenge), ("state", state)))
+    return page(
+        "<h1>Link the Ghost Hands app</h1>"
+        f'<div class="card"><p>Account</p><strong>{html.escape(user.email or user.name or "")}</strong></div>'
+        "<p>The app will see your account and your Ghost Hands subscription. You can sign it out at any time.</p>"
+        "<p><strong>Only allow it if you just started signing in from the Ghost Hands app, on your phone.</strong></p>"
+        f'<form method="post" action="connect">{fields}<button class="btn" type="submit">Allow</button></form>')
+
+
+@router.post("/connect")
+async def connect_confirm(request: Request, redirect_uri: str = Form(""), challenge: str = Form(""),
+                          state: str = Form(""), db: AsyncSession = Depends(get_db)):
+    _check_connect(redirect_uri, challenge, state)
+    user = await get_current_user(request, db)
+    await require_verified_session(request, db, user)
+    if not await connect_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in an hour.")
+    code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
+    sep = "&" if "?" in redirect_uri else "?"
+    back = html.escape(redirect_uri + sep + urlencode({"code": code, "state": state}))
+    return page(
+        "<h1>Done</h1><p>Back to the app…</p>"
+        f'<a class="btn" href="{back}">Open the app</a>',
+        head=f'<meta http-equiv="refresh" content="0;url={back}">')
+
+
+class TokenIn(BaseModel):
+    code: str = Field(..., max_length=2000)
+    verifier: str = Field(..., min_length=43, max_length=128)
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/token")
+async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_db)):
+    if not await token_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    invalid = HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or expired sign-in code: start again.")
+    try:
+        claims = jwt.decode(body.code, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        raise invalid
+    if claims.get("scope") != CODE_SCOPE or not claims.get("jti"):
+        raise invalid
+    if not secrets.compare_digest(_s256(body.verifier), str(claims.get("ch", ""))):
+        raise invalid
+    if not await code_store.claim(claims["jti"]):
+        raise invalid
+    user = await db.get(User, int(claims["sub"]))
+    if user is None or not user.is_active:
+        raise invalid
+    refresh = secrets.token_urlsafe(48)
+    dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
+                         platform=body.platform if body.platform in ("android", "ios") else None)
+    db.add(dev)
+    await db.commit()
+    return {"refresh_token": refresh, "access_token": _access_token(user.id, dev.id),
+            "expires_in": int(ACCESS_TTL.total_seconds()), "user": _user_out(user)}
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(..., max_length=200)
+
+
+@router.post("/refresh")
+async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(get_db)):
+    if not await token_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    dev = await _device_by_token(db, body.refresh_token)
+    user = await db.get(User, dev.user_id)
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    dev.last_used_at = utcnow()
+    await db.commit()
+    return {"access_token": _access_token(user.id, dev.id), "expires_in": int(ACCESS_TTL.total_seconds()),
+            "user": _user_out(user)}
+
+
+@router.post("/logout", status_code=204)
+async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
+    dev = (await db.execute(select(MusicAppDevice).where(
+        MusicAppDevice.token_hash == _hash(body.refresh_token)))).scalar_one_or_none()
+    if dev is not None and dev.revoked_at is None:
+        dev.revoked_at = utcnow()
+        await db.commit()
+
+
+@router.get("/me")
+async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    return {"user": _user_out(user), "entitlement": await entitlement(db, user)}
+
+
+# --------------------------------------------------------------------------
+# Catalogue et notes
+# --------------------------------------------------------------------------
+
+@router.get("/catalog")
+async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(get_db)):
+    """Toutes les partitions qui ont des notes, en vente ou privées."""
+    stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True))
+    if instrument:
+        stmt = stmt.where(MusicSheet.instrument == instrument[:40])
+    sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
+    return {"sheets": [{
+        "id": s.id, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
+        "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover,
+        "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
+    } for s in sheets]}
+
+
+@router.get("/sheets/{sheet_id}/notes")
+async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
+    s = await db.get(MusicSheet, sheet_id)
+    data = ms.load_notes(s.id) if s is not None and s.has_notes else None
+    if data is None:
+        raise HTTPException(404, "not_found")
+    full = s.public_domain or (await entitlement(db, user))["pro"]
+    if not full:
+        data = ms.preview_notes(data)
+    data.pop("cursor", None)
+    return {**data, "id": s.id, "title": s.piece_title, "composer": s.composer, "full": full}
+
+
+# --------------------------------------------------------------------------
+# Google Play
+# --------------------------------------------------------------------------
+
+def _play_error(exc: google_play.PlayError) -> HTTPException:
+    return HTTPException(exc.status, exc.message)
+
+
+async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User]) -> MusicAppPurchase:
+    row = (await db.execute(select(MusicAppPurchase).where(
+        MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
+    if row is None:
+        row = MusicAppPurchase(token_hash=_hash(purchase_token), purchase_token=purchase_token, store="google",
+                               user_id=user.id if user else None, state=info["state"])
+        db.add(row)
+    elif user is not None and row.user_id not in (None, user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
+    elif user is not None:
+        row.user_id = user.id
+    if info.get("linked"):
+        old = (await db.execute(select(MusicAppPurchase).where(
+            MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
+        if old is not None and row.user_id is not None and old.user_id not in (None, row.user_id):
+            raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
+        if old is not None and old is not row:
+            old.state = "SUBSCRIPTION_STATE_EXPIRED"
+    row.state, row.expires_at = info["state"], info["expires_at"]
+    row.product_id, row.order_id = info.get("product_id") or row.product_id, info.get("order_id") or row.order_id
+    row.acknowledged = row.acknowledged or info.get("acknowledged", False)
+    return row
+
+
+class PurchaseIn(BaseModel):
+    purchase_token: str = Field(..., min_length=10, max_length=4000)
+    product_id: str = Field(..., min_length=1, max_length=120)
+
+
+@router.post("/billing/google")
+async def billing_google(body: PurchaseIn, request: Request, user: User = Depends(require_app_user),
+                         db: AsyncSession = Depends(get_db)):
+    """Achat (ou restauration) fait dans l'app : vérifié auprès de Google, rattaché au compte, acquitté."""
+    if not google_play.configured():
+        raise HTTPException(503, "Google Play n'est pas configuré")
+    if not await billing_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    try:
+        info = await google_play.get_subscription(body.purchase_token)
+    except google_play.PlayError as exc:
+        raise _play_error(exc)
+    row = await _store_purchase(db, body.purchase_token, info, user)
+    if not row.acknowledged and info["state"] == "SUBSCRIPTION_STATE_ACTIVE":
+        try:
+            await google_play.acknowledge(row.product_id or body.product_id, body.purchase_token)
+            row.acknowledged = True
+        except google_play.PlayError:
+            pass
+    await db.commit()
+    return {"entitlement": await entitlement(db, user)}
+
+
+@router.post("/billing/google/rtdn", status_code=204)
+async def billing_rtdn(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
+    """Notifications Google Play (push Pub/Sub) : l'état de l'abonnement est relu chez Google, jamais pris du message."""
+    secret = settings.GOOGLE_PLAY_RTDN_TOKEN
+    if not secret or not hmac.compare_digest(token.encode(), secret.encode()):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "forbidden")
+    try:
+        envelope = await request.json()
+        payload = json.loads(base64.b64decode(envelope["message"]["data"]))
+    except (ValueError, KeyError, TypeError):
+        return
+    if payload.get("packageName") != settings.GHOSTHANDS_ANDROID_PACKAGE:
+        return
+    purchase_token = (payload.get("subscriptionNotification") or {}).get("purchaseToken")
+    if not purchase_token:
+        return
+    try:
+        info = await google_play.get_subscription(purchase_token)
+    except google_play.PlayError as exc:
+        if exc.status >= 500:
+            raise _play_error(exc)
+        return
+    row = (await db.execute(select(MusicAppPurchase).where(
+        MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
+    owner = await db.get(User, row.user_id) if row is not None and row.user_id else None
+    if row is None and info.get("linked"):
+        prev = (await db.execute(select(MusicAppPurchase).where(
+            MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
+        owner = await db.get(User, prev.user_id) if prev and prev.user_id else None
+    try:
+        await _store_purchase(db, purchase_token, info, owner)
+    except HTTPException:
+        await db.rollback()
+        logger.warning("Notification Google Play ignorée : achat rattaché à deux comptes")
+        return
+    await db.commit()
+

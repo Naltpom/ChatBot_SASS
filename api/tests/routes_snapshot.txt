@@ -671,6 +671,17 @@ POST /api/music/subscription/retention
 POST /api/music/subscription/retain
 GET /api/music/admin/members
 PUT /api/music/admin/members/{user_id}
+GET /api/music/app/connect.js
+GET /api/music/app/connect
+POST /api/music/app/connect
+POST /api/music/app/token
+POST /api/music/app/refresh
+POST /api/music/app/logout
+GET /api/music/app/me
+GET /api/music/app/catalog
+GET /api/music/app/sheets/{sheet_id}/notes
+POST /api/music/app/billing/google
+POST /api/music/app/billing/google/rtdn
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
