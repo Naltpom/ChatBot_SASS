@@ -14,7 +14,7 @@ import { GUIDE_SECTIONS, guideFaq, guideFile, guideJsonLd, sectionJsonLd, served
 import { loadAllPageTexts, PAGES as GUIDE_PAGES, pageText } from './guides/guide-texts'
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
-import { followPath, loadEn, t, withLang, type Lang } from './i18n'
+import { followPath, loadEn, t, withLang, type Lang } from './lib/i18n'
 import { isSitePage, Shell } from './shell'
 import { loadAllLegalTexts } from './legal/texts'
 import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'

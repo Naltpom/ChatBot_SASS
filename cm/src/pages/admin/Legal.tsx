@@ -12,7 +12,7 @@ import {
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
 import { dayKey } from '../../core/socle/dates.ts'
-import { locale, t } from '../../i18n'
+import { locale, t } from '../../lib/i18n'
 import privacy from '../../legal/privacy.md?raw'
 import terms from '../../legal/terms.md?raw'
 import privacyEn from '../../legal/privacy.en.md?raw'

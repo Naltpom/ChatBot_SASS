@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { ApiError, connectFacebookPages, type Account, type FacebookPageChoice, type FacebookRefused } from '../api'
 import { initialSelection, pickedIds, refusedLines } from '../facebook-logic'
 import { Avatar, Msg } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export interface FacebookConnected { accounts: Account[]; refused: FacebookRefused[]; org_id: number | null }
 

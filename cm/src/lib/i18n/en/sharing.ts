@@ -148,6 +148,19 @@ const EN: Record<string, string> = {
   '{n} membres': '{n} members',
   '{n} membre': '{n} member',
   'Nouveau groupe avec ce compte': 'New group with this account',
+  "Groupe « {group} » enregistré.": "Group “{group}” saved.",
+  "De {owner}": "From {owner}",
+  "Partager « {group} »": "Share “{group}”",
+  "Accès aux {n} comptes du groupe": "Access to the group's {n} accounts",
+  "Accès au {n} compte du groupe": "Access to the group's {n} account",
+  "« {group} » est maintenant dans « Tous ».": "“{group}” is now in “All”.",
+  "Invitation refusée.": "Invitation declined.",
+  "Invitations reçues": "Invitations received",
+  "Ex. Studio Nathan": "E.g. Studio Nathan",
+  "Créer un groupe": "Create a group",
+  "Mes groupes": "My groups",
+  'Peut modifier les mots-clés de « {group} ».': 'Can edit the keywords of “{group}”.',
+  'Ne peut plus modifier les mots-clés de « {group} ».': 'Can no longer edit the keywords of “{group}”.',
 }
 
 export default EN

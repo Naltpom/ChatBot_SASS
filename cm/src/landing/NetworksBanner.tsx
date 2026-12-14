@@ -1,5 +1,5 @@
 // Réseaux de la vue bêta, en tête du panneau de marque (connexion, premiers pas, parcours d'inscription).
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 import { networkLine } from './platforms-logic.ts'
 
 const LINE = networkLine()

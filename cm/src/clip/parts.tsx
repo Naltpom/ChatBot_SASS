@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { giveToComposer } from '../composer/handoff'
 import { Icon } from '../components/ui'
 import { Pill } from '../pages/admin/shared'
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 import { clipFilePath, fmtUsd, postText, type Clip, type ClipTexts, type CostSummary } from '../core/apps/clip/jobs/clip.ts'
 import { aiSettingRows, autoScheduleLine, clipFileName, costRows, hasCover, platformTexts, postRef, reviewBadge, reviewProblems } from '../core/apps/clip/jobs/clip-jobs.ts'
 

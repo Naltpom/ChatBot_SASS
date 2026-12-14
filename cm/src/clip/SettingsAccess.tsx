@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Msg } from '../components/ui'
 import { Pill } from '../pages/admin/shared'
-import { t } from '../i18n/index.ts'
+import { t } from '../lib/i18n'
 import { TOOL_LABEL } from '../core/apps/clip/jobs/clip-jobs.ts'
 import { GUEST_LIMITS, guestLimitValue } from '../core/apps/clip/jobs/clip-access.ts'
 import type { GuestLimitKey, Settings, Status } from './api'

@@ -4,7 +4,7 @@
 import type { CommentAgent } from '../api'
 import { keywordErrorText } from '../core/socle/keyword-targets.ts'
 import { AGENT_BY_ASSISTANT, agentActionLabel, agentBy, keywordState } from '../core/socle/references.ts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 /** « partira au prochain passage », « référence « url_music » sans valeur pour cette publication »… */
 export function keywordStateText(state: string | null | undefined): string {

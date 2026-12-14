@@ -180,7 +180,7 @@ test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure
 })
 
 test('étapes, réglage figé, états, messages et refus de YouTube écrits par l’API traduits en anglais', () => {
-  const dir = new URL('../../../../i18n/en/', import.meta.url), keys = new Set<string>()
+  const dir = new URL('../../../../lib/i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }

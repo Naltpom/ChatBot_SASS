@@ -17,7 +17,7 @@ import { FormatField } from '../composer/youtube'
 import { YouTubeStudioFields } from '../composer/YouTubeStudioFields'
 import { captionsProblems, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options'
 import { fmtDateTime, toLocalInput } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useSession } from '../session'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {

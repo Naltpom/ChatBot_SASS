@@ -3,7 +3,7 @@
 // api/src/routers/cm_admin.py et cm_admin_public.py ; « Notre vision » : api/src/routers/cm_vision.py ; stockage des
 // médias : api/src/routers/cm_admin_storage.py.
 import { ApiError, call } from '../api'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import type { LigneVisionAdmin, VisionPublique } from '../core/apps/accueil/landing/vision.ts'
 import { adminUserPlatformsPath, type AdminNetwork } from '../core/socle/network-admin.ts'
 import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type McpGlobal } from '../core/socle/mcp-access.ts'

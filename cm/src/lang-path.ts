@@ -2,7 +2,7 @@
 // français à son adresse d'origine, quelle que soit la langue du navigateur ou le réglage du compte : Google indexe
 // chaque version à son adresse, et le pré-rendu sait dans quelle langue écrire chaque page. Les autres adresses
 // suivent le réglage « Langue ».
-import type { Lang } from './i18n/index.ts'
+import type { Lang } from './lib/i18n'
 
 export const EN_PREFIX = '/en'
 

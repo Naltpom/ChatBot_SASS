@@ -105,5 +105,7 @@ const EN: Record<string, string> = {
   'Trois informations, et c’est fini.': 'Three details, and you’re done.',
   'Bienvenue ! Ta vidéo est programmée et sera publiée à l’heure prévue.': 'Welcome! Your video is scheduled and will be published at the planned time.',
   'Bienvenue ! Ton compte est prêt : retrouve ta vidéo de test dans ton planning.': 'Welcome! Your account is ready: find your test video in your planning.',
+  'MP4 ou MOV, vertical, {max} au plus': 'MP4 or MOV, vertical, {max} max',
+  "Connecter {platform}": "Connect {platform}",
 }
 export default EN

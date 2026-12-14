@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../../components/ui'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 import { landingSteps } from '../steps-logic.ts'
 import Inscription, { useBeta } from './Signup'

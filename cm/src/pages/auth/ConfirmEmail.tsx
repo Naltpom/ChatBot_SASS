@@ -6,7 +6,7 @@ import { confirmEmail, requestEmailVerification } from '../../api'
 import { Msg } from '../../components/ui'
 import { useSession } from '../../session'
 import AuthLayout from './AuthLayout'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { confirmFailure, confirmNext, initialConfirmToken, stripConfirmToken, type ConfirmFailure } from './confirm-email-logic'
 
 type State = 'missing' | 'pending' | 'done' | ConfirmFailure

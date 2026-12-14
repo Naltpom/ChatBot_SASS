@@ -2,7 +2,7 @@
 // fermeture par ✕, Échap ou le bouton retour du téléphone ; le focus revient à ce qui l'a ouvert.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { slideView } from './post-preview-logic.ts'
 
 /** `src` null : fichier perdu partout. */

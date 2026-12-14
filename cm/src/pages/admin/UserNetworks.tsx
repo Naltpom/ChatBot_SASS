@@ -10,7 +10,7 @@ import { KIND_LABEL } from '../../compose-kinds'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { TwitchLogo } from '../../components/TwitchLogo'
 import { Msg } from '../../components/ui'
-import { getLang, t } from '../../i18n'
+import { getLang, t } from '../../lib/i18n'
 import { kindFeatures } from '../../core/apps/admin/users/admin-profile.ts'
 import { isPlatform } from '../../core/socle/platforms.ts'
 import {

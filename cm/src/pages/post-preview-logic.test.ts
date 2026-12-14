@@ -98,7 +98,7 @@ test('cardBlocked : la publication relue prime sur la cible du planning', () => 
 })
 
 test('textes de « Média supprimé » : chaque clé a son anglais', () => {
-  const dir = new URL('../i18n/en/', import.meta.url).pathname
+  const dir = new URL('../lib/i18n/en/', import.meta.url).pathname
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))

@@ -20,7 +20,7 @@ import { fmtDate, fmtDateTime, fmtDuration, fmtSize } from '../format'
 import { useLoad, useRole, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, useListState, useMorePages } from '../components/list'
 import { PLATFORM_LABEL, type Order, type Platform } from '../api'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { GroupAvatar } from '../components/GroupAvatar'
 
 function CopyField({ value }: { value: string }) {

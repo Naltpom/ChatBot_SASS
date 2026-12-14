@@ -18,7 +18,7 @@ import { keepListFields } from './comment-merge'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useLoad, useSession } from '../session'
 import { useChanged } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 type Fate = 'sorted' | 'skipped'
 

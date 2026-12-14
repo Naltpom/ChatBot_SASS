@@ -1,7 +1,7 @@
 // Miniature choisie dans la vidéo : un curseur fait défiler les images, celle affichée devient la miniature
 // (TikTok : video_cover_timestamp_ms ; Instagram : thumb_offset, sauf image envoyée à part).
 import { useEffect, useRef, useState } from 'react'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useChanged } from '../hooks'
 
 const FRAME = 1 / 30   // une image à 30 i/s

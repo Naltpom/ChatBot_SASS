@@ -7,7 +7,7 @@ import {
   categoryLabel, formatAsked, formatChoices, licenseLabel, visibilityLabel, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,
   YT_VISIBILITIES, type YouTubeFormat, type YouTubeFormatChoice,
 } from '../core/socle/youtube.ts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { OwnText, Section, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { isLongUpload, parsePlaylists, problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type CaptionPick, type YouTubeOpts } from './youtube-options'

@@ -7,7 +7,7 @@ import { getApiVersion } from '../../api'
 import FeedbackSheet from '../../components/FeedbackSheet'
 import { WEB_VERSION } from '../../version'
 import { Icon, type IconName } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { SetHead } from './shared'
 
 /** Date du build (vite.config.ts) : la « version » du site. */

@@ -47,7 +47,7 @@ def test_snapshot_matches_tool_registry():
     if missing:
         problems.append("Outils du registre absents de la page /connecteur-mcp ; ajoutez ces lignes entre les "
                         f"marqueurs de {SNAPSHOT_TS.relative_to(ROOT)}, puis `node shared/sync.mjs` et leur "
-                        "traduction dans cm/src/i18n/en/mcp-connector.ts :\n"
+                        "traduction dans cm/src/lib/i18n/en/mcp-connector.ts :\n"
                         + "\n".join(f"  {_line(n, registry[n].app, registry[n].level)}," for n in missing))
     if gone:
         problems.append("Outils de la page qui n'existent plus dans le registre ; retirez leur ligne : "

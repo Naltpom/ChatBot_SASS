@@ -8,7 +8,7 @@ import { createAdminNews, deleteAdminNews, getAdminNews, updateAdminNews, type A
 import { SearchBox } from '../../components/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
-import { locale, t } from '../../i18n'
+import { locale, t } from '../../lib/i18n'
 import { NewsBody } from '../WhatsNew'
 import { useSaved } from '../settings/shared'
 import { useNow } from '../../hooks'

@@ -17,7 +17,7 @@ import AuthLayout from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor } from '../../components/TwoFactor'
 import { browserLocale, pageContext } from './register-logic'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { track } from '../../analytics'
 
 export { TwoFactor }

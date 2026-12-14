@@ -7,7 +7,7 @@ import type { ApiError, Me, TwoFAChallenge } from '../api'
 import { codeLogin, passkeyLogin } from '../api/security'
 import { Icon, Msg } from './ui'
 import { passkeysSupported } from '../webauthn'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 function codeError(e: unknown): string {
   const ae = e as ApiError

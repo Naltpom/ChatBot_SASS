@@ -14,7 +14,7 @@ import {
 } from '../../core/socle/mcp-access.ts'
 import { MCP_CONNECTOR_PAGE } from '../../core/apps/accueil/landing/mcp-tools.ts'
 import { fmtAgo, fmtDayTime } from '../../format'
-import { locale, t } from '../../i18n'
+import { locale, t } from '../../lib/i18n'
 import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null

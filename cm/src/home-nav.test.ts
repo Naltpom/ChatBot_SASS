@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLIP, clipTab, commentsView, INBOX, LABELS, mainNav, manageNav, type MainItem } from './home-nav.ts'
-import EN from './i18n/en/apps.ts'
+import EN from './lib/i18n/en/apps.ts'
 import { clipRights } from './core/apps/clip/jobs/clip-access.ts'
 
 const labels = (items: MainItem[]) => items.map(i => i.label)

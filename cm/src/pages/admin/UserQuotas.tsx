@@ -10,7 +10,7 @@ import { setUserQuotas, type AdminProfile, type QuotaAccount } from '../../api/a
 import { KIND_LABEL } from '../../compose-kinds'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { Msg } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { gridQuotaChanges, networkQuotaGrid, parseQuotaCell, quotaRuleDraft } from '../../core/apps/admin/users/admin-profile.ts'
 import { networkQuotaFallback, networkQuotaKey, type AdminNetwork } from '../../core/socle/network-admin.ts'
 import { Progress, errorText, useAdmin } from './shared'

@@ -24,7 +24,7 @@ import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useLoad, useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { GroupAvatar, GroupAvatarOf } from '../components/GroupAvatar'
 import { canLeaveAll, sharedGroupDescription } from '../core/socle/groups.ts'
 

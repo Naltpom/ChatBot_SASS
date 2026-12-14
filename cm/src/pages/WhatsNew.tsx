@@ -6,7 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import { Link } from 'react-router-dom'
 import { getNews, markNewsSeen, type NewsItem } from '../api/admin'
 import { Empty, Msg, Skeleton } from '../components/ui'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { clearNewsUnseen } from '../news'
 
 const GROUP_FROM = 6

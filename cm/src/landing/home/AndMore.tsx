@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Glyph } from '../../components/Glyph'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { KIND_GLYPHS, POST_KIND_ORDER, kindLabel } from '../../core/apps/content/composer/post-kinds.ts'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 import './and-more.css'
 

@@ -237,12 +237,12 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
     `cm/src/composer/platforms.ts`.
 11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
-12. Les traductions anglaises des nouveaux textes dans `cm/src/i18n/en/*.ts` (`npm run i18n:check`).
+12. Les traductions anglaises des nouveaux textes dans `cm/src/lib/i18n/en/*.ts` (`npm run i18n:check`).
 
 **App** (`mobile/`)
 13. Une entrée dans `APP_PLATFORMS` de `mobile/src/lib/platforms.ts` (TypeScript refuse une plateforme oubliée) et
     une dans `PLATFORM_UI` de `mobile/src/lib/platforms-ui.tsx` (panneau d'options, carte de la fiche).
-14. Les traductions anglaises dans `mobile/src/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
+14. Les traductions anglaises dans `mobile/src/lib/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
 
 **Vérifier** : `cd api && python -m pytest -q` ; `cd cm && npx tsc --noEmit -p . && npm test && npm run i18n:check &&
 npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n-check.mjs` ;
@@ -1589,5 +1589,5 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 
 `cd cm && npm install && npm run dev` (port 3003, proxy `/api` vers `localhost:8001`). Tests : `api/tests/test_cm*.py`, `cm`
 `npm test` (logique pure : `*.test.ts`), app `npm test`. Comptes d'essai : `api/scripts/seed_test_accounts.py` (voir
-`api/scripts/README.md`). Traductions : tout texte passé à `t('…')` a son anglais dans `src/i18n/en/*.ts`
+`api/scripts/README.md`). Traductions : tout texte passé à `t('…')` a son anglais dans `src/lib/i18n/en/*.ts`
 (`npm run i18n:check` dans `cm/` et `mobile/`).

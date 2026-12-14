@@ -10,7 +10,7 @@
 //   - `aujourdhui` : ce qu'un CLIENT de cm peut faire maintenant (la page publique ne ment jamais) ;
 //   - `finalisation` : ce qu'il pourra faire quand les validations en cours (Meta, TikTok, Google) seront passées et
 //     les développements en cours finis (`attente` dit ce qui manque encore ; jamais de date promise).
-// Les textes sont en français (clés de traduction du site : cm/src/i18n/en/features.ts, contrôlées par
+// Les textes sont en français (clés de traduction du site : cm/src/lib/i18n/en/features.ts, contrôlées par
 // cm/src/features-i18n.test.ts). Règles de cohérence : features.test.ts.
 import type { Platform } from '../../../socle/platforms.ts'
 

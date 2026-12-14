@@ -14,7 +14,7 @@ import { getAdminDashboard, getAdminMcp, setAdminMcp, type AdminDashboard, type 
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDateTime } from '../../format'
-import { locale, t } from '../../i18n'
+import { locale, t } from '../../lib/i18n'
 import { useSession } from '../../session'
 import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'

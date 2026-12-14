@@ -4,7 +4,7 @@
 // Textes : articles/<slug>.md (guide) ou articles/alternative-<slug>.md, et la version anglaise à côté en .en.md.
 // Une entrée sans fichier n'est ni routée, ni pré-rendue, ni dans le sitemap : guide-texts.ts ne garde que les pages
 // dont le texte existe.
-import type { Lang } from '../i18n/index.ts'
+import type { Lang } from '../lib/i18n'
 import { EN_PREFIX, hreflangLinks, LD_LANGUAGE } from '../lang-path.ts'
 import { headingId } from '../legal/platform-legal.ts'
 

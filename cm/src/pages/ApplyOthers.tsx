@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { patchTarget, type Target } from '../api'
 import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../core/apps/content/composer/apply-others.ts'
 import { Check } from '../composer/parts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 type PatchBody = Parameters<typeof patchTarget>[1]
 

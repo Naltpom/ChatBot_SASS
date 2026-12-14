@@ -5,7 +5,7 @@ import { forgotPassword } from '../../api'
 import { Msg } from '../../components/ui'
 import { useSession } from '../../session'
 import AuthLayout from './AuthLayout'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 
 export default function Forgot() {
   const { appleWebClientId } = useSession()

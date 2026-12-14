@@ -3,7 +3,7 @@
 // story (photo, ou vidéo de 3 à 60 s, sans texte).
 import { fmtSize } from '../format'
 import { facebookFormat, isImageFile, isWebpFile, KIND_LABEL, storyDurationOk, linkOk } from '../compose-kinds'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PLATFORM_IDS } from '../core/socle/platforms.ts'
 import { META } from '../core/apps/accueil/landing/features.ts'
-import EN from '../i18n/en/legal-platforms.ts'
+import EN from '../lib/i18n/en/legal-platforms.ts'
 import {
   accessNotice, headingId, isLegalPath, legalEnPath, legalFiles, legalPath, PLATFORM_LEGAL, platformLegalBySlug, splitAfterSection,
 } from './platform-legal.ts'

@@ -9,7 +9,7 @@ import {
 } from '../api'
 import { Icon, Msg } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const KINDS: { id: AiKind; label: string; hint: string }[] = [
   { id: 'stats', label: 'Statistiques', hint: 'Vues, j’aime, partages, enregistrements, abonnés.' },

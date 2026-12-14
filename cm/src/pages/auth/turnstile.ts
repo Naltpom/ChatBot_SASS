@@ -1,7 +1,7 @@
 // Cloudflare Turnstile de l'inscription : script chargé seulement quand la config publique donne une clé, widget
 // « interaction-only » (invisible tant que Cloudflare ne demande pas de geste).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getLang } from '../../i18n'
+import { getLang } from '../../lib/i18n'
 
 const TURNSTILE_JS = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 

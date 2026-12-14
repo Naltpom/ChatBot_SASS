@@ -1,4 +1,4 @@
-import { getLang, t } from './i18n'
+import { getLang, t } from './lib/i18n'
 import { isAuthFlow } from './security-logic'
 import { webClient } from './version'
 // Appels à l'API, sur la même origine (cm.chapote.fr) : /api/cm/... (planning, chiffres,
@@ -269,7 +269,7 @@ export const sendContact = (body: { name: string; email: string; message: string
 export const getApiVersion = () => call<{ version: string }>('/api/version').then(r => r.version, () => null)
 
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
-/** `guard` : anti-robot exigé par l'API pour une inscription depuis le site, et contexte d'inscription (core/socle/sso.ts). */
+/** `guard` : anti-robot exigé par l'API pour une inscription faite sur le site, et contexte d'inscription (core/socle/sso.ts). */
 export const register = (name: string, email: string, password: string, guard?: SignupGuard) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [], ...guard })
 /** `extras` : contexte d'inscription et jeton Turnstile, lus seulement si le compte est créé (core/socle/sso.ts). */

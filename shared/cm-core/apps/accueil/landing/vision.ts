@@ -10,7 +10,7 @@
 /** États d'un réseau : idée → prévu → en cours → fait, ou écarté. */
 export type VisionStatut = 'idea' | 'planned' | 'in_progress' | 'done' | 'dropped'
 export const VISION_STATUTS: readonly VisionStatut[] = ['idea', 'planned', 'in_progress', 'done', 'dropped']
-/** Libellés français des états (passés à t() par les pages : traductions dans cm/src/i18n/en/vision.ts). */
+/** Libellés français des états (passés à t() par les pages : traductions dans cm/src/lib/i18n/en/vision.ts). */
 export const VISION_STATUT_LABEL: Record<VisionStatut, string> = {
   idea: 'Idée', planned: 'Prévu', in_progress: 'En cours', done: 'Fait', dropped: 'Écarté',
 }

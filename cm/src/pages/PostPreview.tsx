@@ -6,7 +6,7 @@ import { postItemPath, postMediaPath, postThumbnailPath, type Platform, type Pos
 import { isMediaRemoved, isTextLayout, mediaAvailable, previewRatio, previewTexts, type PreviewLayout } from '../core/socle/post-preview.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { snapKeys, useSnapIndex, type LightboxSlide } from './PostLightbox'
 import { carouselSlides, slideView, videoPosterSources } from './post-preview-logic.ts'
 

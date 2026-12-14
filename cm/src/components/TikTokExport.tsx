@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { importTikTokExport, type ExportImport, type Funnel } from '../api'
 import { num, pct, short } from '../format'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { useSession } from '../session'
 import { Icon, Msg, Sheet } from './ui'
 

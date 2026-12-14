@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, getContactConfig, sendContact } from '../api'
 import { Msg } from '../components/ui'
 import AuthLayout from './auth/AuthLayout'
-import { getLang, t } from '../i18n'
+import { getLang, t } from '../lib/i18n'
 import { localPath } from '../public-links'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/

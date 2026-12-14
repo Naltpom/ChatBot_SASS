@@ -614,6 +614,9 @@ const EN: Record<string, string> = {
   'Réglage MCP global : activée pour tous': 'Global MCP setting: on for everyone',
   'Réglage MCP global : désactivée pour tous': 'Global MCP setting: off for everyone',
   'Comme dans l’app : activée': 'Same as in the app: on',
+  'Comptes connectés': 'Connected accounts',
+  'Désactivée': 'Off',
+  'Vidéo publiée': 'Video posted',
 }
 
 export default EN

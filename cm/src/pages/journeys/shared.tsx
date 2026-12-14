@@ -12,7 +12,7 @@ import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, typ
 import { getJourney } from '../../api/journeys'
 import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../journeys'
-import { t } from '../../i18n/index.ts'
+import { t } from '../../lib/i18n'
 import { CM_PLATFORMS, platformDef } from '../../platforms'
 import NetworksBanner from '../../landing/NetworksBanner'
 import '../../journeys.css'

@@ -8,7 +8,7 @@ import { HOME_CATEGORY, HOME_FEATURES, homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SIT
 import { FR_ONLY_PAGES, PAGE_PAIRS } from './public-pages.ts'
 
 // Textes passés à t() par variable : `npm run i18n:check` ne les voit pas. Dictionnaire réuni comme au chargement.
-const dir = new URL('./i18n/en/', import.meta.url)
+const dir = new URL('./lib/i18n/en/', import.meta.url)
 const files = readdirSync(dir).filter(f => f.endsWith('.ts')).sort()
 const EN: Record<string, string> = Object.assign({}, ...await Promise.all(files.map(async f => (await import(new URL(f, dir).href)).default)))
 

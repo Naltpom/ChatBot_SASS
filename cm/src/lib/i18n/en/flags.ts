@@ -37,7 +37,6 @@ const EN: Record<string, string> = {
   'Ambre': 'Amber',
   'Rouge': 'Red',
   'Violet': 'Purple',
-  'Gris': 'Grey',
   'Bleu canard': 'Teal',
   'Rose': 'Pink',
   'Orange': 'Orange',

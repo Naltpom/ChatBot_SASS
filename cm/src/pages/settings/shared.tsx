@@ -3,7 +3,7 @@
 // reste pour les lecteurs d'écran (règle .page-head h1 de styles.css).
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../../components/ui'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 
 export function SetHead({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="page-head"><div><h1>{title}</h1>{children && <p>{children}</p>}</div></div>

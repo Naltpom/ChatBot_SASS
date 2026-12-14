@@ -6,7 +6,7 @@ import { KIND_GLYPHS, kindLabel } from '../core/apps/content/composer/post-kinds
 import { hidePrefMemory } from '../core/apps/content/composer/post-kinds-prefs.ts'
 import { Glyph } from '../components/Glyph'
 import { Icon } from '../components/ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useSession } from '../session'
 import { kindCards } from './kind-info-logic'
 import { KindInfoSheet } from './KindInfoSheet'

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { dateLocale, dateOrder, fromParts, longDate } from '../compose'
 import { partsOf, type DatePart } from '../core/socle/dates.ts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useChanged } from '../hooks'
 
 type Part = DatePart

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
 import { Avatar, Icon } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useChanged } from '../hooks'
 
 const keyOf = (a: Account) => `${a.platform}:${a.id}`

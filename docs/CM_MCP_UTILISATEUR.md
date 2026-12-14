@@ -27,8 +27,8 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
-| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/apps/accueil/landing/mcp-tools.ts`, traductions `cm/src/i18n/en/mcp-connector.ts` |
-| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/socle/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/i18n/en/ai-connections.ts`, `mobile/src/i18n/en/ai-connections.ts` |
+| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/apps/accueil/landing/mcp-tools.ts`, traductions `cm/src/lib/i18n/en/mcp-connector.ts` |
+| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/socle/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/lib/i18n/en/ai-connections.ts`, `mobile/src/lib/i18n/en/ai-connections.ts` |
 | Relais | `cm/nginx.conf` |
 
 ## Adresses
@@ -203,7 +203,7 @@ async def content_cancel_target(target_id: Annotated[int, Field(ge=1, descriptio
 - Nom de l'outil : 40 caractères au plus, préfixé `content_` ou `community_`.
 - Page publique : chaque outil a sa ligne dans l'instantané `shared/cm-core/apps/accueil/landing/mcp-tools.ts` (nom, app, niveau, libellé
   court en français), puis `node shared/sync.mjs`, et la traduction du libellé dans
-  `cm/src/i18n/en/mcp-connector.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
+  `cm/src/lib/i18n/en/mcp-connector.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
   échoue sur un outil absent, disparu ou d'une autre app ou d'un autre niveau (la CI lance pytest aussi quand seul
   l'instantané change).
 

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../api'
 import { useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { Msg } from './ui'
 import { GroupAvatarOf } from './GroupAvatar'
 

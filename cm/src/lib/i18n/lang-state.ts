@@ -4,7 +4,7 @@
 // Choix de la langue : réglage « Langue » (Réglages → Préférences) : « Automatique » par défaut (français si le
 // navigateur est en français, sinon anglais), enregistré sur le compte. Pages publiques qui ont une version anglaise :
 // langue donnée par l'adresse (lang-path.ts, ou `?lang=` de public-pages.ts), sans changer le réglage.
-import { pathLang } from '../lang-path.ts'
+import { pathLang } from '../../lang-path.ts'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang

@@ -2,7 +2,7 @@
 // par /bienvenue juste après l'étape d'identité, et par la coquille du site à la place de toute page tant que le
 // compte est fermé (l'API cm répond alors 403 `age_blocked`).
 import type { Identity } from '../api/journeys'
-import { locale, t } from '../i18n'
+import { locale, t } from '../lib/i18n'
 import { Brand, Icon } from './ui'
 
 export function TooYoung({ id, onSignOut }: { id: Identity; onSignOut: () => void }) {

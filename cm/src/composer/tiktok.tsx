@@ -3,7 +3,7 @@
 // chez le créateur, divulgation commerciale, Music Usage Confirmation avant l'envoi.
 import { Avatar, Loading, Msg } from '../components/ui'
 import { fmtDuration, TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { bool, Check, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
 export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean

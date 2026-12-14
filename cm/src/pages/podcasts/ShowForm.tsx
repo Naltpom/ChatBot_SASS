@@ -8,7 +8,7 @@ import {
   APPLE_CATEGORIES, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, imageSideOk, showProblems, slugify,
   type Category, type PodcastShow, type ShowType,
 } from '../../core/apps/content/composer/podcast.ts'
-import { getLang, t } from '../../i18n'
+import { getLang, t } from '../../lib/i18n'
 import './podcasts.css'
 
 /** Côté réel d'une image choisie (contrôle avant l'envoi : carré de 1 400 à 3 000 px). */

@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
 import { GUIDE_SECTIONS, sectionIndex, type GuideKind } from '../guides/guides'
 import { PAGES, pageHeadline } from '../guides/guide-texts'
-import { t, type Lang } from '../i18n'
+import { t, type Lang } from '../lib/i18n'
 import { localPath } from '../public-links'
 
 export default function GuidesIndex({ kind, lang }: { kind: GuideKind; lang: Lang }) {

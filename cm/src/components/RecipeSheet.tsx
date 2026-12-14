@@ -10,7 +10,7 @@ import {
 import { fmtDateTime } from '../format'
 import { useSession } from '../session'
 import { Icon, Loading, Msg, Sheet } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 const PATTERNS: DatePattern[] = ['ymd_hm', 'ymd', 'dmy_hm', 'dmy', 'compact', 'none']
 const TITLE_FROM: Record<Recipe['title']['from'], string> = { folder: 'le nom du dossier', file: 'le nom du fichier', txt_first_line: 'la 1re ligne du .txt' }

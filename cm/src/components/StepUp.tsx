@@ -13,7 +13,7 @@ import type { ApiError, TwoFAChallenge } from '../api'
 import { stepUp } from '../api/security'
 import { TwoFactor } from './TwoFactor'
 import { needsStepUp } from '../security-logic'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { Sheet } from './ui'
 
 export { needsStepUp }

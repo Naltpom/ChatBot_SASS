@@ -15,7 +15,7 @@ import {
   type PodcastStats,
 } from '../../core/apps/content/composer/podcast.ts'
 import { fmtDateTime, fmtSize } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { useSession } from '../../session'
 import { imageSide } from './ShowForm'
 import './podcasts.css'

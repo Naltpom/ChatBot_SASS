@@ -7,7 +7,7 @@ import { rgpdEraseAccount, rgpdEraseArchive, rgpdSearch, type RgpdSearch } from 
 import { PLATFORM_LABEL } from '../../api'
 import { Msg } from '../../components/ui'
 import { fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 
 const STATUS_LABEL = { connected: 'Connecté', update_permissions: 'Droits à mettre à jour', expired: 'Expiré · à reconnecter', disconnected: 'Déconnecté' } as const

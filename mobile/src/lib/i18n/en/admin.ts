@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : refonte « admin » (Quoi de neuf, bandeau
-// « Nos conditions évoluent »). Mêmes textes que le site (cm/src/i18n/en/admin.ts).
+// « Nos conditions évoluent »). Mêmes textes que le site (cm/src/lib/i18n/en/admin.ts).
 const EN: Record<string, string> = {
   // ---- Feuille « Moi »
   '{n} nouveauté': '{n} update',
@@ -18,6 +18,12 @@ const EN: Record<string, string> = {
   'Lire': 'Read',
   'Lire : {title}': 'Read: {title}',
   'J’accepte': 'I accept',
+  'Ajout': 'Added',
+  'Personne ne correspond à « {q} ».': 'No one matches “{q}”.',
+  '{nom}, {role}. Modifier': '{nom}, {role}. Edit',
+  'Aucun compte': 'No accounts',
+  'Affiché : {label}. Changer': 'Showing: {label}. Change',
+  'Comptes connectés': 'Connected accounts',
 }
 
 export default EN

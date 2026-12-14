@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
 import { STATUS, signed } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 /** Chapeau Chapote (même marque que chapote.fr). */
 /** Logo Chapote CM : trois cartes de vidéos verticales empilées, la première avec le bouton lecture,

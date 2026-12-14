@@ -1,7 +1,7 @@
 // Page d'accueil publique de cm.chapote.fr, vue sans être connecté. Chaque réseau y est montré dans la vue d'une
 // personne de la bêta (plateformes-logic). Rien d'inventé : pas d'avis, pas de chiffre d'utilisateurs, pas de prix futur.
 import { useEffect } from 'react'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { useSession } from '../session'
 import '../landing/home/home.css'
 import Footer from '../landing/Footer'

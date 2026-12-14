@@ -18,7 +18,7 @@ import { fmtDateTime, fmtDuration } from '../format'
 import { isMediaRemoved, isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/socle/post-preview.ts'
 import { useLoad, useRole, useSession } from '../session'
 import { useNow } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { PublicationSheet } from './PublicationSheet'
 import { ScheduleDraftSheet } from './ScheduleDraftSheet'
 

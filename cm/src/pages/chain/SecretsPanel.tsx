@@ -8,7 +8,7 @@ import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { useLoad } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { removeSecret, sortSecrets, upsertSecret } from './hooks-logic'
 
 const loadSecrets = () => getChainSecrets().then(sortSecrets)

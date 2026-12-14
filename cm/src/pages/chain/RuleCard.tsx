@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ruleCard, type CardTone, type Catalog, type Rule } from '../../core/apps/chain/rules/chain.ts'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { ruleHref } from './rules-logic'
 import '../settings/notifications.css'
 

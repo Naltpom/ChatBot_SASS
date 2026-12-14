@@ -12,7 +12,7 @@ import {
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import {
   FEED_PAGE, FOLLOW_MAX_PAGES, FOLLOW_PAGE, LIVE_POLL_MS, MEDIA_ACCEPT, excerpt, fileProblem, firstEventId, followFrom,
   lastEventId, mergeEvents, previewable, sizeParts, timeline, unseen,

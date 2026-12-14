@@ -7,7 +7,7 @@ import type { CalendarItem, Forecast, ForecastKpi } from '../api'
 import { PLATFORM_LABEL } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { fmtDateTime, short } from '../format'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import {
   basis, footKey, grid, missingReason, today, HORIZON_LABEL, HORIZON_LONG, HORIZONS, METRIC_LABEL, overall, pct, range, scale, signed, sourceLabel, tone,
   TONE_LABEL, until, type Tone,

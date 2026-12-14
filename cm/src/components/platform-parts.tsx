@@ -7,7 +7,7 @@
 import type { SVGProps } from 'react'
 import { setYoutubeAccount } from '../api'
 import type { ManagedAccount } from '../api/accounts'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export type LogoSvg = SVGProps<SVGSVGElement>
 export type DrawLogo = (svg: LogoSvg, gid: string) => JSX.Element

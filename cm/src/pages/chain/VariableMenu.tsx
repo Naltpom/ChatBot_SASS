@@ -1,5 +1,5 @@
 import { compatibleVars, type Field, type Variable } from '../../core/apps/chain/rules/chain-form.ts'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 
 /** Variables compatibles avec le champ (`at` : brique et valeur du champ) ; en choisir une l'insère sous la forme
  *  `{{nom}}`. */

@@ -7,7 +7,7 @@ import { APPS } from '../../core/socle/apps.ts'
 import type { Catalog, Template } from '../../core/apps/chain/rules/chain.ts'
 import { Empty, Msg, Skeleton } from '../../components/ui'
 import { useLoad } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { templateView, templatesByJob } from './catalog-logic'
 
 /** Sans `app_chain`, l'API refuse le catalogue : la page le dit au lieu d'afficher une erreur. */

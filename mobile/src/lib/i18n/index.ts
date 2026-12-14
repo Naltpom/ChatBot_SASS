@@ -1,47 +1,51 @@
-// Langue de l'app (français ou anglais), commune au site et à l'app (cm/src/i18n/index.ts : mêmes règles).
+// Langue de l'app (français ou anglais), commune au site et à l'app (cm/src/lib/i18n/index.ts : mêmes règles).
 //
 // Le français est la langue source : chaque texte est écrit en français dans le code et passé à t().
 //   t('Nouvelle publication')        → « New post » en anglais
 //   t('{n} comptes', { n: 3 })       → « 3 accounts » ; {n} est remplacé dans les deux langues
-// Traductions anglaises : src/i18n/en/*.ts (même clé = le texte français). Texte absent : affiché en français
+// Traductions anglaises : lib/i18n/en/*.ts et les i18n.en.ts de core/ (même clé = le texte français). Texte absent : affiché en français
 // (`npm run i18n:check` liste les manquants).
 // Choix : Réglages → Apparence → Langue (« Comme le téléphone » par défaut), enregistré sur le compte.
-import common from '../i18n/en/common'
-import part1 from '../i18n/en/part1'
-import part2 from '../i18n/en/part2'
-import part3 from '../i18n/en/part3'
-import part4 from '../i18n/en/part4'
-import part5 from '../i18n/en/part5'
-import securite from '../i18n/en/security'
-import notifications from '../i18n/en/notifications'
-import partage from '../i18n/en/sharing'
-import comptes from '../i18n/en/accounts'
-import navigation from '../i18n/en/navigation'
-import admin from '../i18n/en/admin'
-import adminApp from '../i18n/en/admin-app'
-import launch from '../i18n/en/launch'
-import meta from '../i18n/en/meta'
-import planningMenu from '../i18n/en/planning-menu'
-import apps from '../i18n/en/apps'
-import predictions from '../i18n/en/predictions'
-import clip from '../i18n/en/clip'
-import podcasts from '../i18n/en/podcasts'
-import chain from '../i18n/en/chain'
-import chainForm from '../i18n/en/chain-form'
-import threadsKinds from '../i18n/en/threads-kinds'
-import aiConnections from '../i18n/en/ai-connections'
-import youtube from '../i18n/en/youtube'
-import youtubePlanning from '../i18n/en/youtube-planning'
-import postKinds from '../i18n/en/post-kinds'
-import kindInfo from '../i18n/en/kind-info'
-import applyOthers from '../i18n/en/apply-others'
-import stats from '../i18n/en/stats'
+import common from './en/common'
+import planning from './en/planning'
+import onboarding from './en/onboarding'
+import inbox from './en/inbox'
+import assistant from './en/assistant'
+import library from './en/library'
+import settings from './en/settings'
+import storage from './en/storage'
+import keywords from './en/keywords'
+import auth from './en/auth'
+import securite from './en/security'
+import notifications from './en/notifications'
+import partage from './en/sharing'
+import comptes from './en/accounts'
+import navigation from './en/navigation'
+import admin from './en/admin'
+import adminApp from './en/admin-app'
+import launch from './en/launch'
+import meta from './en/meta'
+import planningMenu from './en/planning-menu'
+import apps from './en/apps'
+import predictions from './en/predictions'
+import clip from './en/clip'
+import podcasts from './en/podcasts'
+import chain from './en/chain'
+import chainForm from './en/chain-form'
+import threadsKinds from './en/threads-kinds'
+import aiConnections from './en/ai-connections'
+import youtube from './en/youtube'
+import youtubePlanning from './en/youtube-planning'
+import postKinds from './en/post-kinds'
+import kindInfo from './en/kind-info'
+import applyOthers from '../../core/apps/content/composer/i18n.en'
+import stats from './en/stats'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
 // Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
-const EN: Record<string, string> = { ...clip, ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
+const EN: Record<string, string> = { ...clip, ...common, ...planning, ...onboarding, ...inbox, ...assistant, ...library, ...settings, ...storage, ...keywords, ...auth,
   ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts, ...chain, ...chainForm, ...threadsKinds, ...aiConnections, ...youtube, ...youtubePlanning, ...postKinds, ...kindInfo, ...applyOthers, ...stats }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de

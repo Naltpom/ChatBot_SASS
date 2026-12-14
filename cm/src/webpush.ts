@@ -4,7 +4,7 @@
 // l'abonnement de ce navigateur (« Recevoir ici »). La langue du réglage (« Automatique » comprise) part avec
 // l'enregistrement (api/notifications.ts) : notifications et e-mails la reprennent.
 import { deleteWebPush, getWebPushKey, putWebPush } from './api/notifications'
-import { t } from './i18n'
+import { t } from './lib/i18n'
 import { APP_BASE } from './app-base'
 
 const SW_URL = `/sw-push.js?app=${encodeURIComponent(APP_BASE)}`

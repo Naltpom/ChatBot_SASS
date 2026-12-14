@@ -6,7 +6,7 @@ import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsP
 import { AppMark, useAppsPrefs } from '../../components/Launcher'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { useSession } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { SetHead, useSaved } from './shared'
 import './notifications.css'
 

@@ -8,7 +8,7 @@ import { PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } fr
 import { useChanged, useDesktop } from '../hooks'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, Icon } from './ui'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 import { GroupAvatar } from './GroupAvatar'
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`

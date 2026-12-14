@@ -9,7 +9,7 @@ import { Icon, Msg } from '../../components/ui'
 import { passwordSection } from '../../core/socle/sso.ts'
 import { DELETION_DAYS } from '../../core/apps/espace/settings/account-deletion.ts'
 import { useSession } from '../../session'
-import { t } from '../../i18n'
+import { t } from '../../lib/i18n'
 import { SetHead } from './shared'
 import DeleteAccountDialog from './DeleteAccountDialog'
 

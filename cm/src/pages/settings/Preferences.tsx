@@ -2,7 +2,7 @@
 // sont enregistrées sur le compte (le site et l'app les reprennent) ; le thème ne vaut que pour cet appareil.
 import { useEffect, useState } from 'react'
 import { Seg } from '../../components/ui'
-import { LANGS, t, type LangPref } from '../../i18n'
+import { LANGS, t, type LangPref } from '../../lib/i18n'
 import { getAppearance, PALETTES, setAppearance, THEMES, type Palette, type ThemePref } from '../../palette'
 import { SetHead, useSaved } from './shared'
 

@@ -10,7 +10,7 @@ import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePrevi
 import { Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useChanged } from '../hooks'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; onClose: () => void; onDone: (text: string) => void }) {
   const [posts, setPosts] = useState<ErasePosts>('future')

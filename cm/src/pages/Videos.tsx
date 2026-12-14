@@ -12,7 +12,7 @@ import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../components/ui'
 import { cap, fmtDate, fmtDuration, num, pct, short } from '../format'
 import { METRIC_SHORT, metricWord } from '../core/socle/planning-actions.ts'
 import { useLoad, useSession } from '../session'
-import { t } from '../i18n'
+import { t } from '../lib/i18n'
 
 /** Plateforme dont le chiffre des vues porte un autre nom (écoutes d'un épisode de podcast) : écrit à côté. */
 const ownViews = (p: string) => metricWord(p, 'views') !== METRIC_SHORT.views
