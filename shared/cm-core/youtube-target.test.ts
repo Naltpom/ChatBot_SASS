@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import {
   YT_CAPTION_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT, YT_NOTIFY_FROZEN_HINT, YT_PLAYLIST_STATE_TEXT, YT_UPLOAD_STEP_TEXT, YT_UPLOAD_STEPS,
-  type YouTubeConfig,
-} from '../../core/youtube.ts'
+  defaults, fromApi, toApi, youtubeProblems, type YouTubeConfig, type YouTubeOpts,
+} from './youtube.ts'
 import {
-  UNPUBLISH_PATCH, studioFieldsShown, timeProblem, withRelease, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,
-  type YouTubeTargetCtx, type YouTubeTargetInput,
-} from './youtube-target-logic.ts'
+  UNPUBLISH_PATCH, frozenOpts, studioFieldsShown, timeProblem, withRelease, withoutFrozen, youtubeEditProblems, youtubeEditStart as editStart,
+  youtubeTargetPatch as targetPatch, youtubeTargetView, type YouTubeEditState, type YouTubeTargetCtx, type YouTubeTargetInput,
+} from './youtube-target.ts'
+
+const youtubeEditStart = (item: YouTubeTargetInput) => editStart(item, o => fromApi(o, defaults()))
+const youtubeTargetPatch = (start: YouTubeOpts, next: YouTubeOpts, s: YouTubeEditState) => targetPatch(start, next, s, toApi)
 
 const AT = '2026-12-20T20:30:00Z'
 const config: YouTubeConfig = { youtube_max_duration_sec: 180, youtube_long_max_duration_sec: 43200,
@@ -166,9 +169,9 @@ test('dépublier = visibilité privée', () => {
 
 test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure, heure passée refusée', () => {
   const start = youtubeEditStart(target('SCHEDULED', { made_for_kids: null }))
-  assert.deepEqual(youtubeEditProblems(start, new Date(AT), config), ['indiquez si la vidéo est conçue pour les enfants.'])
+  assert.deepEqual(youtubeEditProblems(start, new Date(AT), config, youtubeProblems), ['indiquez si la vidéo est conçue pour les enfants.'])
   const planned = { ...start, kids: 'no' as const, visibility: 'scheduled' as const, publishAt: '' }
-  assert.deepEqual(youtubeEditProblems(planned, new Date(AT), config), [])
+  assert.deepEqual(youtubeEditProblems(planned, new Date(AT), config, youtubeProblems), [])
   assert.equal(withRelease(planned, new Date(AT)).publishAt, new Date(AT).toISOString())
   const from = new Date(AT), now = from.getTime()
   assert.equal(timeProblem(from, from, now + 3_600_000), null)
@@ -177,7 +180,7 @@ test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure
 })
 
 test('étapes, réglage figé, états, messages et refus de YouTube écrits par l’API traduits en anglais', () => {
-  const dir = new URL('../../i18n/en/', import.meta.url), keys = new Set<string>()
+  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }
@@ -194,4 +197,20 @@ test('étapes, réglage figé, états, messages et refus de YouTube écrits par 
     "Chapote n'a pas reçu l'autorisation d'envoyer des vidéos : reconnectez la chaîne.",
     'Erreur temporaire chez YouTube. Réessayez plus tard.']
   for (const k of [...YT_UPLOAD_STEPS.map(s => YT_UPLOAD_STEP_TEXT[s]), YT_NOTIFY_FROZEN_HINT, "L'heure choisie est déjà passée.", ...states, ...messages]) assert.ok(keys.has(k), k)
+})
+
+test('champs figés : abonnés prévenus dès l’envoi, premier commentaire après la sortie', () => {
+  assert.deepEqual(frozenOpts(false, false), [])
+  assert.deepEqual(frozenOpts(false, true), ['notify'])
+  assert.deepEqual(frozenOpts(true, true), ['notify', 'firstComment'])
+  assert.deepEqual(withoutFrozen({ notify: false, title: 'x', firstComment: 'y' }, ['notify', 'firstComment']), { title: 'x' })
+})
+
+test('lien YouTube Studio : l’identifiant de la cible ne sert qu’une fois la vidéo sortie', () => {
+  assert.equal(youtubeTargetView(target('SCHEDULED', {}, 'xyz'), ctx()).studio, null)
+})
+
+test('miniature : jamais quand le serveur n’accepte pas les vidéos longues', () => {
+  const off = { youtube_max_duration_sec: 180, features: { ...config.features, youtube_long: false } }
+  assert.equal(youtubeTargetView(target('SCHEDULED'), ctx({ config: off })).actions.thumbnail, false)
 })

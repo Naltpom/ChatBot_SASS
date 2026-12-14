@@ -11,9 +11,8 @@ import {
   DURATION_UNITS, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, jsonText, parseJson, splitDuration,
   type Field, type FieldError, type Path, type Variable,
 } from '../../../core/chain-form.ts'
-import {
-  dateInput, dateText, listInput, listText, numberInput, pathKey, toggleChoice, withVariable,
-} from './editor-logic.ts'
+import { numberInput, pathKey, withVariable } from '../../../core/chain-editor.ts'
+import { dateInput, dateText, listInput, listText, toggleChoice } from './editor-logic.ts'
 
 export interface EditorApi {
   catalog: Catalog

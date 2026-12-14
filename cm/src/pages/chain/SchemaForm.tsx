@@ -7,10 +7,8 @@ import {
 } from '../../core/chain-form.ts'
 import { Icon } from '../../components/ui'
 import { t } from '../../i18n'
-import {
-  apiPath, brickOf, fieldKey, fromLocalInput, localInput, moveNode, nodeAt, optionValue, parseScalar, removeNode, serverAt,
-  setParam, withVariable, type EditorState,
-} from './editor-logic'
+import { apiPath, brickOf, getAt, moveAt, removeAt, setParamAt, withVariable } from '../../core/chain-editor.ts'
+import { fieldKey, fromLocalInput, localInput, optionValue, parseScalar, serverAt, type EditorState } from './editor-logic'
 import VariableMenu from './VariableMenu'
 
 const DEFAULT_UNIT = 3600
@@ -138,20 +136,20 @@ function BlockActions({ ed, path }: { ed: EditorState; path: Path }) {
   const btn = 'btn btn-ghost btn-sm'
   return (
     <span className="row-nw" style={{ gap: 2 }}>
-      {inList && <button type="button" className={btn} aria-label={t('Monter')} onClick={() => ed.change(moveNode(ed.def, path, -1), true)}><Icon name="up" size={16} /></button>}
-      {inList && <button type="button" className={btn} aria-label={t('Descendre')} onClick={() => ed.change(moveNode(ed.def, path, 1), true)}><Icon name="down" size={16} /></button>}
-      <button type="button" className={`${btn} btn-danger`} onClick={() => ed.change(removeNode(ed.def, path), true)}>{t('Retirer')}</button>
+      {inList && <button type="button" className={btn} aria-label={t('Monter')} onClick={() => ed.change(moveAt(ed.def, path, -1), true)}><Icon name="up" size={16} /></button>}
+      {inList && <button type="button" className={btn} aria-label={t('Descendre')} onClick={() => ed.change(moveAt(ed.def, path, 1), true)}><Icon name="down" size={16} /></button>}
+      <button type="button" className={`${btn} btn-danger`} onClick={() => ed.change(removeAt(ed.def, path), true)}>{t('Retirer')}</button>
     </span>
   )
 }
 
 export default function SchemaForm({ ed, path, actions, children }: { ed: EditorState; path: Path; actions?: ReactNode; children?: ReactNode }) {
-  const block = nodeAt(ed.def, path) as Block
+  const block = getAt(ed.def, path) as Block
   const brick = brickOf(ed.catalog, block.key)
   const params = block.params ?? {}
   const vars = blockVariables(ed.def, ed.catalog, path)
   const blockError = serverAt(ed.server, apiPath(path))
-  const set = (name: string, value: unknown) => ed.change(setParam(ed.def, ed.catalog, path, name, value))
+  const set = (name: string, value: unknown) => ed.change(setParamAt(ed.def, ed.catalog, path, name, value))
   return (
     <div className="col" style={{ gap: 10, padding: 14, border: '1px solid var(--border)', borderRadius: 14 }}>
       <div className="row-nw" style={{ gap: 8, alignItems: 'flex-start' }}>

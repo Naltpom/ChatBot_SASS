@@ -3,11 +3,8 @@ import assert from 'node:assert/strict'
 import type { Brick, Catalog, Definition } from '../../core/chain.ts'
 import { blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf } from '../../core/chain-form.ts'
 import type { Translate } from '../../core/planning-actions.ts'
-import {
-  addNode, apiPath, blankDraft, blockFor, fieldErrors, fieldKey, moveNode, nodeAt, parseScalar, pickerBricks, removeNode,
-  sameDraft, serverError, setBlock, setParam, setParams, shownInline, templateDraft, toggleGroup, toggleNot, trialExamples,
-  withVariable,
-} from './editor-logic.ts'
+import { appendAt, apiPath, blankDraft, blockFor, brickOf, moveAt, getAt, pickable, removeAt, sameDraft, setAt, setParamAt, setParams, templateDraft, switchGroup, toggleNot, withVariable } from '../../core/chain-editor.ts'
+import { fieldErrors, fieldKey, parseScalar, serverError, shownInline, trialExamples } from './editor-logic.ts'
 
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 
@@ -45,49 +42,49 @@ const CATALOG: Catalog = {
   choices: { accounts: [{ value: 12, label: '@ghosthands.music' }] },
 }
 
-const block = (key: string) => blockFor(CATALOG, key) ?? assert.fail(key)
+const block = (key: string) => blockFor(brickOf(CATALOG, key) ?? assert.fail(key))
 
 test('blocs imbriqués : ajout et retrait à tout niveau, sous-étapes des blocs de contrôle', () => {
   let def = blankDraft().definition
-  def = setBlock(def, ['trigger'], block('content.video.age'))
-  def = addNode(def, ['steps'], block('chain.flow.if'))
-  assert.deepEqual(slotsOf(nodeAt(def, ['steps', 0]) as never), ['then', 'else'])
+  def = setAt(def, ['trigger'], block('content.video.age'))
+  def = appendAt(def, ['steps'], block('chain.flow.if'))
+  assert.deepEqual(slotsOf(getAt(def, ['steps', 0]) as never), ['then', 'else'])
   assert.deepEqual(slotsOf(block('chain.notify.me')), [])
-  def = addNode(def, ['steps', 0, 'then'], block('chain.notify.me'))
-  def = addNode(def, ['steps', 0, 'else'], block('content.post.add_platforms'))
-  def = addNode(def, ['steps', 0, 'then'], block('content.post.add_platforms'))
+  def = appendAt(def, ['steps', 0, 'then'], block('chain.notify.me'))
+  def = appendAt(def, ['steps', 0, 'else'], block('content.post.add_platforms'))
+  def = appendAt(def, ['steps', 0, 'then'], block('content.post.add_platforms'))
   assert.deepEqual(blockPaths(def).map(b => apiPath(b.path)),
     ['trigger', 'steps.1', 'steps.1.then.0', 'steps.1.then.1', 'steps.1.else.0'])
-  def = removeNode(def, ['steps', 0, 'then', 0])
+  def = removeAt(def, ['steps', 0, 'then', 0])
   assert.deepEqual(blockPaths(def).map(b => `${apiPath(b.path)}:${b.block.key}`),
     ['trigger:content.video.age', 'steps.1:chain.flow.if', 'steps.1.then.0:content.post.add_platforms',
       'steps.1.else.0:content.post.add_platforms'])
-  assert.equal(removeNode(def, ['trigger']).trigger, null)
-  assert.deepEqual(removeNode(def, ['steps', 0]).steps, [])
+  assert.equal(removeAt(def, ['trigger']).trigger, null)
+  assert.deepEqual(removeAt(def, ['steps', 0]).steps, [])
 })
 
 test('conditions : groupes, « non », retrait du « non » avec ce qu’il contient', () => {
   let def: Definition = blankDraft().definition
-  def = addNode(def, ['conditions'], block('content.video.metric'))
-  def = addNode(def, ['conditions'], { any: [] })
-  def = addNode(def, ['conditions', 1, 'any'], block('chain.runs.daily_max'))
-  def = addNode(def, ['conditions', 1, 'any'], block('content.video.metric'))
+  def = appendAt(def, ['conditions'], block('content.video.metric'))
+  def = appendAt(def, ['conditions'], { any: [] })
+  def = appendAt(def, ['conditions', 1, 'any'], block('chain.runs.daily_max'))
+  def = appendAt(def, ['conditions', 1, 'any'], block('content.video.metric'))
   def = toggleNot(def, ['conditions', 1, 'any', 0])
-  def = toggleGroup(def, ['conditions', 1])
+  def = switchGroup(def, ['conditions', 1])
   assert.deepEqual(blockPaths(def).map(b => apiPath(b.path)),
     ['conditions.0', 'conditions.1.all.0.not', 'conditions.1.all.1'])
   assert.deepEqual(toggleNot(def, ['conditions', 1, 'all', 0]).conditions[1],
     { all: [{ key: 'chain.runs.daily_max', version: 1, params: {} }, { key: 'content.video.metric', version: 1, params: {} }] })
-  const without = removeNode(def, ['conditions', 1, 'all', 0, 'not'])
+  const without = removeAt(def, ['conditions', 1, 'all', 0, 'not'])
   assert.deepEqual(without.conditions[1], { all: [{ key: 'content.video.metric', version: 1, params: {} }] })
   assert.equal(def.conditions.length, 2)
 })
 
 test('déplacement dans une liste, sans effet au bord', () => {
-  let def = addNode(addNode(blankDraft().definition, ['steps'], block('chain.notify.me')), ['steps'], block('chain.flow.if'))
-  def = moveNode(def, ['steps', 1], -1)
+  let def = appendAt(appendAt(blankDraft().definition, ['steps'], block('chain.notify.me')), ['steps'], block('chain.flow.if'))
+  def = moveAt(def, ['steps', 1], -1)
   assert.deepEqual(def.steps.map(s => s.key), ['chain.flow.if', 'chain.notify.me'])
-  assert.equal(moveNode(def, ['steps', 0], -1), def)
+  assert.equal(moveAt(def, ['steps', 0], -1), def)
 })
 
 test('modèle : pré-rempli, champ x-fill à compléter seulement à l’activation', () => {
@@ -104,33 +101,33 @@ test('modèle : pré-rempli, champ x-fill à compléter seulement à l’activat
 })
 
 test('briques proposées : celles du catalogue, par nom ; une brique absente (coupée) n’est jamais ajoutée', () => {
-  assert.deepEqual(pickerBricks(CATALOG, 'action').map(b => b.key), ['chain.flow.if', 'chain.notify.me', 'content.post.add_platforms'])
-  assert.equal(blockFor(CATALOG, 'twitch.clip.make'), null)
-  assert.deepEqual(pickerBricks(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])
+  assert.deepEqual(pickable(CATALOG, 'action').map(b => b.key), ['chain.flow.if', 'chain.notify.me', 'content.post.add_platforms'])
+  assert.equal(brickOf(CATALOG, 'twitch.clip.make'), undefined)
+  assert.deepEqual(pickable(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])
 })
 
 test('définition envoyée : seulement les paramètres du schéma et affichés, à tout niveau', () => {
-  let def = setBlock(blankDraft().definition, ['trigger'], block('content.video.age'))
+  let def = setAt(blankDraft().definition, ['trigger'], block('content.video.age'))
   def = setParams(def, ['trigger'], { hours: 24, stale: 1 })
-  def = addNode(def, ['steps'], block('chain.flow.if'))
-  def = addNode(def, ['steps', 0, 'then'], block('content.post.add_platforms'))
+  def = appendAt(def, ['steps'], block('chain.flow.if'))
+  def = appendAt(def, ['steps', 0, 'then'], block('content.post.add_platforms'))
   def = setParams(def, ['steps', 0, 'then', 0], { mode: 'slot', at: '2026-12-05T10:00:00Z', note: 'x' })
-  def = addNode(def, ['conditions'], { not: block('content.video.metric') })
+  def = appendAt(def, ['conditions'], { not: block('content.video.metric') })
   def = setParams(def, ['conditions', 0, 'not'], { min: 100, old: true })
   assert.deepEqual(definitionToSend(def, CATALOG), {
     trigger: { key: 'content.video.age', version: 1, params: { hours: 24 } },
     conditions: [{ not: { key: 'content.video.metric', version: 1, params: { min: 100 } } }],
     steps: [{ key: 'chain.flow.if', version: 1, params: {},
-      then: [{ key: 'content.post.add_platforms', version: 1, params: { mode: 'slot', note: 'x' } }] }],
+      then: [{ key: 'content.post.add_platforms', version: 1, params: { mode: 'slot', note: 'x' } }], else: [] }],
   })
-  const unknown = addNode(blankDraft().definition, ['steps'], { key: 'gone.brick.x', version: 2, params: { a: 1 } })
+  const unknown = appendAt(blankDraft().definition, ['steps'], { key: 'gone.brick.x', version: 2, params: { a: 1 } })
   assert.deepEqual(definitionToSend(unknown, CATALOG).steps, [{ key: 'gone.brick.x', version: 2, params: { a: 1 } }])
 })
 
 test('erreurs : clés au format de l’API, variables offertes par position', () => {
-  let def = setBlock(blankDraft().definition, ['trigger'], block('content.video.age'))
-  def = addNode(def, ['steps'], block('content.post.add_platforms'))
-  def = addNode(def, ['steps'], block('chain.notify.me'))
+  let def = setAt(blankDraft().definition, ['trigger'], block('content.video.age'))
+  def = appendAt(def, ['steps'], block('content.post.add_platforms'))
+  def = appendAt(def, ['steps'], block('chain.notify.me'))
   def = setParams(def, ['trigger'], { hours: 0 })
   def = setParams(def, ['steps', 1], { text: 'vu {{steps.2.post}}' })
   assert.deepEqual(fieldErrors(def, CATALOG, t, false), {
@@ -144,9 +141,9 @@ test('erreurs : clés au format de l’API, variables offertes par position', ()
 })
 
 test('sous-étape d’un « si » : la sortie du bloc parent est offerte et acceptée', () => {
-  let def = setBlock(blankDraft().definition, ['trigger'], block('content.video.age'))
-  def = addNode(def, ['steps'], block('chain.flow.if'))
-  def = addNode(def, ['steps', 0, 'then'], block('chain.notify.me'))
+  let def = setAt(blankDraft().definition, ['trigger'], block('content.video.age'))
+  def = appendAt(def, ['steps'], block('chain.flow.if'))
+  def = appendAt(def, ['steps', 0, 'then'], block('chain.notify.me'))
   def = setParams(def, ['steps', 0, 'then', 0], { text: 'si {{steps.1.result}}' })
   assert.deepEqual(blockVariables(def, CATALOG, ['steps', 0, 'then', 0]).map(v => v.name),
     ['trigger.video', 'trigger.likes', 'steps.1.result'])
@@ -154,7 +151,7 @@ test('sous-étape d’un « si » : la sortie du bloc parent est offerte et acce
 })
 
 test('erreur 422 : à son champ, à son bloc, ou en tête', () => {
-  const def = addNode(setBlock(blankDraft().definition, ['trigger'], block('content.video.age')), ['steps'], block('chain.notify.me'))
+  const def = appendAt(setAt(blankDraft().definition, ['trigger'], block('content.video.age')), ['steps'], block('chain.notify.me'))
   const err = serverError({ code: 'variable_type', message: 'non', path: 'steps.1.params.text' }, 'La variable ne convient pas.')
   assert.deepEqual(err, { path: 'steps.1.params.text', message: 'La variable ne convient pas.' })
   assert.equal(serverError(undefined, 'Erreur').path, null)
@@ -193,22 +190,22 @@ const WITH_PUBLISH: Catalog = { ...CATALOG, bricks: [...CATALOG.bricks, PUBLISH]
 
 test('saisie d’un paramètre : un pilote changé retire ce qu’il ne permet plus et remet les défauts revenus', () => {
   const path = ['steps', 0, 'then', 0]
-  let def = addNode(blankDraft().definition, ['steps'], block('chain.flow.if'))
-  def = addNode(def, path.slice(0, -1), {
+  let def = appendAt(blankDraft().definition, ['steps'], block('chain.flow.if'))
+  def = appendAt(def, path.slice(0, -1), {
     key: PUBLISH.key, version: 1,
     params: { platform: 'instagram', kind: 'story', account: 'instagram:12', instagram_share_to_feed: true, caption: 'x' },
   })
-  const params = () => (nodeAt(def, path) as { params: Record<string, unknown> }).params
-  def = setParam(def, WITH_PUBLISH, path, 'platform', 'tiktok')
+  const params = () => (getAt(def, path) as { params: Record<string, unknown> }).params
+  def = setParamAt(def, WITH_PUBLISH, path, 'platform', 'tiktok')
   assert.deepEqual(params(), { platform: 'tiktok', instagram_share_to_feed: true, caption: 'x' })
   def = setParams(def, path, { platform: 'tiktok', caption: 'x' })
-  def = setParam(def, WITH_PUBLISH, path, 'platform', 'instagram')
+  def = setParamAt(def, WITH_PUBLISH, path, 'platform', 'instagram')
   assert.deepEqual(params(), { platform: 'instagram', caption: 'x', instagram_share_to_feed: true })
-  def = setParam(def, WITH_PUBLISH, path, 'caption', undefined)
+  def = setParamAt(def, WITH_PUBLISH, path, 'caption', undefined)
   assert.deepEqual(params(), { platform: 'instagram', instagram_share_to_feed: true })
-  assert.equal(setParam(def, WITH_PUBLISH, ['steps', 4], 'caption', 'y'), def)
-  const gone = setParam(def, CATALOG, path, 'caption', 'y')
-  assert.deepEqual((nodeAt(gone, path) as { params: Record<string, unknown> }).params,
+  assert.equal(setParamAt(def, WITH_PUBLISH, ['steps', 4], 'caption', 'y'), def)
+  const gone = setParamAt(def, CATALOG, path, 'caption', 'y')
+  assert.deepEqual((getAt(gone, path) as { params: Record<string, unknown> }).params,
     { platform: 'instagram', instagram_share_to_feed: true, caption: 'y' })
 })
 

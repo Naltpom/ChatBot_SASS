@@ -807,8 +807,8 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   de rubrique. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
   `?passkey=1`, `/reglages/assistant-ia`, `/reglages/connexions-ia`) mènent à la bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
-  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
-  `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
+  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `shared/cm-core/appearance.ts`).
+  App Android : interrupteur « Icône assortie à la couleur » (module natif).
 
 ## Apps et lanceur
 

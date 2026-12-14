@@ -2,7 +2,7 @@
 // YouTube dans le planning : carte d'une cible YouTube (pages/YouTubeTargetEdit.tsx) et options de Studio figées après la
 // sortie (composer/YouTubeStudioFields.tsx) ; états des sous-titres, playlists et premier commentaire de core/youtube.ts et
 // messages d'état et refus de YouTube écrits par l'API dans `options.youtube_upload` (mêmes textes que
-// api/src/i18n/en_services.py ; passés à t() par variable, contrôlés par pages/youtube-target-logic.test.ts).
+// api/src/i18n/en_services.py ; passés à t() par variable, contrôlés par core/youtube-target.test.ts).
 const EN: Record<string, string> = {
   'Remplacer la vidéo de cette publication ? Le nouveau fichier part sur chacune de ses plateformes, à la même heure et avec les mêmes textes.':
     'Replace this post’s video? The new file goes to each of its platforms, at the same time and with the same texts.',
@@ -47,5 +47,6 @@ const EN: Record<string, string> = {
   "Chapote n'a pas reçu l'autorisation d'envoyer des vidéos : reconnectez la chaîne.":
     "Chapote wasn't allowed to upload videos. Reconnect the channel.",
   'Erreur temporaire chez YouTube. Réessayez plus tard.': 'Temporary YouTube error. Try again later.',
+  "L'heure choisie est déjà passée.": 'The chosen time has already passed.',
 }
 export default EN

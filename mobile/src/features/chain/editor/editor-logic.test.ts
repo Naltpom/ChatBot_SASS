@@ -6,11 +6,8 @@ import type { Brick, Catalog, Definition, Rule } from '../../../core/chain.ts'
 import {
   CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf, type Field,
 } from '../../../core/chain-form.ts'
-import {
-  EDITOR_TEXTS, appendAt, blockFor, checkDraft, dateInput, dateText, draftOk, getAt, listInput, locateApiError, moveAt,
-  numberInput, pathKey, pickable, removeAt, ruleDraft, ruleIdParam, setParamAt, switchGroup, templateDraft, toggleChoice,
-  toggleNot, withVariable,
-} from './editor-logic.ts'
+import { appendAt, blockFor, checkDraft, draftOk, getAt, locateApiError, moveAt, numberInput, pathKey, pickable, removeAt, ruleDraft, setParamAt, switchGroup, templateDraft, toggleNot, withVariable } from '../../../core/chain-editor.ts'
+import { EDITOR_TEXTS, dateInput, dateText, listInput, ruleIdParam, toggleChoice } from './editor-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../../../i18n/en/', import.meta.url).pathname
@@ -122,8 +119,8 @@ test('déclencheur « webhook reçu » : nom de variable invalide ou doublon sig
   assert.ok(draftOk(checkDraft(draft({ text_vars: ['titre'], url_vars: ['lien'] }), catalog, false)))
 })
 
-test('brique absente du catalogue (coupée comprise) : jamais proposée, signalée dans le brouillon', () => {
-  assert.deepEqual(pickable(CATALOG, 'action').map(b => b.key), ['content.post.add_platforms', 'chain.flow.if', 'chain.notify.me'])
+test('brique absente du catalogue (coupée comprise) : jamais proposée, les autres par nom ; signalée dans le brouillon', () => {
+  assert.deepEqual(pickable(CATALOG, 'action').map(b => b.key), ['chain.flow.if', 'chain.notify.me', 'content.post.add_platforms'])
   assert.deepEqual(pickable(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])
   const def: Definition = { trigger: null, conditions: [], steps: [{ key: 'content.post.cut', version: 1, params: {} }] }
   assert.deepEqual(checkDraft({ title: 'x', definition: def }, CATALOG, false).missing, ['content.post.cut'])
