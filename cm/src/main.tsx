@@ -143,8 +143,9 @@ const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/pri
 /** Page française d'une adresse anglaise du registre (public-pages.ts), sinon l'adresse elle-même. */
 const basePath = (pathname: string) => frAddress(pathname) ?? pathname
 const isPublic = (pathname: string) => PUBLIC.includes(basePath(pathname)) || isLegalPath(pathname) || isGuidePath(pathname)
-/** Connexion, inscription et mot de passe oublié : publics, mais pages de l'app. */
-const APP_AUTH = new Set(['/connexion', '/inscription', '/mot-de-passe-oublie'])
+/** Connexion, inscription, mot de passe oublié et avis : publics, mais pages de l'app (l'avis d'une personne
+ *  connectée va à l'aide des réglages). */
+const APP_AUTH = new Set(['/connexion', '/inscription', '/mot-de-passe-oublie', '/avis'])
 /** Pages de la vitrine (racine du site) ; toute autre adresse est une page de l'app (app-base.ts). */
 const isSitePage = (pathname: string) => isPublic(pathname) && !APP_AUTH.has(basePath(pathname))
 /** Pages qui posent leur propre titre (et leur version anglaise), avec les pages légales, les guides, /promo et `/` pour
@@ -262,8 +263,8 @@ function Shell({ zone }: { zone: Zone }) {
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
     const base = basePath(pathname)
-    if (zone === 'site' && !me) return
-    if ((base === '/' && (!me || zone === 'site')) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
+    if (zone === 'site') return
+    if ((base === '/' && !me) || OWN_TITLE.has(base) || pathname.startsWith('/promo') || isLegalPath(pathname) || isGuidePath(pathname)) return
     document.title = `${TITLES[base] ? t(TITLES[base]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode, zone])
 
@@ -307,7 +308,7 @@ function Shell({ zone }: { zone: Zone }) {
   if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost />{consent}</>
   return (
     <>
-      {mode === 'app' || (zone === 'site' && mode !== 'maintenance') ? <Pages me={!!me && zone === 'app'} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
+      {mode === 'app' || (zone === 'site' && mode !== 'maintenance') ? <Pages me={!!me && zone === 'app'} ready={ready} zone={zone} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
       {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
       <ConfirmHost />
       {consent}
@@ -394,13 +395,13 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
   )
 }
 
-function Pages({ me, ready }: { me: boolean; ready: boolean }) {
+function Pages({ me, ready, zone }: { me: boolean; ready: boolean; zone: Zone }) {
   if (!me) {
     return (
       <Suspense fallback={<Splash />}>
       <Routes>
         {publicRoutes()}
-        <Route path="/" element={<Accueil />} />
+        <Route path="/" element={zone === 'site' ? <Accueil /> : <Navigate to="/connexion" replace />} />
         <Route path={EN_PAGES.home} element={<Accueil />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />

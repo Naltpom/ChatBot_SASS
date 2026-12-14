@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { APP_BASE, openAddress, zoneExit } from './app-base.ts'
+import { APP_BASE, openAddress, routerPath, zoneExit } from './app-base.ts'
 
 const site = new Set(['/', '/cgv', '/en', '/fonctionnalites'])
 const isSite = (p: string) => site.has(p)
@@ -36,4 +36,11 @@ test('zoneExit sort de l’app vers une page de la vitrine, sauf l’accueil de 
   assert.equal(zoneExit('app', '/en', isSite), '/en')
   assert.equal(zoneExit('app', '/', isSite), null)
   assert.equal(zoneExit('app', '/planning', isSite), null)
+})
+
+test('routerPath retire le préfixe de l’app, et seulement lui', () => {
+  assert.equal(routerPath(`${APP_BASE}/bibliotheque`), '/bibliotheque')
+  assert.equal(routerPath(APP_BASE), '/')
+  assert.equal(routerPath('/cgv'), '/cgv')
+  assert.equal(routerPath(`${APP_BASE}s/x`), `${APP_BASE}s/x`)
 })

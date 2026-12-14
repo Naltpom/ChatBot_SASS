@@ -16,6 +16,9 @@ export function openAddress(pathname: string, isSite: (path: string) => boolean)
   return isSite(pathname) ? { zone: 'site', pathname } : { zone: 'app', pathname: `${APP_BASE}${pathname}` }
 }
 
+/** Chemin du routeur (sans préfixe) d'une adresse du navigateur, pour une adresse gardée puis rouverte par le routeur. */
+export const routerPath = (pathname: string): string => underBase(pathname) ? pathname.slice(APP_BASE.length) || '/' : pathname
+
 /** Adresse complète où partir quand un lien mène dans l'autre zone (chemin du routeur, sans préfixe), sinon null.
  *  Dans l'app, `/` est l'accueil de l'app. */
 export function zoneExit(zone: Zone, path: string, isSite: (path: string) => boolean): string | null {
