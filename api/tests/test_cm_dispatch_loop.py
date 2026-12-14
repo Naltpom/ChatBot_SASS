@@ -7,7 +7,7 @@ import time
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.time import utcnow
@@ -127,9 +127,7 @@ async def test_postponed_target_is_not_retried_in_the_same_pass(pg_session, fact
     assert statuses == [T_SCHEDULED, T_SCHEDULED]
 
 
-async def test_manual_target_notified_at_once_without_fetching_the_video(pg_session, cmenv, tiktok, monkeypatch):
-    sent: list[dict] = []
-
+async def _manual_target(db, monkeypatch, sent: list):
     async def send(db, messages):
         sent.extend(messages)
         return len(messages)
@@ -143,17 +141,24 @@ async def test_manual_target_notified_at_once_without_fetching_the_video(pg_sess
     monkeypatch.setattr(cm_push, "send_web", send_web)
     monkeypatch.setattr(cm_library, "ensure_media", no_fetch)
 
-    u = await _user(pg_session, "a@t.dev")
-    tk = await _account(pg_session, owner=u, open_id="dl1")
-    await cm_diffusion.set_scheduled(pg_session, "tiktok", False, None)
-    await pg_session.commit()
-    dev = await _device(pg_session, u, "ExponentPushToken[eeeeeeeeeeee]")
-    await pg_session.commit()
-    async with Client(pg_session) as c:
+    u = await _user(db, "a@t.dev")
+    tk = await _account(db, owner=u, open_id="dl1")
+    await cm_diffusion.set_scheduled(db, "tiktok", False, None)
+    await db.commit()
+    dev = await _device(db, u, "ExponentPushToken[eeeeeeeeeeee]")
+    await db.commit()
+    async with Client(db) as c:
         pid = await _ready(c.as_(u), [_tt_target(tk.id, scheduled_at=(utcnow() + timedelta(minutes=5)).isoformat() + "Z")])
-    t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+    t = (await db.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
     t.scheduled_at = utcnow() - timedelta(seconds=1)
-    (await pg_session.get(CmPost, pid)).media_path = None          # vidéo de la bibliothèque plus sur le serveur
+    await db.commit()
+    return t, await db.get(CmPost, pid), dev
+
+
+async def test_manual_target_notified_at_once_without_fetching_the_video(pg_session, cmenv, tiktok, monkeypatch):
+    sent: list[dict] = []
+    t, post, dev = await _manual_target(pg_session, monkeypatch, sent)
+    post.media_path, post.archive = None, {"video_id": "drive-video"}   # plus sur le serveur, téléchargeable
     await pg_session.commit()
 
     factory = async_sessionmaker(pg_session.bind, class_=AsyncSession, expire_on_commit=False)
@@ -165,3 +170,29 @@ async def test_manual_target_notified_at_once_without_fetching_the_video(pg_sess
         (dev.push_token, "C'est l'heure pour TikTok", "manual")]
     # Le passage suivant des notifications ne la renvoie pas.
     assert [m for m in await cm_push.collect(pg_session) if m["data"]["type"] == "manual"] == []
+
+
+async def test_manual_target_fails_when_the_video_is_gone(pg_session, cmenv, tiktok, monkeypatch):
+    sent: list[dict] = []
+    t, post, _ = await _manual_target(pg_session, monkeypatch, sent)
+    post.media_path = None
+    await pg_session.commit()
+
+    factory = async_sessionmaker(pg_session.bind, class_=AsyncSession, expire_on_commit=False)
+    await cm_jobs.dispatch_pass(factory)
+
+    await pg_session.refresh(t)
+    assert (t.status, t.fail_reason) == ("FAILED", "media_missing")
+    assert [m["data"]["type"] for m in sent] == ["failed"]
+
+
+async def test_one_pass_at_a_time(pg_session, factory, monkeypatch):
+    fake = FakePlatform(latency=0)
+    monkeypatch.setitem(cm_jobs._DISPATCH, "threads", fake.dispatch)
+    ids = await _seed(pg_session, "threads", accounts=1, per_account=1)
+    async with factory() as other:
+        conn = await other.connection()
+        await conn.execute(select(func.pg_advisory_lock(cm_jobs.DISPATCH_LOCK_KEY)))
+        assert await cm_jobs.dispatch_pass(factory) == []           # passage d'un autre worker en cours
+        await conn.execute(select(func.pg_advisory_unlock(cm_jobs.DISPATCH_LOCK_KEY)))
+    assert await cm_jobs.dispatch_pass(factory) == ids

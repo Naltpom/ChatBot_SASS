@@ -15,7 +15,7 @@
   publication (adaptateur `departure_too_late` : vidéo YouTube envoyée à l'avance, ou en cours d'envoi, pas retirée
   à temps) part quand même, avec une notice, et suit sa sortie. Publication déjà chez la plateforme (adaptateur
   `sent_ahead`) : son fichier n'est pas contrôlé, la cible suit la sortie même s'il a été retiré.
-- `dispatch_loop()` : toutes les DISPATCH_SECONDS, calée sur l'horloge, un seul worker par passage (jeton Redis) :
+- `dispatch_loop()` : toutes les DISPATCH_SECONDS, calée sur l'horloge, un seul passage à la fois (verrou Postgres) :
   cibles arrivées à leur heure, envoyées en parallèle (`dispatch_due`), puis leurs notifications tout de suite.
 - `scheduler_loop()` : 1 tick / min calé sur la minute, un seul worker par tick (jeton Redis), durée de chaque
   étape loggée : suivi des envois, envois avant l'heure de sortie (adaptateur `upload_ahead` :
@@ -86,6 +86,7 @@ from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
+from src.services import cm_push
 from src.services import cm_post_receive
 from src.services import cm_post_store
 from src.services import cm_service as cm
@@ -107,9 +108,10 @@ logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
 # Envois à l'heure : boucle à part, calée sur l'horloge (:00, :15, :30, :45), que les tâches lentes du tick ne
-# retardent pas. Envois simultanés par worker : sous la taille du pool SQLAlchemy (5 + 10), qui sert aussi les requêtes.
+# retardent pas. Envois simultanés : chacun garde une connexion (parfois le temps d'un téléchargement Drive), bien
+# sous le pool SQLAlchemy (5 + 10) qui sert aussi les requêtes et les autres tâches.
 DISPATCH_SECONDS = 15
-DISPATCH_CONCURRENCY = 8
+DISPATCH_CONCURRENCY = 6
 DISPATCH_BATCH = 200
 SYNC_BATCH = 10
 MAX_ATTEMPTS = 3
@@ -126,7 +128,9 @@ HISTORY_RETENTION = timedelta(days=365)
 MAX_ACTIVE_POSTS = 3
 
 _tick_lock = SingleUseTokens("rl:cmsched:", TICK_SECONDS - 5)
-_dispatch_lock = SingleUseTokens("rl:cmdispatch:", DISPATCH_SECONDS - 2)
+# Verrou Postgres (de session) tenu pendant tout un passage : un seul passage à la fois, tous workers confondus,
+# même s'il dure plus que DISPATCH_SECONDS ; libéré avec la connexion si le worker tombe.
+DISPATCH_LOCK_KEY = 0x636D_6469  # « cmdi »
 _scheduler_task: Optional[asyncio.Task] = None
 _dispatch_task: Optional[asyncio.Task] = None
 
@@ -195,21 +199,20 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         if missing and not await _too_late(db, t):
             await cm_platform_access.pause_at_departure(db, t, missing)
             return
-        if not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t):
-            # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé,
-            # la personne est prévenue (cm_push, type manual_due) et publie elle-même. Média gardé (cible non finale),
-            # pas téléchargé depuis la bibliothèque : la notification part sans attendre la vidéo.
-            t.status = T_MANUAL
-            t.attempts = max(0, (t.attempts or 1) - 1)
-            t.notice = cm_diffusion.manual_notice(t.platform)
-            await db.commit()
-            return
+        # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé, la
+        # personne est prévenue (cm_push, type manual_due) et publie elle-même. Vidéo de la bibliothèque pas
+        # téléchargée : la notification n'attend pas le Drive ; seule sa disponibilité est vérifiée.
+        manual = not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t)
         adapter = platforms.find(t.platform)
         if post.kind in TEXT_POST_KINDS or (adapter is not None and await adapter.sent_ahead(db, t)):
             pass                                   # rien à télécharger, ou la plateforme a déjà la vidéo
         elif post.kind == POST_KIND_CAROUSEL:
             if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
+        elif not cm.has_file(post.media_path) and manual:
+            refused = await cm_library.media_refusal(db, post)
+            if refused is not None:
+                raise _Fail(refused.code, refused.message)
         elif not cm.has_file(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
@@ -221,6 +224,12 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
                    or (adapter.video_refused(None, t.options, post.duration_sec) if adapter else None))
             if err:
                 raise _Fail("invalid_video", err)
+        if manual:
+            t.status = T_MANUAL
+            t.attempts = max(0, (t.attempts or 1) - 1)
+            t.notice = cm_diffusion.manual_notice(t.platform)
+            await db.commit()
+            return
         await _DISPATCH[t.platform](db, t, post)
     except _Later:
         await db.rollback()
@@ -278,7 +287,11 @@ async def dispatch_due(db: AsyncSession, session_factory: Optional[Callable] = N
     async def chain(ids: list[int]) -> None:
         async with sem:
             for target_id in ids:
-                await run_dispatch(target_id, session_factory)
+                try:
+                    await run_dispatch(target_id, session_factory)
+                except Exception:
+                    # Erreur hors de dispatch_target (prise en charge, pool de connexions) : la cible reste due.
+                    logger.exception("cm : envoi de la cible %s en échec", target_id)
 
     while True:
         rows = (await db.execute(
@@ -612,14 +625,20 @@ async def scheduler_loop() -> None:
 
 
 async def dispatch_pass(session_factory: Callable = AsyncSessionLocal) -> list[int]:
-    """Un passage d'envoi, puis les notifications des cibles traitées (à publier à la main, échec, publiée) tout
-    de suite, sans attendre le passage suivant de cm_push."""
-    async with session_factory() as db:
-        done = await dispatch_due(db, session_factory)
-    if done:
-        from src.services import cm_push
-        async with session_factory() as db:
-            await cm_push.notify_targets(db, done)
+    """Un passage d'envoi, s'il n'y en a pas déjà un en cours, puis les notifications des cibles traitées (à publier
+    à la main, échec, publiée) tout de suite, sans attendre le passage suivant de cm_push."""
+    async with session_factory() as lock_db:
+        conn = await lock_db.connection()
+        if not (await conn.execute(select(func.pg_try_advisory_lock(DISPATCH_LOCK_KEY)))).scalar():
+            return []
+        try:
+            async with session_factory() as db:
+                done = await dispatch_due(db, session_factory)
+            if done:
+                async with session_factory() as db:
+                    await cm_push.notify_targets(db, done)
+        finally:
+            await conn.execute(select(func.pg_advisory_unlock(DISPATCH_LOCK_KEY)))
     return done
 
 
@@ -627,8 +646,7 @@ async def dispatch_loop() -> None:
     while True:
         await asyncio.sleep(_until_next(DISPATCH_SECONDS))
         try:
-            if await _dispatch_lock.claim(str(int(time.time() // DISPATCH_SECONDS))):
-                await dispatch_pass()
+            await dispatch_pass()
         except asyncio.CancelledError:
             raise
         except Exception:
