@@ -223,3 +223,34 @@ class MusicSubDownload(Base):
     sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False)
     in_trial = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class MusicAppDevice(Base):
+    """Téléphone relié à un compte par l'app Ghost Hands (jeton d'appareil haché)."""
+    __tablename__ = "music_app_devices"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    platform = Column(String(10), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+
+class MusicAppPurchase(Base):
+    """Abonnement acheté dans l'app (Google Play), tel que Google l'a confirmé à la dernière lecture."""
+    __tablename__ = "music_app_purchases"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    store = Column(String(10), nullable=False, default="google")
+    token_hash = Column(String(64), nullable=False, unique=True)
+    purchase_token = Column(Text, nullable=False)
+    product_id = Column(String(120), nullable=True)
+    order_id = Column(String(120), nullable=True)
+    state = Column(String(60), nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    acknowledged = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

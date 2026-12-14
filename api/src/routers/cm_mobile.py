@@ -118,7 +118,7 @@ async def _device(db: AsyncSession, token: str) -> CmMobileDevice:
 # --------------------------------------------------------------------------
 
 _PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">{head}<title>Chapote CM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">{head}<title>{title}</title>
 <style>
 :root{{color-scheme:light dark;--bg:#FAFAF9;--fg:#1C1917;--mute:#57534E;--line:#E7E5E4;--card:#fff;--accent:#1D4ED8}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#0C0A09;--fg:#F5F5F4;--mute:#A8A29E;--line:#292524;--card:#1C1917;--accent:#3B82F6}}}}
@@ -140,7 +140,8 @@ def _tx(text: str, lang: str) -> str:
     return html.escape(tr(text, lang), quote=False)
 
 
-def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang: str = "fr") -> HTMLResponse:
+def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang: str = "fr",
+          title: str = "Chapote CM") -> HTMLResponse:
     """Page de connexion de l'app ; `lang` (« fr » | « en », voir src.i18n.browser_lang) : <html lang>, textes
     déjà traduits par l'appelant."""
     # Le nginx de cm ajoute sa propre CSP (form-action 'self') : le retour vers l'app ne passe donc
@@ -148,7 +149,7 @@ def _page(body: str, code: int = 200, google: bool = False, head: str = "", lang
     csp = ("default-src 'none'; style-src 'unsafe-inline'"
            + (f" {GSI}style; script-src 'self' {GSI}client; frame-src {GSI}; connect-src 'self' {GSI}" if google else "")
            + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-    return HTMLResponse(_PAGE.format(body=body, head=head, lang=lang), status_code=code,
+    return HTMLResponse(_PAGE.format(body=body, head=head, lang=lang, title=html.escape(title)), status_code=code,
                         headers={"Content-Security-Policy": csp, "Cache-Control": "no-store",
                                  "Referrer-Policy": "no-referrer"})
 
