@@ -1,10 +1,10 @@
 // Conditions « Et si » : blocs, groupes « toutes » / « l'une » imbriqués et « non (…) ».
-import { isBlock, type ConditionNode } from '../../core/apps/chain/rules/chain.ts'
-import type { Path } from '../../core/apps/chain/rules/chain-form.ts'
-import { t } from '../../lib/i18n'
+import { isBlock, type ConditionNode } from '../../../core/apps/chain/rules/chain.ts'
+import type { Path } from '../../../core/apps/chain/rules/chain-form.ts'
+import { t } from '../../../lib/i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { appendAt, blockFor, brickOf, getAt, removeAt, switchGroup, toggleNot } from '../../core/apps/chain/rules/chain-editor.ts'
+import { appendAt, blockFor, brickOf, getAt, removeAt, switchGroup, toggleNot } from '../../../core/apps/chain/rules/chain-editor.ts'
 import type { EditorState } from './editor-logic'
 
 const BTN = 'btn btn-ghost btn-sm'

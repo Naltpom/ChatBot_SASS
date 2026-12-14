@@ -27,6 +27,16 @@ const RULES = [
   { from: 'mobile/src/features/', deny: ['mobile/src/app/'], why: 'une feature n’importe pas une route' },
 ]
 
+// Une app (ou zone) n'importe aucune autre app ; seule exception, l'index d'une feature d'espace.
+const APP_FILE = /^(cm|mobile)\/src\/apps\/([^/]+)\//
+const otherApp = (file, target) => {
+  const from = APP_FILE.exec(file)
+  const to = APP_FILE.exec(target)
+  if (!from || !to || from[1] !== to[1] || from[2] === to[2]) return false
+  return !(to[2] === 'espace' && /^[^/]+\/src\/apps\/espace\/[^/]+\/index\.tsx?$/.test(target))
+}
+const APP_RULE = { from: 'cm/src/apps/, mobile/src/apps/', why: 'une app n’importe pas une autre app (sauf l’index d’une feature d’espace)' }
+
 const HISTORY = /\b\d{1,2}\/\d{1,2}\/20\d\d\b|\b20\d\d-\d\d|\bNathan\b|\bUS ?#|\bPR-|\bavant\b|\bdepuis le\b|désormais|\banciens?\b|\banciennes?\b|remplacé/i
 const COMMENT = /\/\/|\/\*|^\s*\*|\{\/\*|(^|\s)#\s|"""/
 
@@ -64,6 +74,7 @@ export function scan() {
         const bad = rule.allow ? !rule.allow.some(p => target.startsWith(p)) : rule.deny.some(p => target.startsWith(p))
         if (bad) imports.push(`${file} -> ${target}`)
       }
+      if (otherApp(file, target)) imports.push(`${file} -> ${target}`)
     }
     if (file.startsWith('mobile/src/app/') && src.split('\n').filter(l => l.trim()).length > 5) thickRoutes.push(file)
   }
@@ -101,7 +112,7 @@ function main() {
     if (added.length) { failed = true; console.error(`✗ ${title} (nouveau, à corriger) :\n  ${added.join('\n  ')}`) }
     if (fixed.length) { failed = true; console.error(`✗ ${title} corrigé : retire sa ligne de ${relative(ROOT, BASELINE)} :\n  ${fixed.join('\n  ')}`) }
   }
-  if (failed) for (const rule of RULES) console.error(`  règle : ${rule.from} : ${rule.why}`)
+  if (failed) for (const rule of [...RULES, APP_RULE]) console.error(`  règle : ${rule.from} : ${rule.why}`)
   const baseIndex = args.indexOf('--base')
   const warnings = addedCommentWarnings(baseIndex >= 0 ? args[baseIndex + 1] : 'origin/master')
   for (const w of warnings) console.warn(`⚠ commentaire d’historique ou de référence (CLAUDE.md « Commentaires ») : ${w}`)

@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { CalendarItem, Target } from '../api'
 import { MEDIA_REMOVED_TEXTS } from '../core/socle/post-preview.ts'
 import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, sheetPostId, slideView, videoPosterSources } from './post-preview-logic.ts'
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 const preview = { url: '/api/cm/posts/7/preview?v=1', width: 1080, height: 1350 }
 const thumbnail = '/api/cm/posts/7/thumbnail'
@@ -98,11 +97,7 @@ test('cardBlocked : la publication relue prime sur la cible du planning', () => 
 })
 
 test('textes de « Média supprimé » : chaque clé a son anglais', () => {
-  const dir = new URL('../lib/i18n/en/', import.meta.url).pathname
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) {
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-  }
+  const keys = englishKeys()
   assert.deepEqual(MEDIA_REMOVED_TEXTS.filter(k => !keys.has(k)), [])
 })
 

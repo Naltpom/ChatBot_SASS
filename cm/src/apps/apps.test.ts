@@ -39,11 +39,11 @@ test('chaque route a une page, une redirection ou des routes dessous, et aucune 
 })
 
 test('chaque page chargée par une route existe', () => {
-  const loaders = APPS.flatMap(a => [...flat(a.routes).map(r => r.route.page), a.frame]).filter(Boolean)
-  for (const load of loaders) {
+  const loaders = APPS.flatMap(a => [...flat(a.routes).map(r => r.route.page), a.frame].filter(Boolean).map(load => ({ app: a.id, load })))
+  for (const { app, load } of loaders) {
     const spec = /import\('([^']+)'\)/.exec(String(load))?.[1]
     assert.ok(spec, String(load))
-    const url = new URL(spec, new URL('./content/', import.meta.url))
+    const url = new URL(spec, new URL(`./${app}/`, import.meta.url))
     assert.ok(['.tsx', '.ts'].some(ext => existsSync(url.pathname + ext)), spec)
   }
 })

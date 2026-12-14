@@ -1,20 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/socle/planning-actions.ts'
 import { POST_PREVIEW_TEXTS } from '../core/socle/post-preview.ts'
 import { APPLY_OTHERS_TEXTS } from '../core/apps/content/composer/apply-others.ts'
 import applyOthersEn from '../core/apps/content/composer/i18n.en.ts'
 import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
-const dictDir = new URL('../lib/i18n/en/', import.meta.url).pathname
-const keys = new Set<string>()
-for (const f of readdirSync(dictDir)) {
-  const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-}
+const keys = englishKeys()
 for (const k of Object.keys(applyOthersEn)) keys.add(k)
 const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const tg = (id: number, platform: string, status: string, account_id = id): ActionTarget =>

@@ -1,7 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { PLATFORM_IDS } from '../core/socle/platforms.ts'
 import { kindLabel } from '../core/apps/content/composer/post-kinds.ts'
 import {
@@ -9,6 +7,7 @@ import {
   parseDemoChoice, programText, statusText, type Status,
 } from './demo-logic.ts'
 import { networkStates } from './platforms-logic.ts'
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 const today = demoNets(networkStates({ meta: 'standard', tiktok: 'en_revue' }))
 const open = demoNets(networkStates({ meta: 'avance', tiktok: 'accepte' }))
@@ -73,10 +72,7 @@ test('grille des types : « Vidéo » choisie', () => {
 
 // Textes passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
 test('chaque texte de la démo a sa traduction anglaise', () => {
-  const dir = new URL('../lib/i18n/en/', import.meta.url).pathname
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  const keys = englishKeys()
   const statuses: Status[] = ['prog', 'run', 'ok', 'inbox']
   const texts = [
     DEMO_TITLE, ...Object.values(WHEN).map(w => w.label), ...DEMO_KINDS.map(kindLabel),

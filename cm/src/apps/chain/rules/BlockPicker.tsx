@@ -1,6 +1,6 @@
-import type { BrickKind, Catalog } from '../../core/apps/chain/rules/chain.ts'
-import { t } from '../../lib/i18n'
-import { pickable } from '../../core/apps/chain/rules/chain-editor.ts'
+import type { BrickKind, Catalog } from '../../../core/apps/chain/rules/chain.ts'
+import { t } from '../../../lib/i18n'
+import { pickable } from '../../../core/apps/chain/rules/chain-editor.ts'
 
 /** Choix d'une brique d'un type parmi celles du catalogue de la personne. */
 export default function BlockPicker({ catalog, kind, label, onPick }: {

@@ -2,7 +2,7 @@
 // l'état de chacun pour la personne qui regarde (le catalogue de l'API est le sien).
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../api'
-import { getChainCatalog } from '../../api/chain'
+import { getChainCatalog } from '../../apps/chain/api'
 import { APPS } from '../../core/socle/apps.ts'
 import type { Catalog, Template } from '../../core/apps/chain/rules/chain.ts'
 import { Empty, Msg, Skeleton } from '../../ui/ui'

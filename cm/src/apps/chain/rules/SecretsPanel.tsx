@@ -1,14 +1,14 @@
 // Secrets du tiroir, utilisés par l'action « Appeler une URL » (signature, en-tête Authorization) : noms et dates
 // seulement ; une valeur s'ajoute ou se remplace, elle n’est jamais réaffichée (docs/CM_CHAIN_HOOKS.md).
 import { useId, useState, type FormEvent } from 'react'
-import { deleteChainSecret, getChainSecrets, putChainSecret } from '../../api/chain'
-import { SECRET_VALUE_MAX, secretNameError, secretValueError } from '../../core/apps/chain/rules/chain-hooks.ts'
-import { SENSITIVE_ATTRS } from '../../lib/analytics'
-import { confirmDialog } from '../../ui/confirm'
-import { Icon, Msg, Skeleton } from '../../ui/ui'
-import { fmtDayTime } from '../../lib/format'
-import { useLoad } from '../../lib/session'
-import { t } from '../../lib/i18n'
+import { deleteChainSecret, getChainSecrets, putChainSecret } from '../api'
+import { SECRET_VALUE_MAX, secretNameError, secretValueError } from '../../../core/apps/chain/rules/chain-hooks.ts'
+import { SENSITIVE_ATTRS } from '../../../lib/analytics'
+import { confirmDialog } from '../../../ui/confirm'
+import { Icon, Msg, Skeleton } from '../../../ui/ui'
+import { fmtDayTime } from '../../../lib/format'
+import { useLoad } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 import { removeSecret, sortSecrets, upsertSecret } from './hooks-logic'
 
 const loadSecrets = () => getChainSecrets().then(sortSecrets)

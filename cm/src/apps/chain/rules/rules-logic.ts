@@ -1,6 +1,6 @@
 // Liste des automatisations (/chain) : modèles proposés quand elle est vide et liens. Carte et ordre de la liste :
-// ../../core/chain.ts, communs avec l'app.
-import type { Rule, Template, Catalog } from '../../core/apps/chain/rules/chain.ts'
+// ../../../core/apps/chain/rules/chain.ts, communs avec l'app.
+import type { Rule, Template, Catalog } from '../../../core/apps/chain/rules/chain.ts'
 
 /** Modèles utilisables proposés seulement quand la liste est vide. */
 export function offeredTemplates(rules: readonly Rule[], catalog: Catalog): Template[] {

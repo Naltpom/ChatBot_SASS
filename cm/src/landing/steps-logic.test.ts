@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { WELCOME_STEPS } from '../onboarding.ts'
 import { BETA_STEPS, landingSteps } from './steps-logic.ts'
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 test('app ouverte : les étapes de /bienvenue seules, dans leur ordre', () => {
   const steps = landingSteps(false)
@@ -33,10 +33,7 @@ test('chaque étape a un titre et un texte, au tutoiement', () => {
 
 // Textes passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
 test('chaque texte a sa traduction anglaise', () => {
-  const dir = new URL('../lib/i18n/en/', import.meta.url).pathname
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  const keys = englishKeys()
   const texts = landingSteps(true).flatMap(s => [s.title, s.text])
   assert.deepEqual(texts.filter(s => !keys.has(s)), [])
 })

@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { PLATFORM_IDS } from '../core/socle/platforms.ts'
 import { META } from '../core/apps/accueil/landing/features.ts'
 import { CURRENT_APPROVALS, betaNetworkStates, isOpen, networkLine, networkState, networkStates, type Approvals } from './platforms-logic.ts'
+import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 const ALL: Approvals[] = [
   { meta: 'standard', tiktok: 'en_revue' }, { meta: 'avance', tiktok: 'en_revue' },
@@ -104,10 +103,7 @@ test('bandeau des réseaux : les ouverts, puis les autres', () => {
 
 // Libellés passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
 test('chaque libellé a sa traduction anglaise', () => {
-  const dir = new URL('../lib/i18n/en/', import.meta.url).pathname
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  const keys = englishKeys()
   const texts = ALL.flatMap(a => [...networkStates(a), ...betaNetworkStates(a)].flatMap(s => [s.badge, s.detail ?? '']).filter(Boolean))
   assert.deepEqual([...new Set(texts)].filter(s => !keys.has(s)), [])
 })

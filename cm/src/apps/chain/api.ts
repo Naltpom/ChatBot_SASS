@@ -1,16 +1,16 @@
 // Chain Maker : catalogue, automatisations, essai, versions et exécutions (docs/CM_CHAIN.md), webhooks entrants et
-// secrets du tiroir (docs/CM_CHAIN_HOOKS.md). Types, chemins et règles communs au site et à l'app : ../core/chain.ts,
-// ../core/chain-hooks.ts.
-import { ApiError, call } from '../api'
+// secrets du tiroir (docs/CM_CHAIN_HOOKS.md). Types, chemins et règles communs au site et à l'app :
+// ../../core/apps/chain/rules/chain.ts, ../../core/apps/chain/rules/chain-hooks.ts.
+import { ApiError, call } from '../../api'
 import {
   chainCatalogPath, chainRuleEnabledPath, chainRulePath, chainRuleReactivatePath, chainRuleRunsPath, chainRulesPath,
   chainRuleTrialPath, chainRuleVersionsPath, chainRunPath,
   type Catalog, type Definition, type Rule, type RuleVersion, type Run, type Trial,
-} from '../core/apps/chain/rules/chain.ts'
+} from '../../core/apps/chain/rules/chain.ts'
 import {
   chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath, chainSecretPath, chainSecretsPath,
   type ChainSecret, type Hook, type HookCall, type HookMode, type HookSecrets,
-} from '../core/apps/chain/rules/chain-hooks.ts'
+} from '../../core/apps/chain/rules/chain-hooks.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })

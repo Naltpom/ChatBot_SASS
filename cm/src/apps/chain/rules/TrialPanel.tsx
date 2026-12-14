@@ -1,9 +1,9 @@
 // « Tester sur 7 jours » : rejoue la version enregistrée sans aucun effet ; nombre de passages et 10 exemples au plus.
 import { useState } from 'react'
-import { runTrial } from '../../api/chain'
-import type { Trial } from '../../core/apps/chain/rules/chain.ts'
-import { Msg } from '../../ui/ui'
-import { t } from '../../lib/i18n'
+import { runTrial } from '../api'
+import type { Trial } from '../../../core/apps/chain/rules/chain.ts'
+import { Msg } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 import { trialExamples } from './editor-logic'
 
 export default function TrialPanel({ ruleId, last, dirty, onDone }: {
