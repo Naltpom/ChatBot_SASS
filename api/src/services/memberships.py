@@ -6,8 +6,9 @@ partout). Chaque app (chapote.fr, cm, music, emails) a ses membres : une ligne `
 - rôle : `member`, `admin` (administre CETTE app seulement), `service` (compte d'une routine).
 Être inscrit ou admin sur chapote.fr ne donne rien sur cm ni sur music : chaque app décide de ses membres.
 
-Le propriétaire de la plateforme (`users.is_platform_owner`, et l'adresse PLATFORM_OWNER_EMAIL quoi qu'il arrive)
-est admin de chaque app, y compris les futures.
+Le propriétaire de la plateforme (`users.is_platform_owner`, ou l'adresse PLATFORM_OWNER_EMAIL une fois confirmée)
+est admin de chaque app, y compris les futures. Sans la confirmation, quiconque s'inscrirait le premier avec cette
+adresse deviendrait admin partout.
 
 chapote.fr : son rôle admin est aussi `users.is_superadmin` (gardé en phase par `set_membership`), lu tel quel par
 les routes de chapote.fr (administration, équipes, chatbots, facturation).
@@ -55,6 +56,8 @@ def is_owner(user) -> bool:
         return False
     if bool(getattr(user, "is_platform_owner", False)):
         return True
+    if not getattr(user, "email_verified", False):
+        return False
     email = (getattr(user, "email", "") or "").strip().lower()
     return bool(email) and email == owner_email()
 
@@ -130,7 +133,7 @@ def admin_filter(app: str):
     conds = [User.is_platform_owner.is_(True), User.id.in_(sub)]
     if owner_email():
         from sqlalchemy import func
-        conds.append(func.lower(User.email) == owner_email())
+        conds.append((func.lower(User.email) == owner_email()) & User.email_verified.is_(True))
     if app == "chapote":
         conds.append(User.is_superadmin.is_(True))
     return or_(*conds)
