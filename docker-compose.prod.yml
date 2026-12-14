@@ -8,6 +8,10 @@ services:
     image: pgvector/pgvector:pg15
     container_name: chatbot-db
     restart: unless-stopped
+    # 200 connexions : workers uvicorn de l'API (15 chacun), worker des tâches de fond (15 + réserve des envois à
+    # l'heure, CM_WORKER_DISPATCH_CONCURRENCY + 2), sauvegarde et migrations.
+    # Changer cette ligne recrée le conteneur de la base au déploiement suivant (coupure de quelques secondes).
+    command: postgres -c max_connections=200
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD obligatoire en production}
@@ -37,6 +41,8 @@ services:
       retries: 5
 
   api:
+    # Image nommée : le worker la reprend telle quelle, sans second build.
+    image: chapote-api:latest
     build:
       context: ./api
       dockerfile: Dockerfile
@@ -47,9 +53,12 @@ services:
         GEOIP_MONTH: ${GEOIP_MONTH:-}
     container_name: chatbot-api
     restart: unless-stopped
-    environment:
+    environment: &api-env
       - ENV=production
       - DATABASE_URL=${DATABASE_URL}
+      # Tâches de fond dans le service `worker` ci-dessous, pas dans l'API.
+      - SCHEDULERS_IN_API=${SCHEDULERS_IN_API:-false}
+      - CM_WORKER_DISPATCH_CONCURRENCY=${CM_WORKER_DISPATCH_CONCURRENCY:-40}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY obligatoire en production}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:?ENCRYPTION_KEY obligatoire en production}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
@@ -254,7 +263,7 @@ services:
     # depuis l'extérieur.
     ports:
       - "127.0.0.1:${API_PORT:-8001}:8000"
-    volumes:
+    volumes: &api-volumes
       # Seuls les uploads (volume nommé) et le widget statique (lecture seule) :
       # aucune source montée, le code vit dans l'image.
       - upload_files:/app/uploads
@@ -267,7 +276,10 @@ services:
       - ./widget:/app/widget:ro
       # Cache du modele d'embeddings (download au premier usage, ~100-400 Mo)
       - fastembed_cache:/var/cache/fastembed
-    depends_on:
+      # Vidéos du module TikTok / YouTube de chapote.fr : écrites par l'API, nettoyées par le worker.
+      - tiktok_tmp:/tmp/chapote_tiktok
+      - youtube_tmp:/tmp/chapote_youtube
+    depends_on: &api-deps
       db:
         condition: service_healthy
       redis:
@@ -286,6 +298,23 @@ services:
       interval: 10s
       retries: 5
       start_period: 20s
+
+  # Tâches de fond (src/worker.py) : publications à l'heure, suivi, statistiques, Drive, notifications, modules
+  # TikTok et YouTube. Même image, même environnement et mêmes volumes que l'API, sans port exposé.
+  worker:
+    image: chapote-api:latest
+    container_name: chatbot-worker
+    restart: unless-stopped
+    environment: *api-env
+    volumes: *api-volumes
+    depends_on: *api-deps
+    command: python -m src.worker
+    # Battement écrit toutes les 15 s tant que la boucle d'événements répond.
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/worker-heartbeat') < 90 else 1)\""]
+      interval: 30s
+      retries: 3
+      start_period: 60s
 
   # Copie de nuit de la base vers le bucket S3 des sauvegardes (api/scripts/db_backup). Clés du stockage ici
   # seulement, jamais dans l'api ; rien n'est gardé sur le disque du serveur.
@@ -415,6 +444,8 @@ services:
 
 volumes:
   postgres_data:
+  tiktok_tmp:
+  youtube_tmp:
   redis_data:
   upload_files:
   fastembed_cache:

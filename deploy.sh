@@ -199,6 +199,21 @@ for i in $(seq 1 30); do
   sleep 2
 done
 
+# Worker des tâches de fond (publications à l'heure, suivi, notifications) : battement vu par son healthcheck.
+# Non bloquant, comme les contrôles ci-dessous : seulement signalé.
+echo "==> attente santé worker"
+WORKER_STATE=""
+for i in $(seq 1 60); do
+  WORKER_STATE="$(docker inspect -f '{{.State.Health.Status}}' chatbot-worker 2>/dev/null || true)"
+  [ "$WORKER_STATE" = "healthy" ] && break
+  sleep 2
+done
+if [ "$WORKER_STATE" = "healthy" ]; then
+  echo "✅ worker en ligne"
+else
+  echo "⚠ worker pas en bonne santé (${WORKER_STATE:-absent}) : docker logs chatbot-worker" >&2
+fi
+
 # emails.chapote.fr : le conteneur nginx répond (le module lui-même dépend d'EMAILS_ENABLED).
 # Non bloquant : un échec ici n'annule pas le déploiement, il est seulement signalé.
 EMAILS_PORT_VAL="$(grep -E '^EMAILS_PORT=' .env 2>/dev/null | tail -1 | cut -d= -f2)"

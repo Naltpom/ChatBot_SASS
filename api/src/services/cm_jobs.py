@@ -71,8 +71,8 @@ logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
 # Envois à l'heure : boucle à part, calée sur l'horloge (:00, :15, :30, :45), que les tâches lentes du tick ne
-# retardent pas. Envois simultanés : chacun garde une connexion (parfois le temps d'un téléchargement Drive), bien
-# sous le pool SQLAlchemy (5 + 10) qui sert aussi les requêtes et les autres tâches.
+# retardent pas. Envois simultanés : chacun garde une connexion (parfois le temps d'un téléchargement Drive) ; dans
+# l'API, bien sous le pool SQLAlchemy (5 + 10) qui sert aussi les requêtes ; le worker a sa réserve (configure_dispatch).
 DISPATCH_SECONDS = 15
 DISPATCH_CONCURRENCY = 6
 DISPATCH_BATCH = 200
@@ -96,6 +96,7 @@ _tick_lock = SingleUseTokens("rl:cmsched:", TICK_SECONDS - 5)
 DISPATCH_LOCK_KEY = 0x636D_6469  # « cmdi »
 _scheduler_task: Optional[asyncio.Task] = None
 _dispatch_task: Optional[asyncio.Task] = None
+_dispatch_sessions: Callable = AsyncSessionLocal
 
 
 # Fin d'une cible : MÊMES fonctions que cm_target_state (adaptateurs et tests les lisent ici).
@@ -590,11 +591,17 @@ async def dispatch_pass(session_factory: Callable = AsyncSessionLocal) -> list[i
     return done
 
 
+def configure_dispatch(concurrency: int, session_factory: Callable) -> None:
+    """Worker (src/worker.py) : envois simultanés de `dispatch_loop` et réserve de connexions qui leur est propre."""
+    global DISPATCH_CONCURRENCY, _dispatch_sessions
+    DISPATCH_CONCURRENCY, _dispatch_sessions = concurrency, session_factory
+
+
 async def dispatch_loop() -> None:
     while True:
         await asyncio.sleep(_until_next(DISPATCH_SECONDS))
         try:
-            await dispatch_pass()
+            await dispatch_pass(_dispatch_sessions)
         except asyncio.CancelledError:
             raise
         except Exception:
