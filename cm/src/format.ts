@@ -4,13 +4,22 @@ import { locale, t } from './i18n'
 
 export { dayKey, toLocalInput } from './core/dates.ts'
 
-// Langue fixée au chargement : changer de langue recharge la page.
-const nf = new Intl.NumberFormat(locale())
-const compact = new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 })
+// Formats de la locale du rendu en cours (langue de la page, pas celle du chargement du module : le pré-rendu écrit
+// des pages dans les deux langues), gardés par locale.
+const formats = new Map<string, { plain: Intl.NumberFormat; compact: Intl.NumberFormat }>()
+function numberFormats() {
+  const l = locale()
+  let f = formats.get(l)
+  if (!f) {
+    f = { plain: new Intl.NumberFormat(l), compact: new Intl.NumberFormat(l, { notation: 'compact', maximumFractionDigits: 1 }) }
+    formats.set(l, f)
+  }
+  return f
+}
 
-export const num = (v: number | null | undefined) => (v == null ? '—' : nf.format(v))
-export const short = (v: number | null | undefined) => (v == null ? '—' : v < 10000 ? nf.format(v) : compact.format(v))
-export const signed = (v: number | null | undefined) => (v == null ? '—' : (v > 0 ? '+' : '') + nf.format(v))
+export const num = (v: number | null | undefined) => (v == null ? '—' : numberFormats().plain.format(v))
+export const short = (v: number | null | undefined) => (v == null ? '—' : v < 10000 ? numberFormats().plain.format(v) : numberFormats().compact.format(v))
+export const signed = (v: number | null | undefined) => (v == null ? '—' : (v > 0 ? '+' : '') + numberFormats().plain.format(v))
 
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
