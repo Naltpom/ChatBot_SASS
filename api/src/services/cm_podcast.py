@@ -520,16 +520,20 @@ def save_image(data: bytes, dest_base: Path) -> tuple[str, str, int]:
         raise PodcastError("Image trop lourde (8 Mo au plus).")
     try:
         im = Image.open(BytesIO(data))
-        im.load()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise PodcastError("Image illisible : JPEG ou PNG attendu.")
     if im.format not in ("JPEG", "PNG"):
         raise PodcastError("Image : JPEG ou PNG seulement.")
+    # Taille lue dans l'en-tête, avant de décoder : une petite image très compressée peut peser des Go en mémoire.
     w, h = im.size
     if w != h:
         raise PodcastError(f"Image carrée obligatoire ({w} × {h} px reçue).")
     if not IMAGE_MIN <= w <= IMAGE_MAX:
         raise PodcastError(f"Image de {IMAGE_MIN} à {IMAGE_MAX} px de côté ({w} px reçue).")
+    try:
+        im.load()
+    except (OSError, Image.DecompressionBombError):
+        raise PodcastError("Image illisible : JPEG ou PNG attendu.")
     if im.mode == "RGB":
         ext, mime = ("png", "image/png") if im.format == "PNG" else ("jpg", "image/jpeg")
         path = f"{dest_base}.{ext}"
