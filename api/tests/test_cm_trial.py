@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from src.models.cm import CmPost
+from src.models.cm import CmPost, CmTarget
 from src.services import cm_jobs
 
 from test_cm import _ig_api, _ig_routine, _publish, _send, cmenv, meta  # noqa: F401  (fixtures)
@@ -138,3 +138,32 @@ async def test_trial_variants_superadmin_sans_plafond(pg_session, cmenv, meta, m
             r = await h.post("/api/cm/posts", json={"title": f"essai {n}", "file_name": "b.mp4", "video_size": len(data),
                                                     "variant_of": main, "targets": [_trial(acc.id, caption=f"V{n}")]})
             assert r.status_code == 200, r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_trial_refused_by_instagram_is_not_a_reconnection(pg_session, cmenv, meta, monkeypatch):
+    """Compte sans accès aux Reels d'essai : Meta refuse le conteneur (#10). L'échec le dit, sans demander de
+    reconnecter le compte, qui reste connecté."""
+    import httpx
+    from src.services import instagram_service as ig
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "POST" and req.url.path.endswith("/media") and b"trial_params" in req.content:
+            return httpx.Response(400, json={"error": {"message": "(#10) Application does not have permission for "
+                                                       "this action", "type": "OAuthException", "code": 10}})
+        return meta.handler(req)
+    monkeypatch.setattr(ig, "_transport", httpx.MockTransport(handler))
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        pid, r = await _publish(c.as_(u), [_trial(acc.id)], mp4_bytes(30_000))
+        tid = r.json()["targets"][0]["id"]
+        await cm_jobs.dispatch_target(pg_session, tid)
+    t = await pg_session.get(CmTarget, tid)
+    await pg_session.refresh(t)
+    await pg_session.refresh(acc)
+    assert t.status == "FAILED" and t.fail_reason == "trial_unavailable"
+    assert "Reels d'essai" in t.error_message and "reconnect" not in t.error_message
+    assert acc.needs_reconnect is False
