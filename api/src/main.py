@@ -149,6 +149,10 @@ cm_user_mcp_bridge.bind(app)
 # {detail, code, message}. `detail` reste inchangé (rétrocompat). Voir core/errors.py.
 install_error_handlers(app)
 
+# Requêtes à cookie venues d'un autre site : refusées (core/security.py), réponse traduite par le middleware suivant.
+from src.core.security import check_cookie_origin  # noqa: E402
+app.middleware("http")(check_cookie_origin)
+
 # Langue de cm (site et app) : X-Chapote-Lang: en → réponses JSON traduites (src/i18n). Sans l'en-tête : français.
 from src.i18n import translate_response  # noqa: E402
 app.middleware("http")(translate_response)
