@@ -1,7 +1,7 @@
 # Comptes Chapote : une identité, une adhésion par app
 
 User story #33 de cm (admin/user-stories). Code : `api/src/services/memberships.py`, `api/src/services/user_apps.py`,
-migration `api/alembic/versions/2027_01_19_c1a0de5e5538_app_memberships.py`.
+migration `api/alembic/versions/2026_12_07_c1a0de5e5538_app_memberships.py`.
 
 ## Le modèle
 
