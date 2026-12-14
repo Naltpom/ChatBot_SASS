@@ -1,4 +1,4 @@
-"""« MCP disponible » allumé à l'activation d'un compte cm (services/memberships.py, services/cm_features.py
+"""« MCP disponible » allumé à l'activation d'un compte cm (services/memberships.py, cm/core/features.py
 `enable_mcp_on_activation`) : accès donné depuis /admin/beta, adhésion réglée dans Administration → Utilisateurs ou
 dans la console des comptes, parcours, connexion d'une personne invitée ; un interrupteur éteint par un admin le reste
 après une réactivation ; la liste d'attente ne l'allume pas. Migration 714c5358d7eb (comptes déjà actifs, ni fermés

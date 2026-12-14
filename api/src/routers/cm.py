@@ -5,6 +5,7 @@ from fastapi import Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.cm.apps import registry as cm_registry
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.user import User
@@ -110,7 +111,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # stats_v2 : reach / avg_watch_ms / interactions et filtre external_id de GET /videos, GET
         # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
         # (docs/CM_ROUTINES.md §11).
-        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
+        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, cm/core/features.py).
         # clip_relay : recherche et liens de Clip Maker, seulement avec l'app Clip.
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
                      "dm_routine": True, "stats_v2": True, "copyright_check": True,
@@ -140,12 +141,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # pas de connexion ni de nouvelle publication, ses comptes restent visibles.
                      **{key: app_states[key]["on"] for key in cm_features.PLATFORM_FEATURES.values()}},
         "platform_access": cm_platform_access.access_from_states(app_states),
-        # Apps du lanceur (services/cm_features.py, clés app_*). chain exige aussi d'être admin de CM : c'est une app
-        # d'admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
-        "apps": {"content": app_states["app_content"]["on"],
-                 "community": app_states["app_community"]["on"],
-                 "clip": app_states["app_clip"]["on"],
-                 "chain": is_cm_admin and app_states["app_chain"]["on"]},
+        # Apps du lanceur (src/cm/apps/registry.py). Une app « cm_admins » exige aussi d'être admin de CM : la
+        # fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
+        "apps": {a.id: (a.access != "cm_admins" or is_cm_admin) and app_states[a.access_feature]["on"]
+                 for a in cm_registry.launcher_apps()},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),

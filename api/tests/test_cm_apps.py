@@ -1,5 +1,5 @@
 """cm.chapote.fr : apps du lanceur (Content, Community, Clip, Chain) dans GET /api/cm/config → apps, réglées par les
-clés app_* de services/cm_features.py, et préférences d'interface GET/PATCH /api/cm/profile/apps.
+clés app_* des apps du registre (src/cm/apps/), et préférences d'interface GET/PATCH /api/cm/profile/apps.
 Vraie base jetable ; aucune API externe."""
 import httpx
 import pytest

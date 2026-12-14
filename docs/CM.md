@@ -413,7 +413,7 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 ## Accès par réseau
 
 `services/cm_platform_access.py`, tests `api/tests/test_cm_platform_access.py`. Chaque réseau s'ouvre personne par
-personne : une fonctionnalité par réseau dans `services/cm_features.py` (`platform_tiktok`, `platform_youtube`,
+personne : une fonctionnalité par réseau dans `cm/core/features.py` (`platform_tiktok`, `platform_youtube`,
 `platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_linkedin`,
 `platform_twitch`), avec son réglage global et ses exceptions par personne (Administration → Utilisateurs, routes des
 fonctionnalités). Règle automatique : tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins
@@ -825,7 +825,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
 `shared/cm-core/socle/apps.ts` (`node shared/sync.mjs`).
 
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
-  de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
+  de `features`). Fonctionnalités de `cm/core/features.py`, réglables par personne dans Administration →
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
   suit `app_clip`, donnée à qui l'on veut (Clip Maker sur invitation) ; `chain` n'est vrai que pour un admin de CM qui
   a `app_chain`. `clip_relay` (« Clip Maker : recherche et liens », admins de CM) ouvre en plus la recherche YouTube,
@@ -1452,7 +1452,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     compte ; catalogue et réglages = administrateur du tiroir, site seulement (sauf la proposition par une routine).
     Pas de nouvelle case de partage au lot 1. Un périmètre combiné (`?scope=`) reste en lecture seule.
   - **Porte** : fonctionnalité « flags » du **propriétaire** du tiroir, réglée dans Administration → Utilisateurs
-    (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
+    (`cm/core/features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
     `cm_launch.is_staff`) ; jamais jugée sur la personne du jeton de service. Plus aucune variable du serveur. Fermée : `403 feature_off` sur les routes
     d'étiquettes, champs ajoutés aux commentaires présents mais vides, vue Trier et lien Étiquettes cachés
     (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/socle/flags.ts` (`node shared/sync.mjs`).

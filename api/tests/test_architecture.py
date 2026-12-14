@@ -41,9 +41,13 @@ def _router_name(module: str) -> str:
     return module.split(".")[2] if module.startswith("src.routers.") else module
 
 
+_REGISTRY_MODULES = ("define", "registry")
+
+
 def _app_of(module: str) -> str | None:
     parts = module.split(".")
-    return parts[3] if len(parts) > 3 and parts[1:3] == ["cm", "apps"] else None
+    in_apps = len(parts) > 3 and parts[1:3] == ["cm", "apps"] and parts[3] not in _REGISTRY_MODULES
+    return parts[3] if in_apps else None
 
 
 def _function_imports(tree: ast.AST):

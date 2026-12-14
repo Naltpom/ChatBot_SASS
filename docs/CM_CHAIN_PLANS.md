@@ -2,7 +2,7 @@
 
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événements). Code :
 `api/src/models/cm_plans.py` (tables), `api/src/services/cm_plans.py` (plans, attribution, limites),
-`api/src/services/cm_features.py` (droit d'une brique).
+`api/src/cm/core/features.py` (droit d'une brique).
 
 ## 1. Plans
 

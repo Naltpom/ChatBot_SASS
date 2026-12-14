@@ -436,13 +436,14 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 4 — Registre API (socle)
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `api/src/cm/apps/{define,registry}.py`, `api/src/cm/apps/*/__init__.py` (référencent les routeurs actuels),
   `api/src/main.py`, `api/src/services/cm_features.py` → `api/src/cm/core/features.py`, `api/src/routers/cm.py`
   (`/config` seulement), `api/src/services/cm_notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
 - Features `app_content`, `app_community`, `app_clip` et `app_chain` reprises telles quelles de `services/cm_features.py`
   (étape 8) : aucun changement de droits visible.
-- Vérification : `routes_snapshot.txt` inchangé ; `alembic check` sans différence.
+- Vérification : mêmes routes dans `routes_snapshot.txt`, regroupées par app ; chaque chemin rejoué contre l'ancien
+  et le nouvel ordre tombe sur la même route ; `alembic check` sans différence.
 
 ### Étape 5 — Socle web
 
