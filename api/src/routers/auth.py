@@ -377,6 +377,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     # attente), avant _login : sinon défi 2FA au titulaire, ou sessions de l'auteur gardées si la fermeture échouait
     # seule sans jamais être retentée. request=None : même une session portée par cette requête est fermée.
     if unproven:
+        await auth_sessions.revoke_api_grants(db, user.id)
         await auth_sessions.revoke_others(db, user.id, None)
     else:
         await db.commit()
@@ -497,6 +498,7 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
         ident.last_login_at = user.last_login = utcnow()
         # Adoption et fermeture des sessions dans un même commit, puis seulement _login (voir google_login).
         if unproven:
+            await auth_sessions.revoke_api_grants(db, user.id)
             await auth_sessions.revoke_others(db, user.id, None)
         else:
             await db.commit()
@@ -625,6 +627,7 @@ async def change_password(body: PasswordChange, request: Request,
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             f"Mot de passe trop court ({PASSWORD_MIN_LENGTH} caractères minimum)")
     user.hashed_password = hash_password(body.new_password)
+    await auth_sessions.revoke_api_grants(db, user.id)
     await db.commit()
     await auth_sessions.revoke_others(db, user.id, request)
     _send_password_changed(user)
@@ -740,6 +743,7 @@ async def reset_password(body: ResetPasswordBody, request: Request,
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             f"Mot de passe trop court ({PASSWORD_MIN_LENGTH} caractères minimum)")
     user.hashed_password = hash_password(body.new_password)
+    await auth_sessions.revoke_api_grants(db, user.id)
     await db.commit()
     await auth_sessions.revoke_others(db, user.id, request)
     _send_password_changed(user)
