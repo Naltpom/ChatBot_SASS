@@ -1354,7 +1354,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .one-help { text-align: center; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .one-card, .one-bar > span { transition: none; } }
 
-/* Étiquettes des commentaires (components/Flags.tsx, InboxSort.tsx, pages/Etiquettes.tsx). Une couleur = un nom de
+/* Étiquettes des commentaires (components/Flags.tsx, InboxSort.tsx, pages/Flags.tsx). Une couleur = un nom de
    la palette des groupes (--g-*, déjà redéfinies en sombre) ; fond et bord en mélange, texte lisible dans les deux
    thèmes. Pose d'une IA à confirmer : bord en pointillés. */
 .fc-blue { --fc: var(--g-blue); } .fc-orange { --fc: var(--g-orange); } .fc-green { --fc: var(--g-green); } .fc-purple { --fc: var(--g-purple); }

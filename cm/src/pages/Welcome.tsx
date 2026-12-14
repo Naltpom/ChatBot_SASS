@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import { connectChoices } from '../accounts-logic'
-import { getIdentity, putIdentity, type Identity } from '../api/parcours'
+import { getIdentity, putIdentity, type Identity } from '../api/journeys'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { TooYoung } from '../components/TooYoung'
@@ -18,7 +18,7 @@ import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
-import ReseauxBandeau from '../landing/ReseauxBandeau'
+import NetworksBanner from '../landing/NetworksBanner'
 
 /** Type de compte attendu (clé i18n du registre commun). */
 const hint = (p: Platform) => platformDef(p).signupHint
@@ -194,7 +194,7 @@ export default function Welcome() {
         </div>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <ReseauxBandeau />
+        <NetworksBanner />
         <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         <div className="dm-frame"><Demo autoOnly /></div>
       </aside>

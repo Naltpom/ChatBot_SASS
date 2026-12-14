@@ -1,4 +1,4 @@
-"""Parcours d'inscription « discussion » : conversation guidée (pages/parcours/Discussion.tsx côté site).
+"""Parcours d'inscription « discussion » : conversation guidée (pages/journeys/Discussion.tsx côté site).
 
 Il s'appuie sur les briques du parcours « planifier » (compte provisoire : cm_provisional.py, zone temporaire :
 cm_temp_storage.py, programmation : POST /api/cm/journeys/schedule, finalisation, Drive). Ce module ajoute :
@@ -20,7 +20,7 @@ cm_temp_storage.py, programmation : POST /api/cm/journeys/schedule, finalisation
   TikTok ne donne pas les commentaires : `supported = False`, l'écran passe poliment.
 - **« Me prévenir »** de la future offre de stockage au Go : `users.cm_plan_notify_at` (aucun paiement, aucun envoi).
 - `platform_limits` : limites des plateformes reprises des constantes du code (tiktok_service, youtube_service,
-  instagram_service, CM_MAX_UPLOAD_MB), pour l'estimation de place du site (cm/src/parcours-estimate.ts).
+  instagram_service, CM_MAX_UPLOAD_MB), pour l'estimation de place du site (cm/src/journey-estimate.ts).
 """
 from __future__ import annotations
 

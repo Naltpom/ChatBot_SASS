@@ -54,8 +54,8 @@ from src.routers import cm_podcast as cm_podcast_router
 from src.routers import cm_launch as cm_launch_router
 from src.routers import cm_chain as cm_chain_router
 from src.routers import cm_chain_hooks as cm_chain_hooks_router
-# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/protocut/).
-from src.protocut.router import router as protocut_router
+# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/clip/).
+from src.clip.router import router as clip_router
 from src.routers import cm_twitch
 from src.routers import cm_linkedin
 from src.routers import cm_ai_connections as cm_ai_connections_router
@@ -73,7 +73,7 @@ logger = logging.getLogger(__name__)
 
 # Journal d'accès d'uvicorn : aucun paramètre d'URL n'est écrit (codes et state OAuth, ?k= des liens de
 # téléchargement, session_id de Stripe, jetons…) : seul le chemin reste, suivi de « ?… » s'il y en avait.
-def _sans_params(path: str) -> str:
+def _without_params(path: str) -> str:
     base, sep, _ = path.partition("?")
     return base + ("?…" if sep else "")
 
@@ -82,7 +82,7 @@ class _MasqueCles(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
-            record.args = args[:2] + (_sans_params(args[2]),) + args[3:]
+            record.args = args[:2] + (_without_params(args[2]),) + args[3:]
         return True
 
 
@@ -441,7 +441,7 @@ app.include_router(cm_analytics_router.router)
 app.include_router(cm_vision_router.router)
 app.include_router(cm_podcast_router.router)
 app.include_router(cm_podcast_router.public_router)
-app.include_router(protocut_router)
+app.include_router(clip_router)
 app.include_router(cm_twitch.router)
 app.include_router(cm_linkedin.router)
 app.include_router(cm_launch_router.router)

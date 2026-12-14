@@ -9,16 +9,16 @@ import { renderToString } from 'react-dom/server'
 import { Route, Routes } from 'react-router-dom'
 import { StaticRouter } from 'react-router-dom/server'
 import { SessionProvider } from './session'
-import Accueil from './pages/Accueil'
+import Home from './pages/Home'
 import { FAQ } from './landing/faq'
 import Legal from './pages/Legal'
-import MentionsLegales from './pages/MentionsLegales'
+import LegalNotice from './pages/LegalNotice'
 import AiPolicy from './pages/AiPolicy'
 import Contact from './pages/Contact'
-import Fonctionnalites from './pages/Fonctionnalites'
+import Features from './pages/Features'
 import Vision from './pages/Vision'
-import ConnecteurMcp from './pages/ConnecteurMcp'
-import TypesPublication from './pages/TypesPublication'
+import McpConnector from './pages/McpConnector'
+import PostTypes from './pages/PostTypes'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
 import PlatformLegal from './pages/PlatformLegal'
 import { legalEnPath, legalPath, PLATFORM_LEGAL, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
@@ -37,20 +37,20 @@ const ENTRIES = publicEntries(GUIDE_PAGES)
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
 export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
-  '/': { el: () => <Accueil />, src: 'src/pages/Accueil.tsx' },
+  '/': { el: () => <Home />, src: 'src/pages/Home.tsx' },
   '/privacy': { el: () => <Legal doc="privacy" />, src: 'src/pages/Legal.tsx' },
   '/terms': { el: () => <Legal doc="terms" />, src: 'src/pages/Legal.tsx' },
-  '/mentions-legales': { el: () => <MentionsLegales />, src: 'src/pages/MentionsLegales.tsx' },
+  '/mentions-legales': { el: () => <LegalNotice />, src: 'src/pages/LegalNotice.tsx' },
   '/politique-ia': { el: () => <AiPolicy />, src: 'src/pages/AiPolicy.tsx' },
   '/avis': { el: () => <Contact />, src: 'src/pages/Contact.tsx' },
   // Vue « Aujourd'hui » (celle affichée par défaut) : ce qu'un client peut faire maintenant.
-  '/fonctionnalites': { el: () => <Fonctionnalites />, src: 'src/pages/Fonctionnalites.tsx' },
+  '/fonctionnalites': { el: () => <Features />, src: 'src/pages/Features.tsx' },
   // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
   '/vision': { el: () => <Vision />, src: 'src/pages/Vision.tsx' },
   // Liste des outils complète (core/mcp-tools.ts), lue au build.
-  '/connecteur-mcp': { el: () => <ConnecteurMcp />, src: 'src/pages/ConnecteurMcp.tsx' },
+  '/connecteur-mcp': { el: () => <McpConnector />, src: 'src/pages/McpConnector.tsx' },
   // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
-  [POST_KINDS_PAGE]: { el: () => <TypesPublication />, src: 'src/pages/TypesPublication.tsx' },
+  [POST_KINDS_PAGE]: { el: () => <PostTypes />, src: 'src/pages/PostTypes.tsx' },
   // La page lit son réseau dans l'adresse (useParams) : rendue sous sa route.
   ...Object.fromEntries(PLATFORM_LEGAL.flatMap(p => [[legalPath(p.slug), {
     el: () => <Routes><Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} /></Routes>,

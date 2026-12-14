@@ -6,7 +6,7 @@
 // (api/src/services/cm_account_data.py).
 import { useEffect, useState, type FormEvent } from 'react'
 import { PLATFORM_LABEL } from '../api'
-import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../api/comptes'
+import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../api/accounts'
 import { Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useChanged } from '../hooks'

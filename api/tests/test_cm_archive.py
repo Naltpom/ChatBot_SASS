@@ -245,10 +245,10 @@ async def _post(h, ig, data, ref, title="Clair de lune", when=None, **extra):
 def test_statut_mapping():
     def t(s):
         return CmTarget(status=s)
-    assert cm_archive.post_statut([t("SCHEDULED"), t("PUBLISHED")]) == "prete"
-    assert cm_archive.post_statut([t("PUBLISHED"), t("CANCELLED")]) == "publiee"
-    assert cm_archive.post_statut([t("FAILED"), t("PUBLISHED")]) == "ratee"
-    assert cm_archive.post_statut([t("CANCELLED")]) == "annulee"
+    assert cm_archive.post_status([t("SCHEDULED"), t("PUBLISHED")]) == "prete"
+    assert cm_archive.post_status([t("PUBLISHED"), t("CANCELLED")]) == "publiee"
+    assert cm_archive.post_status([t("FAILED"), t("PUBLISHED")]) == "ratee"
+    assert cm_archive.post_status([t("CANCELLED")]) == "annulee"
     assert cm_archive.clean_name("A/B: c?") == "A B c"
 
 

@@ -14,7 +14,7 @@ import { Invitations } from '../components/Invitations'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
-} from '../api/partage'
+} from '../api/sharing'
 import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from '../components/groups'
 import {
   filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,

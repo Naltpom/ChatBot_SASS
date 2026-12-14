@@ -9,7 +9,7 @@ import {
 } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useNow } from '../../lib/hooks'
-import type { ManagedAccount } from '../../lib/api-comptes'
+import type { ManagedAccount } from '../../lib/api-accounts'
 import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'

@@ -791,7 +791,7 @@ async def comment_flags(db: AsyncSession, comment_ids: list[int]) -> dict[int, l
     return out
 
 
-def pose_out(cf: CmCommentFlag, f: CmFlag) -> dict:
+def applied_flag_out(cf: CmCommentFlag, f: CmFlag) -> dict:
     return {"key": f.key, "label": f.label, "color": f.color, "kind": f.kind, "source": cf.source, "client": cf.client,
             "confidence": cf.confidence, "value": cf.value, "confirmed": cf.confirmed_at is not None,
             "proposed": f.status == "proposed"}
@@ -855,7 +855,7 @@ async def with_flags(db: AsyncSession, items: list[dict]) -> list[dict]:
             continue
         at, own = info[c["id"]]
         mine = poses.get(c["id"], [])
-        c.update({"flags": [pose_out(cf, f) for cf, f in mine], "reply_mode": strictest(f.reply_mode for _, f in mine),
+        c.update({"flags": [applied_flag_out(cf, f) for cf, f in mine], "reply_mode": strictest(f.reply_mode for _, f in mine),
                   "classified_at": cm.iso(at), "own": own})
     return items
 

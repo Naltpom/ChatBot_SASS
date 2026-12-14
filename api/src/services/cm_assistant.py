@@ -356,7 +356,7 @@ STATUS_FR = {T_SCHEDULED: "programmée", T_AWAITING_ROUTINE: "programmée", T_DI
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 
 
-def _jour(dt: datetime) -> str:
+def _day(dt: datetime) -> str:
     """« jeudi 26/11 » : le jour de la semaine est donné en toutes lettres (l'IA ne le calcule pas)."""
     return f"{JOURS[dt.weekday()]} {dt.strftime('%d/%m')}"
 
@@ -492,7 +492,7 @@ async def tool_schedule(db, refs, consent, when: str = "upcoming", days: int = 7
         if ref is None:
             continue
         dt = _paris(pub if when == "published" and pub else sched)
-        day = _jour(dt)
+        day = _day(dt)
         per_day[day] = per_day.get(day, 0) + 1
         if len(items) < MAX_ITEMS:
             item = {"jour": day, "heure": dt.strftime("%H:%M"), "reseau": _registry.get(p).label, "compte": ref.alias,
@@ -502,8 +502,8 @@ async def tool_schedule(db, refs, consent, when: str = "upcoming", days: int = 7
             if allowed(ref, consent, "captions") and title:
                 item["titre"] = str(title)[:80]
             items.append(item)
-    periode = (f"du {_jour(_paris(start))} {_paris(start).strftime('%H:%M')} "
-               f"au {_jour(_paris(end))} {_paris(end).strftime('%H:%M')} (heure de Paris)")
+    periode = (f"du {_day(_paris(start))} {_paris(start).strftime('%H:%M')} "
+               f"au {_day(_paris(end))} {_paris(end).strftime('%H:%M')} (heure de Paris)")
     return {"quand": when, "periode": periode, "nombre": sum(per_day.values()), "par_jour": per_day,
             "publications": items}
 
@@ -543,7 +543,7 @@ async def tool_top_videos(db, refs, consent, period: str = "30d", metric: str = 
     videos = []
     for p, a, pub, views, likes, shares, saves, title in rows:
         ref = by_key[f"{p}:{a}"]
-        v = {"date": _jour(_paris(pub)) if pub else None, "reseau": _registry.get(p).label,
+        v = {"date": _day(_paris(pub)) if pub else None, "reseau": _registry.get(p).label,
              "compte": ref.alias, "vues": int(views or 0), "jaime": int(likes or 0), "partages": int(shares or 0),
              "enregistrements": int(saves or 0), "engagement_pct": _rate(likes, shares, saves, views)}
         if allowed(ref, consent, "captions") and title:
@@ -765,7 +765,7 @@ async def tool_predictions(db, refs, consent, day: str = "today", account: Optio
         item["prevision"] = ({"etape": f["stage"], "source": f["source"], "kpis": [_kpi_out(k) for k in f["kpis"]][:9]}
                              if f else None)
         items.append(item)
-    return {"jour": _jour(_paris(start)), "publications": items,
+    return {"jour": _day(_paris(start)), "publications": items,
             "note": "publication = identifiant à donner à add_prediction."}
 
 
@@ -940,10 +940,10 @@ async def _run_tool(db: AsyncSession, token: str, name: str, args: Optional[dict
             raise AssistantDenied(e.message, e.code)
         # Repère pour « aujourd'hui », « demain » : l'IA ne connaît pas la date.
         now = _paris(utcnow())
-        result = {"maintenant": f"{_jour(now)}/{now.year} {now.strftime('%H:%M')} (heure de Paris)",
+        result = {"maintenant": f"{_day(now)}/{now.year} {now.strftime('%H:%M')} (heure de Paris)",
                   "note": "Une publication = un envoi sur un compte (une vidéo sur 3 comptes compte 3 fois).",
                   **result} if name == "schedule" else {
-                  "maintenant": f"{_jour(now)}/{now.year} {now.strftime('%H:%M')} (heure de Paris)", **result}
+                  "maintenant": f"{_day(now)}/{now.year} {now.strftime('%H:%M')} (heure de Paris)", **result}
         items, cats = _count(result), _categories(name, result)
         text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
         if len(text) > MAX_RESULT_CHARS:

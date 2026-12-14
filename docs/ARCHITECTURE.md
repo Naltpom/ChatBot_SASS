@@ -104,7 +104,7 @@ cm/src/
       flags/                    index.ts EtiquettesPage.tsx Flags.tsx i18n.en.ts
     clip/
       manifest.ts api.ts
-      jobs/                     index.ts ProtoCutPage.tsx i18n.en.ts
+      jobs/                     index.ts ClipMakerPage.tsx i18n.en.ts
       editor/                   index.ts Editor.tsx clip-logic.ts (+ test)
     chain/
       manifest.ts api.ts
@@ -512,14 +512,14 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,
-  `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker` gardée), espace, admin et accueil (une
+  `editor` : `cm/src/clip/` → `cm/src/apps/clip/`, adresse `/clip-maker` gardée), espace, admin et accueil (une
   PR par sous-dossier de §2).
 - La fiche vidéo de `insights` affiche les commentaires de la vidéo avec le composant de community `inbox` : la PR de
   `insights` règle ce besoin commun sans import entre les deux apps (§3).
-- Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/protocut/**` ; ses appels tirés
+- Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/clip/**` ; ses appels tirés
   de `cm/src/api.ts` et `cm/src/api/*.ts` vers `cm/src/apps/<app>/api.ts` ; le manifeste de l'app pointe vers ses
   nouveaux fichiers dans la même PR.
-- Ordre des apps choisi d'après les branches ouvertes ; clip seulement quand aucune branche ne touche `protocut/`.
+- Ordre des apps choisi d'après les branches ouvertes ; clip seulement quand aucune branche ne touche `clip/`.
 - Fin : `cm/src/pages/`, `cm/src/components/` et `cm/src/api.ts` n'existent plus.
 
 ### Étape 10 — Mobile, une PR par feature
@@ -574,9 +574,9 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - content : `posts` (`cm_posts`, `cm_post_uploads`, `cm_post_files`, `cm_targets`), `calendar` (`cm_stats`), `drafts`
   (`cm_drafts`) ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
   (`cm_recipe`) ; comptes et groupes vont vers espace.
-- clip : `src/protocut` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/protocut/pipeline.py`
-  (`-m src.protocut.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
-  `src.cm.apps.clip.worker` ; montage `app.include_router(protocut_router)` de `api/src/main.py`.
+- clip : `src/clip` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/clip/pipeline.py`
+  (`-m src.clip.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
+  `src.cm.apps.clip.worker` ; montage `app.include_router(clip_router)` de `api/src/main.py`.
 - espace, admin : une PR par sous-dossier de §2.
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.

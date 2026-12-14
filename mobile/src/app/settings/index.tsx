@@ -21,7 +21,7 @@ import { Avatar, Button, Card, Divider, Icon, Screen, Txt } from '../../ui/kit'
 import { PALETTE_PREVIEW, radius, space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { NavRow } from '../../features/settings'
-import { isSuperadmin } from '../../lib/api-comptes'
+import { isSuperadmin } from '../../lib/api-accounts'
 import { openLabel, useAppsPrefs } from '../../features/apps/prefs'
 
 // Ligne d'état des Préférences (comme le site) : chaque valeur dit ce qu'elle règle, « Langue automatique ·

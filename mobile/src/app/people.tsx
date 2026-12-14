@@ -10,7 +10,7 @@ import { View } from 'react-native'
 import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../lib/api'
 import {
   getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, saveDisplayName, type ManagedGroup, type SharePerson, type SharedWithMe,
-} from '../lib/api-partage'
+} from '../lib/api-sharing'
 import { useLoad, useSession } from '../lib/session'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
 import { t } from '../lib/i18n'

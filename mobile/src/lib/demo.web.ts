@@ -156,7 +156,7 @@ const legal = [
 ]
 const diffusion = [['tiktok', 'TikTok', true], ['youtube', 'YouTube', true], ['instagram', 'Instagram', false], ['facebook', 'Facebook', true]]
   .map(([platform, label, scheduled]) => ({ platform, label, scheduled, updated_at: scheduled ? null : iso(now - 2 * D) }))
-// Clip Maker (?demo=admin) : api/src/protocut/router.py, un projet à valider avec un clip monté par calques.
+// Clip Maker (?demo=admin) : api/src/clip/router.py, un projet à valider avec un clip monté par calques.
 const clipJobId = '20261204-141530-a1b2c3'
 const clipSec = Math.floor((now - 2 * H) / 1000)
 const clipStep = (detail?: string) => ({ status: 'done', progress: 1, detail, started_at: clipSec, ended_at: clipSec + 60 })

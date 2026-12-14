@@ -3,7 +3,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { useTheme } from '../../ui/theme'
-import { isSuperadmin } from '../../lib/api-comptes'
+import { isSuperadmin } from '../../lib/api-accounts'
 import { useSession } from '../../lib/session'
 import { clipRights, clipTabOf } from '../../core/clip-access.ts'
 import { useClipAccess } from '../../features/clip/guard'

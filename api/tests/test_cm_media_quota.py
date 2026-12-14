@@ -612,10 +612,10 @@ async def test_admin_analytics_reports_the_media_storage(pg_session, s3, tmp_pat
     monkeypatch.setattr(settings, "CM_MEDIA_GLOBAL_MAX_GB", 1)
     u, acc = await _owner(db)
     await _stored_post(db, tmp_path, u, acc, "une", GB // 4, T_SCHEDULED, timedelta(hours=-5), cover=False)
-    res = await ca.collecte(1)
+    res = await ca.collect(1)
     assert res["media_storage"] == {"used_bytes": GB // 4, "objects": 1, "ceiling_bytes": GB, "percent": 25.0}
     monkeypatch.setattr(settings, "CM_MEDIA_STORE", "local")
-    assert (await ca.collecte_stockage())["used_bytes"] == 0
+    assert (await ca.collect_storage())["used_bytes"] == 0
 
 
 # --------------------------------------------------------------------------

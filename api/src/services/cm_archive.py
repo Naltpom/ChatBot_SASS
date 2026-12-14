@@ -330,7 +330,7 @@ def archive_ref(post: CmPost) -> str:
     return f"{(post.archive or {}).get('compte') or 'Chapote'}/post-{post.id}"
 
 
-async def _compte_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> str:
+async def _account_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> str:
     """Dossier de compte d'une publication sans référence : celui des publications à référence qui visent un
     même compte (ex. « ghost-hands » pour @ghosthands.music), sinon le nom du compte de la première cible."""
     accs = {(t.platform, t.account_id) for t in targets}
@@ -399,7 +399,7 @@ async def adopt(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> bool
         return False
     a = dict(post.archive or {})
     if not post.ref:
-        a["compte"] = await _compte_for(db, post, targets)
+        a["compte"] = await _account_for(db, post, targets)
     a["kept_since"] = utcnow().isoformat() + "Z"
     post.archive, post.archive_state, post.archive_synced_at = a, "pending", None
     return True
@@ -412,15 +412,15 @@ def _local(dt):
 T_STATUT = {T_PUBLISHED: "publiee", T_INBOX: "publiee", T_FAILED: "ratee", T_CANCELLED: "annulee"}
 
 
-def _target_statut(t: CmTarget) -> str:
+def _target_status(t: CmTarget) -> str:
     return T_STATUT.get(t.status) or ("en_cours" if t.status in ("DISPATCHING", "PUBLISHING", "ROUTINE_CLAIMED") else "prete")
 
 
-def post_statut(targets: list[CmTarget]) -> str:
+def post_status(targets: list[CmTarget]) -> str:
     live = [t for t in targets if t.status != T_CANCELLED]
     if not live:
         return "annulee"
-    st = [_target_statut(t) for t in live]
+    st = [_target_status(t) for t in live]
     if all(s == "publiee" for s in st):
         return "publiee"
     if "ratee" in st and not {"prete", "en_cours"} & set(st):
@@ -436,10 +436,10 @@ def entry(post: CmPost, targets: list[CmTarget]) -> dict:
     published = [t.published_at for t in targets if t.published_at]
     plats: dict = {}
     for t in sorted(targets, key=lambda x: (x.status != T_CANCELLED, x.id)):
-        plats[t.platform] = {"statut": _target_statut(t), "url": t.url,
+        plats[t.platform] = {"statut": _target_status(t), "url": t.url,
                              "publie_le": _local(t.published_at).isoformat() if t.published_at else None}
     return {"compte": compte, "id": rid, "titre": post.title,
-            "heure": _local(first).isoformat() if first else None, "statut": post_statut(targets),
+            "heure": _local(first).isoformat() if first else None, "statut": post_status(targets),
             "publie_le": _local(max(published)).isoformat() if published else None, "plateformes": plats,
             "droits": post.rights, "droits_note": post.rights_note}
 

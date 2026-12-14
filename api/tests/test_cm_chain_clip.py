@@ -13,7 +13,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.cm_events import CmEvent
-from src.protocut import config, jobs, notify, pipeline, store
+from src.clip import config, jobs, notify, pipeline, store
 from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_push, cm_tenant, safe_fetch
 from src.services.bricks import _clip_start
 from src.services.cm_chain_vars import iso

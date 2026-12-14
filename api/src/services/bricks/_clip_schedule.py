@@ -1,6 +1,6 @@
 """Exécution de `clip.clip.schedule` : un clip rendu de Clip Maker programmé dans le planning de cm, une publication
 par clip (référence `proto-cut/<projet>/<clip>`, celle de « Programmer les clips »), une cible par compte choisi au
-prochain créneau de clips libre (`protocut.autoschedule.free_slots`, mêmes règles que la programmation automatique).
+prochain créneau de clips libre (`clip.autoschedule.free_slots`, mêmes règles que la programmation automatique).
 
 - Clip : l'élément d'une sortie `clips` de `clip.job.wait` (`{job_id, clip_id, …}`), projet de la personne de la règle
   et clip rendu, sinon skipped `not_found`.
@@ -23,7 +23,7 @@ from typing import Any, Optional, Union
 from src.core.database import AsyncSessionLocal
 from src.models.cm import CmPost
 from src.models.user import User
-from src.protocut import autoschedule, publications, publish_kit, store
+from src.clip import autoschedule, publications, publish_kit, store
 from src.services import cm_bricks as b
 # content_publish avant cm_post_create : importé en premier, cm_post_create ouvre le cycle existant
 # cm_post_create → cm_jobs → cm_chain_engine → cm_post_receive → cm_post_create et s'arrête à moitié chargé.

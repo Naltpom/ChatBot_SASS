@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import type { ManagedAccount } from '../api/comptes'
+import type { ManagedAccount } from '../api/accounts'
 import { reconnectShow } from '../api/podcasts'
 import { canReconnectAccount, connectsByForm } from '../accounts-logic'
 import { useSession } from '../session'

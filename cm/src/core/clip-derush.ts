@@ -1,6 +1,6 @@
 // FICHIER COPIÉ depuis shared/cm-core/clip-derush.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Clip Maker : dérush d'un clip (silences, hésitations, faux départs, hors sujet), commun au site et à l'app. Table des
-// rythmes identique à `RHYTHMS` de api/src/protocut/cuts.py, réglages bornés comme le serveur, coupes appliquées, durée
+// rythmes identique à `RHYTHMS` de api/src/clip/cuts.py, réglages bornés comme le serveur, coupes appliquées, durée
 // finale, saut des coupes pendant la lecture, corps de POST /jobs/{id}/derush. Libellés en français comme dans clip.ts.
 import type { Clip, Cut, CutKind, Derush, DerushChoice, DerushResult, DerushRhythm, Tone } from './clip.ts'
 

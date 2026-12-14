@@ -3,7 +3,7 @@
 // connaît pas (règles : core/meta-testers.ts).
 import { useState } from 'react'
 import { PLATFORM_LABEL } from '../api'
-import { reportTesterFailure } from '../api/comptes'
+import { reportTesterFailure } from '../api/accounts'
 import { cleanTesterUsername, TESTER_INVITE_URL, TESTER_USERNAME_MAX, type TesterPlatform } from '../core/meta-testers.ts'
 import { t } from '../i18n'
 import { Msg } from './ui'

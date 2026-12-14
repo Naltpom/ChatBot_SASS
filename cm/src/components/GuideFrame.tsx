@@ -4,10 +4,10 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from './ui'
 import LegalFooter from './LegalFooter'
-import Inscription from '../landing/accueil/Inscription'
+import Inscription from '../landing/home/Signup'
 import { t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
-import '../landing/accueil/accueil.css'
+import '../landing/home/home.css'
 import '../guides/guides.css'
 
 /** Nom de chaque langue dans cette langue : le lien se lit par qui parle la langue de la page visée. */

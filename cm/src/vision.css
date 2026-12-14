@@ -1,5 +1,5 @@
 /* Page publique /vision (pages/Vision.tsx) : en-tête, titres, pastilles, bandeau final et pied de page de
-   /fonctionnalites (fonctionnalites.css, variables du site) ; ici seulement la liste des réseaux par rang et la
+   /fonctionnalites (features.css, variables du site) ; ici seulement la liste des réseaux par rang et la
    teinte « prévu ». Pas de palette ni de police à part. */
 .fx-prevu { --c: var(--primary); }
 

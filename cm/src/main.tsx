@@ -12,7 +12,7 @@ import { followPath, showLang, t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
-import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
+import { JOURNEY_PATHS, journeyOfPath, type Journey } from './journeys'
 import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
@@ -56,7 +56,7 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
   })
 }
 
-const Accueil = lazyPage(() => import('./pages/Accueil'))
+const HomePage = lazyPage(() => import('./pages/Home'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -73,24 +73,24 @@ const Library = lazyPage(() => import('./pages/Library'))
 const People = lazyPage(() => import('./pages/People'))
 const Drafts = lazyPage(() => import('./pages/Drafts'))
 const Comments = lazyPage(() => import('./pages/Comments'))
-const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
+const FlagsPage = lazyPage(() => import('./pages/Flags'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
 const Callback = lazyPage(() => import('./pages/Callback'))
 const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
-const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
+const LegalNoticePage = lazyPage(() => import('./pages/LegalNotice'))
 const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
 const Guide = lazyPage(() => import('./pages/Guide'))
 const GuidesIndex = lazyPage(() => import('./pages/GuidesIndex'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
-const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
+const FeaturesPage = lazyPage(() => import('./pages/Features'))
 // Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration (user story 62).
 const Vision = lazyPage(() => import('./pages/Vision'))
 // Page publique « Connecteur MCP » (pré-rendue) : le MCP utilisateur expliqué, liste des outils comprise.
-const ConnecteurMcp = lazyPage(() => import('./pages/ConnecteurMcp'))
-const TypesPublication = lazyPage(() => import('./pages/TypesPublication'))
+const McpConnectorPage = lazyPage(() => import('./pages/McpConnector'))
+const PostTypesPage = lazyPage(() => import('./pages/PostTypes'))
 const Settings = lazyPage(() => import('./pages/Settings'))
 const SettingsHome = lazyPage(async () => ({ default: (await import('./pages/Settings')).SettingsHome }))
 const Account = lazyPage(() => import('./pages/settings/Account'))
@@ -122,19 +122,19 @@ const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminUserProfile = lazyPage(() => import('./pages/admin/UserProfile'))
 const AdminQuotas = lazyPage(() => import('./pages/admin/Quotas'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
-const AdminFonctionnalites = lazyPage(() => import('./pages/admin/Fonctionnalites'))
+const AdminFeaturesPage = lazyPage(() => import('./pages/admin/Features'))
 const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
 const AdminChain = lazyPage(() => import('./pages/admin/Chain'))
-// Clip Maker : pages à part (src/protocut/), pour qui a l'app Clip (`apps.clip` de /config).
-const ClipMaker = lazyPage(() => import('./protocut/ProtoCut'))
-const ClipMakerJob = lazyPage(() => import('./protocut/ProtoCutJob'))
+// Clip Maker : pages à part (src/clip/), pour qui a l'app Clip (`apps.clip` de /config).
+const ClipMaker = lazyPage(() => import('./clip/ClipMaker'))
+const ClipMakerJob = lazyPage(() => import('./clip/ClipMakerJob'))
 // Re-vérification par le second facteur quand l'API de Proto Cut la demande, comme dans l'administration.
 const ClipGate = lazyPage(async () => ({ default: (await import('./pages/admin/shared')).AdminGate }))
 const ChainTemplatesCatalog = lazyPage(() => import('./pages/chain/TemplatesCatalogPage'))
-const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
-const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
-const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
-const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
+const JourneyClassic = lazyPage(() => import('./pages/journeys/Classic'))
+const JourneySchedule = lazyPage(() => import('./pages/journeys/Schedule'))
+const JourneyDiscussion = lazyPage(() => import('./pages/journeys/Discussion'))
+const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/journeys/shared')).JourneyCallback }))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
@@ -282,7 +282,7 @@ function Shell() {
   if (sessionError && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
     return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
   }
-  // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
+  // Parcours d'inscription cachés (cm/src/journeys.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
   const consent = consentWindowAllowed(pathname, mode === 'maintenance') && <ConsentBanner />
@@ -312,7 +312,7 @@ function publicRoutes() {
     <>
       <Route path="/privacy" element={page(<Legal doc="privacy" />)} />
       <Route path="/terms" element={page(<Legal doc="terms" />)} />
-      <Route path="/mentions-legales" element={page(<MentionsLegales />)} />
+      <Route path="/mentions-legales" element={page(<LegalNoticePage />)} />
       <Route path={PLATFORM_LEGAL_ROUTE} element={page(<PlatformLegal />)} />
       <Route path={EN_PAGES.privacy} element={page(<Legal doc="privacy" />)} />
       <Route path={EN_PAGES.terms} element={page(<Legal doc="terms" />)} />
@@ -321,14 +321,14 @@ function publicRoutes() {
         <Route key={`${kind}-${lang}`} path={sectionPath(kind, lang)} element={page(<GuidesIndex kind={kind} lang={lang} />)} />,
         <Route key={`${kind}-${lang}-page`} path={guideRoute(kind, lang)} element={page(<Guide kind={kind} lang={lang} />)} />,
       ]))}
-      <Route path="/fonctionnalites" element={page(<Fonctionnalites />)} />
+      <Route path="/fonctionnalites" element={page(<FeaturesPage />)} />
       <Route path="/vision" element={page(<Vision />)} />
-      <Route path="/connecteur-mcp" element={page(<ConnecteurMcp />)} />
-      <Route path={POST_KINDS_PAGE} element={page(<TypesPublication />)} />
-      <Route path={EN_PAGES.features} element={page(<Fonctionnalites />)} />
+      <Route path="/connecteur-mcp" element={page(<McpConnectorPage />)} />
+      <Route path={POST_KINDS_PAGE} element={page(<PostTypesPage />)} />
+      <Route path={EN_PAGES.features} element={page(<FeaturesPage />)} />
       <Route path={EN_PAGES.vision} element={page(<Vision />)} />
-      <Route path={EN_PAGES.mcp} element={page(<ConnecteurMcp />)} />
-      <Route path={EN_PAGES.postKinds} element={page(<TypesPublication />)} />
+      <Route path={EN_PAGES.mcp} element={page(<McpConnectorPage />)} />
+      <Route path={EN_PAGES.postKinds} element={page(<PostTypesPage />)} />
       <Route path="/test-accueil" element={<Navigate to="/" replace />} />
       <Route path="/confirmer-email" element={page(<ConfirmEmail />)} />
     </>
@@ -338,7 +338,7 @@ function publicRoutes() {
 function JourneyPage({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
-      {journey === 'classique' ? <JourneyClassique /> : journey === 'planifier' ? <JourneyPlanifier /> : <JourneyDiscussion />}
+      {journey === 'classique' ? <JourneyClassic /> : journey === 'planifier' ? <JourneySchedule /> : <JourneyDiscussion />}
     </Suspense>
   )
 }
@@ -384,8 +384,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Suspense fallback={<Splash />}>
       <Routes>
         {publicRoutes()}
-        <Route path="/" element={<Accueil />} />
-        <Route path={EN_PAGES.home} element={<Accueil />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path={EN_PAGES.home} element={<HomePage />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
@@ -428,7 +428,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="/videos/:id" element={<VideoSheet />} />
           <Route path="/brouillons" element={<Drafts />} />
           <Route path="/commentaires" element={<Comments />} />
-          <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
+          <Route path="/commentaires/etiquettes" element={<FlagsPage />} />
           <Route path="/chain" element={<ChainRules />} />
           <Route path="/chain/:id" element={<ChainRule />} />
           <Route path="/chain/new" element={<ChainEditor />} />
@@ -479,7 +479,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />
-          <Route path="fonctionnalites" element={<AdminFonctionnalites />} />
+          <Route path="fonctionnalites" element={<AdminFeaturesPage />} />
           <Route path="vision" element={<AdminVision />} />
           <Route path="automates" element={<ChainTemplatesCatalog />} />
           <Route path="chain" element={<AdminChain />} />

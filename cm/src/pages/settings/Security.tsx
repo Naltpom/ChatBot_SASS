@@ -14,7 +14,7 @@ import {
   addPasskey, get2fa, getSessions, regenerateCodes, regenerateCodesWithPasskey, removePasskey, revokeOtherSessions,
   revokeSession, revokeTrusted, totpDisable, totpEnable, totpSetup,
   type Passkey, type SessionRow, type TrustedRow, type TwoFAStatus,
-} from '../../api/securite'
+} from '../../api/security'
 import { stepUpCancelled, useStepUp } from '../../components/StepUp'
 import { Icon, Msg, Sheet, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
@@ -22,7 +22,7 @@ import { passwordSection } from '../../core/sso.ts'
 import { fmtAgo } from '../../format'
 import { locale, t } from '../../i18n'
 import { qrMatrix, qrPath } from '../../qr'
-import { appLabel, shownCount } from '../../securite-logic'
+import { appLabel, shownCount } from '../../security-logic'
 import { useSession } from '../../session'
 import { deviceName, passkeysSupported } from '../../webauthn'
 import { SetHead } from './shared'

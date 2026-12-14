@@ -1,7 +1,7 @@
 // Pages de confidentialité par réseau (/legal/<réseau>-confidentialite) : registre lu par la page, le pré-rendu, le
 // pied de page des pages légales et les tests. Le texte de chaque page est dans platforms/<réseau>.md (français) et
-// platforms/<réseau>.en.md (anglais) ; titres et descriptions sont traduits dans i18n/en/legal-plateformes.ts.
-import { ACCES_META, AUDIT_TIKTOK, META } from '../core/fonctionnalites.ts'
+// platforms/<réseau>.en.md (anglais) ; titres et descriptions sont traduits dans i18n/en/legal-platforms.ts.
+import { ACCES_META, AUDIT_TIKTOK, META } from '../core/features.ts'
 import type { Platform } from '../core/platforms.ts'
 import { EN_PREFIX } from '../lang-path.ts'
 

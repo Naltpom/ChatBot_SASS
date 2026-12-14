@@ -16,7 +16,7 @@ import {
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, WHISPER_LANGS, alertsTitle, sectionState, settingsAlerts, type SettingsFacts,
 } from './core/clip-settings.ts'
-import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './protocut/home-texts.ts'
+import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './clip/home-texts.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('./i18n/en/', import.meta.url).pathname

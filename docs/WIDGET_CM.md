@@ -50,7 +50,7 @@ Ce que le script règle :
 
 | Fichier | Source dans le dépôt |
 |---|---|
-| `01_accueil_et_faq.md` | page d'accueil « / » (`cm/src/pages/Accueil.tsx`, `cm/src/landing/accueil/`) : textes repris mot pour mot, au tutoiement, FAQ affichée comprise |
+| `01_accueil_et_faq.md` | page d'accueil « / » (`cm/src/pages/Home.tsx`, `cm/src/landing/accueil/`) : textes repris mot pour mot, au tutoiement, FAQ affichée comprise |
 | `02_utiliser_chapote_cm.md` | `docs/CM.md`, réécrit en mots simples, fonctions proposées aux utilisateurs seulement |
 | `03_confidentialite.md` | `cm/src/legal/privacy.md` |
 | `04_conditions.md` | `cm/src/legal/terms.md` |
