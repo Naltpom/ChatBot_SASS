@@ -435,13 +435,11 @@ class _Fanout:
             logger.exception("cm notifications : e-mails en échec")
 
 
-async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
+async def _target_events(db: AsyncSession, fan: _Fanout, audience: _Audience, where) -> None:
+    """Publiée, échec, brouillon TikTok, à publier à la main : cibles arrivées dans un de ces états (`where`)."""
     from src.models.cm import CmVideo
-    audience = _Audience(db)
-    since = utcnow() - WINDOW
-
     rows = (await db.execute(select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id).where(
-        CmTarget.status.in_(list(KIND_OF_STATUS)), CmTarget.updated_at >= since).order_by(CmTarget.id))).all()
+        CmTarget.status.in_(list(KIND_OF_STATUS)), where).order_by(CmTarget.id))).all()
     for t, post in rows:
         key = KIND_OF_STATUS[t.status]
         kind = catalog.TYPES[key].bell_kind           # « draft » pour TikTok : clés de réservation et données inchangées
@@ -487,6 +485,23 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         else:
             fan.add(uids, title="À terminer dans TikTok",
                     body=f"{title} : copiez la légende et publiez dans TikTok.", data=data, bell_data=bell_data, **common)
+
+
+async def notify_targets(db: AsyncSession, target_ids: list[int]) -> int:
+    """Notifications des cibles qu'un passage d'envoi vient de traiter (services/cm_jobs.dispatch_pass), envoyées
+    tout de suite ; le passage suivant de `tick` ne les renvoie pas (réservations). Comme `notify_person`."""
+    async def emit() -> _Fanout:
+        fan = await _Fanout.load(db)
+        await _target_events(db, fan, _Audience(db), CmTarget.id.in_(target_ids))
+        return fan
+    return await _deliver(db, "cibles envoyées", emit)
+
+
+async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
+    audience = _Audience(db)
+    since = utcnow() - WINDOW
+
+    await _target_events(db, fan, audience, CmTarget.updated_at >= since)
 
     # Stockage Drive de l'espace : passage à 90 % puis à 100 % (une fois par passage, noté par cm_storage.alerts).
     links = (await db.execute(select(CmDriveLink).where(CmDriveLink.revoked_at.is_(None),
@@ -834,6 +849,7 @@ async def tick(db: AsyncSession) -> int:
 
 async def _loop(session_factory: Callable = AsyncSessionLocal) -> None:
     while True:
+        await asyncio.sleep(TICK_SECONDS - time.time() % TICK_SECONDS + 0.2)
         try:
             if await _tick_lock.claim(str(int(time.time() // TICK_SECONDS))):
                 async with session_factory() as db:
@@ -842,7 +858,6 @@ async def _loop(session_factory: Callable = AsyncSessionLocal) -> None:
             raise
         except Exception:
             logger.exception("cm push : passage en échec")
-        await asyncio.sleep(TICK_SECONDS)
 
 
 def start_scheduler() -> None:

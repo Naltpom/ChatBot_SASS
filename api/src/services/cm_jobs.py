@@ -49,6 +49,7 @@ from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
+from src.services import cm_push
 from src.services import cm_post_receive
 from src.services import cm_post_store
 from src.services import cm_service as cm
@@ -69,7 +70,12 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
-DISPATCH_BATCH = 20
+# Envois à l'heure : boucle à part, calée sur l'horloge (:00, :15, :30, :45), que les tâches lentes du tick ne
+# retardent pas. Envois simultanés : chacun garde une connexion (parfois le temps d'un téléchargement Drive), bien
+# sous le pool SQLAlchemy (5 + 10) qui sert aussi les requêtes et les autres tâches.
+DISPATCH_SECONDS = 15
+DISPATCH_CONCURRENCY = 6
+DISPATCH_BATCH = 200
 SYNC_BATCH = 10
 MAX_ATTEMPTS = 3
 DISPATCHING_TIMEOUT = timedelta(minutes=30)
@@ -85,7 +91,11 @@ HISTORY_RETENTION = timedelta(days=365)
 MAX_ACTIVE_POSTS = 3
 
 _tick_lock = SingleUseTokens("rl:cmsched:", TICK_SECONDS - 5)
+# Verrou Postgres (de session) tenu pendant tout un passage : un seul passage à la fois, tous workers confondus,
+# même s'il dure plus que DISPATCH_SECONDS ; libéré avec la connexion si le worker tombe.
+DISPATCH_LOCK_KEY = 0x636D_6469  # « cmdi »
 _scheduler_task: Optional[asyncio.Task] = None
+_dispatch_task: Optional[asyncio.Task] = None
 
 
 # Fin d'une cible : MÊMES fonctions que cm_target_state (adaptateurs et tests les lisent ici).
@@ -152,12 +162,20 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         if missing and not await _too_late(db, t):
             await cm_platform_access.pause_at_departure(db, t, missing)
             return
+        # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé, la
+        # personne est prévenue (cm_push, type manual_due) et publie elle-même. Vidéo de la bibliothèque pas
+        # téléchargée : la notification n'attend pas le Drive ; seule sa disponibilité est vérifiée.
+        manual = not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t)
         adapter = platforms.find(t.platform)
         if post.kind in TEXT_POST_KINDS or (adapter is not None and await adapter.sent_ahead(db, t)):
             pass                                   # rien à télécharger, ou la plateforme a déjà la vidéo
         elif post.kind == POST_KIND_CAROUSEL:
             if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
+        elif not cm.has_file(post.media_path) and manual:
+            refused = await cm_library.media_refusal(db, post)
+            if refused is not None:
+                raise _Fail(refused.code, refused.message)
         elif not cm.has_file(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
@@ -169,9 +187,7 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
                    or (adapter.video_refused(None, t.options, post.duration_sec) if adapter else None))
             if err:
                 raise _Fail("invalid_video", err)
-        if not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t):
-            # Publication programmée coupée pour cette plateforme (Administration → Diffusion) : rien n'est envoyé,
-            # la personne est prévenue (cm_push, type manual_due) et publie elle-même. Média gardé (cible non finale).
+        if manual:
             t.status = T_MANUAL
             t.attempts = max(0, (t.attempts or 1) - 1)
             t.notice = cm_diffusion.manual_notice(t.platform)
@@ -223,13 +239,40 @@ def launch(target_id: int) -> None:
     spawn_background(run_dispatch(target_id), error_label=f"cm : envoi de la cible {target_id} en échec")
 
 
-async def dispatch_due(db: AsyncSession) -> None:
-    ids = (await db.execute(
-        select(CmTarget.id).where(CmTarget.status == T_SCHEDULED, CmTarget.scheduled_at <= utcnow())
-        .order_by(CmTarget.scheduled_at).limit(DISPATCH_BATCH)
-    )).scalars().all()
-    for target_id in ids:
-        await dispatch_target(db, target_id)
+async def dispatch_due(db: AsyncSession, session_factory: Optional[Callable] = None) -> list[int]:
+    seen: set[int] = set()
+    sem = asyncio.Semaphore(DISPATCH_CONCURRENCY)
+
+    async def chain(ids: list[int]) -> None:
+        async with sem:
+            for target_id in ids:
+                try:
+                    await run_dispatch(target_id, session_factory)
+                except Exception:
+                    # Erreur hors de dispatch_target (prise en charge, pool de connexions) : la cible reste due.
+                    logger.exception("cm : envoi de la cible %s en échec", target_id)
+
+    while True:
+        rows = (await db.execute(
+            select(CmTarget.id, CmTarget.platform, CmTarget.account_id, CmPost.organization_id, CmPost.owner_user_id)
+            .join(CmPost, CmPost.id == CmTarget.post_id)
+            .where(CmTarget.status == T_SCHEDULED, CmTarget.scheduled_at <= utcnow(), CmTarget.id.not_in(seen or [0]))
+            .order_by(CmTarget.scheduled_at, CmTarget.id).limit(DISPATCH_BATCH)
+        )).all()
+        if not rows:
+            return list(seen)
+        seen.update(r.id for r in rows)
+        if session_factory is None:
+            for r in rows:
+                await dispatch_target(db, r.id)
+            continue
+        await db.rollback()
+        groups: dict[tuple, list[int]] = {}
+        for r in rows:
+            a = platforms.find(r.platform)
+            owner = (r.organization_id, r.owner_user_id) if a is not None and a.limits_active_posts else r.account_id
+            groups.setdefault((r.platform, owner), []).append(r.id)
+        await asyncio.gather(*(chain(ids) for ids in groups.values()))
 
 
 # --------------------------------------------------------------------------
@@ -487,21 +530,38 @@ async def upload_ahead(db: AsyncSession) -> None:
             await db.rollback()
 
 
+SLOW_TICK_SECONDS = 30
+
+
 async def tick(db: AsyncSession) -> None:
-    for step in (dispatch_due, follow_pending, upload_ahead, refresh_instagram_tokens, sync_due, cleanup,
+    durations: list[tuple[str, float]] = []
+    for step in (follow_pending, upload_ahead, refresh_instagram_tokens, sync_due, cleanup,
                  direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
                  cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
+        started = time.monotonic()
         try:
             await step(db)
         except Exception:
             logger.exception("cm : tâche planifiée %s en échec", step.__name__)
             await db.rollback()
+        durations.append((step.__name__, time.monotonic() - started))
+    total = sum(d for _, d in durations)
+    slowest = ", ".join(f"{name} {d:.1f} s" for name, d in sorted(durations, key=lambda x: -x[1])[:5] if d >= 1)
+    log = logger.warning if total >= SLOW_TICK_SECONDS else logger.info
+    log("cm : tick en %.1f s%s", total, f" ({slowest})" if slowest else "")
+
+
+def _until_next(period: int) -> float:
+    """Secondes jusqu'au prochain multiple de `period` (heure murale), un peu après pour qu'une cible programmée
+    pile à ce moment soit déjà due."""
+    return period - time.time() % period + 0.2
 
 
 async def scheduler_loop() -> None:
     while True:
+        await asyncio.sleep(_until_next(TICK_SECONDS))
         try:
             if await _tick_lock.claim(str(int(time.time() // TICK_SECONDS))):
                 async with AsyncSessionLocal() as db:
@@ -510,23 +570,52 @@ async def scheduler_loop() -> None:
             raise
         except Exception:
             logger.exception("cm : boucle planifiée en échec")
-        await asyncio.sleep(TICK_SECONDS)
+
+
+async def dispatch_pass(session_factory: Callable = AsyncSessionLocal) -> list[int]:
+    """Un passage d'envoi, s'il n'y en a pas déjà un en cours, puis les notifications des cibles traitées (à publier
+    à la main, échec, publiée) tout de suite, sans attendre le passage suivant de cm_push."""
+    async with session_factory() as lock_db:
+        conn = await lock_db.connection()
+        if not (await conn.execute(select(func.pg_try_advisory_lock(DISPATCH_LOCK_KEY)))).scalar():
+            return []
+        try:
+            async with session_factory() as db:
+                done = await dispatch_due(db, session_factory)
+            if done:
+                async with session_factory() as db:
+                    await cm_push.notify_targets(db, done)
+        finally:
+            await conn.execute(select(func.pg_advisory_unlock(DISPATCH_LOCK_KEY)))
+    return done
+
+
+async def dispatch_loop() -> None:
+    while True:
+        await asyncio.sleep(_until_next(DISPATCH_SECONDS))
+        try:
+            await dispatch_pass()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("cm : boucle d'envoi en échec")
 
 
 def start_scheduler() -> None:
-    global _scheduler_task
+    global _scheduler_task, _dispatch_task
     if _scheduler_task is None:
         _scheduler_task = asyncio.create_task(scheduler_loop())
+    if _dispatch_task is None:
+        _dispatch_task = asyncio.create_task(dispatch_loop())
 
 
 async def stop_scheduler() -> None:
-    global _scheduler_task
-    if _scheduler_task is not None:
-        _scheduler_task.cancel()
-        try:
-            await _scheduler_task
-        except asyncio.CancelledError:
-            pass
-        _scheduler_task = None
-
-
+    global _scheduler_task, _dispatch_task
+    for task in (_scheduler_task, _dispatch_task):
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+    _scheduler_task = _dispatch_task = None
