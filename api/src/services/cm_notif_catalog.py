@@ -48,7 +48,7 @@ class NotifType:
     bell_kind: str = ""                          # cm_notifications.kind (stable : lu par les apps déjà installées)
     legacy: Optional[str] = None                 # ancienne clé du réglage par appareil (« draft » …)
     staff_only: bool = False                     # seulement pour l'administration de la plateforme (superadmin)
-    feature: Optional[str] = None                # seulement pour qui a cette fonctionnalité (services/cm_features.py)
+    feature: Optional[str] = None                # seulement pour qui a cette fonctionnalité (cm/core/features.py)
 
     def text(self, lang: Optional[str]) -> tuple[str, str]:
         return (self.label_en, self.description_en) if lang == "en" else (self.label, self.description)

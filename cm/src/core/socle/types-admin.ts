@@ -94,7 +94,7 @@ export interface StoryMedia {
   size: number; caption: string | null; uploaded_by: StoryActor; url: string; created_at: string
 }
 
-/** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
+/** Une fonctionnalité du registre (api : cm/core/features.py). `default` : réglage global choisi dans la page
  *  (null = règle automatique `auto`). `kind` : `access` ouvre l'app elle-même. Brique de Chain (`brick.<clé>`) :
  *  `group` = fournisseur, textes anglais. */
 export interface AdminFeature {

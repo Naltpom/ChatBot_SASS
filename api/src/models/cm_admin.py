@@ -170,7 +170,7 @@ class CmPlatformSetting(Base):
 
 class CmFeatureDefault(Base):
     """Réglage global d'une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée pour tous.
-    Sans ligne : règle automatique du registre (services/cm_features.py)."""
+    Sans ligne : règle automatique du registre (cm/core/features.py)."""
     __tablename__ = "cm_feature_defaults"
 
     key = Column(String(40), primary_key=True)
@@ -181,7 +181,7 @@ class CmFeatureDefault(Base):
 
 class CmUserFeature(Base):
     """Exception d'une personne pour une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée
-    pour elle, quel que soit le réglage global ou son plan (services/cm_features.py)."""
+    pour elle, quel que soit le réglage global ou son plan (cm/core/features.py)."""
     __tablename__ = "cm_user_features"
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

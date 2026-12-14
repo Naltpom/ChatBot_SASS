@@ -24,7 +24,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Tâches de fond hors du contexte ponté (`spawn_background`) | `api/src/services/background.py` |
 | Outils en lecture, aides communes des outils | `api/src/services/cm_user_mcp_read_content.py`, `cm_user_mcp_read_community.py`, `cm_user_mcp_read.py` |
 | Socle OAuth commun avec emails.chapote.fr | `api/src/services/mcp_oauth.py` ([EMAILS_MCP.md](EMAILS_MCP.md)) |
-| Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
+| Canal mcp des fonctionnalités, « MCP disponible » | `api/src/cm/core/features.py` |
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
 | Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/apps/accueil/landing/mcp-tools.ts`, traductions `cm/src/lib/i18n/en/mcp-connector.ts` |

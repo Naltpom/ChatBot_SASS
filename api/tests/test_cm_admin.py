@@ -534,7 +534,7 @@ async def test_user_stories_crud_order_and_dashboard(db_app):
 
 
 # --------------------------------------------------------------------------
-# Utilisateurs et fonctionnalités (services/cm_features.py)
+# Utilisateurs et fonctionnalités (cm/core/features.py)
 # --------------------------------------------------------------------------
 
 async def test_features_decide_user_then_default_then_auto(db_app):

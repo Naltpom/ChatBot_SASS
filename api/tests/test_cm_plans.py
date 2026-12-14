@@ -1,4 +1,4 @@
-"""Plans de cm (services/cm_plans.py) et droit d'une brique (services/cm_features.py) : ordre de décision, validation,
+"""Plans de cm (services/cm_plans.py) et droit d'une brique (cm/core/features.py) : ordre de décision, validation,
 attribution, lecture du plan une fois par requête. Vraie base jetable ; registre de briques de test."""
 import pytest
 from sqlalchemy import delete, event

@@ -37,7 +37,7 @@ from src.models.cm_media import CmMediaObject
 from src.services import account_purge
 from src.services import cm_ai_connections
 from src.services import cm_archive
-from src.services import cm_chain_engine
+from src.cm.apps import registry as cm_registry
 from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_inbox
@@ -540,7 +540,7 @@ async def tick(db: AsyncSession) -> None:
                  direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
                  cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
-                 cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
+                 *cm_registry.jobs(), twitch_service.validate_due, housekeeping):
         started = time.monotonic()
         try:
             await step(db)

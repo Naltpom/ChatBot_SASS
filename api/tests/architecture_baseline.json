@@ -39,6 +39,9 @@
   ],
   "app_imports_app": [],
   "imports_in_function": {
+    "src/cm/core/feature.py -> src.services.cm_launch": 1,
+    "src/cm/core/feature.py -> src.services.memberships": 1,
+    "src/cm/core/features.py -> src.services.memberships": 2,
     "src/core/config.py -> cryptography.fernet": 1,
     "src/core/config.py -> urllib.parse": 2,
     "src/core/security.py -> src.models.bot": 1,
@@ -253,8 +256,6 @@
     "src/services/cm_discussion.py -> src.services.cm_service": 2,
     "src/services/cm_discussion.py -> src.services.platforms": 2,
     "src/services/cm_exports.py -> openpyxl": 1,
-    "src/services/cm_features.py -> src.services.cm_launch": 1,
-    "src/services/cm_features.py -> src.services.memberships": 3,
     "src/services/cm_flags.py -> src.services.cm_features": 1,
     "src/services/cm_flags.py -> src.services.cm_inbox": 1,
     "src/services/cm_inbox.py -> sqlalchemy": 1,
@@ -416,5 +417,8 @@
     "src/services/youtube_jobs.py -> src.services.cm_provisional": 1,
     "src/services/youtube_jobs.py -> src.services.youtube_ahead": 1,
     "src/services/youtube_service.py -> re": 1
-  }
+  },
+  "aliases": [
+    "src/services/cm_features.py"
+  ]
 }

@@ -212,7 +212,7 @@ async def drawer_owner(db: AsyncSession, drawer: tuple) -> Optional[User]:
 
 async def user_open(db: AsyncSession, user: Optional[User]) -> bool:
     """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » au canal app
-    (services/cm_features.py : exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
+    (cm/core/features.py : exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
     from src.services import cm_features
     return await cm_features.has(db, user, "flags", channel=cm_features.APP)
 

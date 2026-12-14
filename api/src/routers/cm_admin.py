@@ -451,7 +451,7 @@ async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSessio
 
 
 # --------------------------------------------------------------------------
-# Utilisateurs et fonctionnalités (services/cm_features.py)
+# Utilisateurs et fonctionnalités (cm/core/features.py)
 # --------------------------------------------------------------------------
 
 USERS_PAGE = 50
