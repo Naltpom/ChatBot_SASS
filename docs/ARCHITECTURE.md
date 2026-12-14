@@ -72,7 +72,7 @@ shared/
 
 ```
 cm/src/
-  main.tsx                      démarrage seul : createRoot(<Shell/>)
+  main.tsx                      démarrage seul : hydrateRoot ou createRoot(<Shell/>)
   prerender.tsx
   core/                         COPIE GÉNÉRÉE de shared/cm-core (jamais éditée)
   lib/                          socle technique sans écran
