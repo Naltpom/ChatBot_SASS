@@ -526,6 +526,9 @@ class Adapter(PlatformAdapter):
                 raise Fail(e.code, e.describe(), reconnect_ig=acc.id)
             if e.transient:
                 raise Retry(e.code, e.describe())
+            # Le compte publie ses Reels normaux : le refus vise l'option d'essai, pas la connexion.
+            if e.code == "scope_missing" and o.get("trial"):
+                raise Fail("trial_unavailable", ig.ERROR_MESSAGES["trial_unavailable"])
             raise Fail(e.code, e.describe())
         t.ig_container_id = container
         if t.notice and "Nouvel essai automatique" in t.notice:
