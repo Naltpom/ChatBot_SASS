@@ -24,10 +24,10 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode, bearer_scheme, get_current_user, get_optional_user, require_verified_session
 from src.core.time import utcnow
-from src.models.music import MusicAppDevice, MusicAppPurchase, MusicSheet
+from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicSheet, MusicSubscription
 from src.models.user import User
-from src.routers.cm_mobile import _CONNECT_JS, GSI, _page
 from src.services import google_play
+from src.services.connect_page import _CONNECT_JS, GSI, _page
 from src.services import music_service as ms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.user_apps import client_ip
@@ -117,11 +117,13 @@ async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
         if google_play.entitled(p.state, p.expires_at):
             return {"pro": True, "source": "google", "expires_at": p.expires_at.isoformat() + "Z",
                     "product_id": p.product_id, "renewing": p.state != "SUBSCRIPTION_STATE_CANCELED"}
-    from src.routers.music import _active_sub
-    sub = await _active_sub(db, user)
-    if sub is not None:
+    now = utcnow()
+    subs = (await db.execute(select(MusicSubscription).where(
+        MusicSubscription.user_id == user.id, MusicSubscription.status.in_(SUB_ACTIVE_STATES)))).scalars().all()
+    for sub in subs:
         end = sub.current_period_end
-        return {"pro": True, "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
+        if (end is None and settings.MOCK_BILLING) or (end is not None and end > now):
+            return {"pro": True, "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
     return {"pro": False, "source": None, "expires_at": None}
 
 
