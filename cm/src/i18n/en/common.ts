@@ -40,6 +40,7 @@ const EN: Record<string, string> = {
   'Cookies de mesure': 'Analytics cookies',
   'En savoir plus': 'Learn more',
   'Voir la politique des cookies': 'Read the cookie policy',
+  'Authentification requise': 'Sign-in required',
   'Votre choix pour les cookies': 'Your choice about cookies',
   'Des cookies de mesure (PostHog, Microsoft Clarity) nous aident à voir comment Chapote CM est utilisé, pour l’améliorer. Refuser ne vous prive de rien.': 'Analytics cookies (PostHog, Microsoft Clarity) help us see how Chapote CM is used, so we can improve it. Declining takes nothing away from you.',
   'Vous avez accepté les cookies de mesure (PostHog, Microsoft Clarity) sur cet appareil.': 'You accepted analytics cookies (PostHog, Microsoft Clarity) on this device.',
