@@ -128,3 +128,9 @@
 @media (hover: hover) {
   :is(.tr-nav a, .tr-connexion):hover { color: var(--text); }
 }
+
+/* Session connue sur ce navigateur (html.cm-session, posée avant l'affichage) : l'app à la place de l'inscription. */
+:root:not(.cm-session) .tr-session,
+.cm-session .tr-visiteur {
+  display: none;
+}

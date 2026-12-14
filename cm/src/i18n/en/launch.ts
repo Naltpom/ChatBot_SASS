@@ -27,6 +27,7 @@ const EN: Record<string, string> = {
   'Tester l’app Android avant tout le monde': 'Test the Android app before everyone else',
   'Enregistrement…': 'Saving…',
   'Rejoindre la bêta': 'Join the beta',
+  'Ouvrir l’app': 'Open the app',
   'Comptes gérés': 'Accounts managed',
   'App Android': 'Android app',
   'Écrire à Nathan': 'Write to Nathan',
