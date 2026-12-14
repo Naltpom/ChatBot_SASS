@@ -13,7 +13,7 @@ import { initAnalytics } from './lib/analytics'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 import { APP_BASE, openAddress } from './app-base'
 import { canHydrate, legalFileAt, startHydration } from './hydration'
-import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell'
+import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell/Shell'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())

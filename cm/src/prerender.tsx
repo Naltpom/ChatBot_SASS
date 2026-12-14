@@ -15,7 +15,7 @@ import { loadAllPageTexts, PAGES as GUIDE_PAGES, pageText } from './guides/guide
 import { pathLang } from './lang-path'
 export { OG_LOCALE } from './lang-path'
 import { followPath, loadEn, t, withLang, type Lang } from './lib/i18n'
-import { isSitePage, Shell } from './shell'
+import { isSitePage, Shell } from './shell/Shell'
 import { loadAllLegalTexts } from './legal/texts'
 import { PAGE_PAIRS, publicEntries, sitemapXml } from './public-pages'
 import { homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head'

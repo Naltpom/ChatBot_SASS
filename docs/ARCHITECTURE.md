@@ -456,7 +456,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 6 — Coque et registre web
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/main.tsx`, `cm/src/nav.ts` → `cm/src/shell/nav.ts` (+ test), `cm/src/components/Layout.tsx` →
   `cm/src/shell/Layout.tsx`, `cm/src/components/Launcher.tsx` → `cm/src/shell/Launcher.tsx`, `cm/src/shell/routes.tsx`,
   `NotificationBell`, `cm/src/apps/{define,index}.ts`, `cm/src/apps/*/manifest.ts` (pointent encore vers `pages/…`),
