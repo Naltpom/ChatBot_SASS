@@ -1,14 +1,3 @@
-"""Niveaux d'importance des notifications choisis par l'admin de la plateforme (page /admin/notifications).
-
-Le catalogue (services/cm_notif_catalog.py) reste la seule liste des types et de leurs règles : l'admin ne change
-que le NIVEAU d'un type (critique, important, info), qui fixe ses réglages PAR DÉFAUT (e-mail proposé et activé
-seulement à critique ou important). Les réglages qu'une personne a changés restent les siens (seuls les écarts au
-défaut sont stockés, services/cm_notif_prefs.py) : un changement de niveau vaut donc pour qui n'y a pas touché.
-
-Branchement : `cm_notif_catalog.set_level_loader(load_levels)` à l'import de ce module (importé par
-routers/cm_admin.py, donc au démarrage de l'API). Lecture dans un SAVEPOINT : une table absente (migration pas
-encore jouée) ne casse pas la transaction de l'appelant ; le catalogue s'applique alors.
-"""
 from __future__ import annotations
 
 from typing import Optional

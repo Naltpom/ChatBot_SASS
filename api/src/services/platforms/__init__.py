@@ -1,27 +1,3 @@
-"""Registre des plateformes de Chapote CM.
-
-    from src.services import platforms
-    platforms.get("instagram").account_label     # « Compte Instagram »
-    for a in platforms.ALL: ...                   # ordre : tiktok, youtube, instagram, threads, facebook, podcast, linkedin
-    platforms.NAMES                               # ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast",
-                                                  #  "linkedin")
-    platform: platforms.PlatformName              # Literal des noms du registre pour FastAPI / Pydantic
-
-L'ORDRE du registre est celui de `models.cm.PLATFORMS` : il fixe l'ordre de tenant_accounts(), des relevés du
-planificateur (cm_jobs.sync_due, lots de 10), des clés JSON (/health, /config, post_kinds…), des alias de l'assistant
-et des messages 422. Une plateforme ajoutée va à la fin ; ne pas changer l'ordre des autres.
-
-Ajouter une plateforme : un module adaptateur ici (classe `Adapter`, sous-classe de `base.PlatformAdapter`),
-ajouté à `_MODULES` ci-dessous, + une entrée dans le site (cm/), une dans l'app (mobile/) et une migration (table
-du compte). Le test tests/test_platforms_registry.py vérifie que l'adaptateur est complet. Un compte peut se connecter
-sans OAuth (podcast : une émission créée par un formulaire, `oauth_state_scope` vide).
-
-Lire les attributs de ce module par `platforms.ALL` / `platforms.NAMES` (pas `from platforms import ALL`) :
-`register()` (tests) les remplace. `PlatformName` relit `NAMES` à chaque validation (routes déjà déclarées
-comprises) ; son schéma OpenAPI est celui du registre au moment où le schéma est construit.
-
-Ce paquet n'importe ni cm_service, ni cm_jobs, ni cm_inbox, ni les routeurs au niveau module (cycles d'import).
-"""
 from __future__ import annotations
 
 import contextlib
@@ -73,13 +49,6 @@ NAMES: tuple[str, ...] = tuple(_REGISTRY)
 INBOX: tuple[PlatformAdapter, ...] = tuple(sorted((a for a in ALL if a.has_inbox), key=lambda a: a.inbox_rank))
 
 class PlatformName(str):
-    """Annotation de paramètre de route ou de champ Pydantic : un nom du registre.
-
-    Se comporte exactement comme l'ancien Literal["tiktok", "youtube", "instagram", "threads", "facebook"] écrit
-    à la main (même validation, mêmes erreurs 422 « literal_error », même schéma OpenAPI `enum`), mais lit
-    `NAMES` AU MOMENT de la validation : une plateforme ajoutée par `register()` (tests) est acceptée par les
-    routes déjà déclarées, une plateforme retirée est refusée. La valeur validée est la chaîne elle-même (`str`).
-    Classe (et non `Annotated[str, …]`) : FastAPI garde le type quand le paramètre a un défaut `Query(…)`."""
 
     @classmethod
     def __get_pydantic_core_schema__(cls, source, handler):

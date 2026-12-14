@@ -1,21 +1,3 @@
-"""cm.chapote.fr — API de la page Partage (web et app) : les personnes, ce qu'on partage avec moi, « Donner accès ».
-
-On partage des GROUPES de comptes ; le niveau reçu (Admin, Peut publier, Lecture seule) ne vaut que pour les comptes
-du groupe. Les personnes listées sont celles qui ont accès à ce que je gère : tous les groupes de mon tiroir, et les
-groupes partagés avec moi dont je suis admin (seulement ceux-là). Aucune équipe : tout est dans le tiroir d'une
-personne (docs/CM_FUSION.md).
-
-  GET    /api/cm/sharing/people                     personnes (nom affiché, statut, groupes, nombre de comptes, rôles)
-  PATCH  /api/cm/sharing/people/{email}             changer son niveau {role, group_ids?} (sur mes groupes)
-  POST   /api/cm/sharing/people/{email}/resend      renvoyer ses invitations en attente (e-mail + cloche)
-  DELETE /api/cm/sharing/people/{email}             lui retirer l'accès partout où je gère
-  GET    /api/cm/sharing/shared-with-me             ce qu'on partage avec moi (propriétaire, groupes, niveau)
-  POST   /api/cm/sharing/leave                      quitter {org_id, group_id?}
-  POST   /api/cm/sharing/give                       « Donner accès » : comptes cochés + e-mail + niveau, en un appel
-Invitations reçues : GET /api/cm/invitations, POST /api/cm/invitations/{id}/accept|decline (cm_team) ; liens
-d'invitation : cm_invite_links ; nom affiché : GET / PATCH /api/cm/profile (display_name). Comptes comptés et listés :
-ceux des plateformes que le client sait afficher (services/cm_clients.py).
-"""
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status

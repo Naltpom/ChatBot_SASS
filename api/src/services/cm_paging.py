@@ -1,12 +1,3 @@
-"""Pagination « keyset » des listes de cm (rapide sur des millions de lignes, sans OFFSET).
-
-Le tri porte sur une expression (vues, date, nom…) puis sur l'id pour départager. Le curseur
-opaque (X-Next-Cursor) contient la dernière valeur et le dernier id ; la page suivante reprend
-strictement après. Les NULL sont ramenés en fin de liste dans les deux sens par un COALESCE
-(les index d'expression de la migration portent sur les mêmes COALESCE).
-
-L'ancien curseur « o:<offset> » reste lu (clients pas encore rechargés après un déploiement).
-"""
 import base64
 import json
 from datetime import date, datetime

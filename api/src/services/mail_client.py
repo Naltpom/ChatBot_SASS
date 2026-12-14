@@ -1,22 +1,3 @@
-"""Client IMAP / SMTP des boîtes d'emails.chapote.fr (fonctions SYNCHRONES).
-
-imaplib et smtplib sont bloquants : ces fonctions tournent dans un thread
-(`run_blocking`, anyio.to_thread) pour ne jamais bloquer la boucle async, avec un délai
-réseau par socket (EMAILS_IMAP_TIMEOUT) et un plafond global par opération. Une connexion
-par appel (ouverte, utilisée, fermée) : aucun état entre requêtes, donc compatible avec
-plusieurs workers uvicorn.
-
-Sécurité :
-- le mot de passe n'apparaît que dans `MailboxConfig.password` (exclu du repr) et dans
-  l'appel LOGIN ; aucun message d'erreur ne le contient (les erreurs serveur sont réduites
-  à une catégorie et à un texte rédigé ici) ;
-- TLS vérifié (contexte par défaut : certificat et nom d'hôte) ;
-- lecture sans marquer comme lu (BODY.PEEK), tailles plafonnées (messages, pièces jointes,
-  textes renvoyés à Claude), en-têtes construits par EmailMessage (refuse CR/LF).
-
-Identifiants : un message = (dossier, UID). Les noms de dossiers sont présentés décodés
-(UTF-7 modifié IMAP -> Unicode) et réencodés à l'envoi.
-"""
 from __future__ import annotations
 
 import base64

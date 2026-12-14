@@ -1,17 +1,3 @@
-"""Déroulé d'un projet, étape par étape, dans un processus à part (`worker.py`, priorité basse).
-
-Chaque étape écrit son résultat dans le dossier du projet et se saute si ce résultat existe déjà : « Relancer »
-reprend là où le projet s'était arrêté. Modes :
-- « full »        : toutes les étapes qui restent ;
-- « analyze »     : nouvelle sélection (autre consigne, autre nombre de clips…) puis rendu ;
-- « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés), sans relecture.
-Dérush (option `derush` du lancement) : chaque moment trouvé reçoit ses coupes après la sélection et le montage
-(`step_derush`).
-Réglages choisis par l'IA (option `auto_settings`) : réglages décidés à la sélection, puis chaque clip rendu est relu
-(`step_review`). Programmation automatique (option `auto_schedule`) : clips relus et bons programmés à la fin du rendu
-du projet, ou un par un après leur validation dans l'éditeur (`step_publish`).
-Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prennent tout le processeur).
-"""
 from __future__ import annotations
 
 import asyncio
@@ -576,10 +562,6 @@ def step_render(job: Job, only: str | None = None) -> None:
 
 
 def step_montage(job: Job) -> None:
-    """Montage par calques proposé par l'IA pour chaque moment (réglage « montage_auto », avec une clé Anthropic). Un
-    moment dont le montage rate garde son cadrage simple : le projet continue. Réglages choisis par l'IA : seulement
-    les moments dont le cadrage décidé est « compose » (ceux sans décision aussi) ; un montage raté y pose le cadrage
-    sûr (framing.safe_framing) et le note dans `montage_fallback`."""
     from . import montage
     key = store.secret("anthropic_key")
     settings = store.raw_settings()

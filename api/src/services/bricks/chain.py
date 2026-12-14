@@ -1,7 +1,3 @@
-"""Briques de Chain Maker : horloge, webhook reçu, conditions générales, blocs de contrôle et notifications.
-
-Heures et jours lus à l'heure de Paris. Les blocs `chain.flow.*` rendent leur résultat (`result`, `items`, `until`) ;
-cm_chain_runner en tire la suite : branche, boucle, attente ou arrêt. Contrat : docs/CM_CHAIN.md, « Moteur »."""
 from __future__ import annotations
 
 import re
@@ -104,10 +100,6 @@ def _templated_origin(url: Any) -> bool:
 
 
 def bad_param(key: str, params: dict) -> Optional[str]:
-    """Nom du premier paramètre mal formé : heure (`HH:MM`) ou date d'une brique d'horloge ou de plage horaire,
-    variables de `chain.hook.received` (nom hors HOOK_VAR_RE, déclaré deux fois, plus de HOOK_VARS_MAX en tout :
-    la liste qui fait dépasser), adresse de `webhook.url.call` avec un `{{…}}` avant son chemin ; sinon None. Une
-    heure ou une date en `{{…}}` ou à compléter n'est pas vérifiée ici."""
     if key == HOOK_RECEIVED:
         return _bad_hook_param(params)
     if key == URL_CALL:

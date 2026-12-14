@@ -1,10 +1,3 @@
-"""Chain Maker : automatisations (règles), leurs versions, exécutions, étapes, objets produits, curseurs, webhooks
-entrants et secrets du tiroir.
-
-Une règle est rangée dans un tiroir (personne XOR organisation) ; ses exécutions recopient le tiroir pour compter
-celles du mois sans jointure. Une règle supprimée laisse ses exécutions (`rule_id` vidé) : elles comptent encore dans
-le plafond mensuel du plan. `event_id` n'a pas de clé étrangère : cm_events est purgée (cm_events.purge).
-"""
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON,
                         String, Text, UniqueConstraint, text)
 

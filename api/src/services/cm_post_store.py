@@ -1,10 +1,3 @@
-"""Fichiers des publications dans le magasin de médias (CM_MEDIA_STORE=s3) : versement en `s3:<clé>` avec registre
-et journal, retrait, remplacement après conversion, entrée de ffmpeg et réponse de lecture.
-
-Lecture d'un objet : relayé par l'API en flux, en honorant `Range` (lecture et avance d'une vidéo), pour le site et
-l'app (session ou en-tête Authorization, qui ne doivent pas partir vers le bucket) ; redirigé vers un lien présigné
-seulement pour un lien de téléchargement signé (/dl), hors CM_MEDIA_PROXY.
-"""
 import asyncio
 import logging
 import os
@@ -207,7 +200,10 @@ async def file_response(path: str, mime: str, filename: Optional[str] = None, he
 
 def _png_to_jpeg(src: str, dest: str) -> None:
     from PIL import Image
+    from src.services.cm_post_preview import MAX_PIXELS
     with Image.open(src) as im:
+        if im.size[0] * im.size[1] > MAX_PIXELS:
+            raise ValueError("image trop grande")
         im.load()
         if im.mode in ("RGBA", "LA", "P"):
             im = im.convert("RGBA")

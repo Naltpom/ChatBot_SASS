@@ -1,13 +1,3 @@
-"""Aides communes aux outils du MCP utilisateur : périmètre de lecture, tiroirs de la personne, pages, réduction des
-réponses. Les outils eux-mêmes : cm_user_mcp_read_content.py, cm_user_mcp_read_community.py.
-
-Un outil ne reçoit jamais d'identifiant d'espace : le tiroir se déduit du filtre ou de l'objet visé.
-- Lectures qui acceptent la vue combinée de l'app (`?scope=`) : `perimeter` (tous les tiroirs, un groupe, un compte).
-- Lectures rangées par tiroir (bibliothèque, mots-clés, étiquettes) : `across_drawers` / `in_all_drawers` parcourent
-  les tiroirs de la personne (`GET /spaces`), dans l'ordre de l'app.
-- Objet sans tiroir connu (vidéo de la bibliothèque, commentaire) : `first_found` essaie chaque tiroir.
-- Compte « plateforme:id » : `drawer_of_account` lit son tiroir dans `GET /accounts`.
-"""
 from __future__ import annotations
 
 import base64

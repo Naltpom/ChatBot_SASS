@@ -1,11 +1,3 @@
-"""Transcription Whisper (faster-whisper sur le processeur), mot à mot.
-
-Sortie (transcript.json) :
-  {"language": "fr", "duration": 812.4, "model": "base",
-   "segments": [{"s": 0.0, "e": 4.2, "t": "Bonjour à tous"}, …],
-   "words": [{"w": "Bonjour", "s": 0.0, "e": 0.4, "p": 0.98, "seg": 0}, …]}
-L'audio est décodé par ffmpeg (16 kHz mono) puis passé en tableau : pas de dépendance à PyAV pour la lecture.
-"""
 from __future__ import annotations
 
 import os

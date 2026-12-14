@@ -1,14 +1,3 @@
-"""Administration → Utilisateurs et Quotas : profil d'une personne, liste des personnes triée et filtrée, comptes
-connectés de toutes les personnes avec leurs quotas.
-
-- Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques. Chaque
-  fonctionnalité porte aussi son état canal mcp (`mcp`, `decide_mcp`).
-- Quotas : limite effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : règles du
-  propriétaire du compte et règles globales, qui visent tout le monde.
-- Réseaux : accès de la personne à chaque réseau (`platform_<réseau>`), natures acceptées et quotas, en un appel.
-- Comptes connectés : comptes non déconnectés d'un tiroir personnel (`owner_user_id`) ; les comptes d'une équipe de
-  l'Espace client chapote.fr n'en font pas partie.
-"""
 from __future__ import annotations
 
 from typing import Optional
@@ -225,12 +214,6 @@ async def apps_of(db: AsyncSession, user) -> list[dict]:
 
 
 async def platforms_of(db: AsyncSession, user) -> list[dict]:
-    """Par réseau (ordre du registre, puis Twitch) : accès de la personne (`source` « user » : son exception, sinon
-    « default » : réglage global ou règle automatique), natures que le réseau accepte avec la fonctionnalité qui les
-    ouvre (la vidéo n'en a pas : toujours ouverte), et limite effective de chaque nature sur ses comptes (`scope` :
-    règle personnelle « user », globale « global », aucune null ; `global_max_posts` : limite des seules règles
-    globales, celle qui s'applique sans règle personnelle). Canal mcp : `mcp` pour le réseau, `mcp_kinds` par nature
-    (null pour la vidéo)."""
     await memberships.load(db, user)
     defaults = await cm_features.defaults(db)
     overrides = (await cm_features.overrides(db, [user.id])).get(user.id, {})

@@ -1,9 +1,3 @@
-"""Organisations : equipe & permissions par bot, invitations,
-conversion perso -> entreprise.
-
-Roles : admin (tout) / member (permissions fines par bot). La gestion d'equipe
-est reservee aux admins de l'org (et au staff superadmin).
-"""
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -112,15 +106,6 @@ async def patch_org(org_id: int, body: OrgPatch, db: AsyncSession = Depends(get_
 async def transfer_owner(org_id: int, body: TransferOwner,
                          db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_current_user)):
-    """Transfert de la propriete (facturation) de l'org a un autre user
-    (spec §1.2 c). Reserve a l'owner ACTUEL ou au superadmin.
-
-    Pose `owner_user_id` ET garantit que le nouvel owner est membre admin
-    (invariant §1.2 d : l'owner ∈ memberships role='admin'). Si le nouvel
-    owner est deja membre, il est promu admin ; sinon un membership admin est
-    cree. La migration des subscriptions `scope_org_id` vers le nouvel owner
-    est geree par le volet facturation (§4 : lire `org.owner_user_id` au moment
-    du calcul)."""
     org = await _get_org(db, org_id)
     if not user.is_superadmin and org.owner_user_id != user.id:
         # 403 (et non 404) : seul l'owner actuel ou le staff peut transferer.

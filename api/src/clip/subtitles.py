@@ -1,11 +1,3 @@
-"""Sous-titres mot à mot (format ASS, brûlés par ffmpeg/libass) et leurs groupes de mots.
-
-Trois styles :
-- « karaoke » : MAJUSCULES, 3 mots à la fois, le mot prononcé en jaune et un peu plus gros ;
-- « pop »     : 1 ou 2 mots énormes au centre bas, le mot prononcé en vert qui « saute » ;
-- « sobre »   : phrase courte en casse normale sur un bandeau sombre, sans surlignage.
-L'accroche (hook) s'affiche en haut les 3 premières secondes, sur un bandeau.
-"""
 from __future__ import annotations
 
 from . import config

@@ -1,16 +1,3 @@
-"""Lecture minimale d'un fichier vidéo (format + durée), sans dépendance.
-
-Sert à valider côté serveur une vidéo AVANT de l'envoyer à TikTok (format
-pris en charge, durée max du créateur). On ne décode rien : on lit seulement
-les en-têtes de conteneur.
-
-- MP4 / MOV (ISO BMFF) : boîtes de premier niveau parcourues par taille
-  (`moov` peut être en fin de fichier) ; durée = `moov/mvhd` duration / timescale.
-- WebM (Matroska/EBML) : DocType `webm`, puis Segment > Info >
-  TimecodeScale (défaut 1 ms) x Duration.
-
-Tout fichier non reconnu ou dont la durée est illisible lève `ProbeError`.
-"""
 import struct
 from dataclasses import dataclass
 from typing import BinaryIO, Optional

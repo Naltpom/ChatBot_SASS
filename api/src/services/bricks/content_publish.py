@@ -1,28 +1,3 @@
-"""Paramètres et exécution de `content.post.publish`, produite dans `content` : une cible par bloc, sur un compte de
-la plateforme du bloc, dans une nouvelle publication créée par `cm_post_ready` avec les règles de POST /posts depuis
-une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text`), ou ajoutée par `cm_posts.add_targets` à une
-publication existante (`source=post`, règles de POST /posts/{id}/targets) ; `source=url` : `content_publish_url`.
-
-- Publication d'une vidéo de la bibliothèque : miniature en base lancée en tâche de fond après sa création, sans
-  l'attendre.
-- Options de la cible : `options_from_params`, restreintes par `unattended_options` (TikTok : brouillon seulement).
-- `when` : `draft` (brouillon à valider, page Brouillons, à l'heure du prochain créneau libre), `next_slot`, `delay`
-  (`delay_minutes`), `at` (`scheduled_at`). Une cible ajoutée suit l'état de sa publication : en brouillon si elle
-  l'est, sinon programmée ou à programmer à sa réception, ce que `draft` refuse (`not_draft`).
-- Référence `chain/<règle>/<exécution>/<chemin de l'étape>` : une étape rejouée retrouve sa publication (409
-  `duplicate_ref` du service) au lieu d'en créer une 2ᵉ ; sans cible non annulée sur la plateforme : `no_target` ;
-  créée par une autre personne ou sur un compte qu'elle ne peut plus modifier : `access_removed`.
-- `source=post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
-  l'exécution dans la transaction de l'ajout, et une étape rejouée ne retrouve que celle-là, rendue par aucune étape
-  du journal (`content.post.add_platforms` compris). Publication introuvable,
-  d'un autre tiroir ou sans cible que la personne voit : `not_found`, comme la route ; annulée : le message de la
-  route ; plateforme déjà présente (`already_present`) ou retirée du planning par une personne (`removed`) : skipped ;
-  format différent de celui de la publication : `invalid`.
-- Refus : compte d'une autre plateforme, texte dans un autre format (`validate`, à l'enregistrement),
-  `access_removed` et `no_free_slot` (skipped), `options_refused`, limite de publications par 24 h (`quota`,
-  skipped), sinon le message du service ou de l'adaptateur (stockage plein compris), gardé entier dans la sortie
-  `message`.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -241,10 +216,6 @@ async def dry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
 
 
 async def reused_post(ctx: b.RunContext, ref: str, platform: str) -> Optional[b.Outcome]:
-    """Publication déjà créée par cette étape (même référence), si elle est encore de la personne de l'automatisation,
-    avec sa cible non annulée sur la plateforme du bloc et un compte qu'elle peut encore modifier. Les objets produits
-    sont rendus tant qu'ils ne sont pas notés pour l'exécution : une étape interrompue avant de les noter les
-    retrouve."""
     try:
         await cm_post_ready.check_ref_free(ctx.db, ctx.tenant, ref)
         return None
@@ -363,10 +334,6 @@ def _target_ids(output: dict) -> list:
 
 async def _added_here(ctx: b.RunContext, targets: list[CmTarget], platform: str,
                       account_id: int) -> Optional[CmTarget]:
-    """Cible de la plateforme et du compte du bloc que cette étape a déjà ajoutée : notée dans les objets produits de
-    l'exécution et rendue par aucune étape de son journal, quelle que soit sa brique (`target.id`, `added[].target_id`
-    de `content.post.add_platforms` ; une étape journalisée n'est pas rejouée). Une cible ajoutée par une personne n'y
-    est jamais, même pendant une longue attente de l'exécution."""
     mine = [t for t in targets if t.platform == platform and t.account_id == account_id]
     if not noting(ctx) or not mine:
         return None

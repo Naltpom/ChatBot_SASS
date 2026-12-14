@@ -25,11 +25,6 @@ router = APIRouter(prefix="/api", tags=["public"])
 
 @router.get("/billing/pricing")
 async def public_pricing(db: AsyncSession = Depends(get_db)):
-    """Tarifs PUBLICS pour la landing (SANS auth) lus depuis billing_products :
-    socle, paliers IA, modules, variante BYOK et remises d'intro. Indépendant de
-    billing_enabled() (le catalogue existe en base même billing OFF). Aucune donnée
-    sensible — uniquement des prix marketing affichés au public. Source de vérité :
-    changer un prix / retirer une remise d'intro côté admin se reflète ici."""
     rows = (await db.execute(
         select(BillingProduct).order_by(BillingProduct.id)
     )).scalars().all()
@@ -79,19 +74,6 @@ async def public_demo_config():
 async def public_demo_tree(
     body: DemoTreeIn, request: Request, db: AsyncSession = Depends(get_db),
 ):
-    """Génère un arbre de chatbot depuis UNE URL, pour un visiteur anonyme.
-
-    Anti-abus en couches (ordre = du moins cher au plus cher) :
-      1. flag DEMO_ENABLED (404 si coupé) ;
-      2. anti-flood IP grossier (même bucket que le widget) — borne aussi les
-         cache hits qui écrivent hits++ ;
-      3. captcha vérifié EN AMONT : sa réussite émet un `chat_token` (jeton court
-         signé) qui débloque le chat IA (sinon le chat — dépense par message —
-         serait accessible sans captcha sur une URL déjà en cache) ;
-      4. CACHE : URL déjà vue et fraîche => arbre resservi instantanément ;
-      5. sinon génération réelle : captcha OBLIGATOIRE, puis quota IP/jour, puis
-         plafond GLOBAL/jour (coupe-circuit Gemini) — le tout AVANT l'appel IA.
-    """
     if not settings.demo_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Démo indisponible.")
 
@@ -163,15 +145,6 @@ class DemoChatIn(BaseModel):
 async def public_demo_chat(
     body: DemoChatIn, request: Request, db: AsyncSession = Depends(get_db),
 ):
-    """Chat IA de la démo : réponse bornée AU CONTENU SCRAPÉ de l'URL générée.
-
-    Le chat IA est une dépense PAR MESSAGE sur un endpoint public : il est gardé
-    par un `chat_token` (jeton court signé émis par /demo-tree APRÈS un captcha,
-    lié à url_hash + IP). Ainsi un session_id devinable (= sha256 de l'URL) ne
-    suffit pas à chatter sans captcha. Quotas PAR MESSAGE dédiés (IP/jour +
-    global/jour). Ordre : flag -> flood IP -> jeton -> row fraîche -> quotas ->
-    contexte (backfill éventuel, métré) -> IA.
-    """
     if not settings.demo_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Démo indisponible.")
 

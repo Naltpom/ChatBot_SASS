@@ -1,29 +1,3 @@
-"""2FA dashboard — enrôlement (authentifié) + étape de login (challenge).
-
-Deux familles d'endpoints sous /api/auth/2fa :
-
-1. Enrôlement / gestion (token dashboard requis, get_current_user) :
-   - TOTP   : setup -> enable(code) -> disable(code)
-   - Passkey: register/begin -> register/complete ; list ; delete
-   - Codes de secours : regenerate (code TOTP) ou regenerate/passkey/begin -> complete (clé d'accès)
-   - status
-
-2. Login 2nd facteur (PAS de token dashboard : un *challenge* 2FA émis par
-   /api/auth/login quand la 2FA est active) :
-   - /login/totp, /login/recovery
-   - /login/webauthn/begin -> /login/webauthn/complete
-   Chacun échange le challenge contre une session `mfa` (services/auth_sessions.py).
-   `remember_device: true` (cm.chapote.fr) : « C'est mon appareil », plus de second facteur
-   sur ce navigateur pendant 14 jours.
-
-3. Re-vérification d'une session déjà ouverte (admin, emails.chapote.fr : la confiance d'appareil
-   n'y suffit pas) : POST /step-up -> même challenge que le login, validé par /login/* ; la session
-   courante devient `mfa` (pas de nouvelle session).
-
-4. Connexion par clé d'accès SANS mot de passe (clé « découvrable » : Windows Hello, Touch ID,
-   gestionnaire du téléphone) : /passkey/begin -> /passkey/complete. Vérification de l'utilisateur
-   exigée (empreinte, visage ou code de l'appareil) : la session est `mfa`.
-"""
 import hashlib
 import json
 import uuid
@@ -80,12 +54,6 @@ async def _passkeys(db: AsyncSession, user_id: int) -> list[WebAuthnCredential]:
 
 
 async def _user_by_challenge(db: AsyncSession, challenge: str) -> tuple[User, str]:
-    """Résout un challenge 2FA : charge l'user (actif requis) et renvoie aussi sa
-    clé anti-rejeu (`(user, challenge_key)`).
-
-    `challenge_key` = le `jti` du challenge (présent sur tout jeton émis depuis ce
-    correctif) ; repli sur une empreinte du jeton pour un éventuel challenge
-    « legacy » encore en vol pendant un déploiement."""
     payload = decode_twofa_challenge_payload(challenge)
     user_id = int(payload["sub"])
     challenge_key = payload.get("jti") or hashlib.sha256(challenge.encode()).hexdigest()
@@ -100,42 +68,12 @@ def _ip_key(request: Request, user_id: int) -> str:
 
 
 async def _throttle_2fa_mgmt(request: Request, user_id: int) -> None:
-    """Throttle par-IP des endpoints 2FA SESSION-AUTHED qui vérifient un code ou
-    réalisent une action sensible (activation/désactivation TOTP, régénération des
-    codes de secours). Réutilise le throttle par-IP atomique (clé {user_id}:{ip}) du
-    flux de login -> empêche le brute-force d'un code via une session volée (ex.
-    désactiver la 2FA en devinant le code). Pas de challenge ici -> pas de cap
-    par-challenge : seulement la barrière par-IP/user. 429 au-delà du seuil."""
     if not await twofa_verify_limiter.check(_ip_key(request, user_id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives, réessayez dans quelques minutes")
 
 
 async def _enforce_2fa_verify(request: Request, user_id: int, challenge_key: str) -> None:
-    """Garde-fous communs à la vérification du 2nd facteur (à appeler APRÈS
-    résolution du challenge, AVANT de vérifier le facteur). Trois barrières, toutes
-    ATOMIQUES et AMONT de la crypto :
-
-    1. THROTTLE PAR-IP ATOMIQUE (clé {user_id}:{ip}) : incrément-et-test en UN seul
-       pipeline (`check`). Borne un burst concurrent depuis une source -> 429.
-       Vérifié EN PREMIER : une source unique qui sature voit 429 (et non 401). Un
-       succès en aval réinitialise cette clé (`_reset_2fa_counters`) : pas de lockout
-       du légitime (le throttle compte chaque tentative).
-    2. ANTI-REJEU (pré-check) : un challenge déjà consommé -> 401 AVANT toute mutation
-       (rejeu d'un challenge validé, OU challenge déjà épuisé par le cap ci-dessous) —
-       ne brûle pas un code de secours sur un rejeu.
-    3. CAP PAR-CHALLENGE ATOMIQUE (clé = `jti`, INDÉPENDANT de l'IP) : chaque tentative
-       consomme un crédit du challenge via un INCR atomique (Redis INCR / mémoire),
-       fait ICI, AVANT la crypto. Au-delà de MAX_2FA_CHALLENGE_FAILURES crédits le
-       challenge est INVALIDÉ (claim single-use) -> 401. C'est la VRAIE borne
-       anti-brute-force : au plus ~MAX tentatives TOTALES par challenge quelle que
-       soit la rotation d'IP, et la borne TIENT SOUS CONCURRENCE multi-IP (l'INCR
-       atomique amont empêche N requêtes simultanées de toutes franchir la barrière
-       avant que le compteur n'atteigne le plafond). PAS de verrou persistant par
-       compte : re-login = nouveau challenge (borné par le limiteur de login). Un
-       SUCCÈS consomme le challenge (single-use) -> le compteur devient caduc (reset
-       au succès / expire au TTL), jamais retenu contre l'utilisateur.
-    """
     if not await twofa_verify_limiter.check(_ip_key(request, user_id)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives, réessayez dans quelques minutes")
@@ -166,7 +104,7 @@ async def _consume_challenge(challenge_key: str) -> None:
 
 
 async def _require_verified_session(request: Request, db: AsyncSession, user: User) -> None:
-    """Ajout d'une méthode de vérification (clé d'accès, TOTP, empreinte) à un compte qui en a déjà une : refusé
+    """Ajout ou retrait d'une méthode de vérification (clé d'accès, TOTP, empreinte) sur un compte qui en a une : refusé
     dans une session ouverte par un appareil de confiance SANS second facteur (403 `twofa_session_required`,
     re-vérifier par /step-up). Voir core.security.require_verified_session."""
     await require_verified_session(request, db, user)
@@ -175,10 +113,6 @@ async def _require_verified_session(request: Request, db: AsyncSession, user: Us
 async def _issue_dashboard(db: AsyncSession, user: User, response: Response,
                            request: Optional[Request] = None, *,
                            method: str, remember_device: bool = False) -> UserOut:
-    """Login réussi (2nd facteur validé) : session `mfa` dans le cookie httpOnly (le JWT ne
-    transite pas par le corps) et UserOut complet. Ce navigateur a déjà une session de ce compte
-    (re-vérification, /step-up) : elle devient `mfa`, sans en ouvrir une autre. `remember_device` :
-    « C'est mon appareil » (cm.chapote.fr, 14 jours)."""
     from src.routers.auth import _user_out  # import paresseux (évite tout cycle)
 
     user.last_login = utcnow()
@@ -435,8 +369,10 @@ async def webauthn_list(user: User = Depends(get_current_user), db: AsyncSession
 
 
 @router.delete("/webauthn/credentials/{cred_id}")
-async def webauthn_delete(cred_id: int, user: User = Depends(get_current_user),
+async def webauthn_delete(cred_id: int, request: Request, user: User = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
+    # Sinon une session de confiance retirerait toutes les clés, puis enrôlerait la sienne comme premier facteur.
+    await _require_verified_session(request, db, user)
     cred = (await db.execute(select(WebAuthnCredential).where(
         WebAuthnCredential.id == cred_id, WebAuthnCredential.user_id == user.id))).scalar_one_or_none()
     if cred is None:
@@ -541,10 +477,6 @@ async def login_webauthn_complete(body: WebAuthnLoginComplete, request: Request,
 
 @router.post("/step-up")
 async def step_up(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    """Session déjà ouverte qui doit franchir le second facteur (administration, emails.chapote.fr :
-    `twofa_session_required`). Renvoie le même challenge que /api/auth/login ({twofa_required,
-    challenge, methods}) ; le valider par /login/totp, /login/recovery ou /login/webauthn/* rend
-    la session COURANTE `mfa` (même cookie renouvelé, pas de nouvelle connexion ni d'alerte)."""
     if not await user_has_2fa(db, user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "twofa_setup_required")
     from src.routers.auth import twofa_challenge_response  # import paresseux (évite tout cycle)

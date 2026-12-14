@@ -1,11 +1,3 @@
-"""Chain Maker, webhooks entrants et secrets du tiroir : gestion du webhook d'une automatisation et des secrets (mêmes
-gardes que routers/cm_chain.py, jamais avec le jeton de service : 403 `chain_forbidden`) et réception, sans session.
-Contrat : docs/CM_CHAIN_HOOKS.md.
-
-  GET|POST {mode}|PATCH {enabled?, mode?}|DELETE /api/cm/chain/rules/{id}/hook
-  POST /api/cm/chain/rules/{id}/hook/rotate ; GET /api/cm/chain/rules/{id}/hook/calls?before=
-  GET /api/cm/chain/secrets ; PUT {value}|DELETE /api/cm/chain/secrets/{name}   noms seulement, jamais la valeur
-  POST /api/cm/hooks/{public_id}                      réception (jeton ou signature)"""
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request

@@ -1,9 +1,3 @@
-"""Administration de Chain Maker (docs/CM_CHAIN_PLANS.md §4) : fiche de chaque brique du catalogue, plans avec leurs
-titulaires et leur consommation du mois.
-
-Lectures groupées : une requête pour toutes les règles (briques comptées en mémoire, une fois par règle, sous-étapes
-comprises), une pour les exceptions `brick.*` avec les personnes, une pour les plans ; la consommation de tous les
-titulaires en trois requêtes."""
 from __future__ import annotations
 
 from datetime import datetime

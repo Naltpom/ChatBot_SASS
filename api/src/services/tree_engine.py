@@ -1,26 +1,3 @@
-"""Moteur d'arbre de decision.
-
-Format du tree_json (exportable/importable en fichier) :
-{
-  "start": "root",
-  "nodes": {
-    "root": {
-      "message": "Bonjour !",
-      "options": [
-        {"label": "Tarifs", "next": "pricing"},
-        {"label": "Parler à l'IA", "next": "__ai__"}
-      ]
-    }
-  }
-}
-
-`starts` (facultatif) donne un départ par audience : {"guest": "<noeud>"} pour
-les visiteurs non connectés. `start` reste le départ par défaut (membres, et
-toute audience sans départ propre).
-
-`next: "__ai__"` est un noeud special : la conversation bascule en mode IA
-(texte libre). Les reponses tree n'appellent aucun provider IA (zero cout).
-"""
 import copy
 from typing import Any, Optional
 
@@ -99,19 +76,6 @@ def validate_tree(tree: dict[str, Any]) -> None:
 
 
 def normalize_tree(tree: dict[str, Any]) -> dict[str, Any]:
-    """Rend DÉTERMINISTE la validité d'un arbre généré par IA avant persistance.
-
-    L'IA (brief propriétaire) produit parfois des noeuds typés `lead`/`appointment`
-    que validate_tree REJETTE (email absent des fields, libellés hors LEAD_FIELDS,
-    url Calendly inconnue/placeholder). Un rejet fait échouer la persistance
-    best-effort et le bot garde l'arbre PAR DÉFAUT -> offre/reco calculées sur le
-    mauvais arbre. On normalise donc chaque noeud pour que validate_tree passe
-    toujours, en réutilisant la même logique que format_node_response.
-
-    Retourne une COPIE (deepcopy, ne mute pas l'entrée). Tolérant aux arbres
-    malformés : sans dict `nodes`, l'arbre est renvoyé tel quel. Un arbre sans
-    noeud typé ressort inchangé (rétro-compat stricte).
-    """
     work = copy.deepcopy(tree)
     nodes = work.get("nodes") if isinstance(work, dict) else None
     if not isinstance(nodes, dict):
@@ -167,12 +131,6 @@ def start_node(tree: dict[str, Any], audience: Any = None) -> str:
 
 def get_node(tree: dict[str, Any], node_id: Optional[str] = None,
              audience: Any = None) -> tuple[str, dict[str, Any]]:
-    """Retourne (node_id, node). Sans node_id -> départ de l'audience.
-
-    Noeud inconnu (arbre modifie en cours de session, ou `__root__` du bouton
-    menu) -> retombe sur le départ de l'audience plutot que de casser la
-    conversation.
-    """
     nodes = tree.get("nodes", {})
     start = start_node(tree, audience)
     if node_id and node_id in nodes:
@@ -221,10 +179,6 @@ def format_node_response(node_id: str, node: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 
 def required_modules_for_tree(tree: dict[str, Any]) -> set[str]:
-    """Modules d'entitlement IMPOSÉS par la structure de l'arbre (pur, testable) :
-    un noeud `handoff` -> Inbox ; un noeud `lead` -> Actions ; une option
-    `next == '__ai__'` -> IA. Le noeud `appointment` reste du socle (aucun module).
-    Tolérant aux arbres malformés (retourne un set, jamais d'exception)."""
     required: set[str] = set()
     nodes = (tree or {}).get("nodes")
     if not isinstance(nodes, dict):
@@ -347,13 +301,6 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
 
 
 def prune_tree_for_modules(tree: dict[str, Any], kept_modules: set[str]) -> dict[str, Any]:
-    """Copie élaguée de l'arbre, ne conservant que les noeuds dont le module
-    dérivé appartient à `kept_modules` (le SOCLE — lead/appointment, menus — est
-    toujours conservé). Les options pointant vers un noeud supprimé ou vers
-    `__ai__` (IA exclue) sont rebranchées vers le départ de leur entrée (celui de
-    l'audience si le noeud n'est atteint que depuis son départ, sinon `start`) ; les orphelins sont
-    retirés. Idempotent, NON mutant. Un résultat invalide retombe sur
-    Bot.DEFAULT_TREE (jamais de widget mort)."""
     pruned, _removed = _prune_tree(tree, set(kept_modules))
     return pruned
 

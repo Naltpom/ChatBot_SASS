@@ -1,37 +1,3 @@
-"""Adaptateur Instagram (Reels, photos, carrousels, stories) : ce qui distingue Instagram des autres plateformes de
-Chapote CM.
-
-Natures (user story 48) : video (Reel), image (photo du fil), carousel (2 à 10 photos et vidéos : un conteneur par
-élément, puis le conteneur CAROUSEL créé par le suivi quand ils sont tous prêts, comme Threads), story (photo, ou
-vidéo de 3 à 60 s ; ni légende ni sticker par l'API). Les images sont converties en JPEG avant l'envoi
-(cm_post_store.ensure_jpeg_media). Photos, carrousels et stories demandent la connexion officielle (pas la routine).
-
-Deux modes de compte : API officielle (IG_MODE_API) et « routine » (IG_MODE_ROUTINE, compte géré par l'outil
-de bureau, sans jeton : publication, chiffres, commentaires et actions passent par la routine).
-
-Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
-- cm_service : branches instagram (souvent l'ancienne branche « sinon ») de account_name, account_slug,
-  account_avatar, stats_available, can_publish, account_view, account_status, normalize_options,
-  check_video_for ; `_sync_instagram`, `_instagram_history` ; `IG_USERNAME`, `IG_MENTION`, `IG_MEDIA_MAX`,
-  `HISTORY_CHUNK_DAYS`, `HISTORY_MAX_DAYS` (ré-exportés là-bas) ;
-- cm_jobs : `_dispatch_instagram` (conteneur de Reel, lien signé, quota), `_follow_instagram`, `_already_online`,
-  partie Instagram de `refresh_instagram_tokens`, filtre Instagram de `sync_due` ;
-- cm_inbox : branches instagram de `capabilities` (ancien défaut), `comment_out` (profil, ig.me), `_is_own`,
-  `_sync_video`, `_token`, `act` (répondre, masquer, réponse privée), `unhide` ;
-- routers/cm_inbox (messages privés) : partie Instagram de `_me`, `_live_ids`, `conversations`, `conversation`,
-  `wait_messages` (abonnement), `send` ; services/cm_inbox_messages : partie Instagram de `dm_account` ;
-- routers/cm : `_meta_user_id` (signed_request vérifié avec la clé de l'app Instagram, via cm_oauth.signed_user),
-  `instagram_webhook_verify` (jeton), `_revoke_ig_user` (profil effacé, publications à venir annulées),
-  `remove_instagram` (avertissement, mode API seulement) ;
-- routers/cm_notifications (`ig_mode`), cm_discussion.platform_limits, routers/cm_manual.LINKS["instagram"].
-
-Client appelé par attribut de module (`ig.profile(...)` ; monkeypatch des tests : ig.profile, ig.all_media,
-ig.media_insights, ig._request, ig._transport, ig.private_reply, ig.reply_comment, ig.media_comments,
-ig.recent_media, ig.conversation_messages, ig.send_message, ig.subscribe_messages, ig.is_enabled…).
-cm_service, cm_jobs, cm_inbox, cm_library, ig_live et les routeurs sont importés dans les fonctions (cycles
-d'import) ; les valeurs relues sur ces modules (INSIGHTS_PER_SYNC, CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT…) le
-sont au moment de l'appel. Aucun jeton ni lien signé n'est journalisé (seulement `e.code`, `e.log_ref()`).
-"""
 import logging
 import re
 from datetime import datetime, timedelta
@@ -610,10 +576,6 @@ class Adapter(PlatformAdapter):
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
-        """Ancien cm_service._sync_instagram. Routine : dernier relevé envoyé par la routine, sinon ligne d'attente
-        commitée (comme TikTok « non autorisé » ; la routine la remplace par ses chiffres). API : profil, liste des
-        publications (Reels supprimés retirés si la liste est complète), vues par tournées de
-        cm_service.INSIGHTS_PER_SYNC (toutes si `full`), puis historique."""
         from src.services import cm_service as cm
         if acc.mode != IG_MODE_API:     # chiffres envoyés par la routine
             row = (await db.execute(select(CmAccountStat).where(
@@ -796,11 +758,6 @@ class Adapter(PlatformAdapter):
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str,
                       attachment: Optional[dict] = None) -> str:
-        """Partie Instagram de routers/cm_inbox.send, après les gardes de services/cm_inbox_messages.dm_sender.
-        Jeton comme `_dm_token` et Facebook (à reconnecter -> 409, hors try d'envoi) ; `ig.conversation_messages`
-        HORS try (erreurs non converties) ; fenêtre de 24 h -> 409 `dm_window_closed`, erreur d'envoi -> 502
-        `platform_error` (avec l'explication « demande de message » sauf codes listés). `attachment` : {type: image|file,
-        url} au lieu du texte. Signal ig_live.mark après l'envoi (autres onglets / appareils ouverts)."""
         from src.services import cm_inbox
         try:
             token = await ig.valid_token(db, acc)

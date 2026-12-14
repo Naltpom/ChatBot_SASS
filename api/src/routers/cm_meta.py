@@ -1,27 +1,3 @@
-"""cm.chapote.fr — Threads et Pages Facebook (app Meta « Chapote Publisher ») : connexion, déconnexion, rappels Meta.
-
-Mêmes règles que la connexion Instagram (routers/cm_instagram.py) : state signé à usage unique, un compte n'est connecté que
-dans UN espace (cm_access.taken_elsewhere), ligne déconnectée réactivée à la reconnexion (historique, groupes et
-publications à venir repris), propriétaire = la personne qui a connecté (cm_access.set_connector).
-
-Threads :
-  POST /threads/oauth/start -> threads.com/oauth/authorize -> https://cm.chapote.fr/threads/callback
-  -> POST /threads/oauth/exchange (code -> jeton court -> jeton long de 60 jours, chiffré, rafraîchi par cm_jobs).
-Pages Facebook (Facebook Login for Business, config_id) :
-  POST /facebook/oauth/start -> www.facebook.com/v27.0/dialog/oauth -> https://cm.chapote.fr/facebook/callback
-  -> POST /facebook/oauth/exchange (code -> jeton utilisateur -> jeton long -> GET /me/accounts) : liste des Pages
-  et jeton de sélection (15 min, usage unique) -> POST /facebook/pages/connect {selection, page_ids} : la personne
-  choisit ses Pages ; chaque Page est stockée avec son jeton de Page (chiffré).
-Conformité Meta (signed_request vérifié : HMAC-SHA256, clé de l'app concernée, non expiré ; sinon 403) :
-  POST /threads/deauthorize, POST /threads/data-deletion   (clé : THREADS_APP_SECRET)
-  POST /facebook/deauthorize, POST /facebook/data-deletion (clé : META_APP_SECRET)
-  Suppression : {"url": page de suivi publique, "confirmation_code": code} ; GET /{plateforme}/data-deletion/{code}.
-Instagram et Threads en phase de test : POST /{instagram|threads}/oauth/failure {error?, username?} (écran d'erreur
-de la connexion) prévient les admins de cm (services/cm_meta_testers.py).
-Webhook Messenger : GET/POST /facebook/webhook (X-Hub-Signature-256 avec META_APP_SECRET).
-
-Aucun jeton n'est jamais loggé ni renvoyé au navigateur.
-"""
 import hmac
 import json
 import logging
@@ -33,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -277,7 +253,7 @@ async def facebook_connect_pages(body: PagesConnectIn, db: AsyncSession = Depend
     _require("facebook")
     try:
         c = jwt.decode(body.selection, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         c = {}
     if c.get("scope") != SELECTION_SCOPE or c.get("sub") != str(user.id) or not c.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choix des Pages expiré : relancez « Connecter une Page Facebook ».")

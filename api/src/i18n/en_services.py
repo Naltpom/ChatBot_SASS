@@ -1,9 +1,3 @@
-"""Messages des services cm, TikTok, YouTube, Instagram, Google Drive et Apple (src/services/*), en anglais.
-
-Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français
-(``{0}``, ``{1}``… quand l'anglais change l'ordre). Les valeurs sont elles-mêmes traduites si elles sont connues
-(libellés de comptes, rôles…).
-"""
 EN = {
     # ---- cm_access.py : rôles, libellés et comptes déjà connectés
     "modifier le planning": "edit the schedule",

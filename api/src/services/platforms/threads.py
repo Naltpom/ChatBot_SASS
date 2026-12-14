@@ -1,15 +1,3 @@
-"""Adaptateur Threads : ce qui distingue Threads des autres plateformes de Chapote CM.
-
-Textes, images, vidéos, carrousels (2 à 20 éléments), sondages (texte et 2 à 4 choix), textes longs (texte et
-jusqu'à 10 000 caractères joints) et fils (premier post et 1 à 10 suites publiées en réponse) ; réponses sous les
-publications (lire, répondre, masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la clé
-de l'app Threads.
-
-Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
-meta_graph._transport (et peuvent remplacer n'importe quel `th.*`). cm_service, cm_jobs et cm_inbox sont importés
-dans les fonctions (cycles d'import) et leurs valeurs (CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT, fail_target…) relues
-au moment de l'appel. Journalisation : logger `src.services.cm_jobs` ; jamais de jeton (seulement `e.log_ref()`).
-"""
 import logging
 import re
 from datetime import timedelta
@@ -90,12 +78,6 @@ async def _threads_carousel(db, t, acc: ThreadsAccount, now) -> None:
 
 
 async def _claim_container(db, t, container: str) -> bool:
-    """Prend la publication du conteneur `container` en avançant updated_at (commité aussitôt), seulement si la
-    cible est encore celle lue : de deux suivis concurrents du même fil, un seul publie chaque post ; l'autre, à
-    l'état périmé, n'y touche pas. Le conteneur reste en base jusqu'à l'enregistrement du post publié : après une
-    coupure, Meta le dit PUBLISHED et le fil s'arrête là sans republier. updated_at est l'instant du dernier
-    changement du fil (prise d'un conteneur, post publié) : CONTAINER_TIMEOUT mesure l'attente depuis ce
-    changement."""
     now = utcnow()
     res = await db.execute(update(CmTarget).where(CmTarget.id == t.id, CmTarget.ig_container_id == container,
                                                   CmTarget.status == T_PUBLISHING,
@@ -367,10 +349,6 @@ class Adapter(PlatformAdapter):
         return None
 
     async def dispatch(self, db, t, post) -> None:
-        """Conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le suivi quand il est prêt) ; sondage :
-        conteneur TEXT avec poll_attachment ; texte long : conteneur TEXT avec text_attachment ; fil : conteneur TEXT
-        du premier post (les suites sont créées par le suivi) ; carrousel : conteneurs des éléments d'abord (CAROUSEL
-        créé par le suivi)."""
         from src.services import cm_service as cm
         acc = await db.get(ThreadsAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:

@@ -1,23 +1,3 @@
-"""Parcours d'inscription cachés de cm.chapote.fr : accès bêta direct, parcours de chaque compte, étapes mesurées.
-
-Trois parcours, ouverts par des adresses que le product owner envoie lui-même (jamais liées, `noindex` ; les
-adresses du site sont dans cm/src/journeys.ts) :
-- `classique`  : l'inscription habituelle (/inscription puis /bienvenue) ;
-- `planifier`  : on programme d'abord, on s'inscrit après (compte provisoire : services/cm_provisional.py) ;
-- `discussion` : conversation guidée (même compte provisoire ; services/cm_discussion.py).
-
-Accès bêta (`grant_beta`) : décidé ici, côté serveur, jamais sur la seule parole du site.
-- Parcours « classique » : POST /api/cm/journeys/classique/start pose un marqueur SIGNÉ (cookie httpOnly
-  `chapote_journey`, JWT de 24 h, limité à /api/auth sur cet hôte). À la création du compte (POST /api/auth/register,
-  ou Google pour un nouveau compte), `apply_signup_marker` le vérifie : accès bêta, parcours noté sur le compte,
-  étape « compte créé ». Un marqueur absent, expiré ou falsifié ne donne rien.
-- Comptes provisoires : l'accès est donné à la finalisation (cm_provisional.finalise).
-
-Étapes (`milestone`) : une ligne par visiteur et par étape dans cm_journey_milestones (STEPS). Le visiteur est tiré
-au départ (jti du marqueur, ou du compte provisoire) ; les étapes suivantes d'un compte retrouvent son visiteur.
-Aucune étape ne fait jamais échouer l'action mesurée (erreur journalisée, rien de plus). `funnel` : les chiffres
-par parcours pour « Bêta et lancement » (/admin/beta).
-"""
 from __future__ import annotations
 
 import logging
@@ -26,7 +6,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import Request, Response
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,7 +66,7 @@ def read_marker(request: Optional[Request]) -> Optional[tuple[str, str]]:
         return None
     try:
         claims = jwt.decode(raw, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     journey, visitor = claims.get("j"), str(claims.get("v") or "")
     if claims.get("scope") != MARKER_SCOPE or journey not in JOURNEYS or not visitor or len(visitor) > 32:

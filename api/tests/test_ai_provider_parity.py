@@ -269,3 +269,24 @@ async def test_unknown_provider_raises_explicit(monkeypatch):
     with pytest.raises(ai_service.AIServiceError) as exc:
         await generate_reply(bot, [{"role": "user", "content": "hi"}])
     assert "inconnu" in str(exc.value).lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", PROVIDERS)
+async def test_managed_key_only_pays_for_listed_models(monkeypatch, provider):
+    captures = []
+    _setup(monkeypatch, provider, [_text_response(provider, "ok")], captures)
+    await generate_reply(_bot(provider, ai_model="modele-tres-cher"), [{"role": "user", "content": "q"}],
+                         db=None, conversation_id="c1")
+    sent = captures[0]["url"] if provider == "gemini" else captures[0]["json"]["model"]
+    assert ai_service.MANAGED_MODELS[provider][0] in sent and "modele-tres-cher" not in sent
+
+
+@pytest.mark.asyncio
+async def test_byok_keeps_its_model_quoted_in_gemini_path(monkeypatch):
+    captures = []
+    _setup(monkeypatch, "gemini", [_text_response("gemini", "ok")], captures)
+    monkeypatch.setattr(ai_service, "resolve_api_key", lambda bot: "own-key")
+    await generate_reply(_bot("gemini", ai_model="../x?y", api_key_mode="byok"), [{"role": "user", "content": "q"}],
+                         db=None, conversation_id="c1")
+    assert captures[0]["url"].endswith("/models/..%2Fx%3Fy:generateContent")

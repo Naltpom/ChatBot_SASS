@@ -7,6 +7,7 @@ import { useRef } from 'react'
 import { Alert, Linking, View } from 'react-native'
 import { assistantToken, launchProposal } from '../../lib/api'
 import { appRoute, assistantAvailable, assistantHtml, BASE, draftLink, INSIDE, tokenReply } from '../../lib/assistant'
+import { tokenRequestId } from '../../lib/assistant-logic'
 import { Empty } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { t } from '../../lib/i18n'
@@ -58,10 +59,8 @@ export default function Assistant() {
     <WebView
       ref={r => { web.current = r }}
       onMessage={e => {
-        let m: { kind?: string; id?: string }
-        try { m = JSON.parse(e.nativeEvent.data) } catch { return }
-        if (m.kind !== 'token' || typeof m.id !== 'string') return
-        const id = m.id
+        const id = tokenRequestId(e.nativeEvent.data, e.nativeEvent.url, BASE)
+        if (!id) return
         assistantToken().then(r => web.current?.injectJavaScript(tokenReply(id, r?.token ?? null, r?.aliases ?? null)))
       }}
       key={`${palette}-${theme}`}

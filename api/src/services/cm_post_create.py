@@ -1,14 +1,3 @@
-"""Création d'une publication vidéo programmée à partir d'un fichier déjà sur le serveur, avec les règles de
-POST /posts + PUT /posts/{id}/parts/{n} + POST /posts/{id}/submit, et pièces partagées avec ces routes.
-
-- `create_video_post` : dans la session de l'appelant ; `create_video_post_detached` : sa propre connexion (moteur
-  jetable), pour un processus sans requête.
-- Tout est vérifié avant d'écrire (droits, titre, référence libre, comptes et options, quotas par compte, stockage,
-  limite par 24 h, place sur le disque, couverture, puis vidéo lue sur sa copie) : un refus ne laisse ni ligne en
-  base ni fichier.
-- Les refus sont des `PostCreateError` nommées qui portent le statut et le détail que POST /posts renverrait ; le
-  routeur les convertit en réponse HTTP.
-"""
 from __future__ import annotations
 
 import os
@@ -277,14 +266,6 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
                             cover: Optional[str] = None, file_name: Optional[str] = None,
                             rights: Optional[str] = None, rights_note: Optional[str] = None,
                             launch: bool = True, wait_preview: bool = False) -> tuple[CmPost, list[CmTarget]]:
-    """Publication vidéo programmée de `user` dans l'espace `org_id` (null = le sien, -N = celui de la personne N),
-    à partir du fichier `source` (copié dans le dossier des médias ; `source` reste en place). `targets` : des
-    `TargetSpec` (ou tout objet aux mêmes attributs). `cover` : chemin d'une couverture JPEG ou PNG. `ref` : référence
-    de l'outil (refusée si déjà prise, rangée dans le Drive de l'espace comme une publication de routine).
-    Rend la publication READY et ses cibles SCHEDULED, commit fait ; les cibles dues partent tout de suite si `launch`,
-    sinon au prochain passage de la tâche planifiée. Miniature en base faite ensuite dans une session à part, jamais
-    d'erreur levée pour elle : en tâche de fond, ou attendue si `wait_preview` (boucle qui va se fermer). Lève une
-    PostCreateError sans rien avoir écrit."""
     with _as(AccessRefused):
         tenant = await cm_tenant.tenant(db, user, org_id)
         cm_access.require(tenant, "edit")

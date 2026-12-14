@@ -1,14 +1,3 @@
-"""ChatBot SaaS — API.
-
-Surfaces :
-- /api/auth, /api/orgs, /api/bots, /api/stats : dashboard clients (CORS strict)
-- /api/admin/*                  : back-office superadmin (staff)
-- /api/widget/*                 : endpoints publics du widget embarque
-                                  (CORS ouvert, controle reel = whitelist de
-                                  domaines par bot + captcha + JWT session)
-- /widget.js, /widget-frame     : le script a embarquer + la page iframe
-- /uploads/*                    : images uploadees (avatars, lanceurs)
-"""
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -149,6 +138,10 @@ cm_user_mcp_bridge.bind(app)
 # {detail, code, message}. `detail` reste inchangé (rétrocompat). Voir core/errors.py.
 install_error_handlers(app)
 
+# Requêtes à cookie venues d'un autre site : refusées (core/security.py), réponse traduite par le middleware suivant.
+from src.core.security import check_cookie_origin  # noqa: E402
+app.middleware("http")(check_cookie_origin)
+
 # Langue de cm (site et app) : X-Chapote-Lang: en → réponses JSON traduites (src/i18n). Sans l'en-tête : français.
 from src.i18n import translate_response  # noqa: E402
 app.middleware("http")(translate_response)
@@ -215,12 +208,6 @@ def _is_embeddable(path: str) -> bool:
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """En-tetes de securite globaux : anti-sniffing, Referrer-Policy, HSTS (prod
-    seulement) sur TOUTES les routes ; anti-embarquement (X-Frame-Options DENY +
-    CSP frame-ancestors 'none') sur les routes NON-widget uniquement.
-
-    `setdefault` + branche embeddable preservent la CSP stricte propre que
-    widget_cors pose deja sur /uploads (default-src 'none')."""
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -283,20 +270,6 @@ async def widget_frame(key: str, preview_token: str | None = None,
                        color: str | None = None, color_text: str | None = None,
                        theme: str | None = None, header: str | None = None,
                        token_origin: str | None = None):
-    """Page hote pour l'integration iframe : le chat s'affiche ouvert, en
-    pleine zone. La securite reste identique (origin de l'iframe = l'API,
-    toujours accepte ; le referer de la page parente est verifie au handshake
-    via le header Referer transmis par le navigateur).
-
-    Aperçu (onboarding plugin WP) : `?preview_token=<jwt>` est reflété en
-    `data-preview-token` ; widget.js le joint à bootstrap/session pour bypasser
-    origine+captcha (session sans side-effects). Validé strictement (format JWT
-    compact base64url.base64url.base64url) avant réflexion (anti-XSS).
-
-    Apparence imposée par l'app hôte (WebView mobile, site à plusieurs couleurs) :
-    `?color=%23C93F17&color_text=%23ffffff&theme=dark` -> data-color /
-    data-color-text / data-theme de widget.js. Hex strict et liste fermée avant
-    réflexion ; toute autre valeur est ignorée (rendu du serveur)."""
     # Anti-XSS : `key` est reflete dans le HTML -> format pk_... strict ou rien
     if not re.fullmatch(r"pk_[A-Za-z0-9_-]{10,64}", key):
         return HTMLResponse("Bad request", status_code=400)

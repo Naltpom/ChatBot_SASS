@@ -1,11 +1,3 @@
-"""Messages privés Instagram en direct : Meta prévient (webhook « messages »), cm.chapote.fr relit.
-
-Le webhook note « le compte X a du nouveau à l'instant T » (Redis, partagé entre les workers ; repli
-mémoire si Redis manque) et enregistre `community.dm.received` : expéditeur, mid et heure du message, jamais le
-texte.
-Les pages ouvertes attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la
-conversation par l'API.
-"""
 import asyncio
 import contextlib
 import hashlib
@@ -121,11 +113,6 @@ def _mid_digest(mid: str) -> str:
 
 
 async def record_dm_received(events: list[dict]) -> None:
-    """`community.dm.received` par message reçu et compte Instagram connecté en mode API qui le reçoit (un même
-    compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur, mid et `at` (heure du message, sinon
-    heure de réception), jamais le texte (tâche de fond après la réponse à Meta). Le mid Instagram, trop long pour la
-    colonne dedup, y est réduit à son empreinte. Puis réponses par mot-clé (`cm_keywords.on_dm`), texte en mémoire
-    seulement."""
     if not events:
         return
     received = utcnow()

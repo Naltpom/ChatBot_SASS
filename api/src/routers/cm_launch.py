@@ -1,32 +1,3 @@
-"""Lancement de cm.chapote.fr : état public, liste d'attente (formulaire bêta) et administration.
-
-- `GET  /api/cm/launch/status` (public) : bêta privée ou ouvert, maintenance et sa fin prévue.
-- `GET  /api/cm/launch/me` : mon accès (ok | waitlist | maintenance), mon questionnaire, ma place,
-  `email_confirmed`. Première visite sur la liste d'attente : la ligne est créée tout de suite, sans e-mail ; le
-  numéro (`position`) n'est donné qu'à un compte confirmé (services/cm_launch.email_confirmed), sinon null.
-- `PUT  /api/cm/launch/me` : enregistrer le questionnaire. `final` faux = brouillon d'une étape (reprise au même
-  endroit, progression visible dans l'administration) ; `final` vrai (défaut, app mobile) = demande finalisée :
-  `filled_at`, et l'e-mail « ton ticket » une fois (services/cm_launch.send_welcome), tout de suite si le compte est
-  confirmé, sinon par la tâche planifiée dans la minute qui suit la confirmation (services/cm_launch.send_tickets_due).
-  Sans finalisation, une relance part une semaine après l'inscription (`remind_due`).
-- `POST /api/cm/launch/me/timing` : le chrono du questionnaire, envoyé aussi quand l'onglet se ferme (fetch keepalive).
-  L'API tient la référence : chaque envoi est borné par le temps écoulé depuis le précédent (`_merge_timing`), et
-  `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
-- `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, tests des apps) et ne plus être prévenu ;
-  la place reste (quitter vraiment = supprimer son compte).
-- Superadmin : `GET /admin` (liste + chiffres, sans les comptes fermés ; `risk` : relevé anti-fraude de chaque ligne,
-  services/signup_signals),
-  `POST /admin/{user_id}/access` (donner ou retirer l'accès bêta, e-mail de bienvenue), `POST /admin/{user_id}/suspect`
-  (« Suspect » / « Pas suspect », prime sur le score ; 404 `no_signals` sans relevé), `POST /admin/{user_id}/remove`
-  (fermer un compte seulement en liste d'attente, purgé au ménage suivant, sans e-mail ; 409 `already_removed` s'il est
-  déjà fermé, `not_removable` sinon, services/cm_waitlist_purge.remove), `GET /admin/export.csv` et
-  `GET /admin/play.csv` (adresses à coller dans la Play Console), `POST /admin/notify-open` (e-mail d'ouverture, une
-  fois par personne).
-- Première arrivée sur la liste d'attente d'un compte sans relevé d'inscription : relevé `join` dans la même
-  transaction que la ligne cm_waitlist.
-
-Règles d'accès : services/cm_launch.py. Ces routes ne sont jamais bloquées par la garde.
-"""
 import csv
 import io
 import re

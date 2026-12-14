@@ -1,15 +1,3 @@
-"""Notifications de Proto Cut (cloche, téléphone, navigateur de la personne qui a lancé le projet) : projet lancé, bloqué,
-repris après un redémarrage, terminé, clips programmés automatiquement, programmation ratée. Seulement au propriétaire
-du projet (`owner_user_id`). Type « protocut » du catalogue (services/cm_notif_catalog.py), proposé à qui a l'app Clip,
-réglable dans Réglages → Notifications ; lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
-
-Appelé depuis l'API (requête, fil de reprise) et depuis le processus de travail : chaque envoi ouvre sa propre connexion
-à la base (moteur jetable), dans sa propre boucle asyncio. Ne lève jamais : une notification ratée ne bloque pas un projet.
-
-Projet à valider, terminé ou bloqué : événement `clip.job.review|done|blocked` (cm_events) écrit dans la même session et
-validé avant la notification, avec la clé d'unicité de la notification (une ligne par passage). Sujet `clip_job` =
-`subject_id(id)`, id texte dans `data.job_id` ; tiroir = `drawer(db, job, personne)`, toujours celui d'une personne.
-"""
 from __future__ import annotations
 
 import asyncio

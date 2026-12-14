@@ -1,7 +1,3 @@
-"""Début de la notification « a rejoint la bêta » (routers/cm_launch.admin_notice) tiré du relevé anti-fraude
-(services/signup_signals.py) : méthode, pays, risque, et les deux premières raisons d'un compte suspect. Jamais
-l'adresse IP ni la ville : la notification s'affiche sur l'écran verrouillé.
-"""
 from functools import lru_cache
 from typing import Optional
 

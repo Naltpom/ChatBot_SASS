@@ -1,15 +1,3 @@
-"""Chain Maker : catalogue, automatisations, essai, versions et exécutions. Admins de CM avec le droit `app_chain`
-seulement (403 `chain_forbidden` sinon), dans leur propre tiroir : un autre tiroir rend 403 `chain_forbidden`
-(catalogue, liste, création) ou 404 `rule_not_found` / `run_not_found`. Activer, réactiver, essayer et supprimer
-restent aux personnes : jamais avec le jeton de service. Contrat : docs/CM_CHAIN.md, « API ».
-
-  GET  /api/cm/chain/catalog                          briques ouvertes, choix, modèles
-  GET  /api/cm/chain/rules ; POST {title, definition, enabled?}
-  GET|PATCH {title?, definition?}|DELETE /api/cm/chain/rules/{id}
-  POST /api/cm/chain/rules/{id}/enabled {enabled} | /reactivate | /trial
-  GET  /api/cm/chain/rules/{id}/runs?before= ; /versions ; GET /api/cm/chain/runs/{id}
-Routine (jeton de service, docs/CM_ROUTINES.md « Automatisations (routine) ») : GET|POST /api/cm/routine/automations,
-GET /api/cm/routine/automations/catalog, GET|PATCH …/{id}, GET …/{id}/runs."""
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query, Request

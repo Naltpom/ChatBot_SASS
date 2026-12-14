@@ -1,14 +1,3 @@
-"""E-mails des alertes importantes de Chapote CM (échec, compte à reconnecter, permissions, stockage, nouvelle
-connexion, message de mot-clé non envoyé, automatisation de Chain Maker), pour les personnes qui les ont laissés
-activés (réglages : services/cm_notif_prefs.py).
-
-Jamais de rafale : un e-mail au plus par personne, type et compte (ou groupe donné par l'appelant) sur une
-fenêtre glissante (`WINDOW`, un jour pour un compte à reconnecter). Ce qui arrive dans la fenêtre reste dans la
-cloche et sur les téléphones. Plusieurs événements du même passage partent dans un seul e-mail (une ligne
-chacun). Réservation dans cm_push_events (clé « e_<type> ») : un seul envoi même avec plusieurs workers.
-Langue : celle du profil, sinon la dernière signalée par un appareil (« Automatique »). Lien vers la page à
-ouvrir et vers les réglages (/reglages/notifications). Envoi par services/email_service (rien sans SMTP).
-"""
 from __future__ import annotations
 
 import zlib

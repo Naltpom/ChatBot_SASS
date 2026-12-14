@@ -1,32 +1,3 @@
-"""Client Instagram (API Instagram avec connexion Instagram, Meta) — côté serveur.
-
-Utilisé par cm.chapote.fr. TOUS les appels Instagram passent par ici : le
-navigateur ne voit ni la clé secrète de l'app ni les jetons.
-
-Contrats Meta (https://developers.facebook.com/docs/instagram-platform/) :
-- Autorisation : www.instagram.com/oauth/authorize (compte professionnel :
-  Créateur ou Entreprise). Code (un « #_ » final peut être ajouté par Instagram)
-  échangé sur api.instagram.com/oauth/access_token (jeton court, 1 h), puis
-  graph.instagram.com/access_token?grant_type=ig_exchange_token (jeton long,
-  60 jours), rafraîchi par /refresh_access_token?grant_type=ig_refresh_token
-  (jeton d'au moins 24 h, encore valable).
-- Publication d'un Reel : POST /{ig-user-id}/media (media_type=REELS, video_url
-  PUBLIQUE que Meta télécharge), suivi du conteneur (status_code IN_PROGRESS ->
-  FINISHED | ERROR | EXPIRED), puis POST /{ig-user-id}/media_publish.
-  100 publications par 24 h et par compte.
-- Photo : même chemin avec image_url (JPEG seulement, 8 Mo). Carrousel : un
-  conteneur par élément (is_carousel_item=true, image_url, ou media_type=VIDEO +
-  video_url), chacun attendu jusqu'à FINISHED, puis media_type=CAROUSEL avec
-  children (ids séparés par des virgules) et caption ; un carrousel compte pour une
-  seule publication. Story : media_type=STORIES avec image_url ou video_url (vidéo
-  de 3 à 60 s, 100 Mo), sans légende ni sticker (lien, sondage, lieu) par l'API.
-- Erreurs : {"error": {message, type, code, error_subcode, fbtrace_id}} ;
-  code 190 = jeton invalide (à reconnecter) ; 4, 17, 32, 613 = trop de requêtes.
-- Désautorisation / suppression des données : `signed_request` signé
-  HMAC-SHA256 avec la clé secrète de l'app.
-
-Aucun jeton n'est jamais loggé.
-"""
 import base64
 import hashlib
 import hmac
@@ -468,13 +439,6 @@ def _insight_values(body: dict) -> dict:
 
 
 async def media_insights(token: str, media_id: str, *, account: str = "", product_type: Optional[str] = None) -> dict:
-    """{views, shares, saved, reach, ig_reels_avg_watch_time, total_interactions} d'une publication (valeurs à vie).
-    Instagram refuse toute la requête si UN des chiffres n'existe pas pour ce média (anciens Reels, certaines
-    musiques) : on redemande alors chaque chiffre seul (portée comprise), avec « plays » (ancien compteur) en secours
-    des vues. Trop de requêtes, permission absente, jeton refusé : l'erreur remonte (rien n'est redemandé). Les
-    chiffres des bilans (_extra_insights) partent toujours dans une requête à part ; `account` (id Instagram du
-    compte) et `product_type` (media_product_type) servent à ne demander que ce qui a un sens pour ce compte et ce
-    média."""
     try:
         out = _insight_values(await _request("GET", _graph(f"/{media_id}/insights"), token=token,
                                              params={"metric": "views,shares,saved,reach"}))
@@ -611,10 +575,6 @@ COPYRIGHT_LIST_FIELDS = "id,timestamp,permalink,media_type,media_product_type"
 
 
 def copyright_view(m: dict) -> dict:
-    """Une vidéo -> {media_id, permalink, published_at, media_type, field_present, check_status, matches_found,
-    matches[{title, author, actions}], titles, actions, muted, blocked, field_refused}. Champ absent (pas rendu par
-    Instagram pour ce média) : field_present False, check_status None : pas une alerte ; field_refused True : Instagram
-    a refusé le champ pour ce média (inconnu, pas « propre »)."""
     c = m.get("copyright_check_information")
     present = isinstance(c, dict)
     st = (c.get("status") or {}) if present and isinstance(c.get("status"), dict) else {}
@@ -660,13 +620,6 @@ async def copyright_media(token: str, media_id: str) -> dict:
 
 async def copyright_recent(token: str, ig_user_id: str, since: datetime, max_items: int = 100,
                            field_off: bool = False) -> dict:
-    """Vidéos publiées depuis `since` (UTC naïf) avec leur contrôle des droits (`max_items` VIDÉOS au plus : photos
-    et carrousels ne comptent pas). Liste lue avec le champ ; si Instagram refuse la liste à cause de lui, liste
-    relue sans le champ puis chaque vidéo lue seule (champ refusé pour une vidéo : rendue sans, `_field_refused`
-    True). `field_off` (champ déjà refusé partout pour ce compte) : liste sans le champ seulement, aucune lecture une à
-    une. Une erreur qui n'est pas un refus du champ (trop de requêtes, panne, réseau, permission) remonte : jamais une
-    vidéo présentée « sans le champ » à cause d'une panne.
-    -> {"media": [...], "field_refused": bool, "field_refused_everywhere": bool, "truncated": bool}."""
     def _is_video(m):
         return m.get("media_type") == "VIDEO" or m.get("media_product_type") == "REELS"
 
@@ -927,10 +880,6 @@ def _participant_ids(cv: dict) -> set[str]:
 
 async def conversation_with_messages(token: str, ig_user_id: str, user_id: str,
                                      limit: int = DM_LOOKUP_MAX) -> tuple[Optional[str], list[dict]]:
-    """Conversation du compte avec une personne (son id Instagram, celui du commentaire) : (id, messages du plus
-    récent au plus ancien, pièces jointes comprises) ; (None, []) si elle n'a jamais écrit au compte. Seule une
-    conversation dont `user_id` est PARTICIPANT est retenue : jamais le fil d'une autre personne (filtre ignoré par
-    Graph, id d'un autre espace…), qui donnerait ses messages et sa fenêtre de 24 h."""
     body = await _request("GET", _graph(f"/{_node(ig_user_id)}/conversations"), token=token, params={
         "platform": "instagram", "user_id": str(user_id),
         "fields": f"id,participants,messages.limit({int(limit)}){{id,message,from,created_time,attachments}}"})

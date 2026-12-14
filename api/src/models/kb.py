@@ -1,11 +1,3 @@
-"""Base de connaissances RAG : sources ingerees (url/sitemap/pdf/texte) et
-extraits vectorises (pgvector + tsvector french).
-
-ATTENTION autogenerate : embedding (type custom Vector) et tsv (colonne
-GENEREE tsvector) sont mal compris d'Alembic -> toute future revision
---autogenerate peut produire du bruit sur ces colonnes et DOIT etre relue
-avant sauvegarde (le --reload applique immediatement toute revision ecrite).
-"""
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field

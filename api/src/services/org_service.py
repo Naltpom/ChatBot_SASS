@@ -1,7 +1,3 @@
-"""Logique metier des organisations partagee par les routers :
-- la garde « dernier admin » (`orgs.py` : leave/update_member/remove_member) ;
-- la consommation des invitations en attente a l'inscription (`auth.py`).
-"""
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,11 +14,6 @@ async def count_admins(db: AsyncSession, org_id: int) -> int:
 
 
 async def ensure_not_last_admin(db: AsyncSession, org_id: int, detail: str) -> None:
-    """Garde « dernier admin » : leve 422 si l'org n'a plus qu'un seul admin.
-
-    A appeler AVANT de retirer/retrograder un admin (leave, retrogradation
-    role->member, suppression de membre). `detail` = message d'erreur (les
-    libelles different selon le contexte d'appel)."""
     if (await count_admins(db, org_id)) <= 1:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail)
 

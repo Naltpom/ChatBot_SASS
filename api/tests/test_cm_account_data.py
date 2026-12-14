@@ -55,3 +55,28 @@ async def test_erase_and_rgpd_erase_delete_the_account_events(pg_session):
     await cm_account_data.rgpd_erase_account(db, "tiktok", rgpd, u.id)
     left = sorted((await db.execute(select(CmEvent.key))).scalars())
     assert left == ["test.event.kept", "test.event.no_account", "test.event.other_platform"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_erase_leaves_the_previous_owner_history(pg_session):
+    from src.models.cm import CmPost, CmTarget
+
+    db = pg_session
+    old, new = await _user(db, "old@t.dev"), await _user(db, "new@t.dev")
+    acc = await _account(db, owner=new, open_id="oid-moved", revoked_at=utcnow())
+
+    def post(owner, title):
+        return CmPost(owner_user_id=owner.id, user_id=owner.id, title=title, video_size=1)
+    history, mine = post(old, "Historique de l'ancien"), post(new, "À moi")
+    db.add_all([history, mine])
+    await db.flush()
+    for p in (history, mine):
+        db.add(CmTarget(post_id=p.id, platform="tiktok", account_id=acc.id, scheduled_at=utcnow(), status="published"))
+    await db.commit()
+
+    plan = await cm_account_data.preview(db, "tiktok", acc, "all")
+    assert [p["title"] for p in plan["posts_list"]] == ["À moi"]
+    await cm_account_data.erase(db, "tiktok", acc, "all", True, keep=False)
+    titles = (await db.execute(select(CmPost.title))).scalars().all()
+    assert titles == ["Historique de l'ancien"]

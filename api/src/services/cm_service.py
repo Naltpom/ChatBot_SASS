@@ -1,17 +1,3 @@
-"""Gestion des réseaux sociaux (cm.chapote.fr) : règles et outils communs.
-
-- Comptes : lecture uniforme des comptes TikTok, YouTube, Instagram, Threads et Pages Facebook d'un tenant.
-- Options d'une cible : validées et normalisées par plateforme (mêmes règles que
-  les modules TikTok et YouTube de l'Espace client).
-- Fichiers des publications : dans CM_MEDIA_DIR, ou dans le magasin de médias si CM_MEDIA_STORE=s3 (chemins
-  `s3:<clé>`), jusqu'à la fin de leurs publications ; Meta les télécharge par un lien temporaire (présigné pour un
-  objet du magasin, sauf CM_MEDIA_PROXY : lien signé de l'API, qui relaie le contenu).
-- Statistiques : relevé d'un compte (abonnés, vues, j'aime, vidéos récentes).
-
-Ce qui diffère d'une plateforme à l'autre (noms, options, contrôles de la vidéo, relevé…) est porté par les
-adaptateurs du registre (services/platforms) ; ce module garde les règles communes et ses anciens noms
-(MODELS, ACCOUNT_LABEL, PLATFORM_NAME, SERVICES, IG_USERNAME, LANG, threads_len…), ré-exportés tels quels.
-"""
 import hashlib
 import hmac
 import logging
@@ -384,10 +370,6 @@ def image_kind(data: bytes) -> Optional[str]:
 
 
 def media_image_kind(data: bytes) -> Optional[str]:
-    """jpeg | png | webp | gif : image d'une publication (photo, élément de carrousel, story). Le WebP n'est accepté
-    que par Instagram (converti en JPEG avant l'envoi) ; Threads et Facebook le refusent dans leur check_image. Le GIF
-    n'est accepté que par LinkedIn ; les autres le refusent dans leur check_image. Les couvertures et les avatars
-    gardent image_kind (JPEG ou PNG)."""
     kind = image_kind(data)
     if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
@@ -537,10 +519,6 @@ async def _carry_export(db: AsyncSession, row: CmAccountStat) -> None:
 
 
 async def backfill_history(db: AsyncSession, platform: str, account_id: int, days: list[dict]) -> int:
-    """Jours d'avant le premier relevé de Chapote, reconstitués à rebours depuis ce premier relevé avec les chiffres
-    jour par jour de la plateforme (`views` = vues du jour, `followers_gained` = nouveaux abonnés du jour).
-    Abonnés(J) = abonnés(1er relevé) − nouveaux abonnés après J ; vues cumulées(J) = vues(1er relevé) − vues après J.
-    Un jour déjà relevé n'est jamais modifié. Renvoie le nombre de jours ajoutés."""
     first = (await db.execute(select(CmAccountStat).where(
         CmAccountStat.platform == platform, CmAccountStat.account_id == account_id,
         or_(CmAccountStat.followers.is_not(None), CmAccountStat.views.is_not(None)))

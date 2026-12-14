@@ -1,17 +1,3 @@
-"""Module TikTok « Chapote Publisher » (Espace client) : comptes et publications.
-
-Multi-tenant, même ownership polymorphe que `Bot` : une ligne appartient SOIT à
-une organisation (`organization_id`), SOIT à un espace perso (`owner_user_id`),
-jamais aux deux (CHECK). Tout accès passe par routers/tiktok.py qui scope par
-tenant (membre de l'org / propriétaire de l'espace perso).
-
-- TikTokAccount : un compte TikTok connecté par un tenant (unique par tenant +
-  open_id). Jetons OAuth CHIFFRÉS (Fernet, services/crypto.py) : ils ne sortent
-  jamais de l'API. Déconnexion = révocation TikTok + jetons effacés +
-  `revoked_at` (la ligne reste pour l'historique des publications).
-- TikTokPost : une publication (Direct Post ou brouillon « inbox »). Garde le
-  fichier temporaire le temps de l'envoi, puis le statut TikTok.
-"""
 from sqlalchemy import (
     BigInteger,
     Boolean,

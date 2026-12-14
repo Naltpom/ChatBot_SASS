@@ -1,10 +1,3 @@
-"""Envoi direct des médias de cm dans le bucket et lecture par plages : les fichiers ne passent pas par le disque du
-serveur.
-
-- Envoi direct (`create_upload`) : multipart S3, liens présignés par part (taille signée), complétion d'après
-  ListParts. Un multipart sans ligne commitée est effacé par le cycle de vie du bucket.
-- Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet, ni identifiant d'envoi.
-"""
 import asyncio
 import io
 import logging

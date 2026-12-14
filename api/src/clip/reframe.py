@@ -1,15 +1,3 @@
-"""Recadrage 9:16 qui suit la personne qui parle, et suivi d'un élément choisi.
-
-Cadrage « visage » : on regarde une image toutes les 0,5 s (réduite à 360 px de haut), on y cherche les visages
-(YuNet, sinon détecteur de Haar), et on garde la place du nez du plus grand. La trajectoire est lissée puis
-découpée en « plans fixes » : le cadre ne bouge que quand le visage s'éloigne nettement et durablement (comme un
-cadreur), ce qui évite l'effet de tremblement. Sans visage trouvé : cadre au centre. Sortie : liste
-[(t_début_relatif, x_centre 0-1), …] et une expression ffmpeg `crop` qui l'applique.
-
-Suivi d'un élément (calques « compose », cadrage « cible ») : track_object (visage détecté à chaque image avec YuNet,
-sinon VitTrack contrôlé par flot optique ; modèles ONNX d'opencv_zoo dans models/). Ce qui bouge dans un moment :
-detect_candidates (visages, personnes, régions en mouvement, caméra compensée) et motion_heatmap.
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -432,11 +420,6 @@ class _Tracker:
 
 
 def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float, nose: bool = False) -> list:
-    """Suit `seed_box` (pixels, x, y, w, h) sur les images de `frames` (qui s'éloignent de l'image de départ). En mode
-    visage, la boîte est le visage : détecté à chaque image (le plus proche de la place prévue, taille voisine), le
-    traqueur ne fait que boucher les trous. Rend [(t, boîte, confiance 0-1 ou None si perdu sur cette image)] jusqu'à
-    ce que l'élément soit perdu plus de LOST_S secondes (images perdues de la fin retirées). Avec `nose`, la boîte d'un
-    visage détecté porte la place du nez en 5e et 6e valeur."""
     seed_box = tuple(seed_box[:4])
     tracker = None if face_mode else _Tracker(seed_img, seed_box)
     last_img = seed_img
@@ -523,22 +506,6 @@ def _smooth(ts: list[float], vals: list[float], sigma: float) -> list[float]:
 
 
 def track_object(video: Path, start: float, end: float, t0: float, box, fps: float = 8.0, on_nose: bool = False) -> dict:
-    """Suit l'élément de la zone `box` ({x, y, w, h} ou (x, y, w, h) : coin haut-gauche et taille en parts de l'image),
-    juste à l'instant absolu `t0`, vers l'avant jusqu'à `end` et vers l'arrière jusqu'à `start`, sur des images de
-    360 px de haut décodées par ffmpeg (`fps` par seconde).
-
-    - La zone contient un visage (YuNet, sinon Haar) : le visage est détecté à chaque image et relié au précédent
-      (place prévue, taille voisine) ; la boîte garde sa place et sa taille par rapport au visage. VitTrack bouche les
-      images sans détection (visage de profil, flou). Avec `on_nose`, un visage d'au moins NOSE_MIN_SHARE de la zone
-      et son nez dans la zone, le centre horizontal de la boîte est le nez à chaque image (hauteur et taille gardées
-      par rapport au visage) ; sans, la zone choisie garde son décalage par rapport au visage.
-    - Sinon : VitTrack (réseau siamois d'opencv_zoo : position, taille et score), ou à défaut flot optique + corrélation.
-    Perdu plus de LOST_S s : le suivi s'arrête de ce côté. Trajectoire lissée sans retard, trous bouchés, gardée dans
-    l'image.
-
-    Rend {"points": [[t_abs, cx, cy, w, h], …] (centre et taille de la boîte en parts, une par image suivie),
-    "window": [t_premier, t_dernier] (élément vu avec assurance) ou None, "quality": 0-1 (confiance moyenne sur la
-    fenêtre, images perdues comptées 0), "method": "face" | "vit" | "flow" | "none"}."""
     if isinstance(box, dict):
         bx, by, bw, bh = (float(box[k]) for k in ("x", "y", "w", "h"))
     else:
@@ -662,11 +629,6 @@ def _scan_frames(video: Path, start: float, end: float, max_frames: int = 240) -
 
 def _link(per_frame: list[tuple[int, list[tuple]]], gate: float = 1.0, max_gap: int = 2,
           min_size: float = 0.0) -> list[list[tuple]]:
-    """Relie les boîtes d'une image à l'autre. `per_frame` : [(k, [((x, y, w, h), valeur), …])] dans l'ordre du temps
-    (images échantillonnées seulement). Une boîte suit la piste dont la dernière boîte (`max_gap` images échantillonnées
-    d'écart au plus) la recouvre le mieux, ou dont le centre est à moins de `gate` × sa taille (au moins `min_size`) par
-    image d'écart. Rend les pistes
-    [(k, boîte, valeur), …]."""
     tracks: list[list[tuple]] = []
     last_pos: list[int] = []
     for pos, (k, items) in enumerate(per_frame):
@@ -694,10 +656,6 @@ def _link(per_frame: list[tuple[int, list[tuple]]], gate: float = 1.0, max_gap: 
 
 
 def _motion_scan(frames: list, grid: tuple[int, int] = (16, 9)) -> tuple[list[list[tuple]], "object"]:
-    """Mouvement propre de chaque image, mouvement de la caméra retiré : déplacement global (points saillants suivis
-    par flot optique, transformation affine estimée par RANSAC) compensé, puis différence avec l'image d'avant ET celle
-    d'après (l'objet est localisé à sa place du moment, pas sur sa traînée). Rend (boîtes par image [((x, y, w, h) en
-    parts, énergie)], carte de chaleur grid[1] × grid[0] non normalisée)."""
     import cv2
     import numpy as np
     if len(frames) < 3:
@@ -798,15 +756,6 @@ def _side(cx: float) -> str:
 
 
 def detect_candidates(video: Path, start: float, end: float, t: Optional[float] = None, max_items: int = 6) -> list[dict]:
-    """Ce qui peut être suivi dans le moment, pour le proposer d'un geste dans l'éditeur :
-    - visages (YuNet, sinon Haar), les plus grands et les plus présents d'abord ;
-    - personnes (détecteur HOG d'OpenCV) ;
-    - régions qui bougent vraiment : mouvement de la caméra compensé, différence sur 3 images, régions reliées d'une
-      image à l'autre, classées par énergie du mouvement × présence.
-    Rend [{"kind": "face"|"person"|"motion", "label": "Visage"|"Personne"|"Objet en mouvement" (+ « (gauche) »… s'il y
-    en a plusieurs), "t": instant absolu de la boîte, "box": {x, y, w, h} (parts de l'image), "score": 0-1,
-    "motion": 0-1}], `max_items` au plus. Boîtes à l'instant `t` (absolu) s'il est donné, sinon là où chaque élément est
-    le plus visible."""
     try:
         import cv2
         import numpy as np  # noqa: F401

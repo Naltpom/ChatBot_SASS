@@ -1,21 +1,3 @@
-"""cm.chapote.fr — étiquettes des commentaires (docs/CM_FLAGS.md, lot 1 ; règles dans services/cm_flags.py).
-
-Inclus AVANT cm_inbox dans main.py : POST /api/cm/comments/{id}/{action} de cm_inbox capturerait sinon des chemins
-sous /comments ; tout passe donc sous /api/cm/flags et /api/cm/inbox/…. Cookie de session ou jeton de service (Bearer :
-une routine). L'origine est décidée ici : Bearer = source « ai », client CM_SERVICE_CLIENT ; cookie = « human ».
-Porte de la fonction (cm_flags.require_feature, sur le propriétaire du tiroir) : 403 `feature_off`.
-
-  GET   /api/cm/flags?account=&status=active|proposed|archived|all   catalogue (système + tiroir ; ce compte)
-  POST  /api/cm/flags                          créer (admin, cookie) ou proposer (Bearer : « proposed », dédoublonné)
-  PATCH /api/cm/flags/{id}                     modifier, archiver (admin, cookie ; jamais une étiquette système)
-  POST  /api/cm/flags/{id}/approve|reject      proposée → active | refusée (ses poses supprimées) (admin, cookie)
-  GET   /api/cm/flags/settings                 classify_since du tiroir et par compte ; PUT (admin, cookie)
-  POST  /api/cm/inbox/comments/flags/batch     {items: [{id, flags, none?}]} (≤ 200), résultat par commentaire
-  POST  /api/cm/inbox/comments/{id}/flags      {flags: [{key, value?, confidence?}], none?, replace?} → le commentaire
-  DELETE /api/cm/inbox/comments/{id}/flags/{key}           retirer → le commentaire
-  POST  /api/cm/inbox/comments/{id}/flags/{key}/confirm    confirmer (cookie) → le commentaire
-  GET   /api/cm/inbox/flags/summary?days=30&account=&scope=   À classer, proposées, comptes par étiquette, valeurs
-"""
 import logging
 from datetime import datetime
 from typing import Literal, Optional

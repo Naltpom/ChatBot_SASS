@@ -1,18 +1,3 @@
-"""Outils communs aux API Graph de Meta pour Threads et les Pages Facebook (services/threads_service.py,
-services/facebook_service.py) : appels HTTP, erreurs, signed_request, signature des webhooks.
-
-Instagram garde son propre client (services/instagram_service.py), plus ancien, aux messages propres.
-
-Contrats Meta :
-- Erreurs : {"error": {message, type, code, error_subcode, error_user_msg, is_transient, fbtrace_id}} ;
-  190 = jeton invalide (à reconnecter) ; 4, 17, 32, 613, 80001… = trop de requêtes ; 10 / 200-299 = permission
-  manquante ; 1, 2 = erreur passagère du service.
-- Désautorisation / suppression des données : `signed_request` = « signature.payload » en base64url, signature
-  HMAC-SHA256 du payload avec la clé secrète de l'app (app Threads pour Threads, app Meta pour Facebook).
-- Webhooks : en-tête X-Hub-Signature-256 = « sha256=<hmac du corps avec la clé secrète de l'app> ».
-
-Aucun jeton n'est jamais loggé.
-"""
 import base64
 import hashlib
 import hmac
@@ -121,11 +106,6 @@ CLOCK_SKEW = 300
 
 
 def parse_signed_request(signed: str, secret: Optional[str], now: Optional[float] = None) -> Optional[dict]:
-    """Payload d'un signed_request Meta si la signature est bonne et qu'il n'est pas expiré, sinon None.
-
-    Format (doc Meta, data-deletion-callback) : « signature.payload », base64url ; signature = HMAC-SHA256 du payload
-    ENCODÉ, clé = clé secrète de l'app ; payload {algorithm: "HMAC-SHA256", issued_at, expires?, user_id}.
-    Refusés : signature fausse, algorithme autre que HMAC-SHA256, `expires` dépassé, `issued_at` dans le futur."""
     if not secret or not signed or "." not in signed:
         return None
     sig, payload = signed.split(".", 1)

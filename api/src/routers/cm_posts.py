@@ -400,10 +400,6 @@ class TargetsAddIn(BaseModel):
 @router.post("/posts/{post_id}/targets")
 async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
-    """Complète un post déjà créé (ex. TikTok / YouTube ajoutés à un Reel programmé). Mêmes règles que les cibles
-    de POST /posts ; une plateforme déjà présente (cible non annulée) est ignorée et listée dans `skipped`.
-    Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
-    ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets, user=user,
                                                          skip_removed=bearer(request) is not None)
@@ -423,12 +419,6 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
                      limit: int = Query(200, ge=1, le=500), cursor: Optional[str] = Query(None, max_length=300),
                      response: Response = None, request: Request = None,
                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Planning : publications dont une cible tombe entre `start` et `end` (défaut : -30 j / +90 j),
-    triées par première heure prévue (asc ou desc), recherche dans titre et légende, pages par curseur.
-    Avec un groupe / un compte, seules leurs cibles sont renvoyées. Tout le filtrage est en SQL.
-    `ref` (exacte) / `ref_prefix` (ex. « kiwi/ ») : publications de l'outil, sans fenêtre de dates par défaut.
-    `status` : upcoming (pas encore finie), published, failed, inbox (brouillon TikTok à publier dans l'app),
-    action (échec ou brouillon TikTok : ce qui attend l'utilisateur ; centre d'activité de l'app)."""
     now = utcnow()
     by_ref = bool(ref or ref_prefix)
     if org_id is None and request is not None and bearer(request) is not None:
@@ -527,10 +517,6 @@ async def post_variants_stats(post_id: int, db: AsyncSession = Depends(get_db), 
 @router.delete("/posts/{post_id}")
 async def delete_post(post_id: int, request: Request, only_targets: Optional[str] = Query(None, max_length=2000),
                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Annule les publications pas encore parties de cette vidéo. `only_targets` (« 1,2 ») : seulement ces cibles
-    (celles que la personne a confirmées) ; une cible ajoutée entre-temps, ou sur un compte qu'elle ne voit pas, reste.
-    Le fichier n'est effacé que si plus rien n'est à venir (`deleted`). Fait par une personne (session) : définitif,
-    la routine ne recrée ni ces cibles ni la publication (`removed_at`)."""
     only = _only_targets(only_targets)
     person = bearer(request) is None
     post, tenant = await _get_post(db, user, post_id, lock=True)

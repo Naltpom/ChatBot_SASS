@@ -40,7 +40,7 @@ async def test_bad_state_messages(name):
     with pytest.raises(HTTPException) as e:
         await cm_oauth.verify_state(a, _Body("pas-un-jwt"), None, USER, claims, store=_NoStore())
     assert e.value.status_code == 400 and e.value.detail == a.oauth_bad_state_message
-    assert claims["_why"] == "state illisible ou expiré (JWTError)"
+    assert claims["_why"] == "state illisible ou expiré (DecodeError)"
 
 
 @pytest.mark.asyncio
@@ -78,7 +78,7 @@ async def test_grouped_check_and_on_fail():
         await cm_oauth.verify_state(tt, _Body("x#_"), None, USER, {}, store=_NoStore(), grouped_check=True,
                                     on_fail=on_fail)
     assert seen == [("lancée par 9, terminée par 7, usage tiktok_oauth", True),
-                    ("state illisible ou expiré (JWTError)", False)]
+                    ("state illisible ou expiré (DecodeError)", False)]
 
 
 @pytest.mark.asyncio

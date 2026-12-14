@@ -1,19 +1,3 @@
-"""Boutique de partitions : prix, codes promo, fichiers, aperçus, livraison.
-
-Le PRIX est toujours calculé ici (jamais par le navigateur ni par Stripe) :
-1. chaque partition vaut son prix propre (`MusicSheet.price_cents`) ou le prix
-   général (`MusicSettings.unit_price_cents`) ;
-2. plusieurs instruments d'un même morceau dans le panier = au plus le prix du
-   lot (`bundle_price_cents`) pour ce morceau ;
-3. un code promo (pourcentage ou montant) s'applique au total ;
-4. le total est réparti sur les lignes (centimes exacts) et envoyé à Stripe
-   Checkout en `price_data` : Stripe encaisse le montant que le back lui donne.
-
-Les fichiers d'une partition vivent dans MUSIC_DIR/<id>/ (privé) :
-`partition.pdf`, `p1.png` (page 1 nette, offerte), `p2.jpg`… (pages floutées
-fabriquées ICI, côté serveur : l'image nette des pages payantes ne sort jamais),
-`cover.jpg` (couverture de la vidéo, facultative).
-"""
 from __future__ import annotations
 
 import hashlib
@@ -326,11 +310,6 @@ def cover_path(sheet_id: int) -> Path:
 
 
 def render_previews(pdf: bytes, out_dir: Path) -> int:
-    """Rend les pages du PDF : page 1 nette (PNG), suivantes floutées (JPEG).
-
-    Le flou est irréversible (réduction à ~110 px de large puis agrandissement
-    et flou gaussien) : on voit la mise en page, pas les notes. Renvoie le
-    nombre de pages. Lève MusicError si le PDF est illisible."""
     from PIL import Image, ImageFilter
 
     if not pdf.startswith(b"%PDF"):
@@ -723,10 +702,6 @@ def new_track_code() -> str:
 
 async def register_track_link(db: AsyncSession, code: str, instagram: Optional[str] = None,
                               source: Optional[str] = None, sheet_ref: Optional[str] = None) -> Optional[str]:
-    """Déclare un lien suivi (code -> pseudo Instagram, source, partition). Un nouveau lien est tiré au sort dans le test
-    A/B (« sub » : abonnement ; « sheet » : prix par partition), sauf pour une personne déjà tirée (même groupe : une
-    seule expérience par personne). Renvoie le groupe du lien (None : code invalide). Ne valide pas (le routeur
-    POST /api/music/ingest/links et les mots-clés de cm valident eux-mêmes)."""
     import secrets
     from sqlalchemy import func
     from src.models.music import MusicTrackLink

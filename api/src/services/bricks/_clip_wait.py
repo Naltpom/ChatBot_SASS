@@ -1,15 +1,3 @@
-"""Exécution de `clip.job.wait` : attend que le projet Clip Maker `job` (empreinte entière, sortie `job.id` de
-`clip.job.start`) ait ses clips, en relisant `job.json` toutes les `POLL`.
-
-- Projet d'une autre personne : skipped not_found ; projet introuvable au premier passage : skipped not_found, disparu
-  pendant l'attente : skipped removed.
-- En file, en cours, interrompu (repris tout seul) ou à valider : waiting, prochaine lecture à `POLL` au plus tard.
-- Terminé : ok, sorties `clips` (clips rendus seulement : `{job_id, clip_id, title, score, duration}`) et `count`.
-- En erreur : failed `clip_blocked:<message>` tout de suite, sans attendre le délai.
-- Délai (`minutes`) écoulé : skipped timeout et une notification « chain » à la personne de la règle (une seule par
-  exécution : `ref chain:<règle>:clip_timeout:<exécution>`).
-
-L'essai lit le projet tel qu'il est, sans attendre ni prévenir."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

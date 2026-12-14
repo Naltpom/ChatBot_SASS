@@ -1,11 +1,3 @@
-"""Bot = un widget configurable embarque sur le(s) site(s) d'un client.
-
-La config complete (tree, design, IA) est exportable/importable en JSON :
-c'est l'angle "config par fichiers versionnables" du produit.
-
-Securite : `public_key` (pk_...) est un identifiant PUBLIC, pas un secret.
-Les vraies cles IA restent cote serveur (env managed ou BYOK chiffree).
-"""
 import secrets
 from datetime import datetime
 from typing import Any

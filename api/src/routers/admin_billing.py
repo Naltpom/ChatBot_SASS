@@ -1,17 +1,3 @@
-"""Console admin facturation (SUPERADMIN UNIQUEMENT) — vue opérateur sur
-les payeurs, leurs abonnements, leurs bots et les factures Stripe du compte.
-
-SÉCURITÉ : ce router porte `dependencies=[Depends(require_superadmin)]` (vérif
-CÔTÉ SERVEUR, identique à `routers/admin.py`). Le front masque EN PLUS la nav.
-
-INVARIANT billing-OFF (D0) : si `billing_enabled() == False` (clés Stripe
-absentes), TOUTES les routes renvoient `{"billing": "disabled"}` (200) — aucune
-mutation, aucun crash. L'entitlement d'un bot est alors projeté « tout débloqué »
-(resolver RÈGLE 1), jamais lu depuis Stripe.
-
-Stripe en httpx pur via `services/stripe_service` (jamais de SDK). Catalogue lu
-en base (`billing_products`) et modules validés contre `MODULE_KEYS` (parité D4).
-"""
 import logging
 from typing import Optional
 
@@ -75,13 +61,6 @@ class EntitlementOverride(BaseModel):
 
 
 class CatalogPatch(BaseModel):
-    """Édition d'une ligne catalogue (billing_products) — hors montant.
-
-    Tous les champs sont optionnels (PATCH partiel). `included_replies` accepte
-    null (illimité / non applicable) ou un entier >= 0. `description` (texte
-    commercial, poussé sur le Product Stripe) accepte une chaîne ou null (efface).
-    Le MONTANT ne se change PAS ici (Prices Stripe immuables) : voir POST
-    .../price."""
     label: Optional[str] = Field(None, min_length=1)
     description: Optional[str] = None
     is_active: Optional[bool] = None
@@ -145,21 +124,6 @@ def _catalog_product(row: BillingProduct) -> dict:
 
 @router.get("/billing/overview")
 async def billing_overview(db: AsyncSession = Depends(get_db)):
-    """Vue agrégée des payeurs : MRR, statut, abonnements, bots facturables.
-
-    Un PAYEUR = un User ayant un `stripe_customer_id`, au moins une
-    `billing_subscription`, OU au moins un bot encore en `trialing` (essai LEGACY,
-    plus créé à la souscription ; conservé pour les abonnements antérieurs). Pour chacun :
-    - `monthly_cents` = somme (unit_amount × qty) des items des subs ACTIVES (via
-      raw_items × prix `billing_products`). BYOK inclus, métré (mtr_*) exclu. Un
-      payeur EN ESSAI (aucune sub payante) a monthly_cents=0 (pas encore de carte).
-    - `status` = active si ≥1 sub active/trialing, past_due si seulement past_due,
-      'trialing' si pas de sub mais ≥1 bot en essai EN COURS, sinon none.
-    - `bots` = bots perso (owner_user_id) ∪ bots des orgs dont il est owner.
-    `mrr_cents` = somme des `monthly_cents` des payeurs avec ≥1 sub active (les
-    essais ne contribuent PAS au MRR, monthly_cents=0).
-
-    Billing OFF ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -302,14 +266,6 @@ async def billing_overview(db: AsyncSession = Depends(get_db)):
 
 @router.get("/billing/bots")
 async def billing_all_bots(db: AsyncSession = Depends(get_db)):
-    """TOUS les bots du SaaS avec leur statut de facturation effectif — pas
-    seulement ceux d'un payeur (vue « tous les bots » de la console admin).
-
-    Pour chaque bot : propriétaire (compte perso = son user ; équipe = nom de
-    l'org + email de l'owner de l'org), scope, statut entitlement
-    (active/trialing/past_due/inactive, ou `free` si aucun entitlement = billing
-    OFF/legacy = capacités gratuites), modules débloqués, quota IA, source,
-    date de création. Lecture seule ; renvoyé MÊME billing OFF (tous `free`)."""
     bots = (await db.execute(
         select(Bot).order_by(Bot.created_at.desc())
     )).scalars().all()
@@ -352,10 +308,6 @@ async def billing_all_bots(db: AsyncSession = Depends(get_db)):
 
 @router.get("/billing/invoices")
 async def billing_invoices(db: AsyncSession = Depends(get_db)):
-    """Toutes les factures du compte Stripe (vue staff agrégée).
-
-    TABLEAU bare `Invoice[]` (contrat front), pas l'enveloppe `{invoices:[...]}`.
-    Billing OFF ⇒ {billing: disabled}."""
     if not stripe_service.billing_enabled():
         return _DISABLED
     # customer_id=None ⇒ toutes les factures du compte (cf. stripe_service).
@@ -371,11 +323,6 @@ async def billing_invoices(db: AsyncSession = Depends(get_db)):
 
 @router.get("/billing/catalog")
 async def billing_catalog(db: AsyncSession = Depends(get_db)):
-    """Catalogue local (`billing_products`) au format CatalogProduct[].
-
-    TABLEAU bare (contrat front). Renvoie TOUJOURS les lignes locales — MÊME
-    billing OFF : la console doit pouvoir visualiser/éditer le catalogue local
-    (les colonnes stripe_* restent simplement NULL si jamais seedé)."""
     rows = (await db.execute(
         select(BillingProduct).order_by(BillingProduct.id)
     )).scalars().all()
@@ -387,14 +334,6 @@ async def billing_catalog(db: AsyncSession = Depends(get_db)):
 @router.patch("/billing/catalog/{code}")
 async def patch_billing_catalog(code: str, body: CatalogPatch,
                                 db: AsyncSession = Depends(get_db)):
-    """Édite une ligne catalogue (label / description / is_active / included_replies).
-
-    Met à jour `billing_products` (PATCH partiel : seuls les champs fournis).
-    SI billing_enabled() ET la ligne a un stripe_product_id : POST
-    /v1/products/{id} {name=label, description, active=is_active} (Product
-    MUTABLE) ; si is_active passe à false, désactive AUSSI le Price (POST
-    /v1/prices/{id} {active:false}). `included_replies` est app-side (quota),
-    AUCUN équivalent Stripe. Renvoie le CatalogProduct mis à jour."""
     row = (await db.execute(
         select(BillingProduct).where(BillingProduct.code == code)
     )).scalar_one_or_none()
@@ -436,15 +375,6 @@ async def patch_billing_catalog(code: str, body: CatalogPatch,
 @router.post("/billing/catalog/{code}/price")
 async def set_billing_catalog_price(code: str, body: CatalogPrice,
                                     db: AsyncSession = Depends(get_db)):
-    """CHANGEMENT DE PRIX d'une ligne catalogue (unit_amount en centimes).
-
-    Prices Stripe IMMUABLES : jamais d'édition en place. SI billing_enabled() ET
-    stripe_product_id : crée un NOUVEAU Price (même product, nouveau montant,
-    recurring interval) PUIS désactive l'ANCIEN ; met à jour
-    `billing_products.unit_amount` + `stripe_price_id`. SI billing OFF : met à
-    jour `unit_amount` localement seulement. Les abonnés existants gardent
-    l'ancien prix (Stripe ne rétro-applique pas — attendu). Renvoie le
-    CatalogProduct mis à jour."""
     row = (await db.execute(
         select(BillingProduct).where(BillingProduct.code == code)
     )).scalar_one_or_none()
@@ -477,13 +407,6 @@ async def set_billing_catalog_price(code: str, body: CatalogPrice,
 @router.post("/billing/catalog/{code}/intro")
 async def set_billing_catalog_intro(code: str, body: CatalogIntro,
                                     db: AsyncSession = Depends(get_db)):
-    """Change le % de remise d'INTRO (1er mois) d'un produit (paliers IA + 'base').
-
-    Coupons Stripe IMMUABLES (comme les Prices) : SI billing_enabled() on crée un
-    NOUVEAU coupon `duration:once` au nouveau %, puis on stocke son id sur
-    `billing_products.intro_coupon_id`. `intro_percent=0` => remise SUPPRIMÉE
-    (intro_percent et intro_coupon_id mis à NULL). SI billing OFF : met à jour
-    intro_percent seulement (pas de coupon Stripe). Renvoie le CatalogProduct."""
     row = (await db.execute(
         select(BillingProduct).where(BillingProduct.code == code)
     )).scalar_one_or_none()
@@ -589,11 +512,6 @@ async def delete_billing_preset(key: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("/bots/{bot_id}/entitlement")
 async def get_bot_entitlement(bot_id: int, db: AsyncSession = Depends(get_db)):
-    """Entitlement brut d'un bot (ligne `bot_entitlements`), ou valeurs
-    ALL_UNLOCKED projetées si billing OFF (resolver RÈGLE 1).
-
-    Superadmin only (court-circuite require_billing_owner : vue opérateur sur
-    n'importe quel bot)."""
     bot = await db.get(Bot, bot_id)
     if bot is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bot introuvable")
@@ -638,13 +556,6 @@ async def get_bot_entitlement(bot_id: int, db: AsyncSession = Depends(get_db)):
 async def set_bot_entitlement(bot_id: int, body: EntitlementOverride,
                               actor: User = Depends(require_superadmin),
                               db: AsyncSession = Depends(get_db)):
-    """Override manuel staff de l'entitlement d'un bot (sans Stripe).
-
-    Upsert la ligne `bot_entitlements` avec `source='staff'` via l'unique writer
-    (capture QUEL staff dans l'historique). Valide `modules ⊂ MODULE_KEYS` et
-    `ai_monthly_quota` (int ≥ 0 | null). Superadmin only. Billing OFF ⇒
-    {billing: disabled} (aucune mutation : le resolver renvoie ALL_UNLOCKED de
-    toute façon, un override serait inerte)."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -700,10 +611,6 @@ async def set_bot_entitlement(bot_id: int, body: EntitlementOverride,
 
 @router.get("/bots/{bot_id}/status-history")
 async def bot_status_history(bot_id: int, db: AsyncSession = Depends(get_db)):
-    """Journal d'éligibilité d'un bot (audit qui/quand/comment/pourquoi), du plus
-    récent au plus ancien. Chaque ligne = une transition de statut écrite par
-    l'unique writer (set_bot_status). `actor_kind` = stripe|staff|owner|system ;
-    `actor_email` résolu pour un acteur staff/owner. Superadmin only."""
     rows = (await db.execute(
         select(BotStatusHistory, User.email)
         .outerjoin(User, BotStatusHistory.actor_user_id == User.id)
@@ -735,15 +642,6 @@ class BlockPayload(BaseModel):
 async def block_bot(bot_id: int, body: BlockPayload,
                     actor: User = Depends(require_superadmin),
                     db: AsyncSession = Depends(get_db)):
-    """Bloque un bot (abus) : `status='suspended'`, COLLANT. Aucun événement
-    Stripe (même un paiement réussi le mois suivant) ne le débloque — Stripe
-    continue d'encaisser, le bot reste inutilisable. SEUL le déblocage admin
-    (DELETE .../entitlement = reset, re-dérivation) lève le verrou.
-
-    N'altère PAS le plan (plan non fourni) : le bot conserve ses modules, mais
-    devient inutilisable (is_usable False) ET son widget est coupé côté serveur
-    (_assert_bot_servable -> 404). Superadmin only. Billing OFF ⇒ disabled (le
-    resolver renvoie ALL_UNLOCKED, un blocage y serait inerte)."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -789,23 +687,6 @@ async def block_bot(bot_id: int, body: BlockPayload,
 @router.delete("/bots/{bot_id}/entitlement")
 async def reset_bot_entitlement(bot_id: int, actor: User = Depends(require_superadmin),
                                 db: AsyncSession = Depends(get_db)):
-    """Réinitialise l'entitlement d'un bot : retire un override staff (ET lève un
-    blocage `suspended`) et REVIENT à l'état dérivé de la FACTURATION réelle.
-
-    C'est aussi le chemin de DÉBLOCAGE d'un bot suspended : la baseline `staff`
-    lève le verrou collant, puis la reprojection Stripe RE-DÉRIVE l'état réel
-    (jamais un `active` forcé : si l'abo a lapsé pendant la suspension, le bot
-    reste gaté).
-
-    ⚠ On NE supprime PAS la ligne : sans entitlement, le resolver renvoie
-    ALL_UNLOCKED (RÈGLE 2 — tout débloqué gratuitement). On fait donc :
-      1. baseline GATÉE staff (modules=[], quota=0, status='inactive') — identique
-         au seed d'un bot jamais débloqué, et tracée dans l'historique ;
-      2. reprojection depuis les abonnements RÉELS du payeur du bot (même chemin
-         que le webhook / reconcile). Si un abo actif couvre ce bot, son état
-         payant est restauré ; sinon il reste gaté (= non activé).
-    Superadmin only. Billing OFF ⇒ disabled (un override y est de toute façon
-    inerte, le resolver renvoie ALL_UNLOCKED)."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 
@@ -886,14 +767,6 @@ async def reset_bot_entitlement(bot_id: int, actor: User = Depends(require_super
 
 @router.post("/billing/reconcile")
 async def reconcile_from_stripe(db: AsyncSession = Depends(get_db)):
-    """Filet anti-webhook-manqué : relit les abonnements Stripe de TOUS les
-    payeurs et reprojette les entitlements (même chemin que le webhook :
-    `_sync_subscription_mirror` + `apply_subscription_event`).
-
-    Utile si un event webhook n'a pas été délivré (ex. `stripe listen` non lancé
-    en dev, ou endpoint injoignable) : l'état Stripe fait foi, on resynchronise
-    sans attendre un nouvel event. Idempotent (ré-exécutable sans effet de bord
-    autre que l'alignement). Superadmin uniquement. Billing OFF ⇒ disabled."""
     if not stripe_service.billing_enabled():
         return _DISABLED
 

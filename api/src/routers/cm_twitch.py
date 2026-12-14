@@ -1,27 +1,9 @@
-"""cm.chapote.fr — connexion d'une chaîne Twitch (lecture des clips et des streams par Clip Maker, aucune publication).
-
-Accès : connecter une chaîne demande le réseau Twitch (fonctionnalité `platform_twitch`, fermée pour tous tant qu'on ne
-l'ouvre pas à la main, services/cm_platform_access.py), sinon 403 `platform_off`. Lister et déconnecter ses chaînes
-reste permis sans lui : une chaîne connectée reste visible ; sans lui et sans chaîne, la liste répond 403
-`platform_off`. Chacun ne voit et ne déconnecte que ses chaînes (celle
-d'un autre : 404 comme un id inexistant). Les chaînes figurent aussi dans GET /api/cm/accounts?twitch=1.
-
-- `POST   /api/cm/twitch/oauth/start`         → `{authorize_url}` (id.twitch.tv, state signé 10 min, usage unique)
-- `POST   /api/cm/twitch/oauth/exchange`      `{code, state}` → `{account, created}` (page /twitch/callback de cm)
-- `GET    /api/cm/twitch/accounts`            → `{enabled, accounts: [...]}`
-- `DELETE /api/cm/twitch/accounts/{id}`       → `{ok: true}` (jeton révoqué chez Twitch, chaîne supprimée)
-
-Erreurs `{code, message}` dans `detail` : 403 `platform_off` (+ `platform`), 503 `twitch_disabled`, 429
-`twitch_too_many` (trop de départs), 400 `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404
-`twitch_not_found`, 409 `twitch_reconnect`, 429 `twitch_rate_limited`, 502 `twitch_unavailable`. Ni jeton, ni code,
-ni state n'est journalisé ou renvoyé.
-"""
 import logging
 import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -105,7 +87,7 @@ async def _check_state(state: str, user_id: int) -> None:
     personne est refusé sans être consommé."""
     try:
         claims = jwt.decode(state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError as e:
+    except jwt.PyJWTError as e:
         logger.info("twitch : state refusé pour la personne %s (%s)", user_id, type(e).__name__)
         raise refused(400, "twitch_bad_state") from None
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user_id) or not claims.get("jti"):

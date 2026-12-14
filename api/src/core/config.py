@@ -229,8 +229,8 @@ class Settings(BaseSettings):
     # Adresses qui ont toujours l'accès, même en maintenance (équipe, vérificateurs Meta / Google / TikTok),
     # séparées par des virgules.
     CM_ACCESS_EMAILS: str = ""
-    # Propriétaire de la plateforme : admin de chaque app (chapote.fr, cm, music, emails et les futures), quoi qu'il
-    # arrive (services/memberships.py ; en plus de users.is_platform_owner).
+    # Propriétaire de la plateforme : admin de chaque app (chapote.fr, cm, music, emails et les futures) une fois
+    # l'adresse confirmée (services/memberships.py ; en plus de users.is_platform_owner).
     PLATFORM_OWNER_EMAIL: str = "nathan.provost78990@gmail.com"
     # Lien d'inscription au test fermé Google Play (Play Console > Test fermé > « Rejoindre sur le Web »),
     # montré aux bêta-testeurs Android acceptés. Vide = « le lien arrive par e-mail ».
@@ -549,10 +549,6 @@ class Settings(BaseSettings):
 
     @property
     def webauthn_origins(self) -> list[str]:
-        """Origines acceptées pour une cérémonie WebAuthn : chapote.fr, cm.chapote.fr (CM_URL), music.chapote.fr
-        (MUSIC_URL), plus emails.chapote.fr si le module est actif. Le RP ID (chapote.fr) ne change pas : une passkey
-        enregistrée sur chapote.fr vaut sur tous ses sous-domaines (règle WebAuthn du suffixe de domaine),
-        et inversement. En dev, RP ID « localhost » pour tous les ports."""
         origins = [self.webauthn_origin]
         if self.CM_URL and self.CM_URL.rstrip("/") not in origins:
             origins.append(self.CM_URL.rstrip("/"))
@@ -597,14 +593,6 @@ class Settings(BaseSettings):
 
     @property
     def demo_active(self) -> bool:
-        """La démo publique /demo est-elle réellement servie ?
-
-        En PRODUCTION elle EXIGE une clé Turnstile : l'endpoint est public et
-        dépense de l'IA, le captcha en est la vraie barrière anti-coût/anti-DoS.
-        Sans TURNSTILE_SECRET_KEY en prod -> démo DÉSACTIVÉE (404) plutôt
-        qu'exposée sans captcha (gate SOUPLE : ne coupe QUE la démo, jamais le
-        reste de l'API). En dev, le captcha est optionnel (verify_turnstile_token
-        laisse passer si la clé est absente)."""
         if not self.DEMO_ENABLED:
             return False
         if self.is_production and not self.TURNSTILE_SECRET_KEY:
@@ -621,6 +609,8 @@ class Settings(BaseSettings):
                 "JWT_SECRET_KEY/ENCRYPTION_KEY doivent être définies en production "
                 "(secret JWT par défaut ou clé de chiffrement absente)"
             )
+        if len(self.JWT_SECRET_KEY) < 32:
+            raise RuntimeError("JWT_SECRET_KEY doit faire au moins 32 caractères en production")
         # Stripe / facturation modulaire (spec §6.1, corrige A3/F4). Sortie du
         # « tout-ou-rien 5 vars » : billing_enabled() = SECRET && WEBHOOK. On
         # garde des garde-fous ciblés contre les configs semi-actives.

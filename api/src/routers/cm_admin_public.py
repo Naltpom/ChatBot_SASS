@@ -1,18 +1,3 @@
-"""Ce que l'administration de la plateforme publie pour tout le monde : textes légaux versionnés et acceptations,
-« Quoi de neuf ». Écrit par les superadmins (routers/cm_admin.py).
-
-Textes légaux (services/cm_legal.py)
-- `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` (sans compte) : la version en vigueur (ou la version N
-  publiée), dans la langue du client, et la prochaine si elle est déjà publiée (`upcoming`). 404 sans version
-  publiée : la page garde son texte d'origine.
-- `GET /api/cm/legal/pending` : les versions que la personne doit accepter (bandeau « Nos conditions évoluent »).
-- `POST /api/cm/legal/accept {ids}` : son accord ; rend ce qui reste à accepter.
-
-« Quoi de neuf » (services/cm_changelog.py) — `platform` : web (site) ou app
-- `GET /api/cm/changelog?platform=` : les nouveautés visibles, les plus récentes d'abord (`new` : pas encore vue).
-- `GET /api/cm/changelog/unseen?platform=` : `{unseen}`, pour la pastille du menu.
-- `POST /api/cm/changelog/seen` : page ouverte, plus rien de nouveau.
-"""
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status

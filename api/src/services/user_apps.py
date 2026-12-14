@@ -1,12 +1,3 @@
-"""Apps Chapote d'un compte (chapote.fr, cm, music.chapote.fr, emails, outils à venir).
-
-Un compte Chapote = une identité commune ; une adhésion par app (`user_apps` : état, rôle, première et dernière
-utilisation ; règles dans services/memberships.py) et une connexion par app (cookie de session limité au site).
-On garde aussi l'app par laquelle le compte a été créé (`users.signup_app`).
-
-Le front indique son app par l'en-tête `X-Chapote-App` (défaut : chapote ; l'app mobile « cm-mobile » = cm). Il ne
-sert qu'à noter l'usage : les droits d'admin sont fixés par chaque routeur, jamais lus de cet en-tête.
-"""
 import hmac
 from typing import Optional
 
@@ -70,12 +61,6 @@ async def apps_of(db: AsyncSession, user_id: int) -> list[dict]:
 
 
 def client_ip(request: Request) -> str:
-    """IP du visiteur pour les limiteurs. Derrière le nginx de music.chapote.fr ou de
-    cm.chapote.fr, toutes les requêtes arrivent du même conteneur : il transmet la vraie IP
-    signée par une clé partagée (music : X-Music-Client-IP + X-Music-Proxy-Key =
-    MUSIC_INGEST_TOKEN ; cm : X-Cm-Client-IP + X-Cm-Proxy-Key = CM_PROXY_KEY ;
-    emails : X-Emails-Client-IP + X-Emails-Proxy-Key = EMAILS_PROXY_KEY).
-    Sans clé valable, l'IP vue par uvicorn."""
     for key, ip_header, key_header in (
         (settings.MUSIC_INGEST_TOKEN, "x-music-client-ip", "x-music-proxy-key"),
         (settings.CM_PROXY_KEY, "x-cm-client-ip", "x-cm-proxy-key"),

@@ -1,10 +1,3 @@
-"""Back-office superadmin (staff) : vue sur tous les clients, leurs
-bots, leurs membres ; activation/desactivation.
-
-Pour CONFIGURER un bot client, l'admin utilise les memes endpoints /api/bots/*
-que les clients (require_org_access laisse passer les superadmins) — le
-frontend ouvre simplement la page bot normale.
-"""
 from datetime import datetime, timedelta
 from typing import Optional
 

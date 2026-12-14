@@ -1,29 +1,3 @@
-"""Carnet des user stories de Chapote CM (/admin/user-stories, superadmin) : les fonctionnalités qu'on imagine, puis
-qu'on fait avancer comme des tickets (idée → prévue → en cours → faite, ou abandonnée).
-
-Une story = un titre, le récit (« En tant que…, je veux…, afin de… »), des détails en Markdown (contexte, solution
-envisagée, limites), un domaine libre (tiktok, planning…), un état et une priorité. Rien n'est visible des
-utilisateurs : c'est un outil interne.
-
-Tickets (02/12/2026) : chaque story a des commentaires Markdown, des fichiers joints (images, SVG, PDF, source
-Mermaid) et un historique. Deux chemins écrivent : l'administration (session superadmin, `Actor` « human ») et la
-routine Claude (jeton de service d'un utilisateur superadmin, `Actor` « service », client CM_SERVICE_CLIENT, sinon
-« claude-cloud »). TOUT changement passe par les fonctions de ce module, qui posent l'événement
-(`CmUserStoryEvent`) dans la même transaction : création, état, priorité, champ modifié (un événement par champ),
-commentaire, média ajouté ou retiré, suppression.
-
-Suppression d'une story : ses commentaires et médias partent avec elle (CASCADE, fichiers effacés après le commit
-par `remove_files`) ; ses événements restent, `story_id` vidé (SET NULL) et `story_ref` gardé, plus un dernier
-événement « deleted » dont `old_value` est le titre. GET history?story_id=<n> les retrouve par `story_ref`.
-
-Fichiers : `<CM_MEDIA_DIR>/user_stories/<story>/<hex>.<ext>` (volume privé, jamais servi par nginx ni sous
-UPLOAD_DIR), 10 Mo au plus, type vérifié par l'extension ET le contenu ; leur propre réserve (CM_STORY_MEDIA_MAX_MB,
-1 Go par défaut, somme des tailles en base) et la marge de disque libre des vidéos, comme la zone `parcours/`
-(ils ne comptent pas dans CM_MEDIA_MAX_GB des vidéos programmées). Fichier effacé si le commit de l'envoi échoue
-(`commit_media`). Servis seulement aux superadmins (session
-ou jeton de service) par `media_response` : images, PDF et texte en ligne, SVG en pièce jointe sous une CSP
-`sandbox` (jamais exécuté dans la page de cm), toujours `nosniff`.
-"""
 from __future__ import annotations
 
 import re
@@ -339,10 +313,6 @@ async def used_bytes(db: AsyncSession) -> int:
 
 
 async def _check_space(db: AsyncSession, size: int) -> None:
-    """Place des fichiers joints : leur propre réserve (CM_STORY_MEDIA_MAX_MB, comptée en base, sous un verrou tenu
-    jusqu'au commit pour que deux envois ne la dépassent pas ensemble), séparée de celle des vidéos programmées
-    (CM_MEDIA_MAX_GB, que ces fichiers ne peuvent donc pas remplir), et la même marge de disque libre que les vidéos
-    (cm_service.DISK_MARGIN). 507 réserve pleine, 503 disque plein."""
     from src.services.cm_service import DISK_MARGIN
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _MEDIA_LOCK})
     if await used_bytes(db) + size > pool_bytes():
@@ -521,18 +491,6 @@ async def _events_out(db: AsyncSession, events: list[CmUserStoryEvent]) -> list[
 
 async def history(db: AsyncSession, *, since: Optional[datetime] = None, story_id: Optional[int] = None,
                   after_id: Optional[int] = None, before_id: Optional[int] = None, limit: int = 100) -> list[dict]:
-    """Fil des changements, rendu du plus récent au plus ancien. `story_id` : une story, même supprimée (par
-    story_ref) ; `before_id` : page plus ancienne (les `limit` plus récents sous ce numéro).
-
-    Suivi (`after_id` et/ou `since`) : les `limit` PREMIERS événements après le curseur (choisis du plus ancien au
-    plus récent, puis rendus du plus récent au plus ancien), jamais les plus récents : une page pleine
-    (`len == limit`) veut dire qu'il en reste ; redemander avec `after_id` = le plus grand `id` reçu jusqu'à une page
-    incomplète. Sans cela, un client revenu après une pause sauterait les événements entre son curseur et les
-    `limit` derniers.
-
-    Les numéros et les dates sont pris avant le commit : deux écritures simultanées peuvent devenir visibles dans
-    le désordre (le n° 41 après le n° 42). Un client qui suit le fil relit donc un petit recouvrement
-    (`after_id` = dernier reçu − quelques numéros, doublons écartés par `id`) : voir docs/CM_ROUTINES.md."""
     stmt = select(CmUserStoryEvent)
     if since is not None:
         stmt = stmt.where(CmUserStoryEvent.created_at > since)

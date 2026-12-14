@@ -1,17 +1,3 @@
-"""Alerte « Nouvelle connexion à Chapote » (type `new_login` du catalogue des notifications).
-
-Envoyée par services/auth_sessions.open_session quand une connexion vient d'un appareil inconnu : ni appareil
-de confiance, ni navigateur / app déjà vu dans les connexions des 90 derniers jours (même cookie d'appareil
-`chapote_device`, ou même libellé ET même adresse ; une mise à jour du navigateur garde son cookie). Jamais à
-l'inscription ni à la première connexion qui la suit (pas d'historique à comparer), ni pendant les 14 jours qui
-suivent la première session enregistrée d'un compte antérieur à l'enregistrement des sessions (apprentissage).
-
-Canaux : l'e-mail détaillé (appareil, date) part TOUJOURS d'ici (sécurité : impossible à couper, comme la
-cloche) ; la cloche, les téléphones et les navigateurs passent par cm_push.notify_person, donc par les réglages
-de la personne (téléphone et navigateur réglables, téléphone même pendant une visite du site : ce peut être
-l'intrus). Le lien mène au bloc « Appareils connectés » de Réglages → Sécurité, où l'on déconnecte l'appareil
-(dans l'app : /settings/security?bloc=appareils).
-"""
 import logging
 from datetime import datetime, timezone
 from typing import Optional

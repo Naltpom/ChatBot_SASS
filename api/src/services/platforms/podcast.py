@@ -1,14 +1,3 @@
-"""Adaptateur Podcast : le compte est une émission (CmPodcastShow) dont cm sert lui-même le flux RSS.
-
-Connexion par formulaire (POST /api/cm/podcasts), sans OAuth ni jeton ; déconnexion et reconnexion par
-routers/cm_podcast.py. Une cible « podcast » d'une publication vidéo ou audio devient, à son heure, un épisode de
-l'émission : son tiré de la vidéo du post, ou son MP3 / M4A gardé tel quel, textes des options de la cible (repli :
-titre et légende du post). L'épisode entre dans le flux dès que son son est prêt (services/cm_podcast.py) ; le suivi
-passe alors la cible en PUBLISHED. Chiffres : écoutes comptées par cm (services/cm_podcast_stats.py), rangées dans
-`views`. Ni boîte de réception, ni messages privés, ni mots-clés.
-
-cm_jobs et cm_service sont importés dans les fonctions (cycles d'import).
-"""
 from typing import Any, Optional
 
 from sqlalchemy import delete, func, select

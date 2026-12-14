@@ -1,42 +1,3 @@
-"""Indicateurs d'un clip Proto Cut : note du montage, plateformes, vues estimées, conseils (docs/PROTO_CUT_KPIS.md).
-
-Tout est calculé ici, sans réseau ni appel à Claude (sauf `baselines`, qui lit la base de cm) : `attach(job)` est le seul
-point d'entrée pour le reste de Proto Cut ; il remplit `clip["montage_kpi"]` puis `clip["kpis"]` de chaque clip.
-
-Champs d'un clip (tous les textes en français) :
-    clip["score"]       int 0-100 : note du MOMENT, calculée par analyze.score_from à partir de la grille
-    clip["scores"]      {"hook", "flow", "payoff", "emotion", "share", "trend": int 0-100,
-                         "why": str, "estimated": bool}       # estimated : grille estimée sans IA (analyze.heuristic)
-    clip["advice"]      [str]                                 # 2-4 conseils sur le moment
-    clip["platforms"]   [{"id": "tiktok"|"reels"|"shorts", "fit": int, "why": str}]   # avis de Claude, facultatif
-    clip["montage_kpi"] = montage_score(...) :
-        {"score": int 0-100,
-         "details": {<contrôle>: {"ok": bool, "points": int, "max": int, "note": str}, …,
-                     "ia": {"score": int|None, "advice": [str]}},          # auto-critique de Claude, si montage IA
-         "advice": [str]}                                                  # du plus coûteux au moins coûteux
-    clip["kpis"] = for_clip(...) :
-        {"platforms": [{"id", "fit": int 0-100, "why": str}],              # de la meilleure à la moins bonne
-         # confidence : celle des plateformes calées sur le compte ; chaque plateforme a la sienne dans model
-         "views": {"tiktok"|"reels"|"shorts": {"low": int, "mid": int, "high": int}},
-         "basis": str, "confidence": "faible"|"moyenne"|"bonne",
-         "advice": [str],
-         "duration_ok": {<plateforme>: {"ok": bool, "ideal": [s, s], "max": s, "note": str}},
-         "score": {"moment": int, "montage": int, "combined": int},
-         "model": {<plateforme>: {"median": int, "source": "compte"|"repère", "sigma": float,
-                                  "multiplier": float, "posts": int, "followers": int|None,
-                                  "confidence": "faible"|"moyenne"|"bonne"}}}
-
-Vues estimées (fourchette 10e-90e centile, jamais une promesse) :
-    S     = 0,75 × note du moment + 0,25 × note du montage
-    z     = (S − 50) / 25, borné à [−2, 2]
-    mid   = médiane × exp(σ × ρ × z) × (0,75 + 0,5 × adéquation / 100) × facteur de durée
-            (facteur de durée : idéale 1, acceptable 0,85, trop longue 0,7, au-delà de la limite 0)
-    low   = mid × exp(−1,2816 × σ × √(1 − ρ²)),  high = mid × exp(+1,2816 × σ × √(1 − ρ²))
-    médiane : celle des dernières vidéos du compte (`baselines`), sinon un repère public par palier d'abonnés
-    (moyenne Socialinsider 2025 ramenée à une médiane : × exp(−σ²/2)) ; σ = dispersion des vues du compte
-    (log-normale, mesurée sur ses vidéos), 1,0 par défaut ; ρ = 0,5 : corrélation supposée entre une note avant
-    publication et les vues (honnête : une note prédit une tendance, pas un chiffre).
-"""
 from __future__ import annotations
 
 import math
@@ -519,11 +480,6 @@ def summarize_views(views: list[int]) -> dict:
 
 async def baselines(db, user_id: Optional[int] = None, org_ids: Optional[list[int]] = None,
                     days: int = 120, max_posts: int = 30) -> dict:
-    """Médianes de vues des comptes connectés à cm de la personne : {"tiktok"|"reels"|"shorts": {"median_views",
-    "followers", "posts", "accounts", "sigma"?}}. Vidéos publiées depuis `days` jours (sauf les 2 derniers jours :
-    vues pas encore stables), les `max_posts` plus récentes par plateforme ; YouTube : vidéos de 3 min au plus
-    (Shorts). Abonnés : dernier relevé de chaque compte (le plus grand si plusieurs comptes). Comptes de `user_id` et
-    de ses organisations (`org_ids`, sinon lues dans memberships). Sans personne : {}. Jamais d'erreur ({})."""
     if db is None or (user_id is None and not org_ids):
         return {}
     try:

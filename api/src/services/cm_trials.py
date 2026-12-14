@@ -1,9 +1,3 @@
-"""Comparaison des versions d'essai d'un Reel Instagram : la publication principale et ses versions (`variant_of`),
-une colonne par cible Instagram en essai, avec les derniers chiffres relevés de sa carte `cm_videos`.
-
-Contrat de la réponse : `shared/cm-core/trial-compare.ts` ; route et droits : docs/CM_ROUTINES.md §11. L'accès à la
-publication demandée est vérifié par l'appelant.
-"""
 from __future__ import annotations
 
 from typing import Optional

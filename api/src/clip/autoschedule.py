@@ -1,19 +1,3 @@
-"""Programmation automatique des clips (option `auto_schedule` d'un projet « Clips + montage ») : contrôle des options,
-placement dans les créneaux de clips libres, création d'une publication par clip dans le planning de cm.
-
-Option : `{org_id, accounts: [{platform, account_id}], per_day, from: "HH:MM", to: "HH:MM", tz, tiktok: {privacy_level,
-allow_comment, allow_duet, allow_stitch, is_aigc}}` ; absente = aucune programmation.
-
-Placement (même règle que « Programmer les clips », `daySlots` et `planSeries` en mode « fill » de
-shared/cm-core/clip.ts) : `per_day` créneaux répartis dans la plage, dans le fuseau du projet ; « déjà prévu » = les
-cibles de clips (`proto-cut/…`, tous projets, en attente ou en ligne) des comptes choisis, rien d'autre ; un créneau
-est pris s'il y a une cible de clip à moins de la moitié de l'écart entre créneaux ; un jour est plein quand un des
-comptes a `per_day` clips ce jour-là ; premier créneau à maintenant + 20 min au plus tôt.
-
-Clip : `auto_schedule = {state, reason, post_id, at}` ; `state` ∈ `scheduled` (publication créée), `already` (une
-publication active porte déjà sa référence), `review` (relecture pas bonne : jamais programmé), `failed` (refus ou
-erreur, `reason`). `scheduled` du clip rempli comme « Programmer les clips ».
-"""
 from __future__ import annotations
 
 import asyncio

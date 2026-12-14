@@ -1,19 +1,3 @@
-"""« Supprimer mon compte » (DELETE /api/auth/me, routers/auth.py) : refus, revérification, fermeture immédiate du
-compte et révocation de l'accès chez Apple.
-
-- Revérification d'abord : mot de passe pour tout compte, sauf Google et Apple (sans mot de passe utilisable) qui
-  doivent s'être connectés il y a moins de REAUTH_MINUTES minutes. Même règle que `deletionNeedsPassword` de
-  shared/cm-core/account-deletion.ts.
-- Puis refus, sans rien changer : compte administrateur (une app Chapote ou la plateforme), abonnement en cours dont
-  la résiliation n'est pas programmée (facturation chapote.fr ou music), propriétaire d'une équipe qui a d'autres
-  membres.
-- Fermeture (`close_account`) : compte désactivé, sessions, téléphones et appareils de confiance fermés, comptes réseau
-  possédés (tiroir et équipes dont la personne est seule) déconnectés, publications à venir annulées ; son tiroir
-  n'est plus ouvert à celles et ceux à qui elle l'avait partagé (cm_access). Les jetons ne sont pas effacés : ils
-  restent chiffrés, pour révoquer l'accès chez chaque plateforme quand les données du compte sont supprimées.
-- Apple (`revoke_apple`), exigé par l'App Store : après le commit de la fermeture, pour ne tenir ni connexion ni verrou
-  pendant l'appel. Un échec n'empêche pas la suppression : le jeton est gardé.
-"""
 from __future__ import annotations
 
 import contextlib

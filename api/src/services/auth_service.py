@@ -1,7 +1,4 @@
-"""Authentification locale (email + mot de passe verifies en base) et adoption d'un compte par un fournisseur SSO.
-
-Le SSO Google (flux ID token) vit dans routers/auth.py + services/google_oauth.py.
-"""
+import functools
 import logging
 import secrets
 
@@ -22,12 +19,20 @@ class AuthenticationError(Exception):
     pass
 
 
+@functools.cache
+def _dummy_hash() -> str:
+    return hash_password(secrets.token_urlsafe(16))
+
+
 async def authenticate(db: AsyncSession, email: str, password: str) -> User:
     """Lookup local + verify_password. Leve AuthenticationError sinon."""
     email = email.lower().strip()  # les emails sont stockes en minuscules
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
-    if user and verify_password(password, user.hashed_password):
+    if user is None:
+        # Même calcul bcrypt qu'un compte existant : le temps de réponse ne dit pas si l'adresse a un compte.
+        verify_password(password, _dummy_hash())
+    elif verify_password(password, user.hashed_password):
         if not user.is_active:
             raise AuthenticationError("Votre compte a été désactivé. Contactez un administrateur.")
         user.last_login = utcnow()
@@ -38,14 +43,6 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
 
 
 async def adopt_sso_account(db: AsyncSession, user: User, provider: str) -> bool:
-    """Passe au fournisseur SSO un compte à mot de passe dont le fournisseur vient de prouver l'adresse.
-
-    Un tiers a pu créer ce compte avec l'adresse avant son titulaire, avec son propre mot de passe : celui-ci est
-    remplacé par un secret aléatoire. Si l'adresse n'avait jamais été prouvée, tout ce que l'auteur du compte y a posé
-    est retiré aussi (double authentification, clés d'accès, clés biométriques de l'app), sinon il garderait la main
-    et le titulaire buterait sur son code, et les invitations d'équipe en attente pour l'adresse, retenues tant
-    qu'elle n'était pas prouvée, deviennent des adhésions. Renvoie True dans ce cas : l'appelant ferme toutes les
-    sessions déjà ouvertes dans le même commit, avant d'en ouvrir une. Ne commite pas."""
     user.auth_source = provider
     user.hashed_password = hash_password(secrets.token_urlsafe(32))
     if user.email_verified:

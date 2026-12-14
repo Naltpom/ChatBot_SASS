@@ -1,17 +1,3 @@
-"""Références des publications (docs/CM.md, « Références » ; docs/CM_ROUTINES.md §3 bis).
-
-Une référence est une clé du tiroir (« url_music », « lien_produit »…) qui prend une valeur par publication :
-- sur une publication de cm (post_id) ; une version d'essai Instagram (CmPost.variant_of) hérite de la valeur de sa
-  publication principale ;
-- ou sur un média déjà en ligne sans publication cm (platform, account_id, media_id : anciens Reels, CmVideo sans
-  cible).
-Les messages des mots-clés la citent ({url_music}) : sans valeur, la variante n'est pas utilisable et rien n'est
-envoyé (services/cm_keywords). Les routines la lisent sur chaque commentaire (video_refs) et la posent par lot
-(PUT /api/cm/references/values).
-
-Un commentaire retrouve sa publication par son média : CmTarget(platform, account_id, external_id = media_id) non
-annulée, sinon CmVideo(external_id = media_id).target_id → CmTarget (id court gardé par la routine).
-"""
 import re
 from typing import Iterable, Optional
 
@@ -254,10 +240,6 @@ async def media_values(db: AsyncSession, keys: set[tuple], drawer: Optional[tupl
 
 
 async def resolve(db: AsyncSession, comments: Iterable[CmComment], keys: Optional[Iterable[str]] = None) -> dict[int, dict[str, str]]:
-    """{commentaire: {clé: valeur}} : valeur de la publication du média, sinon de sa publication principale (version
-    d'essai), sinon du média lui-même. `keys` : seulement ces clés (None : toutes). Seulement les clés du tiroir du
-    commentaire (un compte transféré : les valeurs de l'ancien tiroir ne sont jamais lues). Une requête par étape et
-    par tiroir."""
     comments = [c for c in comments or [] if c is not None]
     out: dict[int, dict[str, str]] = {c.id: {} for c in comments}
     wanted = set(keys) if keys is not None else None

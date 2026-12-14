@@ -1,16 +1,3 @@
-"""Plafonds du plan pour Chain Maker (docs/CM_CHAIN_PLANS.md §3), comptés en SQL à chaque décision, sans cache :
-
-- `chain_rules` : règles du tiroir de la personne, actives ou non, contrôlé à la création seulement (`check_rules`) ;
-- `chain_runs_month` : exécutions jouées (`COUNTED`) de la personne depuis le début du mois civil de Paris, toutes
-  règles, celles des règles supprimées comprises, y compris leurs attentes annulées par la suppression (`error` =
-  `RULE_DELETED`) (`over_runs`) ;
-- `clip_jobs_month` : réservations `clip.job.reserved` de la personne depuis le début du mois (`clip_jobs_month`),
-  sous le verrou propre à Clip Maker.
-
-Les comptes des règles et des exécutions se font sous `pg_advisory_xact_lock(LOCK_CLASS, personne)`, gardé jusqu'à
-la fin de la transaction de l'appelant : deux réservations simultanées ne dépassent pas le plafond si l'appelant
-écrit puis valide aussitôt, sans appel réseau entre les deux. Une erreur de compte remonte : rien n'est réservé.
-Sans plan, ou limite nulle dans le plan : aucun compte, aucun verrou."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

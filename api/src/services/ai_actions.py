@@ -1,11 +1,3 @@
-"""Actions IA (tool-use) : selection des actions eligibles, construction des
-schemas de tools (Anthropic/OpenAI), execution d'un tool et tool interne
-search_docs (RAG).
-
-Ne JAMAIS importer ai_service ici (cycle) : les donnees (bot, db, history…)
-sont passees en parametres. action_executor est importe normalement ;
-kb_service / mcp_client sont importes paresseusement (lazy) la ou ils servent.
-"""
 import json
 import logging
 from typing import Optional
@@ -105,10 +97,6 @@ _GEMINI_TYPES = {
 
 
 def _gemini_schema(schema: dict) -> dict:
-    """Traduit un schema JSON (produit par _object_schema) vers le sous-ensemble
-    OpenAPI attendu par Gemini : enum `type` en MAJUSCULES. Recursif sur
-    `properties` et `items` ; toute autre cle (description, required, enum...) est
-    conservee telle quelle."""
     if not isinstance(schema, dict):
         return schema
     out = dict(schema)
@@ -125,11 +113,6 @@ def _gemini_schema(schema: dict) -> dict:
 
 
 def _gemini_tool(name: str, description: str, schema: dict) -> dict:
-    """Enveloppe tool au format Gemini (functionDeclaration). `parameters` est
-    OMIS quand aucune propriete n'est declaree (ex calendar_slots, schema vide) :
-    Gemini rejette un objet de parametres vide. Formateur par-entree utilise par
-    ai_service (actions, search_docs ET MCP), encapsule ensuite dans le bloc
-    {"functionDeclarations": [...]} cote ai_service."""
     decl = {"name": name, "description": description}
     props = (schema or {}).get("properties") or {}
     if props:
@@ -148,11 +131,6 @@ async def _run_action(bot: Bot, name: Optional[str], args: dict,
 
 
 def _eligible_actions(bot: Bot) -> list[dict]:
-    """Actions exposables en tools au modele. Ecartees (heritage d'avant les
-    reservations de noms, _check_actions ne revalide pas le stock existant) :
-    homonyme du tool interne 'search_docs' (deux tools de meme nom rejetes par
-    le provider) et prefixe 'mcp_' (le court-circuit MCP de la boucle tool-use
-    intercepterait l'appel AVANT _run_action -> action inexecutable)."""
     out = []
     for action in bot.actions_json or []:
         name = str(action.get("name") or "")

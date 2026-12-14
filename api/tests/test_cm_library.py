@@ -64,7 +64,8 @@ class FakeDrive:
             f = self.folders[fid]
             return {"id": fid, "name": f["name"], "mimeType": gd.FOLDER_MIME, "trashed": False,
                     "capabilities": {"canEdit": self.can_edit, "canListChildren": True},
-                    "owners": [{"emailAddress": self.sharer}], "sharingUser": {"emailAddress": self.sharer}}
+                    "owners": [{"emailAddress": self.sharer}], "sharingUser": {"emailAddress": self.sharer},
+                    "parents": [f["parent"]] if f["parent"] else []}
         f = self.files[fid]
         out = {"id": fid, "name": f["name"], "mimeType": f["mimeType"], "size": str(len(f["content"])),
                "parents": [f["parent"]], "createdTime": f["modifiedTime"], "modifiedTime": f["modifiedTime"],
@@ -663,3 +664,25 @@ async def test_scan_emits_asset_added_once_per_new_video_after_the_first_scan(pg
     await lib.scan_source(pg_session, src)
     new = (await pg_session.execute(select(CmAsset).where(CmAsset.file_id == "vid3"))).scalar_one()
     assert await added() == [("vid3", new.id, u.id)]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unconfirmed_address_gets_no_shared_folder(pg_session, cmenv, drive):
+    await _user(pg_session, "a@t.dev", email_verified=False)
+    await pg_session.commit()
+    assert await lib.detect_shared(pg_session) == 0
+    assert (await pg_session.execute(select(CmSource))).scalars().all() == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_subfolder_of_a_folder_linked_elsewhere_refused(pg_session, cmenv, drive):
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(a).post("/api/cm/sources", json={"url": _link()})).status_code == 200
+        r = await c.as_(b).post("/api/cm/sources", json={"url": _link(SUB)})
+        assert r.status_code == 409, r.text
+        assert (await c.as_(a).post("/api/cm/sources", json={"url": _link(SUB)})).status_code == 200

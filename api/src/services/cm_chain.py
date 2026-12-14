@@ -1,8 +1,3 @@
-"""Chain Maker : accès, catalogue de la personne, règles (automatisations) et leurs versions.
-
-Une règle n'enregistre que des briques ouvertes à la personne : utilisables (`cm_bricks.usable`), droit
-`brick.<clé>` et droit `feature` de la brique. Chaque enregistrement de la définition ajoute une ligne
-`CmChainRuleVersion`. Contrat des briques : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging
@@ -209,6 +204,27 @@ def _condition(node: Any, bricks: Bricks, known: dict[str, str], activating: boo
     return _block(node, "condition", bricks, known, activating, path)[0]
 
 
+MAX_BLOCKS = 200
+MAX_DEPTH = 8
+
+
+def _size(nodes: Any, depth: int = 1) -> tuple[int, int]:
+    """(blocs, profondeur) d'une liste brute d'étapes ou de conditions, sous-listes et all/any/not compris."""
+    count, deepest = 0, 0
+    for node in nodes if isinstance(nodes, list) else [nodes]:
+        if not isinstance(node, dict):
+            continue
+        count += 1
+        deepest = max(deepest, depth)
+        subs = [node[k] for k in (*CHILD_LISTS, "all", "any", "not") if k in node]
+        for sub in subs:
+            n, d = _size(sub, depth + 1)
+            count, deepest = count + n, max(deepest, d)
+        if count > MAX_BLOCKS or deepest > MAX_DEPTH:
+            break
+    return count, deepest
+
+
 def check_definition(definition: Any, bricks: Bricks, *, activating: bool) -> dict:
     """Définition vérifiée contre les briques `bricks`, blocs mis à la version de leur brique ; 422 au premier écart.
     `activating` : aucun champ à compléter, un déclencheur et au moins une étape. Les variables `hook.<nom>` sont
@@ -221,6 +237,10 @@ def check_definition(definition: Any, bricks: Bricks, *, activating: bool) -> di
     conditions, steps = definition.get("conditions") or [], definition.get("steps") or []
     if not isinstance(conditions, list) or not isinstance(steps, list):
         raise invalid("definition", "Conditions et étapes sont des listes.")
+    # Une règle se joue dans le tick partagé de Chain Maker : sa taille est bornée avant toute vérification.
+    (n_steps, d_steps), (n_conds, d_conds) = _size(steps), _size(conditions)
+    if n_steps + n_conds > MAX_BLOCKS or max(d_steps, d_conds) > MAX_DEPTH:
+        raise invalid("too_big", f"Règle trop grande : {MAX_BLOCKS} blocs et {MAX_DEPTH} niveaux au plus.")
     trigger, trigger_brick = None, None
     if definition.get("trigger") is not None:
         trigger, trigger_brick = _block(definition["trigger"], "trigger", bricks, {}, activating, "trigger")

@@ -1,18 +1,3 @@
-"""Publication reçue depuis l'URL d'un fichier, côté base : le fichier arrive par la tâche de fond de
-`cm_post_download`, avec les règles d'un envoi du Composer (POST /posts puis POST /posts/{id}/submit).
-
-- `create_receiving` : publication en réception, cibles en brouillon et état du téléchargement, en une transaction.
-- `finish` : fichier vérifié pour chaque compte, renommé à son extension, versé dans le magasin de médias
-  (CM_MEDIA_STORE=s3), puis programmation.
-- `drop` : publication supprimée avec ses cibles et son état de téléchargement, fichier effacé.
-- `drop_orphans` : publications de l'étape Chain en réception dont plus personne n'attend le fichier, supprimées par
-  `drop`.
-- `start_direct` : téléchargement d'une publication créée par POST /posts avec `media_url` (origine « direct »), fini
-  par la tâche elle-même : `finish`, ou publication annulée avec la raison du téléchargement (`cancel_direct`).
-- `settle_direct` : ménage des téléchargements directs que leur tâche n'a pas finis (redémarrage) : terminés comme
-  par la tâche, ou annulés en `download_failed:timeout` s'ils sont figés ; une fin qui lève est retentée jusqu'à
-  `SETTLE_MAX` après le départ, puis la publication est annulée.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -100,12 +85,6 @@ async def create_receiving(db: AsyncSession, tenant: Tenant, user: User, plan: P
                            run_id: Optional[int], draft: bool = False, ref: Optional[str] = None,
                            rights: Optional[dict] = None, file_name: Optional[str] = None,
                            origin: str = ORIGIN_CHAIN) -> CmPost:
-    """Publication RECEIVING de nature `kind` (vidéo, image ou story), déjà vérifiée par `cm_post_ready.plan` ;
-    `run_id` : exécution qui attend le fichier (`drop_orphans` supprime la publication sans elle, sauf en origine
-    « direct », sans exécution) ; `ref` : celle du plan si absente ; `rights` : `{"rights", "rights_note"}`. Commit
-    fait. Lève ReceivingBusy,
-    DailyLimit ou StorageFull sans rien avoir écrit ; la taille étant inconnue, la place réservée est celle du plus
-    gros fichier accepté."""
     if await receiving_count(db, tenant) >= MAX_RECEIVING:
         raise ReceivingBusy()
     await cm_post_create.check_capacity(db, tenant, cm.max_upload_bytes())
@@ -154,14 +133,6 @@ async def _refuse(db: AsyncSession, post: CmPost, message: str) -> FileRefused:
 async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
                  on_done: Optional[Callable[[AsyncSession, CmPost], Awaitable[None]]] = None,
                  ) -> tuple[CmPost, list[CmTarget]]:
-    """Fichier entièrement téléchargé (ligne `CmPostDownload` à `done`) : vérifié pour chaque compte, puis
-    publication READY et cibles programmées (une heure passée devient maintenant ; un brouillon ne part pas), puis
-    miniature en base lancée en tâche de fond dans une session à part, sans l'attendre (jamais d'erreur levée pour
-    elle).
-    La session ne doit avoir aucune écriture en attente : la publication est relue sous verrou, puis `finish` commite.
-    `on_done(db, post)` écrit dans la même transaction, juste avant le commit : s'il lève, rien n'est gardé et le
-    fichier reprend son nom de réception. Lève NotReceiving (publication annulée, supprimée, déjà terminée ou
-    téléchargement pas fini), ou FileRefused une fois la publication annulée et ses cibles en échec."""
     post = await _locked(db, post.id)
     download = await db.get(CmPostDownload, post.id, with_for_update=True,
                             populate_existing=True) if post is not None else None
@@ -208,10 +179,6 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
 
 
 async def drop(db: AsyncSession, post: CmPost) -> None:
-    """Publication supprimée (cibles et état du téléchargement par cascade) et fichier effacé, qu'il soit encore en
-    réception ou déjà renommé ; rien si elle est déjà supprimée, ou annulée (elle le reste). La session ne doit avoir
-    aucune écriture en attente : la publication est relue sous verrou et ses fichiers sont ceux de la ligne relue.
-    Commit à faire par l'appelant."""
     post = await _locked(db, post.id)
     if post is None or post.status == POST_CANCELLED:
         return
@@ -220,14 +187,6 @@ async def drop(db: AsyncSession, post: CmPost) -> None:
 
 
 async def drop_orphans(db: AsyncSession, now: datetime) -> int:
-    """Publications en réception avec une ligne de téléchargement d'origine « chain » dont l'exécution est absente ou
-    close (ni
-    `waiting` ni `running`), ou `waiting` sans reprise due (`resume_at` vide ou à venir) avec un signe de vie de plus
-    de `ORPHAN_AFTER` : supprimées par `drop`, qui libère leur place de `MAX_RECEIVING`. Une exécution `running`
-    n'est jamais prise par son signe de vie : elle peut être en train de finir l'étape sans verrou sur la
-    publication ; restée `running`, elle passe `failed` par le ménage du moteur, puis sa publication est prise par
-    son statut. La recherche verrouille les publications : celle que l'étape termine en ce moment est sautée. Commit
-    fait ; rend le nombre supprimé."""
     not_due = or_(CmChainRun.resume_at.is_(None), CmChainRun.resume_at > now)
     posts = (await db.execute(
         select(CmPost).join(CmPostDownload, CmPostDownload.post_id == CmPost.id)
@@ -269,10 +228,6 @@ def _stuck(row: CmPostDownload, now: datetime) -> bool:
 
 async def cancel_direct(db: AsyncSession, post_id: int, reason: str, now: datetime,
                         stuck_only: bool = False) -> bool:
-    """Publication d'origine « direct » encore en réception annulée : fichier effacé, cibles en échec avec la raison
-    (`fail_reason` = `reason`), ligne de téléchargement `failed` avec cette raison si elle ne l'était pas déjà.
-    `stuck_only` : seulement si le téléchargement est toujours figé, jugé sous verrou. Commit fait ; rend True si la
-    publication est annulée."""
     post = await _locked(db, post_id)
     row = await db.get(CmPostDownload, post_id, with_for_update=True,
                        populate_existing=True) if post is not None else None
@@ -310,10 +265,6 @@ async def _settle(db: AsyncSession, post_id: int, now: datetime, *, stuck_only: 
 
 
 async def settle_direct(db: AsyncSession, now: datetime) -> int:
-    """Téléchargements directs que leur tâche n'a pas finis depuis `STALE` (arrêtée par un redémarrage entre la fin
-    du transfert et la programmation), ou figés : terminés par `_settle`, chacun à part. Une publication qui lève est
-    journalisée (type d'exception seul) sans arrêter les suivantes, puis annulée en `download_failed:unreachable` si
-    son téléchargement est parti depuis plus de `SETTLE_MAX`. Rend le nombre traité."""
     ids = (await db.execute(
         select(CmPost.id).join(CmPostDownload, CmPostDownload.post_id == CmPost.id)
         .where(CmPost.status == POST_RECEIVING, CmPostDownload.origin == ORIGIN_DIRECT,

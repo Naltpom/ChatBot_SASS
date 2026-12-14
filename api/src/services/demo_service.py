@@ -1,12 +1,3 @@
-"""Logique de la demo publique « 1 URL -> chatbot » (page /demo, sans auth).
-
-Responsabilites (les aspects HTTP — captcha, rate-limit, codes d'erreur — restent
-dans le routeur public) :
-  - normaliser/valider l'URL fournie par un visiteur anonyme (cle de cache stable) ;
-  - lire/ecrire le cache DB demo_generations (une URL deja vue ne rappelle PAS l'IA) ;
-  - generer l'arbre en REUTILISANT le pipeline existant (build_source_text ->
-    fetch_user_url anti-SSRF, puis generate_tree -> Gemini / MOCK_TREE).
-"""
 import base64
 import hashlib
 import hmac
@@ -42,13 +33,6 @@ DEMO_CHAT_MSG_CHARS = 2000           # longueur max d'un message/tour
 
 
 def normalize_url(raw: str) -> str:
-    """Nettoie l'URL d'un visiteur en une forme canonique (cle de cache stable).
-
-    - prefixe https:// si le schema manque (saisie « exemple.fr ») ;
-    - exige https (le fetch anti-SSRF n'accepte que https de toute facon) ;
-    - host en minuscule, sans port par defaut, sans fragment, sans / final.
-    Leve ValueError (message FR montrable) si l'entree n'est pas exploitable.
-    """
     raw = (raw or "").strip()
     if not raw:
         raise ValueError("Indiquez l'adresse de votre site.")
@@ -118,26 +102,11 @@ async def get_row(db: AsyncSession, h: str) -> DemoGeneration | None:
 
 
 async def build_demo_source(url_norm: str) -> str:
-    """URL -> texte source borne (fetch SSRF-safe via fetch_user_url + extraction).
-
-    Une seule source de type 'site'. Leve TreeGenerationError (message FR) si la
-    page est injoignable/privee/vide. SEPARE de l'appel IA (generate_tree) a
-    DESSEIN : le routeur ne decompte les quotas (IP/jour, plafond global) qu'APRES
-    avoir confirme un contenu exploitable, pour qu'un site mort ne brule NI le
-    quota du visiteur NI le coupe-circuit de cout — qui ne compte ainsi que de
-    vraies generations IA. Le volume de fetch reste borne en amont par l'anti-flood
-    IP + le captcha (cote routeur)."""
     return await build_source_text([{"url": url_norm, "type": "site"}], [], None)
 
 
 async def upsert(db: AsyncSession, h: str, url_norm: str, tree: dict,
                  source: str | None, existing: DemoGeneration | None) -> None:
-    """Ecrit/rafraichit l'entree de cache (arbre + texte source). Reset du TTL.
-
-    `source` = texte scrape, conserve pour le chat IA (V2). Gere la course
-    d'insertion concurrente (url_hash unique) : sur IntegrityError on relit la
-    ligne posee par l'autre requete et on la met a jour.
-    """
     if existing is not None:
         existing.tree_json = tree
         existing.source_text = source
@@ -161,13 +130,6 @@ async def upsert(db: AsyncSession, h: str, url_norm: str, tree: dict,
 # Chat IA de la demo (V2) : reponse bornee au contenu scrape, helper BOTLESS
 # (on ne fabrique pas de faux Bot ; on copie la forme de _generate_tree_gemini).
 def _normalize_history(history) -> list[dict]:
-    """Historique CLIENT (non fiable) -> contents Gemini sûrs.
-
-    Garde les tours role user/assistant non vides, borne la longueur, ne conserve
-    que les derniers tours, mappe assistant->model, force un debut en 'user' et
-    retire un eventuel tour 'user' final (le vrai message courant est ajoute apres,
-    par l'appelant) pour garantir une alternance valide.
-    """
     out: list[dict] = []
     for m in (history or []):
         if not isinstance(m, dict):
@@ -198,12 +160,6 @@ def _demo_system_prompt(source_text: str, host: str) -> str:
 
 
 async def demo_reply(source_text: str, host: str, history, message: str) -> str:
-    """Question libre -> reponse IA bornee au contenu scrape (gemini-2.5-flash).
-
-    Botless (cle managee SaaS). MOCK_AI -> reponse deterministe (dev/CI). Leve
-    TreeGenerationError (message FR) en cas d'indisponibilite IA, ValueError si
-    message vide.
-    """
     message = (message or "").strip()[:DEMO_CHAT_MSG_CHARS]
     if not message:
         raise ValueError("Posez une question.")

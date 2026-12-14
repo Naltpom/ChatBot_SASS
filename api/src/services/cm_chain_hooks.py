@@ -1,11 +1,3 @@
-"""Chain Maker, webhooks entrants : un webhook par automatisation (déclencheur `chain.hook.received`), sa gestion et la
-réception `POST /api/cm/hooks/{public_id}`. Contrat : docs/CM_CHAIN_HOOKS.md, « Webhooks entrants ».
-
-Le jeton n'est gardé que haché (sha256) et le secret de signature chiffré ; tous deux ne sont rendus qu'à la création
-et à la régénération. Chaque appel d'un webhook connu est noté dans cm_chain_hook_calls (statut, taille, nonce,
-exécution, empreinte de l'IP) : jamais le jeton, le secret, la signature ni le corps. Un appel accepté émet
-`chain.hook.received` et réserve son exécution dans la même transaction (cm_chain_engine.admit), puis la joue en tâche
-de fond dans une session neuve ; le tick saute l'exécution déjà réservée."""
 from __future__ import annotations
 
 import hashlib
@@ -405,10 +397,6 @@ async def _play(run_id: int, event: Emitted) -> None:
 
 async def receive(db, public_id: str, *, headers: Mapping[str, str], token: Optional[str], body: AsyncIterator[bytes],
                   ip: str) -> dict:
-    """Appel d'un webhook : 202 `{run_id}` (None si l'événement ne déclenche rien tout de suite) ; webhook inconnu,
-    coupé, automatisation inactive ou mauvais jeton : même 404 ; 401, 409, 413, 422, 429 (docs/CM_CHAIN_HOOKS.md).
-    `headers` : en-têtes de la requête (clés en minuscules), `token` : paramètre `?token=` de l'URL, `body` : flux du
-    corps."""
     hook = None
     if len(public_id) <= PUBLIC_ID_MAX:
         hook = (await db.execute(select(CmChainHook).where(CmChainHook.public_id == public_id))).scalar_one_or_none()

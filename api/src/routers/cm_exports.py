@@ -1,11 +1,3 @@
-"""cm.chapote.fr — import des exports TikTok Studio (services/cm_exports.py).
-
-  POST /api/cm/accounts/tiktok/{id}/export       fichiers (.zip de TikTok Studio, .xlsx ou .csv), multipart `files`
-  GET  /api/cm/stats/funnel?days=30              vues → visites du profil → abonnés, des jours importés
-
-L'import remplit les chiffres que l'API TikTok ne donne pas encore (abonnés, vues, vidéos) ; un relevé de l'API les
-remplace ensuite. Mêmes droits que « Actualiser les chiffres » (rôle « modifier » sur le compte).
-"""
 from datetime import timedelta
 from typing import Optional
 

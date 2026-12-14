@@ -1,11 +1,3 @@
-"""Plans de cm (services/cm_plans.py) : un plan est un ensemble de briques permises et de limites, attribué à la main
-à une personne (un plan au plus par personne).
-
-- `CmPlan` : `code` unique et stable, `label` affiché, `price_cents` indicatif (aucune devise, aucun paiement),
-  `features` = liste de clés `brick.<clé>`, `limits` = {clé de `cm_plans.LIMITS`: entier ≥ 0 ou null = sans limite}.
-- `CmUserPlan` : le plan d'une personne. Un plan attribué ne se supprime pas (RESTRICT) ; la ligne part avec la
-  personne (CASCADE).
-"""
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String
 
 from src.core.database import Base

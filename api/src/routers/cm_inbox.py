@@ -1,41 +1,9 @@
-"""cm.chapote.fr — boîte de réception : commentaires de toutes les vidéos, réponses, masquage,
-réponses privées, messages privés Instagram, et « mot-clé » (ex. les commentaires SHEET) pour
-contacter les gens à la main quand l'API ne le permet pas.
-
-  GET  /api/cm/inbox/accounts                 ce que cm peut faire pour chaque compte (permissions)
-  GET  /api/cm/inbox/comments                 commentaires (q, status, sort, order, cursor, media ; périmètre ;
-                                              étiquettes : flags, no_flags, unclassified, unconfirmed)
-  POST /api/cm/inbox/comments/read            « Lu » en lot : {ids?, media?, before?, filtres d'étiquettes} → statut ignored
-  GET  /api/cm/inbox/videos                   vidéos qui ont des commentaires à traiter (vue « Par vidéo » ; mêmes filtres)
-  POST /api/cm/inbox/sync                     relire maintenant (comptes par API)
-  POST /api/cm/comments/{id}/reply|hide|private-reply|ignore|contacted|reopen
-                                              (jeton de service : 409 reply_blocked_by_flag sur un commentaire en « never »,
-                                              tiroir aux étiquettes ouvertes ; reply|private-reply|hide|ignore avec le jeton
-                                              de service ne changent pas le statut : « Traité MCP », agent_*)
-  POST /api/cm/inbox/comments/{id}/agent-done {action?: "skipped", note?}   « Traité MCP » sans action
-  POST /api/cm/inbox/comments/agent-done      {items: [{id, note?}]} (≤ 200) : ok | not_found | forbidden | own_comment
-  Filtre agent=done|todo sur GET /inbox/comments, /inbox/videos et POST /inbox/comments/read.
-  GET  /api/cm/inbox/keyword?word=SHEET       qui a écrit ce mot (une ligne par personne) ; ?rule_id= : les mots d'une règle
-  GET|POST /api/cm/inbox/keyword-rules        réponses automatiques par mot-clé ; PATCH|DELETE …/{id} ; GET …/{id}/sends ;
-                                              GET …/{id}/preview (ce qui partirait maintenant, et pourquoi pas le reste)
-  GET  /api/cm/inbox/keyword-targets          comptes et groupes que je peux viser (permission « mots-clés » du partage),
-                                              et `platforms` : déclencheurs et canaux de réponse par plateforme
-  GET  /api/cm/inbox/conversations?platform=instagram|facebook&account_id=   messages privés (API, Messenger)
-  GET  /api/cm/inbox/conversations/{id}?account_id=   ; POST …/send {text | attachment: {type, url}}
-  GET  /api/cm/inbox/dm/lookup?platform=instagram&account_id=&user_id=   conversation avec une personne (routine)
-  POST /api/cm/inbox/dm/send?platform=instagram&account_id=   {recipient_id, text | attachment}
-  POST /api/cm/inbox/media/comment?platform=instagram&account_id=   {media_id, text, pin?} commentaire d'appel
-Routine (jeton de service) : POST /api/cm/routine/comments, GET /api/cm/routine/actions,
-POST /api/cm/routine/actions/{id}/done.
-Chaque commentaire rendu porte ses étiquettes (flags, reply_mode, classified_at, own : services/cm_flags.with_flags) ;
-les routes d'étiquettes sont dans routers/cm_flags.py (incluses avant celles-ci).
-"""
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -169,14 +137,6 @@ async def list_comments(response: Response, org_id: Optional[int] = Query(None),
                         agent: Optional[Literal["done", "todo"]] = Query(None),
                         flags_open: Optional[bool] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """« todo » = nouveaux + réponses en attente (routine) ; le reste par statut. En SQL, pages keyset.
-    `agent` : todo = pas encore « Traité MCP » (agent_processed_at vide), done = traité par un agent ; indépendant du
-    statut (« Traité interface »). Chaque commentaire porte `agent`, `video_refs` et `keyword`.
-    `videos` : ids de vidéos (fiche vidéo) séparés par des virgules. `media` : une vidéo de la boîte de réception,
-    « plateforme:id_du_compte:id_du_média » (vue « Par vidéo », même relevée hors cm_videos).
-    Étiquettes : `flags=a,b` (au moins une), `no_flags=c` (aucune), `unclassified=1` (« À classer » : pas classé, pas
-    écrit par l'un de mes comptes, après classify_since), `unconfirmed=1` (une pose IA à confirmer).
-    `flags_open` : 1 = seulement les comptes dont les étiquettes sont ouvertes (tri « Trier »), 0 = seulement les autres."""
     tenant = await _tenant(db, user, org_id)
     accounts, names = await tenant_index(db, tenant, group_id)
     conds = [_account_filter(CmComment, accounts)]
@@ -234,11 +194,6 @@ class ReadIn(BaseModel):
 async def read_comments(request: Request, body: Optional[ReadIn] = None, org_id: Optional[int] = Query(None),
                         group_id: Optional[int] = Query(None),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """« Lu » : les commentaires « à traiter » du périmètre (barre de comptes) passent en `ignored` (affiché « Lu »),
-    sur les seuls comptes où je peux agir. `ids` : ceux-là seulement ; `media` : une vidéo ; `before` : heure du
-    chargement de la liste, un commentaire arrivé depuis reste à traiter. Une réponse en file pour la routine
-    (`pending_action`) n'est jamais touchée. Jeton de service : le statut ne change pas, les commentaires pas encore
-    « Traité MCP » le deviennent (agent_action skipped)."""
     from sqlalchemy import update
     body = body or ReadIn()
     service = bearer(request) is not None
@@ -318,12 +273,6 @@ async def inbox_videos(org_id: Optional[int] = Query(None), group_id: Optional[i
 @router.post("/inbox/sync")
 async def sync_now(org_id: Optional[int] = Query(None), full: bool = Query(False),
                    db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Bouton « Relire » : relit tout de suite les vidéos récentes de chaque compte, et les vidéos en retard (nombre de
-    commentaires de la plateforme au-dessus de celui de cm, quel que soit leur âge ; inbox.GAP_VIDEOS_PER_PASS au plus
-    par compte). `full=1` (relecture complète, une fois, par une personne ou la routine) : relit entièrement les vidéos
-    jamais relues de tous les comptes, inbox.FULL_VIDEOS_PER_CALL au plus par appel ; rappeler tant que `remaining` > 0
-    (forme de la réponse : inbox.backfill). L'échec d'un compte n'arrête jamais les autres (`errors` : « plateforme:id »
-    des comptes en échec)."""
     tenant = await _tenant(db, user, org_id)
     limiter, uid = (full_sync_limiter if full else sync_limiter), str(user.id)
     if not await limiter.check(uid):
@@ -895,10 +844,6 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
 @router.get("/inbox/keyword-rules/{rule_id}/preview")
 async def rule_preview(rule_id: int, org_id: Optional[int] = Query(None), limit: int = Query(100, ge=1, le=500),
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Ce que la règle enverrait MAINTENANT (même calcul que l'envoi automatique, qu'elle soit « Auto » ou non) :
-    `will_send` [{commentaire, message rendu}], et `skipped` [{commentaire, reason}] : missing_reference:<clé> (la
-    publication n'a pas cette référence), reply_never (étiquette « personne ne répond »), already_sent (déjà envoyé à
-    cette personne, pour cette publication si per_post). Rien n'est envoyé."""
     tenant = await _tenant(db, user, org_id)
     r = await _rule(db, tenant, rule_id)
     res = await kw.scan(db, r, limit)
@@ -969,8 +914,13 @@ async def conversations(account_id: int, org_id: Optional[int] = Query(None), pl
     return out
 
 
+# Identifiant de conversation placé dans le chemin de l'appel Graph : ni « / », ni « ? », ni « % », ni « . »
+# (sinon un autre nœud ou d'autres paramètres avec le jeton du compte). Instagram : base64 url ; Messenger : t_<chiffres>.
+ConversationId = Annotated[str, Path(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9_=-]+$")]
+
+
 @router.get("/inbox/conversations/{conversation_id}")
-async def conversation(conversation_id: str, account_id: int, org_id: Optional[int] = Query(None),
+async def conversation(conversation_id: ConversationId, account_id: int, org_id: Optional[int] = Query(None),
                        platform: DmPlatform = "instagram",
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
@@ -1087,7 +1037,7 @@ class SendIn(BaseModel):
 
 
 @router.post("/inbox/conversations/{conversation_id}/send")
-async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Optional[int] = Query(None),
+async def send(conversation_id: ConversationId, body: SendIn, account_id: int, org_id: Optional[int] = Query(None),
                platform: DmPlatform = "instagram",
                db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)

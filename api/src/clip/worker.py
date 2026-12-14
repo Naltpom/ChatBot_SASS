@@ -1,7 +1,3 @@
-"""Processus de travail d'un projet : `python -m src.clip.worker <id> [full|analyze|render:<clip>|review-render]`.
-
-Lancé par `pipeline.launch` (nice 10, session détachée) ; sa sortie va dans jobs/<id>/log.txt.
-"""
 import sys
 
 from .pipeline import run, run_review

@@ -1,19 +1,3 @@
-"""Tâches de fond du module TikTok : envoi des vidéos, suivi des statuts,
-rafraîchissement des jetons, nettoyage des fichiers temporaires.
-
-- `launch(post_id)` : après le clic « Publier » et la validation serveur, envoie
-  la vidéo à TikTok (init Direct Post ou brouillon, puis PUT séquentiel des
-  chunks depuis le fichier temporaire, ou depuis la vidéo de la publication cm
-  lue sans copie), supprime le fichier temporaire (succès comme échec), puis
-  suit le statut quelques minutes.
-- `scheduler_loop()` : boucle planifiée (1 tick / min, un seul worker par tick
-  via un jeton Redis à usage unique) : refresh des jetons proches de
-  l'expiration (compte marqué « à reconnecter » si le refresh échoue), suivi
-  des publications en cours, abandon des envois bloqués, purge des fichiers
-  orphelins et de l'historique ancien.
-
-Aucun jeton ni upload_url n'est jamais loggé.
-"""
 import asyncio
 import logging
 import os

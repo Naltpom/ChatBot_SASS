@@ -1,23 +1,3 @@
-"""Client Twitch (OAuth et API Helix) et chaînes Twitch connectées à cm, pour Clip Maker.
-
-Seuls https://id.twitch.tv (OAuth) et https://api.twitch.tv (Helix) sont appelés : adresses fixes, jamais lues dans
-une requête ni dans une réponse (`_send` refuse tout autre hôte). Contrats Twitch (dev.twitch.tv/docs/authentication) :
-- Autorisation : id.twitch.tv/oauth2/authorize, `redirect_uri` en correspondance exacte (TWITCH_REDIRECT_URI),
-  `force_verify=true` pour que la personne choisisse son compte Twitch.
-- Jetons : POST /oauth2/token (authorization_code, refresh_token). Le jeton d'accès vit quelques heures : rafraîchi à
-  l'usage quand il expire ou que Helix répond 401, puis l'appel est refait une fois.
-- Validation : Twitch exige un GET /oauth2/validate au moins une fois par heure pour chaque jeton gardé
-  (`validate_due`, tick de cm_jobs, comptes ouverts seulement). 401 : jeton rafraîchi ; rafraîchissement refusé
-  (400 « Invalid refresh token ») : chaîne « à reconnecter ». Tout autre 4xx de /oauth2/token vient de la
-  configuration de l'app (client_secret, client_id, redirect_uri) : erreur `unavailable`, jetons gardés.
-- Révocation : POST /oauth2/revoke, d'un jeton d'accès valide (rafraîchi d'abord s'il a expiré).
-- Helix : Get Users, Get Clips, Get Clips Download, Get Videos, Get Streams (en-têtes Client-Id et Bearer).
-
-Erreurs : `TwitchError.code` = `rate_limited` (429), `unavailable` (5xx, réseau, réponse illisible), `refused` (code
-ou jeton refusé par l'OAuth), `unauthorized` (401 de Helix), `scope_missing` ; `ReconnectRequired` quand la chaîne doit
-être reconnectée. Aucun jeton, code ni state n'est journalisé ni renvoyé ; dans les appels à Twitch, ils passent
-dans le corps ou les en-têtes, jamais dans l'URL.
-"""
 from __future__ import annotations
 
 import logging

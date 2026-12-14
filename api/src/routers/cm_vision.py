@@ -1,19 +1,3 @@
-"""« Notre vision » (user story 62, services/cm_vision.py) : la feuille de route des réseaux que Chapote CM va ajouter.
-
-Lecture publique (sans compte)
-- `GET /api/cm/vision` : `{entries, updated_at}`, les seules lignes publiques dans l'ordre, rang recalculé parmi
-  elles (1, 2…), textes en français et en anglais (`*_en`, vide : le français) ; jamais l'effort, la user story, la
-  note interne ni l'auteur. Lue par la page /vision (qui affiche sinon son contenu de repli, shared/cm-core/vision.ts).
-
-Administration (Administration → Vision, /admin/vision)
-- `GET /api/cm/admin/vision` : toutes les lignes, champs internes compris.
-- `POST /api/cm/admin/vision` (201) : nouvelle ligne, à la fin ou au rang `position`.
-- `PATCH /api/cm/admin/vision/{id}` : champs donnés seulement (dont `public` : afficher ou masquer au public).
-- `PUT /api/cm/admin/vision/order {ids}` : nouvel ordre complet (chaque ligne une seule fois) ; rend la liste.
-- `DELETE /api/cm/admin/vision/{id}` : supprime et renumérote.
-
-Accès : `get_cm_admin_or_service` (routers/cm_auth.py).
-"""
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status

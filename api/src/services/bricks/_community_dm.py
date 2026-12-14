@@ -1,18 +1,3 @@
-"""Exécution de `community.dm.send` : message privé à la personne du déclencheur, par `cm_inbox_auto_messages`.
-
-Le destinataire n'est jamais saisi : l'expéditeur du message déclencheur (`dm.sender_id`, compte `dm.account`), ou
-l'auteur du commentaire déclencheur (`comment.author_id`, compte du commentaire relu dans le tiroir). Contrôles
-propres à la brique, dans l'ordre, le premier qui refuse donne le résultat :
-1. déclencheur sans message ni commentaire : failed invalid ; commentaire introuvable dans le tiroir, expéditeur ou
-   auteur absent : skipped not_found ; plateforme autre que celle de `send_dm` (Instagram), qu'elle vienne du compte,
-   de `dm.platform` ou du commentaire, ou qui n'envoie pas de message par id de la personne : skipped not_supported ;
-2. texte rendu vide ou de plus de `cm_inbox_auto_messages.MAX_TEXT` caractères : failed invalid ;
-3. déclencheur commentaire : gardes de la réponse privée (`cm_inbox_actions.auto_guard`).
-Puis `send_dm` (droits, mode du compte, permission, fenêtre de 24 h, réservation, limite de débit, conversation, un
-seul envoi). Un commentaire n'a pas l'heure d'un message reçu : la fenêtre est lue dans la conversation.
-
-L'essai s'arrête à `dm_refusal` sans heure de message : il rejoue des messages passés, que la fenêtre de 24 h
-refuserait tous aujourd'hui. Rien n'est écrit, appelé ni compté."""
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -1,19 +1,3 @@
-"""Client Google Drive du « robot » de Chapote CM (compte de service Google).
-
-Le robot n'a accès à RIEN par défaut : il voit seulement les dossiers que les utilisateurs
-lui partagent (comme à un collaborateur), avec le rôle choisi (Lecteur ou Éditeur). Aucune
-autorisation OAuth utilisateur, donc aucun accès au reste de leur Drive.
-
-- Jeton : JWT signé RS256 avec la clé du compte de service, échangé sur
-  oauth2.googleapis.com/token (grant jwt-bearer), valable 1 h, gardé en mémoire.
-- API Drive v3 : files.get, files.list (q « '<dossier>' in parents »), alt=media,
-  supportsAllDrives / includeItemsFromAllDrives (Drives partagés Workspace).
-- Un compte de service n'a pas d'espace de stockage : il lit tout ce qu'on lui partage, mais
-  ne peut CRÉER de fichier que dans un Drive partagé. Déplacer un fichier existant (rangement
-  dans « Publié ») demande le rôle Éditeur.
-
-Aucun jeton ni lien de téléchargement n'est loggé.
-"""
 import asyncio
 import base64
 import json
@@ -26,7 +10,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 import httpx
-from jose import jwt
+import jwt
 
 from src.core.config import settings
 
@@ -189,6 +173,24 @@ async def get_folder(folder_id: str) -> dict:
     if meta.get("trashed"):
         raise DriveError("trashed")
     return meta
+
+
+async def ancestors(folder_id: str, limit: int = 20) -> list[str]:
+    """Dossiers parents, du plus proche au plus lointain, tant que le robot peut les lire."""
+    out: list[str] = []
+    current = folder_id
+    while len(out) < limit:
+        try:
+            parents = (await _api("GET", f"/files/{current}", params={"fields": "parents"})).get("parents") or []
+        except DriveError as e:
+            if e.code == "rate_limited":
+                raise
+            break
+        if not parents or parents[0] in out:
+            break
+        current = parents[0]
+        out.append(current)
+    return out
 
 
 async def list_children(folder_id: str) -> list[dict]:

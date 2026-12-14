@@ -1,10 +1,3 @@
-"""PKCE (RFC 7636, méthode S256) pour les flux OAuth Google côté serveur : YouTube et Google Drive.
-
-Google le recommande aussi pour les clients web (« Utiliser des flux sécurisés » du bilan de projet de la
-Google Auth Platform). Le code_verifier n'est stocké nulle part : il est dérivé du `state` signé par une clé du
-serveur (HMAC-SHA256), donc secret (le state circule dans l'URL, pas la clé) et propre à chaque autorisation.
-Le même state revient à l'échange du code, ce qui redonne le même verifier.
-"""
 import base64
 import hashlib
 import hmac

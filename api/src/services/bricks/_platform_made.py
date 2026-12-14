@@ -1,14 +1,3 @@
-"""Code commun aux briques tirées du registre des plateformes (`content`, `community`). Ignoré par
-`cm_bricks.discover()` (nom en `_`).
-
-Les briques sont relues à chaque `catalog()` : une plateforme ajoutée ou retirée de `platforms.ALL` (tests :
-`platforms.registered`) change aussitôt les énumérations. Pour un même registre, ce sont les mêmes objets (le contrôle
-des clés en double compare les briques par identité). Une brique qu'aucune plateforme n'offre n'est pas produite.
-
-Les options de publication de chaque adaptateur (`options_schema`) sont mises à plat dans les paramètres :
-`<plateforme>_<clé>`, montrées par `x-show-if`, restreintes par `unattended_options` (une automatisation publie sans
-personne devant l'écran), booléens requis sans défaut en liste Non/Oui (contrat dans docs/CM_CHAIN_PLATFORMS.md).
-"""
 from __future__ import annotations
 
 import functools
@@ -169,11 +158,6 @@ def _kept(adapter: PlatformAdapter, props: dict, options: dict[str, dict], value
 
 
 def options_from_params(platform: str, params: dict) -> dict:
-    """Options d'une cible tirées des paramètres à plat : les `<platform>_<clé>` offerts à une exécution
-    automatique pour la nature `params["kind"]`, sans le préfixe, Non/Oui rendus en booléen (autre valeur : None,
-    refusée par `normalize_options`), seulement ceux que leurs conditions internes montrent. Une option restreinte
-    par `unattended_options` absente prend sa valeur permise par défaut. Plateforme inconnue, nature hors de
-    `publish_kinds` ou valeur montrée hors de la restriction : ValueError."""
     adapter = platforms.get(platform)
     if params.get("kind") not in publish_kinds(adapter):
         raise ValueError(f"{platform} : nature {params.get('kind')!r} hors de {publish_kinds(adapter)}")
@@ -188,10 +172,6 @@ def options_from_params(platform: str, params: dict) -> dict:
 
 
 def unattended_reused(platform: str, kind: str, reused: dict) -> dict:
-    """Réglages repris d'une cible précédente ramenés à ce qu'une exécution automatique peut publier : valeur
-    absente ou hors de `unattended_options` remplacée par la valeur permise par défaut, options que la restriction
-    rend impossibles ou que leurs conditions masquent retirées. Nature hors de `publish_kinds` : options de toutes les
-    natures de la brique (la cible sera refusée par `add_targets` ou par le contrôle de la brique)."""
     adapter = platforms.get(platform)
     found, _, _ = _union(adapter)
     props = adapter.options_schema(kind)["properties"] if kind in publish_kinds(adapter) else found

@@ -1,13 +1,3 @@
-"""cm : lien d'invitation à un groupe de comptes, à envoyer par message (WhatsApp, SMS…), plutôt que de
-taper une adresse e-mail (le partage par e-mail est dans cm_team).
-
-- `POST /api/cm/groups/{id}/invite-link {role}` (admin du groupe) : nouveau lien valable 7 jours.
-- `DELETE /api/cm/groups/{id}/invite-link` : désactive les liens du groupe.
-- `GET /api/cm/invite-links/{token}` (connecté) : aperçu (groupe, propriétaire, rôle, nombre de comptes).
-- `POST /api/cm/invite-links/{token}/accept` (connecté) : rejoint le groupe avec ce rôle (comme une invitation acceptée).
-- `GET /api/cm/join?t=…` : page web du lien (celle qu'on envoie) : continuer sur le site (`web_url` :
-  cm.chapote.fr/partage?lien=<jeton>, connexion ou inscription d'abord, puis aperçu et « Rejoindre ») ou ouvrir l'app.
-"""
 import hashlib
 import html
 import secrets
@@ -30,7 +20,7 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_mobile import CmGroupInviteLink
 from src.models.user import User
 from src.routers import cm_team
-from src.services import cm_access, cm_share
+from src.services import cm_access, cm_share, memberships
 from src.services.rate_limit import RateLimiter
 from src.services.cm_deps import get_cm_user
 
@@ -92,6 +82,15 @@ async def _valid(db: AsyncSession, token: str) -> tuple[CmGroupInviteLink, CmGro
     g = await db.get(CmGroup, link.group_id)
     if g is None:
         raise missing
+    # Le lien vaut ce que vaut son auteur : retiré du groupe ou rétrogradé, ses liens ne font plus entrer personne.
+    creator = await db.get(User, link.created_by_user_id) if link.created_by_user_id else None
+    if creator is None or not creator.is_active:
+        raise missing
+    await memberships.load(db, creator)
+    try:
+        await cm_team._group_admin(db, creator, g.id)
+    except HTTPException:
+        raise missing from None
     return link, g
 
 

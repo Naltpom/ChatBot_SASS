@@ -1,9 +1,3 @@
-"""Gardes des messages privés et du commentaire d'appel : compte du périmètre, droits, plateforme, pièce jointe,
-texte, permissions du compte, limite de débit.
-
-Elles lèvent les HTTPException des routes de routers/cm_inbox (mêmes codes, mêmes `detail`) et s'appellent dans
-l'ordre des routes ; les automatisations s'en servent aussi.
-"""
 from typing import Optional
 
 from fastapi import HTTPException, status

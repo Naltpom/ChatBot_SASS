@@ -1,14 +1,3 @@
-"""Inbox live chat : conversations d'un bot cote staff (permission 'inbox').
-
-Acces : meme gabarit que routers/bots.py (_get_accessible_bot + _check_bot_perm,
-superadmins / admins d'org / membership None passent toujours). stats.py reste
-INTOUCHE (quasi-doublon assume : ici la permission est plus fine et la surface
-ajoute la prise en charge take/reply/close).
-
-Anonymat du staff : la reponse est un Message(role='assistant', source='human')
-SANS auteur — le widget affiche le label constant « Conseiller », jamais le
-nom/email du conseiller.
-"""
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import status as http_status
 from pydantic import BaseModel
@@ -55,19 +44,6 @@ async def _get_inbox_conversation(db: AsyncSession, bot: Bot, user: User,
 
 async def _guarded_transition(db: AsyncSession, conversation: Conversation,
                               from_statuses: tuple[str, ...], **values) -> bool:
-    """Transition de statut GARDEE en SQL (anti-écrasement concurrent).
-
-    UPDATE conditionnel sur (id, status IN from_statuses) avec `values`. Si une
-    autre requête (timeout paresseux /poll, autre conseiller) a déjà fait bouger
-    le statut, le WHERE ne matche pas : rowcount != 1.
-
-    Retour :
-      - True  : la transition a eu lieu (rowcount == 1). PAS de commit ici —
-        l'appelant commit après ses propres écritures (message, etc.).
-      - False : transition ratée. On a déjà fait `rollback` + `refresh` pour
-        que l'appelant ré-inspecte `conversation.status` (re-check idempotent)
-        et décide (retour idempotent vs HTTPException).
-    """
     result = await db.execute(
         update(Conversation)
         .where(Conversation.id == conversation.id,

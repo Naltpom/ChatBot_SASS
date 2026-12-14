@@ -1,19 +1,3 @@
-"""Choix des meilleurs moments : Claude (clé Anthropic des réglages) ou, sans clé, les pics d'audience.
-
-Claude reçoit la transcription horodatée (une ligne par phrase de Whisper), la fiche de la vidéo et les pics de la
-courbe « moments les plus revus » ; il rend une liste de clips au format JSON imposé (sorties structurées). Chaque
-clip est ensuite recalé sur les mots (`snap`) : il commence au début d'une phrase et finit à la fin d'une phrase,
-entre la durée minimale et la durée maximale demandées.
-
-Note du moment (docs/PROTO_CUT_KPIS.md) : Claude note chaque clip sur une grille (accroche, rétention, chute, émotion,
-partage, tendance, 0-100) ; la note globale `score` est CALCULÉE ici (`score_from`), jamais prise telle quelle. Sans clé,
-`heuristic` remplit la même grille à partir de signaux du texte (débit, questions, exclamations, mots d'accroche, pics
-d'audience), marquée `estimated: true`.
-
-Réglages choisis par l'IA (option `auto_settings` du projet) : la sélection choisit aussi la durée de chaque clip
-(`duration_reason`), puis `decide_settings` (images de la source prises dans chaque clip) décide style, emplacement des
-sous-titres et de l'accroche, cadrage ou montage par calques et suivi, chacun avec une raison (`clip.ai_settings`).
-"""
 from __future__ import annotations
 
 import base64
