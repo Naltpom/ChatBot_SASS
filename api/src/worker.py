@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 import src.main  # noqa: F401 — modèles, routeurs et registres que les tâches de fond utilisent
 from src.core.config import settings
+from src.core.database import AsyncSessionLocal
 from src.services import cm_bricks, cm_jobs, schedulers
 
 logger = logging.getLogger("src.worker")
@@ -22,15 +23,22 @@ HEARTBEAT_SECONDS = 15
 
 async def _heartbeat() -> None:
     while True:
-        HEARTBEAT.touch()
+        try:
+            HEARTBEAT.touch()
+        except OSError:
+            logger.exception("worker : battement impossible à écrire")
         await asyncio.sleep(HEARTBEAT_SECONDS)
 
 
 async def run() -> None:
-    n = settings.CM_WORKER_DISPATCH_CONCURRENCY
-    # n envois + la connexion du verrou de passage + celle qui choisit les cibles.
+    n = max(1, settings.CM_WORKER_DISPATCH_CONCURRENCY)
+    # Réserve des envois : n envois + la connexion du verrou de passage + celle qui choisit les cibles.
     engine = create_async_engine(settings.DATABASE_URL, pool_size=n + 2, max_overflow=0)
     cm_jobs.configure_dispatch(n, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
+    # Pool commun (ticks, notifications) : n de plus, pour les envois TikTok / YouTube que chaque envoi lance en tâche
+    # de fond (tiktok_jobs.launch, youtube_jobs.launch) et qui gardent leur session le temps de l'envoi.
+    shared = create_async_engine(settings.DATABASE_URL, pool_size=15, max_overflow=n)
+    AsyncSessionLocal.configure(bind=shared)
     cm_bricks.discover()
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -43,6 +51,7 @@ async def run() -> None:
     beat.cancel()
     await schedulers.stop()
     await engine.dispose()
+    await shared.dispose()
     logger.info("worker arrêté")
 
 

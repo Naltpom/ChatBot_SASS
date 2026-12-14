@@ -10,6 +10,7 @@ services:
     restart: unless-stopped
     # 200 connexions : workers uvicorn de l'API (15 chacun), worker des tâches de fond (15 + réserve des envois à
     # l'heure, CM_WORKER_DISPATCH_CONCURRENCY + 2), sauvegarde et migrations.
+    # Changer cette ligne recrée le conteneur de la base au déploiement suivant (coupure de quelques secondes).
     command: postgres -c max_connections=200
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -40,7 +41,9 @@ services:
       retries: 5
 
   api:
-    build: &api-build
+    # Image nommée : le worker la reprend telle quelle, sans second build.
+    image: chapote-api:latest
+    build:
       context: ./api
       dockerfile: Dockerfile
       args:
@@ -273,6 +276,9 @@ services:
       - ./widget:/app/widget:ro
       # Cache du modele d'embeddings (download au premier usage, ~100-400 Mo)
       - fastembed_cache:/var/cache/fastembed
+      # Vidéos du module TikTok / YouTube de chapote.fr : écrites par l'API, nettoyées par le worker.
+      - tiktok_tmp:/tmp/chapote_tiktok
+      - youtube_tmp:/tmp/chapote_youtube
     depends_on: &api-deps
       db:
         condition: service_healthy
@@ -296,7 +302,7 @@ services:
   # Tâches de fond (src/worker.py) : publications à l'heure, suivi, statistiques, Drive, notifications, modules
   # TikTok et YouTube. Même image, même environnement et mêmes volumes que l'API, sans port exposé.
   worker:
-    build: *api-build
+    image: chapote-api:latest
     container_name: chatbot-worker
     restart: unless-stopped
     environment: *api-env
@@ -438,6 +444,8 @@ services:
 
 volumes:
   postgres_data:
+  tiktok_tmp:
+  youtube_tmp:
   redis_data:
   upload_files:
   fastembed_cache:
