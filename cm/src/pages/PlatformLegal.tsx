@@ -10,9 +10,7 @@ import LegalFooter from '../components/LegalFooter'
 import { accessNotice, headingId, legalFiles, platformLegalBySlug } from '../legal/platform-legal'
 import { getLang, t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
-
-// Lus au build : le pré-rendu et la première peinture ont le texte sans attendre de requête.
-const TEXTS = import.meta.glob<string>('../legal/platforms/*.md', { query: '?raw', import: 'default', eager: true })
+import { useLegalText } from '../legal/use-legal-text'
 
 const textOf = (children: ReactNode): string =>
   (Array.isArray(children) ? children : [children]).map(c => (typeof c === 'string' ? c : '')).join('')
@@ -35,7 +33,7 @@ export default function PlatformLegal({ route = 'fr' }: { route?: Lang }) {
   useEffect(() => { showPage(title, hash) }, [title, hash])
 
   const files = entry && legalFiles(entry.network)
-  const text = files && TEXTS[`../legal/${getLang() === 'en' ? files.en : files.fr}`]
+  const text = useLegalText(files && (getLang() === 'en' ? files.en : files.fr))
   const notice = entry && accessNotice(entry.network)
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
