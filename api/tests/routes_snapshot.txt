@@ -271,10 +271,8 @@ GET /api/cm/proposals/{proposal_id}
 POST /api/cm/proposals/archive
 POST /api/cm/proposals/{proposal_id}/launch
 POST /api/cm/proposals/{proposal_id}/dismiss
-GET /api/cm/drive/archive
 POST /api/cm/drive/oauth/start
 POST /api/cm/drive/oauth/exchange
-DELETE /api/cm/drive/archive
 GET /api/cm/drive/storage
 PUT /api/cm/drive/storage
 PUT /api/cm/storage/retention

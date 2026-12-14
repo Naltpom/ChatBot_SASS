@@ -3,10 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AGENT_BY_ASSISTANT, agentActionLabel, agentBy, insertKey, keywordState, noRuleReads, ownValues, placeholders, refChanges, refKeyError, refKeysOf,
-  refSlotsPath, refValueError, showRefsBlock, slotEffect, slotState, slotsErrors, sortSlots, unknownRefs, valueItems,
-  REF_VALUES_PATH,
+  refValueError, showRefsBlock, slotEffect, slotState, slotsErrors, sortSlots, unknownRefs, valueItems,
 } from './references.ts'
-import type { RefSlot, RefSlotRule, RefSlots, RefSlotsQuery, RefWriteTarget } from './references.ts'
+import type { RefSlot, RefSlotRule, RefSlots, RefWriteTarget } from './references.ts'
 
 test('clés citées : dans l’ordre, sans doublon ; {pseudo} n’est pas une référence', () => {
   const texts = ['Salut {pseudo}, la partition : {url_music}', null, 'Encore {url_music} et {Majuscule} {x}', '{lien_2}']
@@ -162,7 +161,7 @@ test('valeurs propres à la cible : base des changements', () => {
   assert.deepEqual(ownValues({ slots: [slot('a', { value: '  ', source: 'post' })], target: { post_id: 7 } }), {})
 })
 
-test('cible ou requête avec des champs nuls (JSON du serveur) : le mode vient des champs non nuls', () => {
+test('cible avec des champs nuls (JSON du serveur) : le mode vient des champs non nuls', () => {
   const v = 'https://h.fr'
   const target = { post_id: null, account: 'instagram:@kiwi', media_id: '179' } as unknown as RefWriteTarget
   assert.deepEqual(ownValues({ slots: [slot('url_music', { value: v, source: 'media' })], target }), { url_music: v })
@@ -171,21 +170,4 @@ test('cible ou requête avec des champs nuls (JSON du serveur) : le mode vient d
   const byPost = { post_id: 7, account: null, media_id: null } as unknown as RefWriteTarget
   assert.deepEqual(valueItems(byPost, { url_music: v }), [{ key: 'url_music', value: v, post_id: 7 }])
 
-  assert.equal(refSlotsPath(target as unknown as RefSlotsQuery),
-    '/api/cm/references/slots?account=instagram%3A%40kiwi&media_id=179')
-  const creation = { post_id: null, accounts: ['instagram:9'], account: null, media_id: null } as unknown as RefSlotsQuery
-  assert.equal(refSlotsPath(creation), '/api/cm/references/slots?accounts=instagram%3A9')
-  const post = { post_id: 12, account: null, media_id: null, accounts: null, org_id: null } as unknown as RefSlotsQuery
-  assert.equal(refSlotsPath(post), '/api/cm/references/slots?post_id=12')
-})
-
-test('adresses des emplacements et des valeurs', () => {
-  assert.equal(refSlotsPath({ post_id: 12, org_id: null }), '/api/cm/references/slots?post_id=12')
-  assert.equal(refSlotsPath({ post_id: 12, org_id: 3 }), '/api/cm/references/slots?post_id=12&org_id=3')
-  assert.equal(refSlotsPath({ account: 'instagram:@a b', media_id: '17&9' }),
-    '/api/cm/references/slots?account=instagram%3A%40a%20b&media_id=17%269')
-  assert.equal(refSlotsPath({ accounts: ['instagram:9', 'tiktok:@x'], org_id: 4 }),
-    '/api/cm/references/slots?accounts=instagram%3A9%2Ctiktok%3A%40x&org_id=4')
-  assert.equal(refSlotsPath({ accounts: [] }), '/api/cm/references/slots?accounts=')
-  assert.equal(REF_VALUES_PATH, '/api/cm/references/values')
 })

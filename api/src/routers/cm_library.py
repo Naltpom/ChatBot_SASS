@@ -716,14 +716,6 @@ drive_oauth_limiter = RateLimiter("rl:cmdriveoauth:", 20, 3600)
 _BAD_DRIVE_STATE = "Lien de connexion Google Drive invalide ou expiré : relancez « Connecter Google Drive »."
 
 
-@router.get("/drive/archive")
-async def drive_archive(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                        user: User = Depends(get_cm_user)):
-    tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")     # l'adresse Google reliée n'est montrée qu'aux administrateurs
-    return cm_archive.link_out(await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id))
-
-
 class DriveStartIn(BaseModel):
     org_id: Optional[int] = None
     name: Optional[str] = Field(None, max_length=60)     # nom du nouveau stockage (2e Drive, autre compte Google)
@@ -774,17 +766,6 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
     from src.services import cm_provisional
     await cm_provisional.on_drive_connected(db, user, request, response)
     return {**cm_archive.link_out(link), "org_id": tenant.space_id}
-
-
-@router.delete("/drive/archive")
-async def drive_disconnect(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
-                           user: User = Depends(get_cm_user)):
-    tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "admin")
-    link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
-    if link is not None:
-        await cm_archive.disconnect(db, link)
-    return cm_archive.link_out(None)
 
 
 # --------------------------------------------------------------------------

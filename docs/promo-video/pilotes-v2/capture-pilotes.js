@@ -86,7 +86,6 @@ function api(method, p, q, body) {
   if (p === '/api/cm/transfers') return { incoming: [], outgoing: [] }
   if (p === '/api/cm/drive/storages') return { ...D.storage, storages: [{ ...D.storage, id: 1, name: 'Drive de Camille', position: 0, room_bytes: Math.round(37.6 * 1024 ** 3), error: null, assign: null }] }
   if (p === '/api/cm/drive/storage') return D.storage
-  if (p === '/api/cm/drive/archive') return { oauth_enabled: true, connected: true, email: 'camille@example.com', error: null, folder_url: 'https://drive.google.com/', folder_name: 'cm.chapote.fr' }
   if (p === '/api/cm/library/robot') return { enabled: true, email: 'robot@example.com' }
   if (p === '/api/cm/library/elsewhere') return []
   if (p === '/api/cm/sources') return D.sources
