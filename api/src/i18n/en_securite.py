@@ -5,6 +5,9 @@ EN = {
     "Application": "App",
     "Application · {}": "App · {}",
 
+    # ---- Origine des requêtes (core/security.py)
+    "Origine de la requête refusée": "Request origin refused",
+
     # ---- Clé d'accès sans mot de passe (routers/twofa.py)
     "Clé d'accès non reconnue.": "Passkey not recognized.",
 

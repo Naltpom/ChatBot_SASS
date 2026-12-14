@@ -11,7 +11,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
-from jose import jwt
+import jwt
 
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal

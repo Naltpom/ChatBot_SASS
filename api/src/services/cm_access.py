@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Optional
 
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import Text, cast, delete, func, null, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -303,7 +303,7 @@ def make_claim_token(user_id: int, platform: str, account_id: int, tokens: dict)
 async def read_claim_token(token: str, user_id: int) -> tuple[str, int, dict]:
     try:
         c = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         c = {}
     if c.get("scope") != CLAIM_SCOPE or c.get("sub") != str(user_id) or not c.get("jti"):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Lien de reprise invalide ou expiré : reconnectez le compte.")

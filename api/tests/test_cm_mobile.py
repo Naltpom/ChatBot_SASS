@@ -36,7 +36,7 @@ def _pkce():
     return verifier, challenge
 
 
-async def _login_by_browser(h, verifier, challenge, redirect="chapotecm://auth"):
+async def _login_by_browser(h, verifier, challenge, redirect="chapotecm://auth", with_pair=False):
     r = await h.post("/api/cm/mobile/connect", data={"redirect_uri": redirect, "challenge": challenge, "state": "s1"})
     assert r.status_code == 200, r.text
     # Pas de redirection (la CSP form-action du nginx de cm la bloquerait) : un lien et un rafraîchissement.
@@ -47,7 +47,8 @@ async def _login_by_browser(h, verifier, challenge, redirect="chapotecm://auth")
     assert loc.startswith(redirect + ("&" if "?" in redirect else "?"))
     q = parse_qs(urlparse(loc).query)
     assert q["state"] == ["s1"]
-    return q["code"][0]
+    pair = re.search(r"letter-spacing:6px\">([A-Z2-9]{6})<", r.text).group(1)
+    return (q["code"][0], pair) if with_pair else q["code"][0]
 
 
 @pytest.mark.real_db
@@ -125,6 +126,15 @@ def test_redirect_accepts_app_schemes(uri):
     _check_connect(uri, _CHALLENGE, "s")
 
 
+@pytest.mark.parametrize("uri", ["exp://192.168.1.2:8081/--/auth", "exps://u.expo.dev/abc/--/auth"])
+def test_expo_go_refused_in_production(uri, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", "production")
+    with pytest.raises(HTTPException) as e:
+        _check_connect(uri, _CHALLENGE, "s")
+    assert e.value.status_code == 400
+    _check_connect("chapotecm://auth", _CHALLENGE, "s")
+
+
 @pytest.mark.parametrize("uri", ["https://evil.test/x", "chapotecmpreviewx://auth", "xchapotecm://auth",
                                  "chapotecmpreview:auth", "chapotecmpreview://", "chapotecmpreview://a b",
                                  "chapotecmpreview://auth\n", "chapotecm://auth\n"])
@@ -187,7 +197,7 @@ async def test_push_settings(pg_session, cmenv):
         h = c.as_(a)
         t1 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
         t2 = (await h.post("/api/cm/mobile/devices", json={})).json()["refresh_token"]
-        r = await h.get("/api/cm/mobile/push", params={"refresh_token": t1})
+        r = await h.post("/api/cm/mobile/push/read", json={"refresh_token": t1})
         assert r.json() == {"enabled": False, "prefs": {"published": True, "failed": True, "draft": True, "comments": True, "storage": True, "messages": True},
                             "device_id": r.json()["device_id"], "receive": True}
         assert (await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "push_token": "nimporte"})).status_code == 400
@@ -196,7 +206,9 @@ async def test_push_settings(pg_session, cmenv):
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"published": False}})
         assert r.json()["prefs"] == {"published": False, "failed": True, "draft": True, "comments": False, "storage": True, "messages": True}
         # Réglage de la personne : le même sur son autre téléphone.
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
         assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t2})).json()["prefs"] == r.json()["prefs"]
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": "inconnu"})).status_code == 401
         # Réglage par compte : seuls les comptes coupés sont gardés ; une clé inconnue est ignorée.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t1, "prefs": {"instagram:9:messages": False, "x:1:y": False}})
         assert r.json()["prefs"]["instagram:9:messages"] is False and "x:1:y" not in r.json()["prefs"]
@@ -204,7 +216,7 @@ async def test_push_settings(pg_session, cmenv):
         assert "instagram:9:messages" not in r.json()["prefs"]
         # Même téléphone reconnecté : le jeton passe au nouvel appareil.
         await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": PUSH})
-        assert (await h.get("/api/cm/mobile/push", params={"refresh_token": t1})).json()["enabled"] is False
+        assert (await h.post("/api/cm/mobile/push/read", json={"refresh_token": t1})).json()["enabled"] is False
         # Couper les notifications.
         r = await h.put("/api/cm/mobile/push", json={"refresh_token": t2, "push_token": ""})
         assert r.json()["enabled"] is False
@@ -370,24 +382,57 @@ async def test_push_nothing_without_devices(pg_session, cmenv):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_pending_pickup_when_return_link_fails(pg_session, cmenv):
-    """Retour automatique dans l'app raté (Expo Go…) : l'app reprend le code avec son verifier."""
+async def test_pending_pickup_when_return_link_fails(pg_session, cmenv, monkeypatch):
+    """Retour automatique dans l'app raté (Expo Go…) : l'app reprend le code avec son verifier et le code de liaison
+    affiché sur la page ; celui qui a préparé le lien a le verifier, mais pas ce code."""
+    from src.services import login_alerts
+    alerts = []
+
+    async def alert(db, user, label, when, ref=None, ref_id=None):
+        alerts.append((user.email, label))
+
+    monkeypatch.setattr(login_alerts, "notify_new_login", alert)
     a = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
     verifier, challenge = _pkce()
+    url = "/api/cm/mobile/token/pending"
     async with Client(pg_session) as c:
         anon = c.http
-        assert (await anon.post("/api/cm/mobile/token/pending", json={"verifier": verifier})).status_code == 404
+        assert (await anon.post(url, json={"verifier": verifier})).status_code == 404
         h = c.as_(a)
-        await _login_by_browser(h, verifier, challenge, redirect="exp://u.expo.dev/abc/--/auth?channel-name=preview")
+        _, pair = await _login_by_browser(h, verifier, challenge, redirect="exp://u.expo.dev/abc/--/auth?channel-name=preview",
+                                          with_pair=True)
         c.http.cookies.clear()
         # Un autre verifier ne reprend rien.
-        assert (await anon.post("/api/cm/mobile/token/pending", json={"verifier": _pkce()[0]})).status_code == 404
-        r = await anon.post("/api/cm/mobile/token/pending", json={"verifier": verifier, "name": "Pixel", "platform": "android"})
+        assert (await anon.post(url, json={"verifier": _pkce()[0], "pair": pair})).status_code == 404
+        r = await anon.post(url, json={"verifier": verifier})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "pair_required"
+        wrong = "".join("A" if ch != "A" else "B" for ch in pair)
+        r = await anon.post(url, json={"verifier": verifier, "pair": wrong})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "pair_wrong"
+        r = await anon.post(url, json={"verifier": verifier, "pair": f"{pair[:3].lower()}-{pair[3:]}", "name": "Pixel",
+                                       "platform": "android"})
         assert r.status_code == 200, r.text
         assert r.json()["user"]["email"] == "a@t.dev" and r.json()["refresh_token"]
+        assert alerts == [("a@t.dev", "Application · Android")]
         # Une seule fois.
-        assert (await anon.post("/api/cm/mobile/token/pending", json={"verifier": verifier})).status_code == 404
+        assert (await anon.post(url, json={"verifier": verifier, "pair": pair})).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pending_pair_guessing_ends_the_link(pg_session, cmenv):
+    a = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    verifier, challenge = _pkce()
+    url = "/api/cm/mobile/token/pending"
+    async with Client(pg_session) as c:
+        _, pair = await _login_by_browser(c.as_(a), verifier, challenge, with_pair=True)
+        c.http.cookies.clear()
+        wrong = "".join("A" if ch != "A" else "B" for ch in pair)
+        for _ in range(6):
+            assert (await c.http.post(url, json={"verifier": verifier, "pair": wrong})).status_code == 403
+        assert (await c.http.post(url, json={"verifier": verifier, "pair": pair})).status_code == 404
 
 
 @pytest.mark.real_db
@@ -459,7 +504,13 @@ async def test_web_link_logs_browser_into_app_account(pg_session, cmenv):
         path = r.json()["path"]
         assert path.startswith("/api/cm/mobile/web-session?t=")
         c.http.cookies.clear()
+        # Un lien « go=1 » tout fait, sans la page dans ce navigateur : la page, pas de session.
+        r = await anon.get(path + "&go=1", follow_redirects=False)
+        assert r.status_code == 200 and AUTH_COOKIE_NAME not in r.cookies
+        c.http.cookies.clear()
         r = await anon.get(path, follow_redirects=False)
+        assert r.status_code == 200 and "a@t.dev" in r.text and "go=1" in r.text and AUTH_COOKIE_NAME not in r.cookies
+        r = await anon.get(path + "&go=1", follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == google
         cookie = r.cookies.get(AUTH_COOKIE_NAME)
         assert cookie
@@ -467,7 +518,7 @@ async def test_web_link_logs_browser_into_app_account(pg_session, cmenv):
         me = await anon.get("/api/auth/me", headers={"Cookie": f"{AUTH_COOKIE_NAME}={cookie}"})
         assert me.status_code == 200 and me.json()["email"] == "a@t.dev"
         # Une seule fois ; jeton trafiqué refusé.
-        r = await anon.get(path, follow_redirects=False)
+        r = await anon.get(path + "&go=1", follow_redirects=False)
         assert r.status_code == 400 and AUTH_COOKIE_NAME not in r.cookies
         assert (await anon.get("/api/cm/mobile/web-session?t=abc", follow_redirects=False)).status_code == 400
 
@@ -667,3 +718,24 @@ async def test_turnstile_page_without_usable_key(monkeypatch):
     assert r.status_code == 200 and 'data-sitekey=""' in r.text and "Vérification anti-robot" in r.text
     js = await _turnstile_get("/api/cm/mobile/turnstile.js")
     assert "if (!key) { send({ type: 'no-key' }); return; }" in js.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_mobile_limiters_ignore_forged_forwarded_for(pg_session, cmenv, monkeypatch):
+    from src.routers import cm_mobile
+    monkeypatch.setattr(settings, "CM_PROXY_KEY", "proxy-key-for-tests")
+    seen: list[str] = []
+
+    async def check(key):
+        seen.append(key)
+        return True
+
+    monkeypatch.setattr(cm_mobile.refresh_limiter, "check", check)
+    async with Client(pg_session) as c:
+        for ip in ("1.1.1.1", "2.2.2.2"):
+            await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": "x"}, headers={"X-Forwarded-For": ip})
+        await c.http.post("/api/cm/mobile/refresh", json={"refresh_token": "x"},
+                          headers={"X-Cm-Proxy-Key": "proxy-key-for-tests", "X-Cm-Client-IP": "3.3.3.3"})
+    assert seen[0] == seen[1] and seen[0] not in ("1.1.1.1", "2.2.2.2")
+    assert seen[2] == "3.3.3.3"

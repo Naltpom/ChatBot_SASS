@@ -2,16 +2,19 @@ import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Optional
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
 from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
+from src.core.errors import error_payload
 
 if TYPE_CHECKING:
     # Annotations seules : import differe (les modeles importent indirectement
@@ -71,7 +74,7 @@ def session_has_mfa(request: Request) -> bool:
         return False
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return False
     return payload.get("scope") == "dashboard" and payload.get("mfa") is True
 
@@ -81,11 +84,10 @@ def session_has_mfa(request: Request) -> bool:
 # (où tout XSS l'exfiltrerait) : il vit UNIQUEMENT dans ce cookie httpOnly, donc
 # inaccessible au JavaScript de la page.
 #
-# Défense CSRF = `SameSite=Lax` SEUL : un POST déclenché depuis un site tiers ne
-# porte pas le cookie (Lax ne l'envoie que sur navigation top-level GET). On
-# n'ajoute donc PAS de double-submit token (le plan l'autorisait) — superflu ici
-# et coûteux à maintenir. `Secure` est conditionné à la prod : en dev http
-# localhost un cookie Secure n'est tout simplement pas posé par le navigateur.
+# Défense CSRF : `SameSite=Lax`, qui écarte les sites tiers, plus `check_cookie_origin`. Le cookie est posé sur tout
+# chapote.fr, et pour le navigateur chaque sous-domaine est « le même site » : sans ce contrôle, une page de
+# music.chapote.fr (ou d'un sous-domaine compromis) pourrait écrire dans l'API de cm avec le cookie. `Secure` est
+# conditionné à la prod : en dev http localhost un cookie Secure n'est tout simplement pas posé par le navigateur.
 AUTH_COOKIE_NAME = "chapote_session"
 
 
@@ -211,7 +213,7 @@ def widget_token_needs_refresh(payload: dict) -> bool:
 def decode_token(token: str, expected_scope: str) -> dict:
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token invalide ou expiré")
     if payload.get("scope") != expected_scope:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Scope de token invalide")
@@ -248,6 +250,10 @@ async def get_current_user(
     # Adhésions aux apps (membre, admin), lues une fois pour toute la requête (services/memberships.py).
     from src.services import memberships
     await memberships.load(db, user)
+    try:
+        user._session_mfa = payload.get("mfa") is True
+    except Exception:  # noqa: BLE001 - objet figé (tests)
+        pass
     return user
 
 
@@ -261,6 +267,48 @@ async def renew_session_cookie(request: Request, call_next):
         token, max_age = renewed
         set_auth_cookie(response, token, max_age=max_age)
     return response
+
+
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+ORIGIN_REFUSED = "Origine de la requête refusée"
+
+
+def _origin_of(url: str) -> str:
+    parts = urlsplit(url or "")
+    return f"{parts.scheme}://{parts.netloc}".lower() if parts.scheme and parts.netloc else ""
+
+
+def _dev_origins() -> set[str]:
+    urls = (settings.APP_URL, settings.CM_URL, settings.MUSIC_URL, settings.EMAILS_URL, settings.API_URL)
+    return {_origin_of(u) for u in urls} | {"http://localhost:3001", "http://127.0.0.1:3001"}
+
+
+def cookie_origin_allowed(request: Request) -> bool:
+    """Requête qui modifie et porte le cookie de session : elle doit venir du site appelé lui-même (hôte de la
+    requête) ou de chapote.fr (APP_URL, qui appelle l'API sur une autre adresse). Sans Origin ni Referer (client
+    hors navigateur) : acceptée, le cookie n'y part pas tout seul."""
+    if request.method in _SAFE_METHODS or AUTH_COOKIE_NAME not in request.cookies:
+        return True
+    origin = request.headers.get("origin")
+    if origin is None:
+        referer = request.headers.get("referer")
+        if not referer:
+            return True
+        origin = _origin_of(referer)
+    origin = origin.strip().lower()
+    host = (request.headers.get("host") or "").lower()
+    if host and origin.split("://", 1)[-1] == host:
+        return True
+    if origin == _origin_of(settings.APP_URL):
+        return True
+    return not settings.is_production and origin in _dev_origins()
+
+
+async def check_cookie_origin(request: Request, call_next):
+    """Middleware : refus 403 d'une requête qui modifie, porte le cookie et vient d'un autre site."""
+    if not cookie_origin_allowed(request):
+        return JSONResponse(error_payload(403, ORIGIN_REFUSED), status_code=status.HTTP_403_FORBIDDEN)
+    return await call_next(request)
 
 
 async def get_optional_user(
@@ -342,10 +390,20 @@ async def get_membership(org_id: int, user: "User", db: AsyncSession):
     return result.scalar_one_or_none()
 
 
+def _staff_bypass(user: "User") -> bool:
+    """Superadmin : tous droits sur les équipes et les bots, mais, quand la 2FA des admins est exigée, seulement depuis
+    une session qui l'a franchie (comme require_superadmin) ; sinon traité comme une personne ordinaire."""
+    if not user.is_superadmin:
+        return False
+    if settings.is_production and settings.TWOFA_ENFORCE_ADMIN:
+        return getattr(user, "_session_mfa", False) is True
+    return True
+
+
 async def require_org_access(org_id: int, user: "User", db: AsyncSession):
     """Membre de l'organisation OU superadmin (le staff peut tout configurer).
     Retourne la Membership (None pour un superadmin non membre)."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return await get_membership(org_id, user, db)
     membership = await get_membership(org_id, user, db)
     if membership is None:
@@ -356,7 +414,7 @@ async def require_org_access(org_id: int, user: "User", db: AsyncSession):
 async def require_org_admin(org_id: int, user: "User", db: AsyncSession):
     """Admin de l'organisation OU superadmin. Pour la gestion d'equipe,
     le changement de nom d'org, la suppression de bots."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     membership = await get_membership(org_id, user, db)
     if membership is None:
@@ -367,7 +425,7 @@ async def require_org_admin(org_id: int, user: "User", db: AsyncSession):
 
 
 async def require_bot_access(bot: "Bot", user: "User", db: AsyncSession):
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return await get_membership(bot.organization_id, user, db) if bot.organization_id else None
     if bot.owner_user_id is not None:
         if user.id == bot.owner_user_id:
@@ -380,7 +438,7 @@ async def require_bot_admin(bot: "Bot", user: "User", db: AsyncSession):
     """Acces ADMIN a un bot (suppression, deplacement), ownership polymorphe.
     - Bot d'EQUIPE : admin de l'org (ou superadmin).
     - Bot PERSO : l'owner (ou superadmin)."""
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     if bot.owner_user_id is not None:
         if user.id == bot.owner_user_id:
@@ -392,7 +450,7 @@ async def require_bot_admin(bot: "Bot", user: "User", db: AsyncSession):
 async def require_billing_owner(bot: "Bot", user: "User", db: AsyncSession):
     from src.models.user import Organization
 
-    if user.is_superadmin:
+    if _staff_bypass(user):
         return None
     if bot.owner_user_id is not None:
         # Bot perso : seul le proprietaire paie.
@@ -499,7 +557,7 @@ def create_widget_preview_token(bot_id: int, user_id: int) -> str:
 def verify_widget_preview_token(token: str) -> Optional[dict]:
     try:
         payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError:
+    except jwt.PyJWTError:
         return None
     if payload.get("scope") != "widget_preview":
         return None

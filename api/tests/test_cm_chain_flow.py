@@ -321,3 +321,17 @@ def test_notification_texts_in_english():
     for head, body in cm_chain_runner.NOTICE.values():
         assert trf(head, "en", "r") != head.format("r") and tr(body, "en") != body
     assert trf(chain_bricks.NOTIFY_TITLE, "en", "r") == "Automation “r”"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_a_run_stops_past_its_call_budget(pg_session, registry, monkeypatch):
+    monkeypatch.setattr(cm_chain_runner, "MAX_CALLS_PER_RUN", 5)
+    u = await make_user(pg_session, "a@example.test")
+    rule = await _raw_rule(pg_session, u, {"trigger": block("test.thing.made"), "steps": [
+        _flow("chain.flow.for_each", {"steps": [block("test.thing.note", text="n° {{steps.1.index}}")]},
+              items=list(range(10)))]})
+    await emit_event(pg_session, u.id)
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert run.status == "failed" and len(NOTES) == 4

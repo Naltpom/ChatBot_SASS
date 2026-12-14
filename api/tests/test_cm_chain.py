@@ -195,3 +195,18 @@ async def test_loop_children_see_item_and_index():
     with pytest.raises(HTTPException) as e:
         cm_chain.check_definition(definition({"n": "{{steps.2.index}}"}), bricks, activating=True)
     assert e.value.detail["code"] == "unknown_variable" and e.value.detail["path"] == "steps.1.steps.0.params.n"
+
+
+def test_definition_size_is_bounded():
+    note = dataclasses.replace(ACTION, key="test.note", params={"type": "object", "properties": {}}, outputs={})
+    bricks = {b.key: b for b in (TRIGGER, note)}
+    step = {"key": "test.note", "version": 1, "params": {}}
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition({**DEFINITION, "steps": [step] * (cm_chain.MAX_BLOCKS + 1)}, bricks, activating=True)
+    assert e.value.detail["code"] == "too_big"
+    deep = step
+    for _ in range(cm_chain.MAX_DEPTH):
+        deep = {**step, "steps": [deep]}
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition({**DEFINITION, "steps": [deep]}, bricks, activating=True)
+    assert e.value.detail["code"] == "too_big"

@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Awaitable, Callable, Optional
 
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import select
 
 from src.core.config import settings
@@ -92,12 +92,12 @@ async def verify_state(adapter, body, db, user, claims: dict, *, store, explicit
         body.code, body.state = body.code.split("#")[0], body.state.split("#")[0]
     try:
         claims.update(jwt.decode(body.state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]))
-    except JWTError as e:
+    except jwt.PyJWTError as e:
         if why_detail:
             why = f"state illisible ou expiré ({type(e).__name__}: {e})"
             claims["_why"] = why
             try:
-                claims.update({k: v for k, v in jwt.get_unverified_claims(body.state).items()
+                claims.update({k: v for k, v in jwt.decode(body.state, options={"verify_signature": False}).items()
                                if k in ("sub", "org", "grp", "jti", "exp")})
             except Exception:  # noqa: BLE001
                 pass

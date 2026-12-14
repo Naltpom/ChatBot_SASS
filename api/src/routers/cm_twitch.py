@@ -3,7 +3,7 @@ import uuid
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
-from jose import JWTError, jwt
+import jwt
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,7 +87,7 @@ async def _check_state(state: str, user_id: int) -> None:
     personne est refusé sans être consommé."""
     try:
         claims = jwt.decode(state, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except JWTError as e:
+    except jwt.PyJWTError as e:
         logger.info("twitch : state refusé pour la personne %s (%s)", user_id, type(e).__name__)
         raise refused(400, "twitch_bad_state") from None
     if claims.get("scope") != STATE_SCOPE or claims.get("sub") != str(user_id) or not claims.get("jti"):
