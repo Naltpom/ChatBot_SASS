@@ -1,4 +1,4 @@
-// Une vidéo de la bibliothèque (comme la feuille AssetSheet de cm/src/pages/Library.tsx) : lecture,
+// Une vidéo de la bibliothèque (comme la feuille AssetSheet de cm/src/apps/content/library/LibraryPage.tsx) : lecture,
 // titre et légende modifiables, liens par plateforme, dossier Drive, « Programmer » (ouvre le composeur).
 import { useVideoPlayer, VideoView } from 'expo-video'
 import * as WebBrowser from 'expo-web-browser'

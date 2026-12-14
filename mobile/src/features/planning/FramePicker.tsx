@@ -1,4 +1,4 @@
-// Miniature choisie dans la vidéo (même règle que cm/src/components/FramePicker.tsx) : on glisse sur la barre
+// Miniature choisie dans la vidéo (même règle que cm/src/apps/content/composer/FramePicker.tsx) : on glisse sur la barre
 // ou on avance image par image, la vidéo montre l'image ; « Utiliser cette image » fixe l'instant (ms).
 // TikTok : video_cover_timestamp_ms ; Instagram : thumb_offset, sauf image envoyée à part.
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video'

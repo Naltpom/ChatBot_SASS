@@ -1,4 +1,4 @@
-// Briques de l'écran Bibliothèque (comme cm/src/pages/Library.tsx) : dossier Drive, ajout d'un dossier,
+// Briques de l'écran Bibliothèque (comme cm/src/apps/content/library/LibraryPage.tsx) : dossier Drive, ajout d'un dossier,
 // archivage Drive, adresses Google reliées, carte vidéo.
 import * as Clipboard from 'expo-clipboard'
 import * as WebBrowser from 'expo-web-browser'

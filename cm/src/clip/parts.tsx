@@ -2,7 +2,7 @@
 // rafraîchissement des listes.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { giveToComposer } from '../composer/handoff'
+import { giveToComposer } from '../apps/content/composer/handoff'
 import { Icon } from '../ui/ui'
 import { Pill } from '../pages/admin/shared'
 import { t } from '../lib/i18n'

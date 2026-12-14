@@ -6,7 +6,7 @@
 // API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState, type ReactNode } from 'react'
 import { setUserFeature, setUserMcpFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
-import { KIND_LABEL } from '../../compose-kinds'
+import { KIND_LABEL } from '../../apps/content/composer/compose-kinds'
 import { PlatformLogo } from '../../ui/PlatformLogo'
 import { TwitchLogo } from '../../components/TwitchLogo'
 import { Msg } from '../../ui/ui'

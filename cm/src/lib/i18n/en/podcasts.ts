@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Podcast : fiche du compte (pages/podcasts/ : formulaire de l'émission, réglages, épisodes), connexion dans Mes
-// réseaux, nature « Son » de Nouvelle publication, plateforme Podcast des registres (platforms.ts, composer/podcast.tsx),
+// réseaux, nature « Son » de Nouvelle publication, plateforme Podcast des registres (platforms.ts, apps/content/composer/podcast.tsx),
 // et textes de core/apps/content/composer/podcast.ts passés à t() par variable (libellés, problèmes, étapes d'inscription, contrôlés par
 // podcast-i18n.test.ts) ; messages « ce qui manque » du serveur (api/src/services/cm_podcast_feed.py).
 const EN: Record<string, string> = {

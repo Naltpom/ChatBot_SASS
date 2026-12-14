@@ -1,5 +1,5 @@
 // Bibliothèque : les vidéos des dossiers Google Drive partagés avec le robot de Chapote
-// (comme cm/src/pages/Library.tsx). En haut ce qui attend une action (à valider), puis les vidéos ; les dossiers sont repliés. Recherche, tri et filtre faits par l'API, pages au défilement.
+// (comme cm/src/apps/content/library/LibraryPage.tsx). En haut ce qui attend une action (à valider), puis les vidéos ; les dossiers sont repliés. Recherche, tri et filtre faits par l'API, pages au défilement.
 // Tiroir sans Google Drive : aucune option Drive, seulement le chemin vers une nouvelle publication.
 import { useRouter } from 'expo-router'
 import { useState } from 'react'

@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// YouTube : panneau de la Nouvelle publication (composer/youtube.tsx, YouTubeStudioFields.tsx, youtube-options.ts) et
+// YouTube : panneau de la Nouvelle publication (apps/content/composer/youtube.tsx, YouTubeStudioFields.tsx, youtube-options.ts) et
 // libellés, problèmes et étapes d'avancement de core/youtube.ts.
 const EN: Record<string, string> = {
   'Short': 'Short',

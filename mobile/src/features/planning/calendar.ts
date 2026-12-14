@@ -1,4 +1,4 @@
-// Planning : logique pure (testée avec node --test), même règles que cm/src/pages/Planning.tsx et PlanningParts.tsx.
+// Planning : logique pure (testée avec node --test), même règles que cm/src/apps/content/planning/PlanningPage.tsx et PlanningParts.tsx.
 // Aucun import à l'exécution (seulement des types) : le fichier se lit tel quel par Node.
 import type { CalendarItem, Group, Platform } from '../../lib/api'
 

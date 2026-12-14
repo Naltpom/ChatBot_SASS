@@ -1,5 +1,5 @@
 import { FEATURES } from '../../lib/features'
-// Fiche d'une vidéo : la même vidéo sur chaque plateforme (cm/src/pages/VideoSheet.tsx).
+// Fiche d'une vidéo : la même vidéo sur chaque plateforme (cm/src/apps/content/insights/VideoSheet.tsx).
 // Filtre Toutes / plateforme : lecteur, chiffres et commentaires suivent le filtre.
 // Lecteur : la vidéo d'origine lue depuis le Drive (par notre API, avec la session) ; à défaut,
 // la vignette ouvre la vidéo chez la plateforme dans le navigateur.

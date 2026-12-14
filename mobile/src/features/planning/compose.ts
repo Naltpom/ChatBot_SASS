@@ -1,4 +1,4 @@
-// Nouvelle publication : logique pure (mêmes règles que cm/src/pages/Composer.tsx).
+// Nouvelle publication : logique pure (mêmes règles que cm/src/apps/content/composer/ComposerPage.tsx).
 // Options par plateforme, problèmes bloquants, corps de POST /api/cm/posts.
 // Ce qui est propre à chaque plateforme (réglages de départ, options de l'API, problèmes, récapitulatif) est dans
 // son entrée du registre (lib/platforms.ts, composer) ; ici les règles communes et l'aiguillage.

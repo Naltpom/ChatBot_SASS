@@ -2,8 +2,8 @@
 // TikTok choisies à la main ; préférences gardées sur l'appareil (`pc.auto`).
 import { useEffect, useRef, useState } from 'react'
 import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../api.ts'
-import { Check } from '../composer/parts'
-import { TikTokLegal } from '../composer/tiktok'
+import { Check } from '../apps/content/composer/parts'
+import { TikTokLegal } from '../apps/content/composer/tiktok'
 import { Avatar, Icon } from '../ui/ui'
 import { TIKTOK_PRIVACY } from '../lib/format'
 import { errorText, useAdmin } from '../pages/admin/shared'

@@ -1,7 +1,7 @@
 // Menu d'actions d'une carte du planning (appui long, ou action d'accessibilité « Actions ») : feuille d'actions,
 // confirmation qui dit la conséquence, appels d'API existants, message dans le planning. Les actions portent sur les
 // cibles DE LA CARTE (withPost), la publication est relue au choix d'une action. Même déroulé que le site
-// (cm/src/pages/Planning.tsx) : logique commune dans ../../core/planning-actions.ts, propre à l'app dans ./menu.ts
+// (cm/src/apps/content/planning/PlanningPage.tsx) : logique commune dans ../../core/planning-actions.ts, propre à l'app dans ./menu.ts
 // (dont « Relancer » une cible en échec). Fichier retiré du stockage : « Média supprimé » en tête, « Publier
 // maintenant » et « Relancer » grisés avec leur motif.
 import * as Haptics from 'expo-haptics'

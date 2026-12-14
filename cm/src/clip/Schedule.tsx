@@ -9,8 +9,8 @@ import {
   ALL, ApiError, PLATFORM_LABEL, createPost, creatorInfo, getAccounts, getPosts, putPart, submitPost, type Account,
 } from '../api.ts'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../ui/ui'
-import { COMPOSER, type Opts } from '../composer/platforms'
-import type { CreatorState } from '../composer/parts'
+import { COMPOSER, type Opts } from '../apps/content/composer/platforms'
+import type { CreatorState } from '../apps/content/composer/parts'
 import { useSession } from '../lib/session'
 import { useChanged } from '../lib/hooks'
 import { errorText, useAdmin } from '../pages/admin/shared'
