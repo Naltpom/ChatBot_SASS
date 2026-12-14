@@ -4,7 +4,7 @@
 (`/api/cm/admin/proto-cut`) suit les mêmes droits, réglages réservés aux admins de CM (voir « Accès et limites »).
 `/admin/proto-cut[/<id>]` redirige vers `/clip-maker[/<id>]`, `?onglet=` gardé. Sert à faire des démos à
 des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/clip/` (API + traitement),
-`cm/src/clip/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
+`cm/src/apps/clip/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
 aucun réglage dans `core/config.py`.
 
 ## Accès et limites
@@ -680,7 +680,7 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
   calque dont le visage touche cette bande ou passe sous 80 % ; s'il ne peut pas monter assez ou recouvrirait un
   autre calque, elle propose un `sub_bottom` qui dégage les visages (posé sur le moment en montage automatique, rendu dans `composition.sub_bottom`
   par la route).
-- **Éditeur** (`cm/src/clip/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
+- **Éditeur** (`cm/src/apps/clip/editor/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
   (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
 - Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.
 

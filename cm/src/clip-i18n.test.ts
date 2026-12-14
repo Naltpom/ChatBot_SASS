@@ -14,7 +14,7 @@ import {
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, WHISPER_LANGS, alertsTitle, sectionState, settingsAlerts, type SettingsFacts,
 } from './core/apps/clip/jobs/clip-settings.ts'
-import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './clip/home-texts.ts'
+import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './apps/clip/jobs/home-texts.ts'
 import { englishKeys } from './lib/i18n/english-keys.mjs'
 
 // Même lecture des clés que scripts/i18n-check.mjs.

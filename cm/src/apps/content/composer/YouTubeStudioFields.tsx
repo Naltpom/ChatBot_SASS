@@ -4,8 +4,9 @@
 import { Icon } from '../../../ui/ui'
 import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_NOTIFY_FROZEN_HINT, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../../../core/socle/youtube.ts'
 import { t } from '../../../lib/i18n'
-import { Check } from './parts'
+
 import type { CaptionPick, YouTubeOpts } from './youtube-options'
+import { Check } from '../../../ui/Check'
 
 interface FieldsProps { o: YouTubeOpts; set: (p: Partial<YouTubeOpts>) => void; busy: boolean }
 

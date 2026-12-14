@@ -88,14 +88,6 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   )
 }
 
-export function Check({ label, checked, onChange, disabled, hint }: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; hint?: ReactNode }) {
-  return (
-    <label className={`check${disabled ? ' disabled' : ''}`}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
-      <span>{label}{hint && <><br /><span className="field-hint">{hint}</span></>}</span>
-    </label>
-  )
-}
 
 /** Texte propre à un réseau, déjà rempli avec le texte commun (modifié ici : seulement pour ce réseau). */
 export function OwnText({ label, value, common, onChange, busy, max }: { label: string; value: string; common: string; onChange: (v: string) => void; busy: boolean; max: number }) {
