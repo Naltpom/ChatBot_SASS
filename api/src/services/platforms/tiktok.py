@@ -83,6 +83,7 @@ class Adapter(PlatformAdapter):
 
     oauth_state_scope = "tiktok_oauth"
     connect_explicit_only = True
+    limits_active_posts = True
     stats_metrics = ("followers", "views", "likes", "comments", "shares")
     thumbnail_option = "cover_timestamp_ms"
     oauth_unavailable_message = "Le module TikTok n'est pas disponible pour le moment."

@@ -514,6 +514,22 @@ class MediaError(Exception):
         self.message = message
 
 
+async def media_refusal(db: AsyncSession, post: CmPost) -> Optional[MediaError]:
+    """Pourquoi la vidéo de la publication ne pourra pas être obtenue, sans la télécharger (None : sur le serveur,
+    ou téléchargeable par `ensure_media`)."""
+    if cm.has_file(post.media_path) or (not post.asset_id and (post.archive or {}).get("video_id")):
+        return None
+    if not post.asset_id:
+        return MediaError("media_missing", "La vidéo n'est plus disponible : recréez la publication.")
+    asset = await db.get(CmAsset, post.asset_id)
+    src = await db.get(CmSource, asset.source_id) if asset else None
+    if asset is None or src is None or src.revoked_at is not None:
+        return MediaError("source_removed", "Le dossier Drive de cette vidéo a été retiré de Chapote.")
+    if asset.removed_at is not None:
+        return MediaError("asset_removed", "La vidéo n'est plus dans le dossier Drive.")
+    return None
+
+
 async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
     """Télécharge la vidéo de la bibliothèque si la publication n'a pas encore son fichier.
     Verrou de ligne : une seule copie pour tous les comptes de la publication."""
@@ -527,17 +543,11 @@ async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
         _set_media(post, *await _download_video(db, archived, post.video_size or 0))
         await _commit_stored(db, post)
         return post
-    if not post.asset_id:
+    refused = await media_refusal(db, post)
+    if refused is not None:
         await db.commit()
-        raise MediaError("media_missing", "La vidéo n'est plus disponible : recréez la publication.")
+        raise refused
     asset = await db.get(CmAsset, post.asset_id)
-    src = await db.get(CmSource, asset.source_id) if asset else None
-    if asset is None or src is None or src.revoked_at is not None:
-        await db.commit()
-        raise MediaError("source_removed", "Le dossier Drive de cette vidéo a été retiré de Chapote.")
-    if asset.removed_at is not None:
-        await db.commit()
-        raise MediaError("asset_removed", "La vidéo n'est plus dans le dossier Drive.")
     path, got, video = await _download_video(db, asset.file_id, asset.size or 0)
     post.media_path = path
     # Couverture du dossier (image à côté de la vidéo), si la publication n'en a pas déjà une.

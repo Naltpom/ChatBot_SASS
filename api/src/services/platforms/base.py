@@ -218,6 +218,9 @@ class PlatformAdapter(ABC):
     # Chiffres, vidéos et commentaires d'un compte déconnecté effacés au ménage horaire (YouTube : 7 jours au plus
     # après la révocation, règles des API) ; sinon gardés jusqu'à « Supprimer les données ».
     purges_data_on_disconnect: ClassVar[bool] = False
+    # `dispatch` compte les publications en cours du tenant (cm_jobs.MAX_ACTIVE_POSTS) : ses envois d'un même
+    # tenant passent l'un après l'autre (cm_jobs.dispatch_due), sinon deux envois simultanés dépasseraient la limite.
+    limits_active_posts: ClassVar[bool] = False
     # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
     # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None
