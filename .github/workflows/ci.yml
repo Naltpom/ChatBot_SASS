@@ -228,7 +228,7 @@ jobs:
           SHARDS: 4
           SHARD: ${{ matrix.shard }}
         run: |
-          files=$(ls tests/test_*.py | sort | awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k')
+          files=$(find tests -name 'test_*.py' | sort | awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k')
           echo "$files" | wc -l
           python -m pytest -q $files
 

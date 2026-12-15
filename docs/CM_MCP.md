@@ -19,7 +19,7 @@
 | Widget : `setUserTokenProvider`, `setAliases`, 409 = nouvelle conversation | `widget/widget.js` |
 | cm : Réglages → IA & MCP → Chatbot, case à l'inscription, `/politique-ia`, composant | `cm/src/apps/espace/settings/AssistantSettings.tsx`, `apps/accueil/auth/Register.tsx`, `apps/accueil/legal/AiPolicy.tsx`, `shell/ChapoteAssistant.tsx` |
 | Conversations « mes données » : hors boîte de réception, statistiques et rapports ; purge à 30 jours ; effacées à la déconnexion d'un compte | `routers/inbox.py`, `services/stats_service.py`, `routers/bots.py`, `services/cm_jobs.py`, `routers/youtube.py`, `routers/tiktok.py`, `routers/cm.py` |
-| Tests (les 12 cas du §6) | `api/tests/test_cm_assistant.py` |
+| Tests (les 12 cas du §6) | `api/tests/cm/apps/espace/assistant/test_cm_assistant.py` |
 
 ### Mise en service (sur le serveur, quand vous le décidez)
 

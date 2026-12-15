@@ -26,7 +26,7 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 ```
 
 `b.condition(...)` et `b.action(...)` prennent les mêmes champs (`Brick`). Règles vérifiées par
-`cm_bricks_check.check(brick)` (une erreur par écart) et par `tests/test_cm_bricks.py` pour chaque brique découverte :
+`cm_bricks_check.check(brick)` (une erreur par écart) et par `tests/cm/apps/chain/test_cm_bricks.py` pour chaque brique découverte :
 
 | champ | règle |
 |---|---|

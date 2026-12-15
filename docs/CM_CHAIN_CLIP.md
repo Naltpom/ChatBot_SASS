@@ -152,9 +152,9 @@ toute façon accepté qu'en mode signé.
 
 ## 9. Tests
 
-`api/tests/test_cm_chain_clip.py` (projet lancé depuis un webhook, étape rejouée, attente, déclencheurs et
-anti-boucle, sans relecture) et `api/tests/test_cm_chain_clip_guards.py` (plafonds, liens refusés, projet bloqué,
-supprimé ou d'une autre personne, délai, mode jeton, accès, plafond mensuel du plan), `api/tests/test_cm_chain_clip_schedule.py` (de bout en
+`api/tests/cm/apps/chain/test_cm_chain_clip.py` (projet lancé depuis un webhook, étape rejouée, attente, déclencheurs et
+anti-boucle, sans relecture) et `api/tests/cm/apps/chain/test_cm_chain_clip_guards.py` (plafonds, liens refusés, projet bloqué,
+supprimé ou d'une autre personne, délai, mode jeton, accès, plafond mensuel du plan), `api/tests/cm/apps/chain/test_cm_chain_clip_schedule.py` (de bout en
 bout depuis le webhook signé avec le modèle, clip déjà programmé, refus du planning, clip ou compte hors de portée,
 essai, contrôles à l'enregistrement, modèle) : vraie base, catalogue réel, vraie vidéo (ffmpeg), processus de
 travail, DNS, Claude et notifications simulés.

@@ -19,8 +19,8 @@ from src.services import ig_live, platforms
 from src.services import instagram_service as ig
 from src.services.platforms import base
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 EXPECTED_TRIGGERS = {
     "instagram": ("comment", "dm"),

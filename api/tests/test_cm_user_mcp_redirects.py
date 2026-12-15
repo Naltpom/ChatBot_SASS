@@ -12,8 +12,8 @@ from src.core.config import Settings, settings
 from src.services import cm_ai_connections
 from src.services import emails_oauth as eo
 
-from test_cm_user_mcp_oauth import env  # noqa: F401  (fixture)
-from test_cm_user_mcp_oauth import (ALL_SCOPES, BASE, CLAUDE, P, _authorize, _back, _consent, _pkce, _register,
+from helpers.cm_user_mcp_oauth import env  # noqa: F401  (fixture)
+from helpers.cm_user_mcp_oauth import (ALL_SCOPES, BASE, CLAUDE, P, _authorize, _back, _consent, _pkce, _register,
                                     _user, as_, http)
 
 CURSOR_APP = "cursor://anysphere.cursor-mcp/oauth/callback"

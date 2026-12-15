@@ -6,8 +6,8 @@ import pytest
 
 from src.core.time import utcnow
 
-from test_cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
 
 @pytest.mark.real_db

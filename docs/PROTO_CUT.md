@@ -605,21 +605,21 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 
 ## Tests
 
-`api/tests/test_clip.py` (sans base ni réseau), `api/tests/test_clip_access.py` (accès par personne, projets
-séparés, limites, coûts par personne : vraie base, vraie session), `api/tests/test_clip_publications.py` (état de publication :
-règle sans base, routes sur une vraie base), `api/tests/test_clip_ai_settings.py` et `api/tests/test_clip_review.py`
-(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_clip_framing.py` (facecam sur un écran :
+`api/tests/cm/apps/clip/test_clip.py` (sans base ni réseau), `api/tests/cm/apps/clip/test_clip_access.py` (accès par personne, projets
+séparés, limites, coûts par personne : vraie base, vraie session), `api/tests/cm/apps/clip/test_clip_publications.py` (état de publication :
+règle sans base, routes sur une vraie base), `api/tests/cm/apps/clip/test_clip_ai_settings.py` et `api/tests/cm/apps/clip/test_clip_review.py`
+(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/cm/apps/clip/test_clip_framing.py` (facecam sur un écran :
 détection, garde-fou, cadrage sûr, correction de `topic_offscreen`, sans base ni réseau),
-`api/tests/test_clip_autoschedule.py` (programmation automatique : placement, contrôle de l'option, publications
+`api/tests/cm/apps/clip/test_clip_autoschedule.py` (programmation automatique : placement, contrôle de l'option, publications
 sur une vraie base, vraie vidéo, Claude simulé),
-`api/tests/test_clip_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
-`api/tests/test_clip_jobs.py` (démarrage d'un projet : options par défaut, bloc `chain`, projet retrouvé par la
+`api/tests/cm/apps/clip/test_clip_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
+`api/tests/cm/apps/clip/test_clip_jobs.py` (démarrage d'un projet : options par défaut, bloc `chain`, projet retrouvé par la
 référence de l'étape, empreinte, tiroir, élagage à part ; liste par `GET /jobs` sur une vraie base),
-`api/tests/test_clip_events.py` (événements des projets : une ligne par passage, tiroir, rien pour un projet
+`api/tests/cm/apps/clip/test_clip_events.py` (événements des projets : une ligne par passage, tiroir, rien pour un projet
 lancé, repris ou programmé, écrits même si la notification échoue ; vraie base),
-`api/tests/test_clip_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
-`api/tests/test_clip_render_plan.py` (plan de cadrage gardé sur le clip, ffmpeg simulé),
-`api/tests/test_clip_twitch.py` (Twitch : listes, projets, lien temporaire, copies, accès ; Twitch, yt-dlp et
+`api/tests/cm/apps/clip/test_clip_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
+`api/tests/cm/apps/clip/test_clip_render_plan.py` (plan de cadrage gardé sur le clip, ffmpeg simulé),
+`api/tests/cm/apps/clip/test_clip_twitch.py` (Twitch : listes, projets, lien temporaire, copies, accès ; Twitch, yt-dlp et
 ffmpeg simulés, une coupe par le vrai ffmpeg sautée sans lui) et `cm/src/clip/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)

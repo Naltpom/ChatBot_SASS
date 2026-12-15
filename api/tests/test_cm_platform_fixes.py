@@ -21,13 +21,13 @@ from src.services import (cm_account_data, cm_assistant_drafts, cm_discussion, f
                           threads_service)
 from src.services import instagram_service as ig
 
-from test_cm import IG_APP_ID, SERVICE, _ig_api, _ig_routine, cmenv, meta  # noqa: F401  (fixture)
-from test_cm import _signed as _ig_signed
-from test_cm_journey_discussion import disc  # noqa: F401  (fixture)
-from test_cm_journeys import _prov_user, _start, _video, parcours  # noqa: F401  (fixture)
-from test_cm_meta import PAGE_A, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user, mp4_bytes
-from test_tiktok import _account as _tt_account
+from helpers.cm import IG_APP_ID, SERVICE, _ig_api, _ig_routine, cmenv, meta  # noqa: F401  (fixture)
+from helpers.cm import _signed as _ig_signed
+from helpers.cm_journey_discussion import disc  # noqa: F401  (fixture)
+from helpers.cm_journeys import _prov_user, _start, _video, parcours  # noqa: F401  (fixture)
+from helpers.cm_meta import PAGE_A, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user, mp4_bytes
+from helpers.tiktok import _account as _tt_account
 
 KNOWN_METRICS = {"followers", "views", "likes", "comments", "shares", "saves"}
 

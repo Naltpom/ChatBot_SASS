@@ -8,7 +8,7 @@ from src.models.user import User
 from src.routers import auth as auth_router
 from src.services import account_deletion
 
-from test_auth_sessions import _browser
+from helpers.auth_sessions import _browser
 
 CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36"
 

@@ -183,6 +183,7 @@ api/src/
 api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> = jour de création, jamais
                                 dans le futur ni avant celle de la migration parente
 api/tests/
+  helpers/                      aides et fixtures partagées entre fichiers de test (importées, jamais un test_*.py)
   cm/conftest.py                fixtures communes (cmenv, service, client, user)
   cm/core/  cm/apps/<app>/<feature>/test_*.py
   test_architecture.py          règles d'import Python (ast) + architecture_baseline.json
@@ -330,9 +331,10 @@ vérifie que les id du registre Python sont ceux de `shared/cm-core/apps/*/app.t
 | shared | `*.test.ts` à côté du fichier, exécutés dans cm et mobile via la copie | `npm test` (cm, mobile) |
 | site | `*.test.ts` à côté du fichier | `cd cm && npm test` |
 | app | `*.test.ts` à côté du fichier | `cd mobile && npm test` |
-| API | cible (étape 11) : `api/tests/cm/apps/<app>/<feature>/test_*.py`, fixtures dans `api/tests/cm/conftest.py` ; aujourd'hui : `api/tests/test_*.py` à plat, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` | `cd api && python -m pytest -q` |
+| API | `api/tests/cm/apps/<app>/<feature>/test_*.py` ; socle et chapote.fr encore à plat dans `api/tests/test_*.py` ; fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`, aides partagées dans `api/tests/helpers/` | `cd api && python -m pytest -q` |
 
-Aucun import entre fichiers de test ; les fixtures communes sont dans `api/tests/cm/conftest.py` (étape 11). Toute
+Aucun import entre fichiers de test (`test_architecture.py` le vérifie) ; une aide ou une fixture partagée va dans
+`api/tests/helpers/`. Toute
 logique testable sort du composant dans un `*-logic.ts`.
 
 ## 6. Une PR = une feature
@@ -404,7 +406,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   retour de connexion vers le schéma de la build et préversion hors PostHog, d'après l'identifiant natif de la build :
   `mobile/src/lib/auth.ts`, `mobile/src/lib/session-logic.ts` (+ test), `mobile/src/lib/analytics.ts`,
   `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/cm/apps/espace/mobile/router.py`,
-  `api/tests/test_cm_mobile.py`.
+  `api/tests/cm/apps/espace/mobile/test_cm_mobile.py`.
 - `APP_VARIANT=preview` (`app.config.js`) : nom « Chapote CM Préversion », package Android et bundle iOS
   `fr.chapote.cm.preview`, schéma `chapotecmpreview`, icône adaptative distinguée par sa couleur de fond (fond uni
   `#5E4AE3` à la place de l'image), `google-services.json` propre (`GOOGLE_SERVICES_JSON_PREVIEW`, aucun sinon),
@@ -598,13 +600,13 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 11 — Fixtures de test API
 
-- Statut : à faire
-- Fichiers : `api/tests/cm/__init__.py`, `api/tests/cm/conftest.py`, `api/tests/test_cm.py`, `api/tests/test_tiktok.py`,
-  `api/tests/test_youtube.py`, `api/tests/test_twofa.py`, `api/tests/test_auth_sessions.py`, les `test_cm_*.py` importés
-  par d'autres tests (`team`, `library`, `archive`, `mobile`, `notifications`, `rights`, `admin`, `meta`, `journeys`,
-  `review`, `assistant`, `sharing`, `journey_discussion`), et les imports des 63 fichiers de test qui en importent un
-  autre (`grep -rlE "(from|import) (tests\.)?test_[a-z_]+" api/tests | wc -l`).
-- Fin : aucun import entre fichiers de test.
+- Statut : fait. Plus aucun import entre fichiers de test : les aides et fixtures que d'autres tests importaient sont
+  dans `api/tests/helpers/<module>.py`, les chemins du dépôt dans `api/tests/helpers/paths.py` (`TESTS_DIR`,
+  `API_DIR`, `ROOT`) ; `test_architecture.py` refuse tout nouvel import d'un `test_*.py`.
+- Les tests d'une feature déplacée à l'étape 13 ou 14 sont dans `api/tests/cm/apps/<app>/<feature>/` (Clip et Chain
+  Maker au niveau de l'app, `chain/hooks/` à part). Restent dans `api/tests/` les tests du socle (accès, médias,
+  plateformes, MCP, parcours…), rangés avec lui à l'étape 12, et ceux de chapote.fr.
+- La CI répartit `find tests -name 'test_*.py'` sur ses 4 morceaux.
 
 ### Étape 12 — Socle API
 

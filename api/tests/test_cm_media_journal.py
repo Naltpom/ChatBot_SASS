@@ -12,8 +12,8 @@ from src.models.cm_media import CmMediaDaily, CmMediaEvent, CmMediaSettings
 from src.services import cm_media_admin as adm
 from src.services import cm_media_quota as quota
 
-from test_cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
-from test_tiktok import _org
+from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
+from helpers.tiktok import _org
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

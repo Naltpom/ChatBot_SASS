@@ -23,7 +23,7 @@ from src.services import youtube_service as yt
 from src.services import youtube_sync
 from src.services.crypto import encrypt_secret
 from src.services.platforms import youtube as youtube_adapter
-from test_cm_youtube_guards import (  # noqa: F401 — fixtures cmyt et google
+from helpers.cm_youtube_guards import (  # noqa: F401 — fixtures cmyt et google
     _ahead,
     _client,
     _due_in,

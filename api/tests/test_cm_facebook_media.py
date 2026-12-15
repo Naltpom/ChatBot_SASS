@@ -22,10 +22,10 @@ from src.services import cm_jobs
 from src.services import meta_graph
 from sqlalchemy import select
 
-from test_cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
-from test_cm_instagram_media import JPEG, PNG, WEBP, _upload, _upload_items, igenv  # noqa: F401  (fixture)
-from test_cm_meta import PAGE_A, FakeMeta, _follow_until_done, _page
-from test_tiktok import Client, _user, mp4_bytes
+from helpers.cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
+from helpers.cm_instagram_media import JPEG, PNG, WEBP, _upload, _upload_items, igenv  # noqa: F401  (fixture)
+from helpers.cm_meta import PAGE_A, FakeMeta, _follow_until_done, _page
+from helpers.tiktok import Client, _user, mp4_bytes
 
 
 class FakeMetaStories(FakeMeta):
