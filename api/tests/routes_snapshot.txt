@@ -682,6 +682,9 @@ GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/notes
 POST /api/music/app/billing/google
 POST /api/music/app/billing/google/rtdn
+GET /api/music/beta
+POST /api/music/beta
+DELETE /api/music/beta
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
