@@ -1,7 +1,7 @@
 EN = {
     # Accès et routes
     "Émission introuvable": "Show not found",
-    # Notifications (services/cm_push.py)
+    # Notifications (cm/core/push.py)
     "Épisode publié": "Episode published",
     "dans le flux du podcast": "in the podcast feed",
     "Épisode introuvable": "Episode not found",

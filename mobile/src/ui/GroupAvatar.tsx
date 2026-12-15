@@ -5,8 +5,8 @@
 import { Image } from 'expo-image'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { groupInitials, groupPhotos, type AccountPhotoLike } from '../core/groups.ts'
-import type { GroupColor, Platform } from '../core/types.ts'
+import { groupInitials, groupPhotos, type AccountPhotoLike } from '../core/socle/groups.ts'
+import type { GroupColor, Platform } from '../core/socle/types.ts'
 import { groupHex, Txt } from './kit'
 
 /** Ce que la photo d'un groupe lit de la session : comptes et groupes visibles, adresse de l'API et en-têtes signés. */

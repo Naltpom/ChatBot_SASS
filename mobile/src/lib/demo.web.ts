@@ -61,7 +61,7 @@ const asset = (i: number) => ({ id: i, source_id: 1, source_name: 'Contes', grou
   folder: 'contes/KHM-0' + (20 + i), mime_type: 'video/mp4', size: 4.1e7, duration_sec: 74, width: 1080, height: 1920, drive_created_at: iso(now - i * D),
   thumbnail: null, drive_url: 'https://drive.google.com', removed: false, kind: i < 2 ? 'published' : i < 4 ? 'reserve' : null, moved_published: false, scheduled: 0, published: i < 2 ? 3 : 0, last_published_at: null })
 const assets = own.length ? [1, 2, 3, 4, 5, 6].map(asset) : []
-// Sous-dossiers directs de `path` et vidéos posées dedans, comptés comme api/src/routers/cm_library.py (source_folders).
+// Sous-dossiers directs de `path` et vidéos posées dedans, comptés comme api/src/cm/apps/content/library/router.py (source_folders).
 const folderView = (sourceId: number, path: string) => {
   const base = path.replaceAll(/^\/+|\/+$/g, '')
   const children = new Map<string, number>()
@@ -81,7 +81,7 @@ const identity = { done: state !== 'new', first_name: state === 'new' ? null : '
   terms_ok: state !== 'new', min_age: 15, blocked_until: state === 'young' ? day(now + 2 * 365 * D) : null,
   legal: { cgu: 'https://chapote.fr/legal/cgu', cgv: 'https://chapote.fr/legal/cgv', privacy: 'https://chapote.fr/legal/confidentialite' } }
 
-// Lancement (bêta privée, maintenance) : api/src/services/cm_launch.py.
+// Lancement (bêta privée, maintenance) : api/src/cm/core/launch.py.
 const launchStatus = { available: !state.startsWith('waitlist'), maintenance: state === 'maintenance', maintenance_end: state === 'maintenance' ? iso(now + 2 * H + 15 * 60_000) : null }
 const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', price: '10-20', instagram: 'contes.du.soir', tiktok: 'contesdusoir', youtube: '@contesdusoir', android: true,
   play_email: 'nathan.phone@gmail.com', notify: true, message: null, created_at: iso(now - 2 * D), invited_at: null, filled_at: iso(now - 2 * D) }
@@ -91,7 +91,7 @@ const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') 
   entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })
 
 
-// Administration (?demo=admin) : api/src/routers/cm_admin.py.
+// Administration (?demo=admin) : api/src/cm/apps/admin/admin/router.py.
 const actor = (label: string, kind: 'human' | 'service' = 'human') => ({ kind, client: kind === 'service' ? 'routine' : null, user_id: kind === 'human' ? 1 : null, name: label, label })
 const stories = [
   { id: 41, title: 'Administration dans l’app mobile', story: 'En tant qu’admin de CM, je veux gérer la plateforme depuis mon téléphone, afin de ne pas attendre d’être devant un ordinateur.', details: '- Tableau de bord\n- User stories, nouveautés, utilisateurs\n- Re-vérification par le second facteur', area: 'app', status: 'in_progress', priority: 'high' },
@@ -156,7 +156,7 @@ const legal = [
 ]
 const diffusion = [['tiktok', 'TikTok', true], ['youtube', 'YouTube', true], ['instagram', 'Instagram', false], ['facebook', 'Facebook', true]]
   .map(([platform, label, scheduled]) => ({ platform, label, scheduled, updated_at: scheduled ? null : iso(now - 2 * D) }))
-// Clip Maker (?demo=admin) : api/src/clip/router.py, un projet à valider avec un clip monté par calques.
+// Clip Maker (?demo=admin) : api/src/cm/apps/clip/router.py, un projet à valider avec un clip monté par calques.
 const clipJobId = '20261204-141530-a1b2c3'
 const clipSec = Math.floor((now - 2 * H) / 1000)
 const clipStep = (detail?: string) => ({ status: 'done', progress: 1, detail, started_at: clipSec, ended_at: clipSec + 60 })
@@ -279,7 +279,7 @@ const routes: Route[] = [
   [/\/api\/cm\/sources/, () => own.length ? [{ id: 1, provider: 'gdrive', folder_id: 'f', name: 'Contes', url: 'https://drive.google.com', role: 'writer', can_organize: true, shared_by: 'nathan@gmail.com', verified: true, group_id: 1, move_published: true, last_scan_at: iso(now - H), last_error: null, videos: 64, new: 3, created_at: iso(now - 30 * D), auto_drafts: true, recipe: null }] : []],
   [/\/api\/cm\/assets\/(\d+)/, m => asset(Number(m[1]))],
   [/\/api\/cm\/assets/, (_m, _method, query) => {
-    // Dossier exact, sans les sous-dossiers, comme api/src/routers/cm_library.py (list_assets) ; « / » = racine du dossier relié.
+    // Dossier exact, sans les sous-dossiers, comme api/src/cm/apps/content/library/router.py (list_assets) ; « / » = racine du dossier relié.
     const folder = query.get('folder')
     if (folder === null) return assets
     const f = folder.replaceAll(/^\/+|\/+$/g, '')

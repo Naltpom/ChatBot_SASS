@@ -4,8 +4,8 @@ import pytest
 
 from src.services import music_compositions as mc
 
-from test_music import Client, _user, music  # noqa: F401  (fixture)
-from test_music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
+from helpers.music import Client, _user, music  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
 BASE = "/api/music/app/compositions"
 SONG = {"title": "  First   groove ", "bpm": 96, "beats_per_bar": 4, "steps_per_beat": 4, "bars": 2,

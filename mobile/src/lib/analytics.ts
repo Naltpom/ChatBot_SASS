@@ -1,4 +1,4 @@
-// Mesure d'audience de l'app (PostHog, serveur UE), comme le site (cm/src/analytics.ts) : mêmes noms d'événements,
+// Mesure d'audience de l'app (PostHog, serveur UE), comme le site (cm/src/lib/analytics.ts) : mêmes noms d'événements,
 // pour le bilan quotidien de la routine. Anonyme et sans rien écrire sur l'appareil, donc sans consentement à demander :
 // - persistance en mémoire (un nouvel anonyme à chaque ouverture de l'app), pas d'identify, pas de profil de personne ;
 // - pas de capture automatique des touches, pas de film des sessions, pas de suivi des erreurs ni des notifications

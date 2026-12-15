@@ -2,7 +2,7 @@
 
 Absentes ou invalides -> valeur historique : les widgets existants ne changent pas.
 """
-from src.routers.widget_helpers import sanitize_design
+from src.services.widget_helpers import sanitize_design
 
 
 def test_launcher_badge():

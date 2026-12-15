@@ -1,14 +1,14 @@
-// Appels de l'écran Partage (mêmes routes que le site, cm/src/api/sharing.ts) : personnes qui ont accès à ce que je
+// Appels de l'écran Partage (mêmes routes que le site, cm/src/apps/espace/sharing/api.ts) : personnes qui ont accès à ce que je
 // gère, ce qu'on partage avec moi, « Donner accès », partages d'un groupe, liens d'invitation, nom affiché.
 // L'app n'appelle plus PATCH /people ni /people/remove (anciennes versions seulement).
-// Depuis la fusion du 01/12/2026, partager = ajouter quelqu'un à un groupe : plus d'accès à « tous les comptes » ni
+// Partager = ajouter quelqu'un à un groupe : plus d'accès à « tous les comptes » ni
 // de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la personne N).
 import { call } from './http'
 import { connexionDebut, connexionEchec } from './analytics'
 import type { CmRole, Platform } from './api'
-import { oauthPath, platformDef } from '../core/platforms.ts'
-import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/types-sharing.ts'
-import type { GiveResult, LinkPreview, ManagedGroup } from '../core/types-sharing.ts'
+import { oauthPath, platformDef } from '../core/socle/platforms.ts'
+import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/socle/types-sharing.ts'
+import type { GiveResult, LinkPreview, ManagedGroup } from '../core/socle/types-sharing.ts'
 export type { GiveResult, LinkPreview, ManagedGroup }
 export type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe }
 

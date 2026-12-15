@@ -13,7 +13,7 @@ class CmMobileDevice(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = Column(String(64), nullable=False)
-    name = Column(String(120), nullable=True)            # « iPhone de Nathan » (donné par l'app)
+    name = Column(String(120), nullable=True)            # « iPhone de Camille » (donné par l'app)
     platform = Column(String(20), nullable=True)         # ios | android
     push_token = Column(String(255), nullable=True, index=True)  # ExponentPushToken[…]
     # Ancien réglage par appareil : migré vers les réglages de la personne (cm_profiles.notif_prefs), plus lu ;
@@ -135,7 +135,7 @@ class CmBiometricKey(Base):
 
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    name = Column(String(80), nullable=True)                 # « Galaxy S24 de Nathan » (donné par l'app)
+    name = Column(String(80), nullable=True)                 # « Galaxy S24 de Camille » (donné par l'app)
     secret_hash = Column(String(64), nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     last_used_at = Column(DateTime, nullable=True)

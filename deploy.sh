@@ -2,8 +2,8 @@
 # Déploiement / mise à jour de ChatBot SaaS (chapote.fr).
 # Récupère le dernier code, rebuild les images et redémarre la stack prod.
 #
-# ORDRE DE DÉPLOIEMENT (important) : l'app ne migre PLUS au démarrage (sinon, en
-# multi-worker, la migration bloque le boot de TOUS les réplicas). Les migrations
+# ORDRE DE DÉPLOIEMENT (important) : l'app ne migre pas au démarrage (en
+# multi-worker, la migration bloquerait le boot de TOUS les réplicas). Les migrations
 # Alembic sont une étape DÉDIÉE, jouée UNE seule fois, AVANT de (re)démarrer l'app :
 #   1) build des images   2) `alembic upgrade head` (un seul process)   3) up -d.
 # L'app suppose donc une base déjà migrée. Voir docs/CI.md + README.
@@ -13,10 +13,9 @@ cd "$(dirname "$0")"
 
 # Branche à déployer : 1er argument (passé par le workflow Deploy), `master` par
 # défaut. On checkout PUIS reset --hard sur origin/<branche> pour que le serveur
-# reflète EXACTEMENT la branche choisie. Indispensable : un simple `git pull`
-# pullait l'upstream de la branche COURANTE — si le serveur restait parké sur une
-# vieille branche (ex. un hotfix), tous les déploiements re-livraient ce vieux
-# code en silence (le workflow affichait quand même « success »). Les fichiers
+# reflète EXACTEMENT la branche choisie : un simple `git pull` suivrait l'upstream
+# de la branche COURANTE, et un serveur resté sur une autre branche re-livrerait
+# ce code en silence. Les fichiers
 # non suivis (sauvegardes .env.bak, etc.) sont préservés par reset --hard.
 DEPLOY_BRANCH="${1:-master}"
 echo "==> checkout + sync sur la branche : ${DEPLOY_BRANCH}"

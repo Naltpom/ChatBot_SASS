@@ -18,7 +18,7 @@ from src.models.conversation import (
 )
 from src.models.user import User
 from src.routers.bots_helpers import _check_bot_perm, _get_accessible_bot
-from src.routers.widget import HANDOFF_CLOSED_MESSAGE
+from src.services.handoff import HANDOFF_CLOSED_MESSAGE
 from src.core.constants import MODULE_INBOX
 from src.services.entitlement_service import gate, resolve
 

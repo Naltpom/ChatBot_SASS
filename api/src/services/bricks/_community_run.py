@@ -9,9 +9,9 @@ from src.core.time import utcnow
 from src.models.cm import CmComment
 from src.models.cm_chain import CmChainRun, CmChainStep
 from src.services import cm_bricks as b
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import platforms
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm import platforms
 from src.services.bricks._community_common import Run, can_edit, trigger_comment
 from src.services.bricks._community_write import DONE, FLAG_LOCKED, OTHER_ACCOUNTS, REMOVED_BY_PERSON, WRITES
 

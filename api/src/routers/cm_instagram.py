@@ -24,21 +24,16 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.models.user import User
-from src.services import (
-    cm_access,
-    cm_account_data,
-    cm_debug,
-    cm_journeys,
-    cm_meta_testers,
-    cm_oauth,
-    cm_push,
-    ig_live,
-    platforms,
-)
+from src.services import cm_debug, cm_journeys, cm_meta_testers, ig_live
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import account_data as cm_account_data
+from src.cm.core import oauth as cm_oauth
+from src.cm.core import push as cm_push
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
-from src.services.cm_deps import cm_router, get_cm_user
-from src.services.cm_tenant import tenant as _tenant
+from src.cm.core.deps import cm_router, get_cm_user
+from src.cm.core.tenant import tenant as _tenant
 from src.services.instagram_service import _clean_username
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 

@@ -7,8 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.models.user import User
-from src.services import cm_user_stories, memberships
-from src.services.cm_deps import cm_router, get_routine_user
+from src.services import memberships
+from src.cm.apps.admin.user_stories import service as cm_user_stories
+from src.cm.core.deps import cm_router, get_routine_user
 
 router = cm_router()
 
@@ -23,7 +24,7 @@ async def routine_user_stories(q: Optional[str] = None, db: AsyncSession = Depen
 
 
 # Tickets des user stories pour la routine Claude (docs/CM_ROUTINES.md « User stories (routine) ») : mêmes
-# règles que l'administration (services/cm_user_stories.py), auteur « service » dans l'historique. Le compte du
+# règles que l'administration (cm/apps/admin/user_stories/service.py), auteur « service » dans l'historique. Le compte du
 # jeton doit être superadmin (sinon 403), comme une session de l'administration.
 ROUTINE_STORIES_BASE = "/api/cm/routine/user-stories"
 

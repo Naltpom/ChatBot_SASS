@@ -1,1 +1,1 @@
-export { default } from '../features/people/PeopleScreen'
+export { default } from '../apps/espace/sharing/PeopleScreen'

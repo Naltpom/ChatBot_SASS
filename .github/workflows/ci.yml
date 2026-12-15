@@ -1,24 +1,6 @@
-# Intégration continue — supprime le « faux-vert » (PR-15).
-#
-# Avant cette CI, .github/workflows/ ne contenait que deploy.yml : AUCUN job ne
-# lançait pytest ni les e2e. Les ~320 tests pytest (dont les 161 real_db du
-# harness PR-10) et les e2e billing « protégeaient » donc le code sans jamais
-# tourner automatiquement — un faux-vert intégral. Ce workflow câble une vraie
-# CI, sur push et PR vers master.
-#
-# Deux jobs :
-#   - pytest       : suite backend sur une VRAIE base Postgres (image pgvector,
-#                    pour l'extension `vector`), REQUIRE_REAL_DB=1 (les tests
-#                    real_db S'EXÉCUTENT, échec dur si la DB manque — pas de skip).
-#   - e2e-billing  : stack docker compose complète avec le billing ARMÉ
-#                    (fausses clés Stripe + MOCK_BILLING + BILLING_ENFORCE), puis
-#                    les specs billing-*.spec.ts qui DOIVENT s'exécuter (un garde
-#                    échoue si elles skippent — c'est le faux-vert qu'on retire).
-#
-# Seuls les jobs des parties touchées tournent (job `changes`, voir docs/CI.md
-# « Jobs selon les fichiers modifiés ») ; `ci-ok` résume le tout.
-#
-# Voir docs/CI.md pour la matrice complète (jobs / env / décisions).
+# Intégration continue : seuls les jobs des parties touchées tournent (job `changes`), `ci-ok` résume le tout.
+# Jobs, variables et raisons : docs/CI.md.
+
 name: CI
 
 on:
@@ -44,8 +26,8 @@ jobs:
   # master). Lancement à la main, hebdomadaire, base inconnue (1er push, historique
   # réécrit) ou modification de ce fichier : tout tourne.
   #
-  #   api      api/**, shared/cm-core/mcp-tools.ts,
-  #            shared/cm-core/post-kinds.ts             → pytest + e2e (l'API sert chapote.fr ; l'instantané des
+  #   api      api/**, shared/cm-core/apps/accueil/landing/mcp-tools.ts,
+  #            shared/cm-core/apps/content/composer/post-kinds.ts → pytest + e2e (l'API sert chapote.fr ; l'instantané des
   #                                                       outils MCP et le référentiel des types de publication
   #                                                       sont comparés à l'API par pytest)
   #   chapote  app/**, widget/**, demo/**, e2e/**,
@@ -104,7 +86,7 @@ jobs:
             echo "$1=$v" >> "$GITHUB_OUTPUT"
             echo "- $1 : $v" >> "$GITHUB_STEP_SUMMARY"
           }
-          part api     '^api/|^shared/cm-core/mcp-tools\.ts$|^shared/cm-core/post-kinds\.ts$'
+          part api     '^api/|^shared/cm-core/apps/accueil/landing/mcp-tools\.ts$|^shared/cm-core/apps/content/composer/post-kinds\.ts$'
           part chapote '^(app|widget|demo|e2e)/|^docker-compose\.yml$'
           part cm      '^(cm|shared)/|^docs/BONNES-PRATIQUES\.md$'
           part mobile  '^(mobile|shared)/'
@@ -113,7 +95,7 @@ jobs:
           part wp      '^integrations/wordpress/'
 
   # ---------------------------------------------------------------------------
-  # JOB 1 — pytest backend sur vraie base Postgres (harness real_db PR-10).
+  # JOB — pytest backend sur vraie base Postgres (tests real_db forcés).
   # ---------------------------------------------------------------------------
   pytest:
     needs: changes
@@ -162,16 +144,8 @@ jobs:
       ENV: dev
       JWT_SECRET_KEY: ci-test-secret-key-minimum-32-caracteres-ok
       ENCRYPTION_KEY: b3xn1mFk-ECyWePnnRULioHFgFBQkDNwhSN_-K-IIds=
-      # CRITIQUE (correctif du PermissionError /app). La suite est conçue pour
-      # tourner DANS l'image API (WORKDIR /app) ; ici elle tourne sur le runner NU.
-      # Au chargement du conftest, `import src.main` exécute (au niveau module)
-      # `Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)` avec le
-      # défaut `/app/uploads` => `/app` inexistant/non inscriptible => PermissionError
-      # [Errno 13] (cause exacte de l'exit 4). On redirige UPLOAD_DIR vers un
-      # dossier INSCRIPTIBLE (l'app le crée elle-même). C'est le SEUL chemin /app
-      # écrit à l'import (fastembed est paresseux : `_model=None`, jamais chargé
-      # au startup ni par aucun test). FASTEMBED_CACHE_PATH est redirigé par
-      # prudence (défaut /var/cache/fastembed, non inscriptible sur le runner).
+      # `import src.main` crée UPLOAD_DIR (défaut /app/uploads, absent du runner) ; le cache fastembed par défaut
+      # n'y est pas inscriptible non plus.
       UPLOAD_DIR: /tmp/ci-uploads
       FASTEMBED_CACHE_PATH: /tmp/ci-fastembed
       # Binaires Postgres de la version du service : copie et restauration réelles, et Postgres temporaire du
@@ -217,18 +191,18 @@ jobs:
         working-directory: api
         run: pipx run ruff==0.16.9 check src tests
 
+      - name: Commentaires et sens des imports (shared/tools/check-arch.mjs)
+        if: matrix.shard == 0
+        run: node shared/tools/check-arch.mjs --base HEAD
+
       - name: pytest (vraie base Postgres, real_db forcé)
         working-directory: api
-        # `python -m pytest` (et non `pytest`) : ajoute api/ à sys.path
-        # (import src.main). Les deux ex-« rouges billing » (prorata / downgrade)
-        # sont désormais corrigés (assertion always_invoice + mock de
-        # schedule_subscription_downgrade, plus d'appel Stripe réel) : ils tournent
-        # dans la suite. Tout échec casse le build.
+        # `python -m pytest` (et non `pytest`) : ajoute api/ à sys.path (import src.main).
         env:
           SHARDS: 4
           SHARD: ${{ matrix.shard }}
         run: |
-          files=$(ls tests/test_*.py | sort | awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k')
+          files=$(find tests -name 'test_*.py' | sort | awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k')
           echo "$files" | wc -l
           python -m pytest -q $files
 
@@ -273,9 +247,7 @@ jobs:
     runs-on: ubuntu-24.04  # Playwright ne supporte pas encore ubuntu 26.04 (ubuntu-latest)
     # Job BLOQUANT : la stack est armée (billing_enabled via clés Stripe factices,
     # MOCK_BILLING=true => zéro appel sortant, BILLING_ENFORCE=True, admin dev seedé
-    # pour dev-login). Vert observé sur le run de PR-25 (les specs d'enforcement
-    # s'exécutent et passent ; cf. garde ci-dessous). Le job `pytest` reste le
-    # second gate (320 tests dont 161 real_db).
+    # pour dev-login). Les specs d'enforcement s'exécutent (garde ci-dessous).
 
     steps:
       - name: Checkout
@@ -348,11 +320,8 @@ jobs:
 
       - name: Garde anti-faux-vert (échec si AUCUN test billing n'a tourné)
         working-directory: e2e
-        # Cœur de PR-15 : avant, TOUTES les specs billing skippaient silencieusement
-        # quand billing OFF et la CI restait verte sans rien prouver. Ici billing est
-        # ARMÉ : les specs d'enforcement/gating S'EXÉCUTENT (et passent). On CASSE le
-        # build si AUCUNE spec billing n'a tourné (= armement raté => faux-vert) ou
-        # si un test a échoué. Les specs qui exigent un VRAI Stripe (checkout réel,
+        # Billing armé : les specs d'enforcement doivent tourner. Échec si aucune spec
+        # billing n'a tourné (armement raté) ou si un test a échoué. Les specs qui exigent un VRAI Stripe (checkout réel,
         # webhooks signés, subscription_schedules) skippent légitimement en CI
         # hermétique => warning, pas échec.
         run: |
@@ -383,13 +352,10 @@ jobs:
         run: docker compose down -v
 
   # ---------------------------------------------------------------------------
-  # JOB — PHPUnit du plugin WordPress (finding WP-01, Élevé). Avant, AUCUN job ne
-  # touchait le PHP : toute la frontière de sécurité du plugin (crypto
+  # JOB — PHPUnit du plugin WordPress : frontière de sécurité du plugin (crypto
   # AES-256-GCM des tokens OAuth, garde permission+nonce du proxy REST, anti-CSRF
-  # state + S256 du flux PKCE) était livrée sans un seul test automatisé. Ce job
-  # installe PHP + Composer et exécute le harness `integrations/wordpress/` (stubs
-  # WP maison, openssl natif pour la crypto) en gate. Couverture MINIMALE mais
-  # significative ; l'extension de couverture du plugin = PR-16/PR-17.
+  # state + S256 du flux PKCE), harness `integrations/wordpress/` (stubs WP maison,
+  # openssl natif pour la crypto).
   # ---------------------------------------------------------------------------
   wp-plugin:
     needs: changes
@@ -418,14 +384,11 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # JOB 3 — e2e COMPLÈTE (billing OFF) : exécute TOUTE la suite Playwright, pas
-  # seulement les billing-* (findings APP-01/APP-02). Avant, le seul job e2e
-  # filtrait `billing-` => 22 des 28 specs (widget, actions, kb, triggers,
-  # profil, permissions, wizard, savebar…) ne tournaient JAMAIS en CI.
+  # seulement les billing-*.
   #
   # POURQUOI billing OFF (et NON le job armé) : sans clés Stripe,
   # billing_enabled()==False => resolver ALL_UNLOCKED (invariant D0, « tout
-  # gratuit »). C'est la condition sous laquelle ces 22 specs ont été écrites et
-  # restent VERTES (« 32 e2e historiques verts »). Lancées dans le job ARMÉ
+  # gratuit »). C'est la condition sous laquelle ces specs sont écrites. Lancées dans le job ARMÉ
   # (BILLING_ENFORCE), les specs qui touchent un module payant échoueraient pour
   # une raison d'ENV, PAS un bug :
   #   - actions / kb => 402 module_required (Actions / RAG) au save ;
@@ -494,8 +457,7 @@ jobs:
         working-directory: e2e
         env:
           E2E_API_URL: http://localhost:8001
-        # Cœur de PR-04 : `npx playwright test` SANS argument positionnel => les
-        # 28 specs tournent (vs `billing-` qui n'en lançait que 7). Reporter list
+        # Sans argument positionnel : toutes les specs tournent. Reporter list
         # (logs lisibles) + json (rapport pour le garde de l'étape suivante).
         run: |
           PLAYWRIGHT_JSON_OUTPUT_NAME=full-report.json \

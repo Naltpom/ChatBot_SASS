@@ -50,7 +50,7 @@ Ce que le script règle :
 
 | Fichier | Source dans le dépôt |
 |---|---|
-| `01_accueil_et_faq.md` | page d'accueil « / » (`cm/src/pages/Home.tsx`, `cm/src/landing/accueil/`) : textes repris mot pour mot, au tutoiement, FAQ affichée comprise |
+| `01_accueil_et_faq.md` | page d'accueil « / » (`cm/src/apps/accueil/landing/Home.tsx`, `cm/src/landing/accueil/`) : textes repris mot pour mot, au tutoiement, FAQ affichée comprise |
 | `02_utiliser_chapote_cm.md` | `docs/CM.md`, réécrit en mots simples, fonctions proposées aux utilisateurs seulement |
 | `03_confidentialite.md` | `cm/src/legal/privacy.md` |
 | `04_conditions.md` | `cm/src/legal/terms.md` |
@@ -58,7 +58,7 @@ Ce que le script règle :
 Retirés exprès : les adresses e-mail (remplacées par un renvoi vers la page en ligne), les détails
 techniques (variables, routine, noms de services internes). Les commentaires sont décrits comme sur la
 page d'accueil, qui fait foi.
-Le test `api/tests/test_cm_assistant_kb.py` vérifie que chaque question et chaque réponse de la FAQ
+Le test `api/tests/cm/apps/espace/assistant/test_cm_assistant_kb.py` vérifie que chaque question et chaque réponse de la FAQ
 affichée à « / » figure mot pour mot dans la base, qu'aucune adresse e-mail n'y figure, et que les
 faits clés de la page sont présents. **Si la page d'accueil ou les pages légales
 changent, mettre à jour ces fichiers puis relancer le script.**
@@ -67,7 +67,7 @@ changent, mettre à jour ces fichiers puis relancer le script.**
 
 ### Toutes les pages de cm (React)
 
-Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell.tsx`
+Composant : `cm/src/shell/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell/Shell.tsx`
 (`Shell`), à côté des routes :
 
 ```tsx
@@ -77,7 +77,7 @@ Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans
 `signedIn` donne l'audience du widget : `data-audience="member"` si vrai, `guest` sinon (une personne en
 liste d'attente a donc le menu visiteur). Elle est posée sur le `<script>` au chargement, puis transmise par
 `setAudience` à chaque connexion ou déconnexion sans rechargement (§4). Attributs posés et audience :
-`cm/src/components/assistant-logic.ts`.
+`cm/src/shell/assistant-logic.ts`.
 
 Règles d'affichage (`cm/src/styles.css`) :
 - mobile, app connectée : la bulle et le panneau montent au-dessus de la barre d'onglets

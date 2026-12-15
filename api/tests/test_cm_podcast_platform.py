@@ -21,10 +21,11 @@ from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, InstagramAcc
 from src.models.cm_admin import CmPlatformSetting
 from src.models.cm_podcast import CmPodcastDownload, CmPodcastEpisode
 from src.models.user import User, UserApp
-from src.services import cm_diffusion, cm_jobs
+from src.services import cm_jobs
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
-from src.services import platforms
+from src.cm import platforms
 
 SERVICE = "svc-podcast-platform-token"
 APPLE_UA = "AppleCoreMedia/1.0.0.21E236 (iPhone; U; CPU OS 17_4 like Mac OS X; fr_fr)"
@@ -482,6 +483,6 @@ async def test_unpublished_episode_keeps_its_row_out_of_the_total(env, tmp_path)
 
 
 async def test_drive_archive_extension_follows_the_media_type():
-    from src.services import cm_archive
+    from src.cm.apps.content.archive import service as cm_archive
     assert [cm_archive.media_ext(m) for m in ("audio/mpeg", "audio/x-m4a", "video/quicktime", "video/mp4", None)] == [
         "mp3", "m4a", "mov", "mp4", "mp4"]

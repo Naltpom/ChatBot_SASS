@@ -17,7 +17,9 @@ from src.models.billing import BillingSubscription
 from src.models.cm_mobile import CmMobileDevice
 from src.models.music import MusicSubscription
 from src.models.user import Membership, Organization, User
-from src.services import apple_oauth, auth_sessions, cm_account_data, memberships, platforms
+from src.services import apple_oauth, auth_sessions, memberships
+from src.cm import platforms
+from src.cm.core import account_data as cm_account_data
 from src.services.crypto import decrypt_secret
 
 logger = logging.getLogger(__name__)

@@ -8,13 +8,13 @@ Google Search Console. Pas de Semrush (payant).
 
 | Où | Outil | Sans accord cookies | Avec accord |
 |---|---|---|---|
-| Site cm.chapote.fr (`cm/src/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
+| Site cm.chapote.fr (`cm/src/lib/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
 | Site | Clarity | rien | chargé (cartes de clics, visites filmées) |
 | App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de fenêtre d'accord dans l'app) |
-| Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
+| Serveur (`api/src/cm/apps/admin/analytics/service.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
 
 Le staff (superadmin) n'est pas compté (site et app) ; `localStorage cm.analytics.staff = 1` pour essayer sur le site.
-Fenêtre d'accord (`cm/src/components/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou
+Fenêtre d'accord (`cm/src/ui/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou
 `VITE_CLARITY_ID` est posée) : feuille modale gardée (`Sheet` verrouillé, `closedby="none"`), ouverte dès l'arrivée tant
 qu'aucun choix n'est enregistré (`localStorage cm.consent.mesure` = `oui` ou `non`). Ni croix, ni Échap, ni clic sur le
 fond : seuls Refuser et Accepter la ferment, deux boutons de même classe et de même taille, Refuser d'abord, focus
@@ -25,7 +25,7 @@ Partout (connexion, inscription, liste d'attente et parcours compris), sauf sur 
 autre page sans choisir rouvre la fenêtre. Une autre fenêtre modale déjà ouverte passe d'abord ; la bulle de
 l'assistant est masquée pendant la fenêtre. Absente du HTML pré-rendu. Choix modifiable sur `/privacy#cookies` ; un
 retrait d'accord efface les cookies et recharge la page. Ancre `cookies` : le titre `## <n>. Cookies` du texte publié
-s'il en a un, suivi du réglage « Cookies de mesure » (`cm/src/pages/Legal.tsx`, `splitAfterSection`) ; sinon le
+s'il en a un, suivi du réglage « Cookies de mesure » (`cm/src/apps/accueil/legal/Legal.tsx`, `splitAfterSection`) ; sinon le
 réglage seul, en bas de la page.
 
 ### Événements (mêmes noms sur le site et dans l'app ; jamais de texte saisi, d'e-mail, de pseudo ni de nom)
@@ -74,7 +74,7 @@ Réglages PostHog conseillés : projet hébergé dans l'UE ; Project settings �
 
 ## Vie privée
 
-- Zones sensibles masquées : un élément qui porte `SENSITIVE_ATTRS` (`cm/src/analytics.ts` : classe `ph-no-capture`,
+- Zones sensibles masquées : un élément qui porte `SENSITIVE_ATTRS` (`cm/src/lib/analytics.ts` : classe `ph-no-capture`,
   `data-ph-mask`, `data-clarity-mask="True"`) n'envoie à PostHog ni clic ni texte (lui et ses enfants), il est remplacé
   par un bloc vide dans le film, et Clarity le masque ; posé sur le bloc du jeton et du secret d'un webhook montrés une
   fois et sur le champ de valeur d'un secret de Chain Maker.

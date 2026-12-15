@@ -3,17 +3,17 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import { SessionProvider } from './session'
+import { SessionProvider } from './lib/session'
 import './styles.css'
-import { applyAppearance, getAppearance } from './palette'
-import { followPath, getLang, loadEn, pinBuildSettings } from './i18n'
+import { applyAppearance, getAppearance } from './lib/palette'
+import { followPath, getLang, loadEn, pinBuildSettings } from './lib/i18n'
 import { queryLang } from './public-pages'
-import { isGuidePath } from './guides/guides'
-import { initAnalytics } from './analytics'
-import { captureConfirmToken } from './pages/auth/confirm-email-logic'
-import { APP_BASE, openAddress } from './app-base'
+import { isGuidePath } from './apps/accueil/guides/guides'
+import { initAnalytics } from './lib/analytics'
+import { captureConfirmToken } from './apps/accueil/auth/confirm-email-logic'
+import { APP_BASE, openAddress } from './lib/app-base'
 import { canHydrate, legalFileAt, startHydration } from './hydration'
-import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell'
+import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell/Shell'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
@@ -47,7 +47,7 @@ const app = (
 
 /** Texte chargé à la demande que la page affiche dès son premier rendu (guide, texte légal). */
 async function loadShownText(pathname: string) {
-  if (isGuidePath(pathname)) return (await import('./guides/guide-texts')).loadTextAt(pathname)
+  if (isGuidePath(pathname)) return (await import('./apps/accueil/guides/guide-texts')).loadTextAt(pathname)
   const file = legalFileAt(pathname, getLang())
   if (file) await (await import('./legal/texts')).loadLegalText(file)
 }

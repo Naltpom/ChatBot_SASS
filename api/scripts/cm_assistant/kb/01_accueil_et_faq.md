@@ -1,6 +1,6 @@
 # Chapote CM : page d'accueil et questions fréquentes
 
-Source : page d'accueil de cm.chapote.fr (cm/src/pages/Home.tsx et cm/src/landing/accueil/). Textes repris tels quels, au tutoiement comme sur la page.
+Source : page d'accueil de cm.chapote.fr (cm/src/apps/accueil/landing/Home.tsx et cm/src/landing/accueil/). Textes repris tels quels, au tutoiement comme sur la page.
 
 ## Tu postes encore ton contenu à la main sur chaque réseau ?
 

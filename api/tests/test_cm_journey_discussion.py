@@ -13,22 +13,15 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmPost, CmTarget, CmVideo
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.routers import cm_journeys_discussion as discussion_router
-from src.services import cm_discussion, cm_jobs, cm_provisional, cm_temp_storage
+from src.services import cm_discussion, cm_jobs, cm_provisional
+from src.cm.core import temp_storage as cm_temp_storage
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
-from test_cm import IG_ID, _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
-from test_cm_journeys import _iso, _prov_user, _start, _steps, _video, parcours  # noqa: F401  (fixture)
-from test_tiktok import Client, mp4_bytes, tiktok  # noqa: F401  (fixture)
-
-
-@pytest.fixture
-def disc(monkeypatch, parcours):
-    tag = uuid.uuid4().hex[:8]
-    monkeypatch.setattr(discussion_router, "caption_limiter", RateLimiter(f"rl:t{tag}c:", 12, 3600))
-    monkeypatch.setattr(discussion_router, "comments_limiter", RateLimiter(f"rl:t{tag}d:", 40, 900))
-    monkeypatch.setattr(ig, "is_enabled", lambda: True)          # comptes Instagram par l'API (faux jetons)
-    return parcours
+from helpers.cm import IG_ID, _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
+from helpers.cm_journeys import _iso, _prov_user, _start, _steps, _video, parcours  # noqa: F401  (fixture)
+from helpers.tiktok import Client, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm_journey_discussion import disc  # noqa: F401  (fixture)
 
 
 async def _ready(c, db, account="routine"):
@@ -341,7 +334,7 @@ async def test_comment_demo_unsupported_platform_is_skipped(pg_session, disc):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_discussion_funnel_order(pg_session, disc):
-    from test_tiktok import _user
+    from helpers.tiktok import _user
     admin = await _user(pg_session, "root@t.dev", is_superadmin=True)
     await pg_session.commit()
     async with Client(pg_session) as c:
@@ -390,7 +383,7 @@ async def test_expired_discussion_is_closed_and_its_test_post_refused(pg_session
 async def test_refused_format_leaves_the_test_to_do(pg_session, disc, monkeypatch):
     from fastapi import HTTPException
 
-    from src.routers import cm_posts as cm_posts_router
+    from src.cm.apps.content.posts import router as cm_posts_router
 
     async def refuse(post_id, db, user):
         raise HTTPException(400, "Instagram : un Reel dure de 3 s à 15 min.")

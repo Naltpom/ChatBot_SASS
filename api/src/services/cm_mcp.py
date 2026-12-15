@@ -11,7 +11,7 @@ from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from src.services import cm_assistant
+from src.cm.apps.espace.assistant import service as cm_assistant
 
 INSTRUCTIONS = (
     "Données Chapote CM de l'utilisateur connecté. Les comptes et groupes sont désignés par des alias "

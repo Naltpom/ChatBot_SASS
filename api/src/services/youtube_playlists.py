@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.models import youtube as yt_models
 from src.models.cm import T_DISPATCHING, T_PUBLISHED, T_PUBLISHING, T_SCHEDULED, CmTarget
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import youtube_service as yt
 from src.services import youtube_target
 

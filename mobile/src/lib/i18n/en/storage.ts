@@ -1,0 +1,30 @@
+// Traductions anglaises (clé = texte français exact passé à t()).
+// Stockage Drive.
+const EN: Record<string, string> = {
+  "Rien à valider": "Nothing to review",
+  "Tout garder": "Keep everything",
+  "Supprimer après publication": "Delete after posting",
+  "Supprimer après N jours": "Delete after N days",
+  "Si cm.chapote.fr vous a demandé de vous connecter, connectez-vous puis relancez la connexion.": "If cm.chapote.fr asked you to sign in, sign in and then start the connection again.",
+  "Quota invalide.": "Invalid quota.",
+  "Stockage enregistré.": "Storage saved.",
+  "Connecter votre Google Drive": "Connect your Google Drive",
+  "Google Drive relié": "Google Drive linked",
+  "Drive connecté": "Drive connected",
+  "Après publication": "After posting",
+  "Nombre de jours (1 à 365)": "Number of days (1 to 365)",
+  "La vidéo, la couverture et la légende rangées par Chapote vont à la corbeille du Drive ; la fiche infos.json reste.": "The video, cover and caption filed by Chapote go to the Drive trash; the infos.json file stays.",
+  "Quota réservé à Chapote": "Quota reserved for Chapote",
+  "Go (vide = tout l’espace libre)": "GB (empty = all free space)",
+  "Au plus {n} Go.": "At most {n} GB.",
+  "{n} Go réservés": "{n} GB reserved",
+  "{size} libres sur le Drive": "{size} free on Drive",
+  "Stockage : {used} utilisés": "Storage: {used} used",
+  "{used} utilisés par Chapote": "{used} used by Chapote",
+  'Facultatif : Chapote y range une copie de vos publications. Il ne voit que les fichiers qu’il crée, et vous choisissez ce qui est gardé après publication.': 'Optional: Chapote keeps a copy of your posts there. It only sees the files it creates, and you choose what is kept after posting.',
+  'Stockage Chapote': 'Chapote storage',
+  'Plein : un nouveau fichier est refusé si la place manque encore après le départ des médias publiés depuis plus de 72 h.': 'Full: a new file is refused if space is still short after media published more than 72 h ago are removed.',
+  'Stockage plein : supprimez des publications dont vous n’avez plus besoin pour en programmer de nouvelles.': 'Storage full: delete posts you no longer need to schedule new ones.',
+  'Stockage presque plein : les médias publiés depuis plus de 72 h partiront en premier si la place manque.': 'Storage almost full: media published more than 72 h ago will go first if space runs out.',
+}
+export default EN

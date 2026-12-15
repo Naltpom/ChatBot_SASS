@@ -3,14 +3,14 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from src.services import cm_bricks as b
-from src.services import cm_flags
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_auto_messages as auto_messages
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import auto_messages
 from src.services.bricks import _community_dm as dm
 from src.services.bricks import _community_media as media
 from src.services.bricks import _community_run as run
 from src.services.bricks._platform_made import Adapters, producer
-from src.services.platforms.base import PlatformAdapter
+from src.cm.platforms.base import PlatformAdapter
 
 MARK_STATUSES = {"ignored": ("Lu", "Read"), "contacted": ("Contacté", "Contacted")}
 FLAGS = {"type": "array", "items": {"type": "string"}, "x-source": "community.flags",

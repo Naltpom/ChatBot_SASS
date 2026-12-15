@@ -18,7 +18,8 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.emails import McpAuditLog
 from src.models.user import User
-from src.services import cm_ai_connections, cm_features, cm_user_mcp
+from src.services import cm_ai_connections, cm_user_mcp
+from src.cm.core import features as cm_features
 from src.services.cm_ai_connections import APP
 from src.services.mcp_oauth import OAuthError
 

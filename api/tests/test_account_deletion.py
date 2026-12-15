@@ -25,23 +25,23 @@ from src.models.cm_mobile import CmBiometricKey, CmMobileDevice
 from src.models.tiktok import TikTokAccount
 from src.models.user import User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
-from src.services import (
-    account_deletion, account_purge, auth_sessions, cm_access, cm_inbox, cm_jobs, cm_keywords, instagram_service,
-    tiktok_jobs, youtube_jobs,
-)
+from src.services import account_deletion, account_purge, auth_sessions, cm_jobs, instagram_service, tiktok_jobs, youtube_jobs
+from src.cm.core import access as cm_access
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
-from src.services.cm_account_data import DISCONNECTED
+from src.cm.core.account_data import DISCONNECTED
 from src.services.crypto import encrypt_secret
 
 from deletion_helpers import CHROME, _delete, _fresh, _phone, apple_revoke, google  # noqa: F401  (fixtures)
-from test_auth_apple import BUNDLE, _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
-from test_auth_sessions import _browser, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_drawer import _group, _share
-from test_tiktok import Client, _account, _state, tiktok  # noqa: F401  (fixture)
-from test_tiktok import _user as _cm_user
-from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.auth_apple import BUNDLE, _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
+from helpers.auth_sessions import _browser, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_drawer import _group, _share
+from helpers.tiktok import Client, _account, _state, tiktok  # noqa: F401  (fixture)
+from helpers.tiktok import _user as _cm_user
+from helpers.twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -391,7 +391,7 @@ async def test_english_client_gets_english_messages_with_the_same_codes(db_app, 
 
 
 def test_server_delays_match_the_shared_rules():
-    src = (ROOT / "shared/cm-core/account-deletion.ts").read_text()
+    src = (ROOT / "shared/cm-core/apps/espace/settings/account-deletion.ts").read_text()
     shared = {name: int(re.search(rf"export const {name} = (\d+)", src).group(1))
               for name in ("DELETION_DAYS", "REAUTH_MINUTES")}
     assert shared == {"DELETION_DAYS": account_deletion.DELETION_DAYS,

@@ -52,16 +52,17 @@ Arborescence cible : seules les étapes « fait » du §7 existent. Avant, le co
 ```
 shared/
   cm-core/                      source unique, pur TypeScript : ni React, ni fetch, ni window, ni API native
-    socle/                      types.ts api-paths.ts platforms.ts accounts.ts spaces.ts groups.ts stats.ts (+ *.test.ts)
+    socle/                      types*.ts api-paths.ts platforms.ts accounts.ts spaces.ts groups.ts stats.ts apps.ts…
+                                (+ *.test.ts) : ce que plusieurs apps ou les types de l'API lisent
       i18n.en.ts                textes communs au site et à l'app
     apps/
-      content/app.ts            identité : { id, label, kind: 'app', maison: 'cm', feature, access }
-      content/planning/         planning-actions.ts planning-card-scope.test.ts i18n.en.ts
+      content/app.ts            identité de l'app (AppDef), lue par socle/apps.ts
+      content/planning/         planning-nav.ts planning-card-scope.test.ts i18n.en.ts
+      content/composer/         post-kinds*.ts post-preview… (+ tests)
       community/app.ts
-      community/flags/          flags.ts (+ test)
-      community/references/     references.ts (+ test)
-      clip/app.ts
-      chain/app.ts
+      clip/app.ts clip/jobs/ clip/editor/
+      chain/app.ts chain/rules/
+      espace/ admin/ accueil/   logique propre à une zone (réglages, fiche d'une personne, pages publiques)
   sync.mjs                      copie récursive shared/cm-core/** → cm/src/core/** et mobile/src/core/** ; --check
   tools/
     check-arch.mjs              règles d'import, routes minces, préfixes de PR, commentaires des lignes ajoutées
@@ -134,15 +135,17 @@ mobile/src/
                                 analytics.ts app-update.tsx store-update.tsx app-info.ts features.ts nav-logic.ts
                                 i18n/index.ts i18n/en/*.ts
   ui/                           kit, thème, icônes, dialogues
-  shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx Attention.tsx
+  shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx PortalScreen.tsx
   apps/
     define.ts index.ts          export const APPS = [content, community, clip, chain, espace, admin]
-    content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/ insights/
-    community/                  manifest.ts api.ts inbox/ keywords/ references/
-    clip/                       manifest.ts api.ts jobs/ editor/
+    parts.ts                    parties prêtées d'une app à une autre (lib/app-parts.ts)
+    content/                    manifest.ts planning/ (compositeur, fiche, brouillons) library/ setup/ insights/
+    community/                  manifest.ts inbox/ keywords/
+    clip/                       manifest.ts api.ts jobs/
     chain/                      manifest.ts api.ts rules/
     espace/                     accounts/ sharing/ settings/ notifications/ news/ assistant/
-    admin/
+    admin/                      api.ts home/ users/ legal/ news/ stories/
+    accueil/                    zone sans manifeste (écrans déclarés par Gate) : auth/ waitlist/ maintenance/ onboarding/
 ```
 
 Un fichier de route ne contient qu'un réexport et ses options de navigation :
@@ -180,6 +183,7 @@ api/src/
 api/alembic/versions/           une seule head ; nom <date>_<rev>_<app>_<sujet>.py, <date> = jour de création, jamais
                                 dans le futur ni avant celle de la migration parente
 api/tests/
+  helpers/                      aides et fixtures partagées entre fichiers de test (importées, jamais un test_*.py)
   cm/conftest.py                fixtures communes (cmenv, service, client, user)
   cm/core/  cm/apps/<app>/<feature>/test_*.py
   test_architecture.py          règles d'import Python (ast) + architecture_baseline.json
@@ -218,7 +222,7 @@ et au besoin `jobs.py`, `models.py`.
 - Pas de nouvel import à l'intérieur d'une fonction. Les cycles existants sont dans la baseline, qui ne peut que diminuer.
 - Toute route d'une app garde ses propres contrôles. Noms du socle cible (étapes 4 et 12) : `Depends(launch_gate)`,
   `require_feature('app_<id>')`, `require_admin('cm')`. Aujourd'hui : `Depends(cm_launch_gate)`
-  (`src/services/cm_launch.py: gate`) au niveau du routeur, `memberships.require_admin("cm")` pour l'admin, et la porte
+  (`src/cm/core/launch.py: gate`) au niveau du routeur, `memberships.require_admin("cm")` pour l'admin, et la porte
   propre au module quand il en a une (ex. `cm_flags.require_feature`). L'API ne fait jamais confiance au filtrage du
   front.
 
@@ -327,9 +331,10 @@ vérifie que les id du registre Python sont ceux de `shared/cm-core/apps/*/app.t
 | shared | `*.test.ts` à côté du fichier, exécutés dans cm et mobile via la copie | `npm test` (cm, mobile) |
 | site | `*.test.ts` à côté du fichier | `cd cm && npm test` |
 | app | `*.test.ts` à côté du fichier | `cd mobile && npm test` |
-| API | cible (étape 11) : `api/tests/cm/apps/<app>/<feature>/test_*.py`, fixtures dans `api/tests/cm/conftest.py` ; aujourd'hui : `api/tests/test_*.py` à plat, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` | `cd api && python -m pytest -q` |
+| API | `api/tests/cm/apps/<app>/<feature>/test_*.py` ; socle et chapote.fr encore à plat dans `api/tests/test_*.py` ; fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`, aides partagées dans `api/tests/helpers/` | `cd api && python -m pytest -q` |
 
-Aucun import entre fichiers de test ; les fixtures communes sont dans `api/tests/cm/conftest.py` (étape 11). Toute
+Aucun import entre fichiers de test (`test_architecture.py` le vérifie) ; une aide ou une fixture partagée va dans
+`api/tests/helpers/`. Toute
 logique testable sort du composant dans un `*-logic.ts`.
 
 ## 6. Une PR = une feature
@@ -400,8 +405,8 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Fichiers : `mobile/app.config.js`, `mobile/eas.json`, `mobile/README.md`, `mobile/src/lib/app-config.test.ts` ;
   retour de connexion vers le schéma de la build et préversion hors PostHog, d'après l'identifiant natif de la build :
   `mobile/src/lib/auth.ts`, `mobile/src/lib/session-logic.ts` (+ test), `mobile/src/lib/analytics.ts`,
-  `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/routers/cm_mobile.py`,
-  `api/tests/test_cm_mobile.py`.
+  `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/cm/apps/espace/mobile/router.py`,
+  `api/tests/cm/apps/espace/mobile/test_cm_mobile.py`.
 - `APP_VARIANT=preview` (`app.config.js`) : nom « Chapote CM Préversion », package Android et bundle iOS
   `fr.chapote.cm.preview`, schéma `chapotecmpreview`, icône adaptative distinguée par sa couleur de fond (fond uni
   `#5E4AE3` à la place de l'image), `google-services.json` propre (`GOOGLE_SERVICES_JSON_PREVIEW`, aucun sinon),
@@ -417,16 +422,16 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 2 — shared/cm-core rangé, sync récursif
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `shared/sync.mjs`, `shared/cm-core/**` (`git mv` vers `socle/` et `apps/<app>/`), copies `cm/src/core/**`
   et `mobile/src/core/**`, imports qui lisent `core/`, `mobile/tsconfig.json` (alias `@/*` retiré).
-- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/apps.ts`, règles du lanceur dans `socle/`.
+- Identités `shared/cm-core/apps/*/app.ts` tirées du registre `shared/cm-core/socle/apps.ts`, règles du lanceur dans `socle/`.
 - Vérification : `--check` signale aussi les sous-dossiers en trop ; tests cm et mobile au même nombre (+ nouveaux) ; tsc.
 - Fin : aucun fichier `.ts` à la racine de `shared/cm-core/`.
 
 ### Étape 3 — i18n par dossier
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/i18n/**` → `cm/src/lib/i18n/**`, `mobile/src/i18n/**` et `mobile/src/lib/i18n.ts` →
   `mobile/src/lib/i18n/**`, `cm/scripts/i18n-check.mjs`, `mobile/scripts/i18n-check.mjs`.
 - Le chargeur fusionne `lib/i18n/en/*.ts`, `core/**/i18n.en.ts` et les dictionnaires des manifestes ; les deux
@@ -435,17 +440,18 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 4 — Registre API (socle)
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `api/src/cm/apps/{define,registry}.py`, `api/src/cm/apps/*/__init__.py` (référencent les routeurs actuels),
   `api/src/main.py`, `api/src/services/cm_features.py` → `api/src/cm/core/features.py`, `api/src/routers/cm.py`
-  (`/config` seulement), `api/src/services/cm_notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
+  (`/config` seulement), `api/src/cm/core/notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
 - Features `app_content`, `app_community`, `app_clip` et `app_chain` reprises telles quelles de `services/cm_features.py`
   (étape 8) : aucun changement de droits visible.
-- Vérification : `routes_snapshot.txt` inchangé ; `alembic check` sans différence.
+- Vérification : mêmes routes dans `routes_snapshot.txt`, regroupées par app ; chaque chemin rejoué contre l'ancien
+  et le nouvel ordre tombe sur la même route ; `alembic check` sans différence.
 
 ### Étape 5 — Socle web
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/*.ts` du socle → `cm/src/lib/` (`http.ts` tiré de `api.ts`, session, hooks, format, analytics,
   webpush, webauthn, palette, appearance, features, version, qr) ; `cm/src/components/{ui,confirm,list,ActionMenu,
   PlatformLogo,GroupAvatar,DateParts}.tsx` → `cm/src/ui/` ; `MoreMenu` extrait de `CommentCard.tsx` vers `ui/` ;
@@ -454,7 +460,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 6 — Coque et registre web
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `cm/src/main.tsx`, `cm/src/nav.ts` → `cm/src/shell/nav.ts` (+ test), `cm/src/components/Layout.tsx` →
   `cm/src/shell/Layout.tsx`, `cm/src/components/Launcher.tsx` → `cm/src/shell/Launcher.tsx`, `cm/src/shell/routes.tsx`,
   `NotificationBell`, `cm/src/apps/{define,index}.ts`, `cm/src/apps/*/manifest.ts` (pointent encore vers `pages/…`),
@@ -465,35 +471,37 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 7 — Socle et registre mobile
 
-- Statut : à faire
+- Statut : fait
 - Fichiers : `mobile/src/ui/ScopeBar.tsx` et `mobile/src/features/apps/Launcher.tsx` → `mobile/src/shell/`, `Gate` →
-  `shell/`, logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et manifestes,
-  `mobile/src/app/_layout.tsx`, `mobile/src/app/(tabs)/_layout.tsx`.
+  `mobile/src/shell/Gate.tsx`, `mobile/src/app/(tabs)/_layout.tsx` → `mobile/src/shell/TabsLayout.tsx` (la route
+  réexporte), logique d'espaces lue dans `core/socle/spaces.ts`, `mobile/src/apps/{define,index}.ts` et
+  `mobile/src/apps/*/manifest.ts` (écrans posés et onglets de chaque app), `mobile/src/apps/apps.test.ts`.
 - `ui/` n'importe plus `lib/session` ni `features/`.
-- Vérification : typecheck, tests ; sur un build du profil `preview` (`fr.chapote.cm`, seul à avoir les liens
-  vérifiés) : modales `new` et `post/[id]`, liens profonds, retour OAuth.
+- Vérification : typecheck, tests (mêmes 40 écrans posés, mêmes onglets dans le même ordre) ; sur un build du profil
+  `preview` (`fr.chapote.cm`, seul à avoir les liens vérifiés) : modales `new` et `post/[id]`, liens profonds,
+  retour OAuth.
 
 ### Étape 8 — Lanceur (US cm 42)
 
 - Statut : en cours (`claude/eloquent-tesla-573wkq`)
 - Livrée avant les étapes 2 à 7, donc aux emplacements actuels ; les étapes 2, 4, 6 et 7 déplacent ces fichiers.
 - Fichiers :
-  - shared : `shared/cm-core/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
-    chemin `profileAppsPath()` dans `shared/cm-core/api-paths.ts`, copies générées ;
+  - shared : `shared/cm-core/socle/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
+    chemin `profileAppsPath()` dans `shared/cm-core/socle/api-paths.ts`, copies générées ;
   - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
-    `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
+    `api/src/cm/apps/espace/team/router.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
     migration `2026_12_07_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
     `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
-    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts`, menus par app
+    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/lib/i18n/en/apps.ts`, menus par app
     `cm/src/home-nav.ts` (+ test) ;
   - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
     `mobile/src/app/(tabs)/{_layout,index,drafts,clip,comments,inbox,messages,keyword}.tsx`,
     `mobile/src/features/apps/PortalScreen.tsx`, `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`,
     `mobile/src/lib/nav-logic.ts` (+ test), `mobile/src/ui/AppTabBar.tsx`, `mobile/src/ui/ScopeBar.tsx`,
-    `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
-    `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
+    `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/lib/i18n/en/apps.ts`,
+    `mobile/src/lib/i18n/index.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
 - Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible de
   qui a `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain a sa liste
   d'automatisations, leur fiche et l'éditeur, sur l'API `/api/cm/chain/…` (moteur : étape 14).
@@ -509,7 +517,28 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 9 — Web, une PR par feature
 
-- Statut : à faire
+- Statut : fait
+- Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) et les parcours
+  « planifier » et « discussion » (`apps/accueil/parcours/`) reprennent les formulaires de chaque réseau du compositeur
+  de content (`apps/content/composer/platforms.ts`, `parts.tsx`, `ComposerPage.tsx`) ; ces formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).
+- Écart au §2 : `admin.css`, les pastilles et barres de progression (`cm/src/ui/pill.tsx`) sont dans `cm/src/ui/`, et
+  l'accès superadmin avec re-vérification (`useAdmin`, `AdminGate`) dans `apps/espace/settings/`, car Clip Maker s'en
+  sert aussi. Features d'admin en plus du §2 : `home` (tableau de bord), `site` (vision, fonctionnalités), `chain`
+  (briques, plans, catalogue des automates).
+- Écarts d'accueil : boutons Google et Apple dans `apps/espace/settings/` (connexion, et liaison Google de la
+  bibliothèque) ; registre des parcours (`lib/journeys.ts`), liste d'attente (`lib/waitlist-logic.ts`), identité
+  (`lib/identity.ts`) et `launch.css`, `journeys.css` dans `lib/` et `ui/`, lus par l'administration ; les pages
+  publiques restent routées par `shell/Shell.tsx` (pré-rendu et hydratation), sans manifeste.
+- Accueil : features `guides` (guides et pages « alternative ») en plus du §2 ; textes légaux (`*.md`) et leur
+  registre restent dans `cm/src/legal/`, données lues aussi par l'administration, la coque, le pré-rendu et l'assistant
+  (`api/scripts/cm_assistant/kb/`) ; pièces communes de la zone au niveau de l'app (`home.css`, `LegalFooter.tsx`,
+  `LangSwitch.tsx`, `public-links.ts`) ; portail des apps et menus (`home-nav.ts`) dans `shell/`.
+- Socle : appels communs à plusieurs apps dans `lib/api.ts` (comme `mobile/src/lib/api.ts`), notifications dans
+  `lib/notifications-api.ts`, partie publique de l'administration (textes légaux, nouveautés, vision) dans
+  `lib/admin-public-api.ts` ; sélecteurs de comptes, erreur de chargement et fenêtre d'accord des cookies dans `ui/` ;
+  assistant et version dans `shell/` ; bandeau des textes légaux dans `apps/espace/settings/`, « aucun compte » dans
+  `apps/espace/accounts/` ; `platform-parts.tsx` à côté du registre `platforms.ts`. Écart gardé :
+  `ui/GroupAvatar.tsx` lit la session (groupes vus par la personne).
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,
@@ -525,7 +554,33 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 10 — Mobile, une PR par feature
 
-- Statut : à faire
+- Statut : fait
+- Comme sur le site : pastilles, interrupteur avec libellé et barres dans `mobile/src/ui/pill.tsx`, re-vérification
+  de l'administration (`adminCall`, `StepUpHost`) dans `apps/espace/settings/` (Clip Maker s'en sert), partie publique
+  des appels d'administration (nouveautés, textes légaux, re-vérification) dans `lib/admin-public-api.ts`.
+- Clip Maker forme une seule feature `apps/clip/jobs/` (ses sous-dossiers `studio`, `project`, `parts`, `schedule`…
+  s'importent en boucle), avec ses appels dans `apps/clip/api.ts`.
+- Écrans hors connexion et d'inscription dans la zone `apps/accueil/` (comme sur le site) ; les étapes Drive, première
+  vidéo et fin d'inscription vont à `apps/content/setup/`, « Quoi de neuf » à `apps/espace/news/`.
+- Briques des listes communes à Community et Content : `ui/lists.tsx` (puces, tri, menu « … », vignette, en-tête de
+  section) et `lib/list-hooks.ts` (pages, tri, liens) ; `ReferencesBox`, affiché par la fiche d'une publication,
+  reste à content.
+- Espace : podcasts dans `apps/espace/accounts/podcasts/` (comme sur le site), réglages IA & MCP avec l'Assistant dans
+  `apps/espace/assistant/` (ils s'importent l'un l'autre), personnes et groupes dans `apps/espace/sharing/`. Communs à
+  plusieurs apps : préférences d'ouverture des apps dans `lib/apps-prefs.ts`, comptes de la personne dans
+  `lib/own-accounts.ts`, hauteur du bandeau légal dans `lib/legal-banner-inset.ts`, en-tête des étapes d'inscription
+  dans `ui/steps.tsx`, portail des apps dans `shell/PortalScreen.tsx`.
+- Content : `apps/content/planning/` garde ensemble le planning, le compositeur, la fiche d'une publication et les
+  brouillons (ils s'importent en boucle) ; `library/`, `insights/` (Stats, Vidéos, fiche d'une vidéo) et `setup/` à
+  part. Le stockage (Drive, espace Chapote) est dans `apps/espace/settings/`, comme sur le site. Contrôles de formulaire
+  communs dans `ui/choices.tsx`, ouverture d'un lien dans `ui/open-link.ts`, nom des chiffres par plateforme dans
+  `lib/views.ts`, tuile d'une app dans `ui/AppTile.tsx`.
+- La fiche d'une vidéo affiche les commentaires par `lib/app-parts.ts` : Community les prête
+  (`apps/community/inbox/comments-part.tsx`), `apps/parts.ts` les fournit au démarrage (importé par `shell/Gate.tsx`).
+- Écarts : pas de groupes `(content)/`, `(espace)/`… dans `mobile/src/app/` (les noms des `Stack.Screen` changeraient
+  avec eux) ; `lib/platforms-ui.tsx`, partagé par Content, Clip et Espace, importe encore le compositeur (baseline).
+  Les liens de `+native-intent.tsx` n'ont pas été essayés sur un build `preview` : les adresses et les routes n'ont pas
+  changé.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 7) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `library`, `storage`, `ExampleWeek`, `PlanningNudge`, `StartChecklist`, écran `new` découpé dans
@@ -545,26 +600,51 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 11 — Fixtures de test API
 
-- Statut : à faire
-- Fichiers : `api/tests/cm/__init__.py`, `api/tests/cm/conftest.py`, `api/tests/test_cm.py`, `api/tests/test_tiktok.py`,
-  `api/tests/test_youtube.py`, `api/tests/test_twofa.py`, `api/tests/test_auth_sessions.py`, les `test_cm_*.py` importés
-  par d'autres tests (`team`, `library`, `archive`, `mobile`, `notifications`, `rights`, `admin`, `meta`, `journeys`,
-  `review`, `assistant`, `sharing`, `journey_discussion`), et les imports des 63 fichiers de test qui en importent un
-  autre (`grep -rlE "(from|import) (tests\.)?test_[a-z_]+" api/tests | wc -l`).
-- Fin : aucun import entre fichiers de test.
+- Statut : fait. Plus aucun import entre fichiers de test : les aides et fixtures que d'autres tests importaient sont
+  dans `api/tests/helpers/<module>.py`, les chemins du dépôt dans `api/tests/helpers/paths.py` (`TESTS_DIR`,
+  `API_DIR`, `ROOT`) ; `test_architecture.py` refuse tout nouvel import d'un `test_*.py`.
+- Les tests d'une feature déplacée à l'étape 13 ou 14 sont dans `api/tests/cm/apps/<app>/<feature>/` (Clip et Chain
+  Maker au niveau de l'app, `chain/hooks/` à part). Restent dans `api/tests/` les tests du socle (accès, médias,
+  plateformes, MCP, parcours…), rangés avec lui à l'étape 12, et ceux de chapote.fr.
+- La CI répartit `find tests -name 'test_*.py'` sur ses 4 morceaux.
 
 ### Étape 12 — Socle API
 
-- Statut : à faire
-- Fichiers : `api/src/cm/core/deps.py` (tiré de `services/cm_deps.py`), `api/src/cm/core/tenant.py` (tiré de
-  `routers/tiktok.py`), `api/src/services/platforms/**` → `api/src/cm/platforms/**`, services qui importaient un routeur,
-  cibles de monkeypatch des tests.
-- Modules déplacés en entier, alias de module à l'ancien chemin.
-- Vérification : snapshot des routes inchangé ; pytest complet ; baseline service → routeur vide.
+- Statut : fait.
+- `api/src/cm/core/` : `deps`, `tenant`, `access`, `launch`, `identity`, `push`, `notif_catalog`, `notif_prefs`,
+  `notif_email`, `paging`, `storage`, `temp_storage`, `oauth`, `account_data` (anciens `services/cm_*.py`, alias
+  `sys.modules` aux anciens chemins jusqu'à l'étape 15) ; le code de `api/src` importe les nouveaux chemins.
+- `api/src/services/platforms/` → `api/src/cm/platforms/`, sans alias (un alias de paquet chargerait chaque module
+  deux fois) : imports et cibles de monkeypatch réécrits partout.
+- Plus aucun service n'importe un routeur (baseline vide) : aides du widget dans `services/widget_helpers.py`, passage
+  à un conseiller dans `services/handoff.py`, URL signée et quota d'envoi TikTok dans `tiktok_service`, quota d'envoi
+  YouTube dans `youtube_service`, mail de confirmation d'adresse dans `email_service.send_verify_email`, relances de
+  la liste d'attente dans `cm/core/launch_reminders.py`.
+- Restent dans `services/` et `routers/` (socle partagé, hors des cibles du §2) : `cm_jobs`, `cm_service`, médias,
+  MCP, podcasts, parcours et discussions, briques, et les routeurs `cm*.py` encore montés par `main.py`.
+- Liens entre apps encore listés dans la baseline : à casser au fil des features, sans nouvelle ligne.
+- Vérification : snapshot des routes inchangé ; pytest complet sans écart.
 
 ### Étape 13 — API, une PR par feature
 
-- Statut : à faire
+- Statut : fait pour community, content, clip, espace et admin. Le reste de `routers/cm*.py` et `services/cm_*.py`
+  (socle : accès, tenant, notifications, stockage, OAuth… ; routeurs des comptes, MCP, parcours) part à l'étape 12,
+  Chain Maker à l'étape 14.
+- Chaque module est déplacé en entier ; son ancien chemin (`src/routers/cm_*.py`, `src/services/cm_*.py`) devient un
+  alias (`sys.modules[__name__] = …`), si bien que les imports existants et les `monkeypatch` des tests visent le même
+  module. Le code de `api/src` importe les nouveaux chemins (un alias importé au milieu d'un cycle donnerait un module
+  vide) ; les tests gardent les anciens jusqu'à l'étape 11, qui les range par app. `test_architecture.py` ne lit pas
+  les alias et reconnaît `from src.cm.apps.<app>.<feature> import router` comme un import du routeur.
+- Écart rendu visible par le déplacement : les références des publications (`community/references`) et les
+  publications (`content/posts`) s'importent l'une l'autre (4 lignes `app_imports_app` de la baseline), à casser à
+  l'étape 12 par une fonction de `cm/core`.
+- Restent dans `src/services/` : `cm_meta_testers.py` (Instagram de l'espace s'en sert aussi), `ig_live.py`
+  (plateformes, étape 12). Cycles `cm_flags ↔ cm_keywords` et `cm_access ↔ cm_flags` : pas encore cassés.
+- Content : `posts/` (publications, accès, création, réception, aperçu, retrait, essais), `post_uploads/`,
+  `post_files/`, `targets/` (un routeur chacun), `calendar/` (routers/cm_stats), `stats/` (prévisions), `drafts/`,
+  `archive/`, `library/`, `manual/`, `exports/`, `recipe/`. Restent dans `src/routers/` les routeurs des comptes
+  (`cm_instagram`, `cm_podcast`, `cm_twitch`, `cm_linkedin`) et des routines, montés par content pour garder l'ordre des
+  routes ; `services/cm_account_stats.py` reste commun aux comptes, statistiques et exports.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste (`api/src/cm/apps/<app>/__init__.py`) passe
   d'abord (étape 4) ; ensuite une PR par feature, ou par petit groupe de features nommé dans le titre et justifié dans
   la description. Chaque PR déplace le routeur et le service de sa feature dans `api/src/cm/apps/<app>/<feature>/` et
@@ -575,30 +655,47 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - content : `posts` (`cm_posts`, `cm_post_uploads`, `cm_post_files`, `cm_targets`), `calendar` (`cm_stats`), `drafts`
   (`cm_drafts`) ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
   (`cm_recipe`) ; comptes et groupes vont vers espace.
-- clip : `src/clip` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/clip/pipeline.py`
-  (`-m src.clip.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
-  `src.cm.apps.clip.worker` ; montage `app.include_router(clip_router)` de `api/src/main.py`.
+- clip : le paquet `src/clip` entier devient `src/cm/apps/clip` (sans alias : un alias de paquet chargerait chaque
+  sous-module deux fois) ; les processus lancés par `-m` (`worker`, `twitch_copies`) prennent le nouveau chemin et
+  leur dossier de travail `parents[4]`. `clip/autoschedule.py` importe la création des publications de content
+  (ligne `app_imports_app` de la baseline, comme sur le site).
 - espace, admin : une PR par sous-dossier de §2.
+- Espace : `accounts/`, `groups/` (routeur et photos des groupes), `team/`, `mobile/`, `notifications/`, `assistant/`
+  (routeur, service, brouillons), `invite_links/`, `sharing/`, `account_requests/`, `passkey/`, `biometric/`. Écarts
+  rendus visibles (baseline `app_imports_app`) : les brouillons de l'Assistant créent des publications et la
+  bibliothèque de content les lit, l'Assistant lit les prévisions de content, les groupes effacent les étiquettes de
+  community.
+- Admin : `admin/` (routeur, niveaux, utilisateurs), `admin_public/`, `debug/`, `chain/` (réglages Chain Maker des
+  admins), `storage/` (médias), `analytics/`, `vision/`, `user_stories/`, `changelog/` (nouveautés et diffusion),
+  `legal/`. Restent dans `src/routers/` et `src/services/` les parcours (`cm_journeys`, `cm_journeys_discussion`,
+  `cm_discussion`) et `services/cm_debug.py`, que content et community appellent aussi (vers `cm/core` à l'étape 12).
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.
 - Fin : `api/src/routers/cm*.py` et `api/src/services/cm_*.py` ne contiennent plus que des alias.
 
 ### Étape 14 — Chain Maker
 
-- Statut : à faire
-- Fichiers : `shared/cm-core/apps/chain/**`, `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`,
-  `mobile/src/app/(chain)/**`, `api/src/cm/apps/chain/**` (tables `cm_chain_*`), migration
-  `<date>_<rev>_chain_init.py` (`<date>` = jour de création, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
-- Critère : `check-arch` confirme que le diff ne sort pas de ces préfixes ; `test_alembic_single_head` passe.
+- Statut : fait (côté API ; site et app mobile rangés aux étapes 9 et 10)
+- Fichiers : `api/src/cm/apps/chain/` (`router`, `hooks/`, `service`, `engine`, `journal`, `limits`, `runner`,
+  `secrets`, `trial`, `vars`), alias `sys.modules` aux anciens chemins jusqu'à l'étape 15, une ligne par registre.
+- Les tables `cm_chain_*` restent dans `api/src/models/` (§8 : modèles existants) : pas de migration. Les briques
+  (`services/bricks`, `cm_bricks`) restent dans `services/`, car content et community les appellent aussi.
+- Écarts rendus visibles (baseline `app_imports_app`) : les réglages Chain Maker d'admin lisent les limites de chain,
+  le moteur de chain reçoit les publications de content.
+- Les tests suivent à l'étape 11.
+- Critère : snapshot des routes inchangé, pytest complet sans écart.
 
 ### Étape 15 — Nettoyage final
 
-- Statut : à faire
-- Retrait des alias `sys.modules` et des réexports web encore listés dans les baselines.
-- Règle des commentaires bloquante ; nettoyage des commentaires restants, un dossier par PR, en commençant par les
-  fichiers qu'aucune branche ne touche (en-têtes de `ci.yml` et `deploy.sh` compris).
-- `docs/CI.md` réécrit d'après `ci.yml`, `ETAT_AVANCEMENT.md` supprimé ou réécrit comme état courant.
-- Fin : baselines vides (sauf cycles API documentés), aucune ligne signalée par la règle des commentaires.
+- Statut : fait.
+- Les 100 alias `sys.modules` de l'API sont retirés : `api/src`, `api/tests` et `api/scripts` importent les chemins de
+  `src/cm/`. Côté site et app, aucun réexport ne restait.
+- Règle des commentaires bloquante (`shared/tools/check-arch.mjs`, aussi lancé par le job `pytest`) ; le stock est
+  nettoyé (`CONVENTIONS.md` « Commentaires »), en-têtes de `ci.yml` et `deploy.sh` compris.
+- `docs/CI.md` réécrit d'après `ci.yml` ; `ETAT_AVANCEMENT.md` (audit de chapote.fr, dépassé) supprimé.
+- Écarts encore listés, qui ne peuvent que baisser : `shared/tools/arch-baseline.json` (24 imports, 2 routes de
+  l'app) et `api/tests/architecture_baseline.json` (routeur → routeur, app → app, imports dans une fonction) ; ils se
+  corrigent avec les features qui les touchent.
 
 ## 8. Ce qui ne change pas
 

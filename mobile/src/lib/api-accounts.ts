@@ -2,10 +2,10 @@
 import { type Account, type Me } from './api'
 import { call } from './http'
 import { comptesVus } from './analytics'
-import { accountsAllPath, erasePath, networksAllPath } from '../core/api-paths.ts'
-import { splitNetworks, type TwitchAccountRow } from '../core/networks.ts'
-import type { ErasePosts, ErasePreview, EraseResult } from '../core/types-accounts.ts'
-import type { ManagedAccount } from '../core/types-accounts.ts'
+import { accountsAllPath, erasePath, networksAllPath } from '../core/socle/api-paths.ts'
+import { splitNetworks, type TwitchAccountRow } from '../core/socle/networks.ts'
+import type { ErasePosts, ErasePreview, EraseResult } from '../core/socle/types-accounts.ts'
+import type { ManagedAccount } from '../core/socle/types-accounts.ts'
 export type { ManagedAccount }
 export type { ErasePosts, ErasePreview, EraseResult }
 
@@ -22,7 +22,7 @@ export const getAllNetworks = () => call<(ManagedAccount | TwitchAccountRow)[]>(
 export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
   .then(list => { comptesVus(list); return splitNetworks<ManagedAccount>(list).accounts })
 
-// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
+// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/cm/core/account_data.py).
 const post = <T>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 export const erasePreview = (a: Pick<Account, 'platform' | 'id' | 'org_id'>, posts: ErasePosts) =>
   call<ErasePreview>(erasePath(a, '', posts))

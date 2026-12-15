@@ -1,1 +1,1 @@
-export { default } from '../../features/accounts/AccountSheetScreen'
+export { default } from '../../apps/espace/accounts/AccountSheetScreen'

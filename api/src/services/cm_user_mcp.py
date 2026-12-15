@@ -24,7 +24,8 @@ from src.models.cm import CmProfile
 from src.models.emails import McpAuditLog
 from src.models.user import User
 from src.services import cm_ai_connections as connections
-from src.services import cm_features, cm_user_mcp_bridge
+from src.services import cm_user_mcp_bridge
+from src.cm.core import features as cm_features
 from src.services.mcp_oauth import AccessInfo
 from src.services.rate_limit import cm_user_mcp_anon_limiter, cm_user_mcp_limiter
 from src.services.user_apps import client_ip

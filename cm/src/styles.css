@@ -961,7 +961,7 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .pcard-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
 .pdl { grid-template-columns: 120px minmax(0, 1fr); }
 
-/* Lien vers l'autre langue des pages publiques (components/LangSwitch.tsx). */
+/* Lien vers l'autre langue des pages publiques (apps/accueil/LangSwitch.tsx). */
 .lang-switch { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; white-space: nowrap; }
 
 /* Pages légales (/privacy, /terms) */
@@ -1426,7 +1426,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .prow-side:empty { display: none; }
 .section-title { font-size: 15px; margin: 4px 0 0; }
 
-/* Fenêtre d'accord (components/ConsentBanner.tsx) : feuille gardée sans poignée ; son message « opération en cours »
+/* Fenêtre d'accord (ui/ConsentBanner.tsx) : feuille gardée sans poignée ; son message « opération en cours »
    ne la concerne pas. */
 .consent {
   gap: 14px; padding-block-start: 20px;

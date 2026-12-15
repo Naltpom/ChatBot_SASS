@@ -1,4 +1,4 @@
-"""cm.chapote.fr : déconnecter garde le compte, « Supprimer les données » l'efface (services/cm_account_data.py).
+"""cm.chapote.fr : déconnecter garde le compte, « Supprimer les données » l'efface (cm/core/account_data.py).
 
 - Déconnecter : jetons supprimés, le compte reste (statut « disconnected », dans ses groupes), son planning à venir
   passe en attente et reprend à la reconnexion dans le même tiroir.
@@ -17,9 +17,9 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, T_DRAFT, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmPost, CmTarget
 from src.models.tiktok import TikTokAccount
-from src.services import cm_account_data
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _shared_group, _state, _user, tiktok  # noqa: F401  (fixture)
+from src.cm.core import account_data as cm_account_data
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _shared_group, _state, _user, tiktok  # noqa: F401  (fixture)
 
 
 async def _post(db, owner, acc, *, when, status=T_SCHEDULED, other=None, archive=None):
@@ -328,8 +328,8 @@ async def test_storage_folder_not_removable(pg_session, cmenv, tiktok):
 async def test_new_account_joins_the_other_accounts(pg_session, cmenv, tiktok):
     """Un nouveau compte va toujours dans le tiroir de la personne, même par un ancien lien de connexion émis pour son
     équipe (`org_id` > 0 traduit en son tiroir) ; dans le groupe d'une autre personne : chez elle."""
-    from test_tiktok import _org
-    from src.services import cm_access
+    from helpers.tiktok import _org
+    from src.cm.core import access as cm_access
     boss = await _user(pg_session, "a@t.dev")
     other = await _user(pg_session, "b@t.dev")
     org = await _org(pg_session, boss)

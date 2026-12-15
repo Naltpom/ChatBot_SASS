@@ -3,7 +3,7 @@
 // state vers un autre site. En natif, l'adresse posée par +native-intent.tsx (retour ouvert sur chapote.fr ou
 // cm.chapote.fr) est gardée si elle est sur l'un de ces deux sites, sans requête ni fragment ; pour toute autre, c'est
 // le retour de cm.chapote.fr.
-import { isPlatform } from '../core/platforms.ts'
+import { isPlatform } from '../core/socle/platforms.ts'
 
 const SITE = /^https:\/\/(?:cm\.)?chapote\.fr\/[^?#]*$/
 

@@ -19,8 +19,9 @@ from src.core.time import utcnow
 from src.models.cm import CmTarget
 from src.models.tiktok import TikTokAccount
 
-from test_cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _org, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _send, _tt_target, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _org, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm_rights import _shared
 
 
 async def _post(h, org_id, targets):
@@ -31,16 +32,6 @@ async def _post(h, org_id, targets):
         return r
     await _send(h, r.json()["post_id"], data)
     return await h.post(f"/api/cm/posts/{r.json()['post_id']}/submit")
-
-
-async def _shared(c, owner, guest, group_id, role):
-    """Le propriétaire partage le groupe, l'invité accepte : rend l'org du groupe."""
-    r = await c.as_(owner).post(f"/api/cm/groups/{group_id}/shares", json={"email": guest.email, "role": role})
-    assert r.status_code == 200, r.text
-    inv = next(i for i in (await c.as_(guest).get("/api/cm/invitations")).json() if i["group_id"] == group_id)
-    r = await c.as_(guest).post(f"/api/cm/invitations/{inv['id']}/accept")
-    assert r.status_code == 200, r.text
-    return r.json()["org_id"]
 
 
 @pytest.mark.real_db
@@ -244,7 +235,7 @@ async def test_leaving_one_group_keeps_the_others(pg_session, cmenv, tiktok):
 def test_owns_account_in_combined_view():
     """Vue combinée (?scope=) : le propriétaire se juge dans l'espace du compte (son espace perso : oui)."""
     from types import SimpleNamespace
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     perso = SimpleNamespace(org_id=None, owner_user_id=7, cm_role="admin", role=None, allowed=None)
     team = SimpleNamespace(org_id=3, owner_user_id=None, cm_role="viewer", role="member", allowed=None)
     multi = cm_access.MultiTenant(7, [perso, team], set())

@@ -57,12 +57,11 @@ from src.services.email_service import (
     HELLO_FROM,
     build_password_changed_email,
     build_reset_email,
-    build_verify_email,
     build_welcome_email,
     email_languages,
     send_account_email,
     send_org_member_email,
-    verify_email_link,
+    send_verify_email,
 )
 from src.i18n import LANG
 from src.services.apple_oauth import (
@@ -93,11 +92,8 @@ def _request_lang() -> str:
 def _send_verify_email(user: User, request: Optional[Request] = None) -> None:
     """Envoie le mail brandé de confirmation (fire-and-forget), avec le lien vers le site de l'app de la requête
     (sans requête, comme la finalisation d'un compte provisoire : l'app d'inscription du compte)."""
-    link = verify_email_link(user, app_from_request(request) if request is not None else user.signup_app)
-    lang = _request_lang()
-    subject, body = build_verify_email(user, link, lang)
-    send_account_email([user.email], subject, body, kind="verify", lang=lang,
-                       error_label="Envoi e-mail auth échoué")
+    app = app_from_request(request) if request is not None else user.signup_app
+    send_verify_email(user, app, _request_lang(), send=send_account_email)
 
 
 def _send_password_changed(user: User) -> None:

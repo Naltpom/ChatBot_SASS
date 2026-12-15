@@ -12,12 +12,13 @@ migration crée un dossier cible.
 
 | sujet | emplacement actuel |
 |---|---|
-| écrans et composants | `cm/src/pages/`, `cm/src/components/`, `mobile/src/app/`, `mobile/src/features/` |
-| appels HTTP | `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
-| textes anglais | `cm/src/i18n/en/<fichier>.ts`, `mobile/src/i18n/en/<fichier>.ts` (+ import dans `mobile/src/lib/i18n.ts`) |
-| logique commune | fichiers à la racine de `shared/cm-core/` |
-| API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` |
-| tests API | `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` |
+| écrans et composants | `cm/src/apps/<app>/<feature>/` (apps et zones) ; coque : `cm/src/shell/` ; `mobile/src/apps/<app>/<feature>/` (routes minces dans `mobile/src/app/`) ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
+| socle technique du site | `cm/src/lib/` (http, session, hooks, format, analytics…) |
+| appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/apps/<app>/api.ts` (appels d'une app), `cm/src/lib/api.ts` (appels communs à plusieurs apps), `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
+| textes anglais | `i18n.en.ts` d'une feature de `cm/src/apps/`, `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
+| logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
+| API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` ; registre des apps : `api/src/cm/apps/` ; fonctionnalités : `api/src/cm/core/features.py` |
+| tests API | `api/tests/cm/apps/<app>/<feature>/`, sinon `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`, aides partagées dans `api/tests/helpers/` |
 
 `shared/tools/check-arch.mjs`, `api/tests/test_architecture.py`, `api/tests/routes_snapshot.txt`, les baselines et
 `.github/pull_request_template.md` sont créés à l'étape 0 ; les règles qui les citent s'appliquent à partir de là.
@@ -39,7 +40,7 @@ migration crée un dossier cible.
 | écran | `<Nom>Page.tsx` (site), `<Nom>Screen.tsx` (app) | `PlanningPage.tsx` |
 | logique pure | `<sujet>-logic.ts` ou `<sujet>.ts`, avec son `.test.ts` à côté | `planning-menu.ts`, `planning-menu.test.ts` |
 | appels HTTP | `api.ts` de l'app (cible) | `apps/community/api.ts` |
-| textes anglais | `i18n.en.ts` de la feature (cible, étape 3) | `apps/community/inbox/i18n.en.ts` |
+| textes anglais | `i18n.en.ts` de la feature | `apps/community/inbox/i18n.en.ts` |
 | API | `router.py`, `service.py`, `schemas.py`, `jobs.py`, `models.py` (cible) | `apps/community/inbox/service.py` |
 | fonctions, variables | anglais ; TS en camelCase, Python en snake_case | `canPublish`, `can_publish` |
 | constantes | MAJUSCULES | `GROUP_NAME_MAX` |
@@ -110,16 +111,16 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 - Une erreur d'une plateforme externe devient une erreur métier nommée (409 à reconnecter, 502 plateforme injoignable),
   jamais une 500.
 - On n'avale pas d'exception : on la traite, on la journalise avec son contexte, ou on la laisse remonter.
-- Front : `ApiError` (`cm/src/api.ts`, `mobile/src/lib/http.ts`) porte `status`, `message` et `data` ; l'écran affiche
+- Front : `ApiError` (`cm/src/lib/http.ts`, `mobile/src/lib/http.ts`) porte `status`, `message` et `data` ; l'écran affiche
   `message` et décide selon `status` et `data?.code`, jamais selon le texte.
 - Une valeur inconnue venue de l'API a un repli explicite et neutre (logo générique, adaptateur par défaut).
 
 ## Tests
 
 - Toute logique pure a son test à côté (`*.test.ts`) ; `npm test` les trouve par `src/**/*.test.ts`.
-- API : aujourd'hui à plat dans `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et
-  `api/tests/real_db.py` ; cible (étape 11) : `api/tests/cm/apps/<app>/<feature>/test_*.py`, fixtures dans
-  `api/tests/cm/conftest.py`. Pas de nouvel import entre fichiers de test.
+- API : `api/tests/cm/apps/<app>/<feature>/test_*.py` pour une feature rangée, sinon `api/tests/test_<module>.py` ;
+  fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`. Aucun import entre fichiers de test : une aide
+  partagée va dans `api/tests/helpers/`, un chemin du dépôt vient de `helpers/paths.py`.
 - Un monkeypatch vise le module qui utilise le symbole.
 - Les tests tournent sur Postgres réel en CI (`REQUIRE_REAL_DB=1`).
 - À partir de l'étape 0 : une route ajoutée ou réordonnée met à jour `api/tests/routes_snapshot.txt` dans la même PR.
@@ -128,12 +129,11 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 ## i18n
 
 - La clé est le texte français ; la valeur, le texte anglais.
-- Aujourd'hui : textes dans `cm/src/i18n/en/<partie>.ts` ou `mobile/src/i18n/en/<partie>.ts` ; un nouveau fichier côté
-  mobile s'ajoute aussi aux imports de `mobile/src/lib/i18n.ts`. Ce sont les seuls fichiers lus par les chargeurs et
-  par `i18n-check.mjs`.
-- Cible (étape 3) : textes d'une feature dans son `i18n.en.ts`, textes vus à l'identique sur le site et l'app dans
-  `shared/cm-core/<chemin>/i18n.en.ts`, textes de la coque dans `lib/i18n/en/`. Un `i18n.en.ts` ne sert qu'une fois que
-  le chargeur et `i18n-check.mjs` le lisent.
+- Textes d'un thème du site ou de l'app : `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts` ; texte
+  utilisé par plusieurs thèmes : `common.ts`. Côté mobile, un nouveau fichier s'ajoute aux imports de
+  `mobile/src/lib/i18n/index.ts` (Metro n'a pas de glob ; `i18n-dictionaries.test.ts` le vérifie).
+- Textes vus à l'identique sur le site et l'app : `i18n.en.ts` à côté de la logique dans `shared/cm-core/`.
+- Les chargeurs et `i18n-check.mjs` lisent `lib/i18n/en/*.ts` et tous les `i18n.en.ts` de `src/`.
 - `npm run i18n:check` (cm et mobile) échoue sur une clé absente.
 - Pas de texte assemblé par concaténation : une phrase entière avec ses variables.
 
@@ -189,15 +189,16 @@ Interdit dans le code :
 Où va l'information : ce qui a changé → message de commit ; pourquoi la décision produit → user story cm ; comportement
 qui fait contrat → `docs/`.
 
-`shared/tools/check-arch.mjs` signale (avertissement) dans les lignes ajoutées d'une PR les commentaires qui contiennent une date
-(`\d{1,2}/\d{1,2}/20\d\d`, `20\d\d-\d\d`), `Nathan`, `US #`, `PR-`, « avant », « depuis le », « désormais », « ancien »,
-« remplacé ».
-Le hook `.claude/hooks/apres-edition.mjs` signale déjà à l'édition les dates, noms, numéros d'US ou de PR et les
-marques d'historique les plus nettes.
+`shared/tools/check-arch.mjs` fait échouer la CI sur tout commentaire du code (`shared/cm-core`, `cm/src`,
+`mobile/src`, `api/src`) qui contient une date (`JJ/MM/AAAA`, `AAAA-MM-JJ`), `Nathan`, un numéro d'US ou de PR, ou
+« désormais », « anciennement », « remplacé par », « depuis le <date> » ; un format de date s'écrit `AAAA-MM-JJ`, un
+exemple de nom prend un prénom quelconque. Dans les lignes ajoutées, « avant », « depuis le », « ancien » et
+« remplacé » ne font qu'avertir : ces mots ont aussi un sens ordinaire. Le hook `.claude/hooks/apres-edition.mjs`
+signale les mêmes motifs à l'édition.
 
 ### Exemples tirés du code
 
-**Historique et numéro d'US** — `cm/src/components/PlatformLogo.tsx`
+**Historique et numéro d'US** — `cm/src/ui/PlatformLogo.tsx`
 
 ```tsx
 // avant
@@ -219,7 +220,7 @@ marques d'historique les plus nettes.
 Le repli est déjà lisible dans `_adapter(platform, "instagram")` ; si besoin, une seule docstring sur `_adapter` dit
 que l'adaptateur par défaut sert aux plateformes inconnues.
 
-**Fonction qui n'existe plus** — `api/src/services/platforms/threads.py`
+**Fonction qui n'existe plus** — `api/src/cm/platforms/threads.py`
 
 ```python
 # avant
@@ -232,7 +233,7 @@ que l'adaptateur par défaut sert aux plateformes inconnues.
         Carrousel : conteneurs des éléments d'abord, le CAROUSEL est créé par le suivi."""
 ```
 
-**Date, décideur, changement de cap** — `cm/src/components/ConsentBanner.tsx`
+**Date, décideur, changement de cap** — `cm/src/ui/ConsentBanner.tsx`
 
 ```tsx
 // avant
@@ -242,7 +243,7 @@ que l'adaptateur par défaut sert aux plateformes inconnues.
 // Affiché après un moment positif (askConsent) ou, sur la page d'accueil, après 20 s : demandé à froid, il est refusé.
 ```
 
-**Journal de versions dans une docstring** — `api/src/services/cm_keywords.py`
+**Journal de versions dans une docstring** — `api/src/cm/apps/community/keywords/service.py`
 
 ```python
 # avant
@@ -265,7 +266,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 """Contrat d'erreur de l'API : toute réponse d'erreur a le corps `{detail, code, message}`.
 ```
 
-**Historique recopié trois fois** — `shared/cm-core/groups.ts` (et ses copies)
+**Historique recopié trois fois** — `shared/cm-core/socle/groups.ts` (et ses copies)
 
 ```ts
 // avant
@@ -276,7 +277,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 // (docs/CM_FUSION_SPEC.md).
 ```
 
-**Paraphrase** — `api/src/models/cm.py`, `api/src/services/platforms/youtube.py`
+**Paraphrase** — `api/src/models/cm.py`, `api/src/cm/platforms/youtube.py`
 
 ```python
 # avant
@@ -290,7 +291,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 **À garder, reformulé** — le « pourquoi » non évident, sans le mot « avant » :
 
 ```python
-# api/src/services/platforms/instagram.py
+# api/src/cm/platforms/instagram.py
 # avant
             # Limite de 100 publications par 24 h : vérifiée avant (sinon Meta télécharge la vidéo pour rien).
 # après

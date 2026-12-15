@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate_cm_app as cm_launch_gate
+from src.cm.core.launch import gate_cm_app as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_current_user
@@ -26,12 +26,12 @@ from src.models.youtube import (
 )
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
-from src.services import cm_access
-from src.services import cm_oauth
-from src.services import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import oauth as cm_oauth
+from src.cm import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
-from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,6 @@ MAX_SCHEDULE_AHEAD = timedelta(days=180)
 
 state_store = SingleUseTokens("rl:youtubestate:", STATE_TTL_SECONDS)
 oauth_limiter = RateLimiter("rl:youtubeoauth:", 20, 3600)
-post_limiter = RateLimiter("rl:youtubepost:", settings.YOUTUBE_DAILY_POSTS, 86400)
 
 
 # --------------------------------------------------------------------------
@@ -247,7 +246,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     )).scalar_one_or_none()
     if acc is None:
         # Gardé déconnecté chez son propriétaire (autre espace) : il y retourne, avec ses groupes et son planning.
-        from src.services import cm_account_data
+        from src.cm.core import account_data as cm_account_data
         home = await cm_account_data.disconnected_elsewhere(db, "youtube", ch["id"], tenant, user)
         if home is not None:
             acc, tenant = home
@@ -268,7 +267,7 @@ async def oauth_exchange(body: ExchangeIn, db: AsyncSession = Depends(get_db),
     acc.handle = ch["handle"] or acc.handle
     acc.thumbnail_url = ch["thumbnail_url"] or acc.thumbnail_url
     if restored:     # déconnecté puis reconnecté ici : ses publications à venir reprennent
-        from src.services import cm_account_data
+        from src.cm.core import account_data as cm_account_data
         await cm_account_data.on_reconnect(db, "youtube", acc)
     await cm_access.attach_to_group(db, grp, "youtube", acc)
     await db.commit()
@@ -380,7 +379,7 @@ async def create_post(body: PostIn, db: AsyncSession = Depends(get_db),
     if active >= MAX_ACTIVE_POSTS:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Des publications sont déjà en cours d'envoi : attendez qu'elles se terminent.")
-    if not await post_limiter.check(tenant.key):
+    if not await yt.post_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Limite quotidienne de vidéos YouTube atteinte pour vos comptes. Réessayez demain.")
     folder = youtube_jobs.tmp_dir()

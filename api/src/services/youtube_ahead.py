@@ -20,7 +20,7 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_service as cm
@@ -28,9 +28,9 @@ from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services import youtube_target
 from src.services import youtube_thumbnail
-from src.services.cm_target_state import fail_target, record_published
-from src.services.platforms import youtube_options as yt_options
-from src.services.platforms.base import Fail, Later, release_connection
+from src.cm.apps.content.targets.state import fail_target, record_published
+from src.cm.platforms import youtube_options as yt_options
+from src.cm.platforms.base import Fail, Later, release_connection
 
 logger = logging.getLogger(__name__)
 

@@ -4,7 +4,7 @@
 // .chapote.fr) n'a pas franchi le second facteur : l'API ne la traite pas en administrateur ici
 // (routers/music._admin_ok, même règle que l'administration). Une fiche entièrement privée répond alors 403
 // `twofa_session_required` (ou `twofa_setup_required` : compte sans second facteur) ; une fiche dont une partie
-// est privée arrive avec `admin_verify`. La fenêtre (components/StepUp.tsx) valide la session courante
+// est privée arrive avec `admin_verify`. La fenêtre (apps/espace/settings/StepUp.tsx) valide la session courante
 // (POST /api/auth/2fa/step-up puis /2fa/login/*) et la fiche est rechargée.
 
 export type AdminBlock = 'twofa_session_required' | 'twofa_setup_required'

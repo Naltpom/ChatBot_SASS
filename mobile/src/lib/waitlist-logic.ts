@@ -1,4 +1,4 @@
-// Liste d'attente : prénom proposé et affiché sur le ticket. Même règle sur le site (cm/src/waitlist-logic.ts).
+// Liste d'attente : prénom proposé et affiché sur le ticket. Même règle sur le site (cm/src/lib/waitlist-logic.ts).
 // L'inscription par e-mail pose le début de l'adresse comme nom du compte (« attente-m ») : ce n'est pas un prénom,
 // on ne le propose ni ne l'affiche. Un vrai prénom : celui de l'étape « Vos informations », sinon le nom du compte
 // (Google, ou saisi ici) quand il ne vient pas de l'adresse.
@@ -9,9 +9,9 @@ export function nameFromEmail(name: string, email?: string | null): boolean {
   const mail = (email || '').trim().toLowerCase()
   if (n.includes('@') || n === 'nouveau compte') return true
   const local = mail.split('@')[0]
-  // Le nom est pris dans l'adresse telle que tapée (majuscules gardées : « Attente-m », « Nathan.Provost »).
+  // Le nom est pris dans l'adresse telle que tapée (majuscules gardées : « Attente-m », « Camille.Martin »).
   if (!local || (n !== local && n !== local.slice(0, 60))) return false
-  // Même texte que le début de l'adresse : un seul mot de lettres avec majuscule (« Nathan ») se lit comme un
+  // Même texte que le début de l'adresse : un seul mot de lettres avec majuscule (« Camille ») se lit comme un
   // prénom et reste ; tout en minuscules, ou avec point, tiret, chiffre… (« attente-m »), il vient de l'adresse.
   return name.trim() === n || /[^\p{L}]/u.test(n)
 }

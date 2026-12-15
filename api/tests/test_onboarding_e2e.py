@@ -28,7 +28,8 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
 from src.models.user import User
-from src.routers import widget, widget_helpers
+from src.routers import widget
+from src.services import widget_helpers
 from src.routers.external import onboarding as ext_onboarding
 from src.services import oauth_service as oauth
 from src.services import onboarding_service, tree_jobs

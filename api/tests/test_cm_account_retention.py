@@ -12,12 +12,12 @@ from src.core.time import utcnow
 from src.models.cm import (
     CmAccountStat, CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmPrediction, CmTarget, CmVideo, InstagramAccount,
 )
-from src.services import cm_account_data
+from src.cm.core import account_data as cm_account_data
 from src.services.bricks import content_stats
 
-from test_cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
-from test_cm_flags import flagsenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
+from helpers.cm_flags import flagsenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 
 async def _set_revoked(db, acc_id: int, revoked: bool) -> None:

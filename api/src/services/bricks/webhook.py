@@ -13,8 +13,9 @@ from urllib.parse import unquote, urlsplit
 
 from src.core.time import utcnow
 from src.services import cm_bricks as b
-from src.services import cm_chain_secrets, safe_fetch
-from src.services.cm_chain_vars import iso
+from src.services import safe_fetch
+from src.cm.apps.chain import secrets as cm_chain_secrets
+from src.cm.apps.chain.vars import iso
 
 KEY = "webhook.url.call"
 URL_MAX = 2000
@@ -118,7 +119,7 @@ def _tail(text: str, form: str) -> int:
 
 
 def _masked(text: str, forms: list[str], cut: bool) -> str:
-    """Texte sans les secrets (chaque passage remplacé par `***`), puis coupé à RESPONSE_MAX ; `cut` : texte lu en
+    """Texte sans les secrets (chaque passage masqué en `***`), puis coupé à RESPONSE_MAX ; `cut` : texte lu en
     partie, un début de secret à la fin est masqué aussi."""
     hidden = [False] * len(text)
     for form in forms:

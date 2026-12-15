@@ -3,7 +3,7 @@
 - GET /calendar : nature de la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées
   d'une publication Chapote ;
 - GET /config : `stats_metrics` (les mêmes que GET /stats → metrics), et le repli du registre commun
-  (shared/cm-core/platforms.ts) identique aux adaptateurs ;
+  (shared/cm-core/socle/platforms.ts) identique aux adaptateurs ;
 - GET /posts/{id} : `hidden_targets` (cibles sur des comptes que la personne ne voit pas) ;
 - DELETE /posts/{id}?only_targets=… : n'annule que les cibles confirmées ; `deleted` dit si plus rien n'est à venir.
 """
@@ -17,13 +17,13 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget, CmVideo
 from src.services import cm_account_stats
-from src.services import platforms
+from src.cm import platforms
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_rights import _shared
-from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_rights import _shared
+from helpers.tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
 
-REGISTRY_TS = Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "platforms.ts"
+REGISTRY_TS = Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "socle" / "platforms.ts"
 
 
 def _registry_metrics() -> dict[str, list[str]]:

@@ -13,8 +13,8 @@
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
 //   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
-import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
-import { AI_SETTINGS_TABS } from '../core/ai-settings.ts'
+import { ACCOUNT_KEY_RE } from '../core/socle/platforms.ts'
+import { AI_SETTINGS_TABS } from '../core/apps/espace/settings/ai-settings.ts'
 
 const ROUTES: [RegExp, string][] = [
   [/^\/(planning)?\/?$/, '/'], [/^\/stats\/?$/, '/stats'], [/^\/bibliotheque\/?$/, '/library'],
@@ -28,7 +28,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]
 
-/** Identifiant d'un projet Clip Maker (api/src/clip/store.py : lettres, chiffres et tirets). */
+/** Identifiant d'un projet Clip Maker (api/src/cm/apps/clip/store.py : lettres, chiffres et tirets). */
 const CLIP_JOB = /^[A-Za-z0-9-]{1,64}$/
 /** Onglets de la page Clip Maker du site repris par l'écran Clip (« nouveau » est celui par défaut). */
 const CLIP_TABS = new Set(['projets', 'reglages'])

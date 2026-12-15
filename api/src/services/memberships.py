@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.user import User, UserApp
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.services.user_apps import APPS
 
 ACTIVE, WAITLIST, BLOCKED = "active", "waitlist", "blocked"
@@ -128,7 +128,7 @@ async def _initial_status(db: AsyncSession, user, app: str) -> str:
     if app in ("chapote", "music"):
         return ACTIVE
     if app == "cm":
-        from src.services import cm_launch
+        from src.cm.core import launch as cm_launch
         if is_owner(user) or cm_launch.is_team(user) or cm_launch.available() or await cm_launch.invited(db, user):
             return ACTIVE
         return WAITLIST

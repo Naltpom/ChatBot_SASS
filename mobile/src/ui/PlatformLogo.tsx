@@ -15,8 +15,8 @@ const INCONNUE: LogoArt = {
 }
 
 export function PlatformLogo({ platform, size = 16 }: { platform: Platform; size?: number }) {
-  // Plateforme inconnue de l'app (serveur plus récent que l'app installée) : globe neutre. Avant : le logo TikTok, qui
-  // faisait croire qu'une publication Facebook ou Threads était partie sur TikTok (US #4, 01/12/2026).
+  // Plateforme inconnue de l'app (serveur plus récent que l'app installée) : globe neutre, jamais le logo d'une autre
+  // plateforme, qui ferait croire que la publication est partie ailleurs.
   const art = appPlatform(platform)?.logo ?? INCONNUE
   const g = art.gradient
   return (

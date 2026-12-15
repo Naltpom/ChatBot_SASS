@@ -2,7 +2,7 @@
 // de le redessiner, à condition que son premier rendu soit exactement celui du build. Règles pures (testées :
 // hydration.test.ts) et outils de rendu.
 import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
-import type { Lang } from './i18n/index.ts'
+import type { Lang } from './lib/i18n'
 import { pathLang } from './lang-path.ts'
 import { EN_PAGES } from './public-pages.ts'
 import { legalEnPath, legalFiles, legalPath, PLATFORM_LEGAL } from './legal/platform-legal.ts'

@@ -10,7 +10,10 @@ from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm import POST_KIND_VIDEO, T_CANCELLED, T_DRAFT, T_PAUSED, T_SCHEDULED, CmPost, CmTarget
 from src.models.user import User
-from src.services import cm_account_data, cm_features, cm_push, platforms
+from src.cm.core import features as cm_features
+from src.cm import platforms
+from src.cm.core import account_data as cm_account_data
+from src.cm.core import push as cm_push
 
 PLATFORM_OFF = "platform_off"
 KIND_OFF = "kind_off"

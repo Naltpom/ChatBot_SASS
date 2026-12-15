@@ -5,9 +5,9 @@ from typing import Optional
 
 from src.models.cm import CmComment
 from src.services import cm_bricks as b
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_auto_messages as auto
-from src.services import platforms
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import auto_messages as auto
+from src.cm import platforms
 from src.services.bricks._community_common import Run, trigger_comment
 from src.services.bricks.content_sources import parse_account
 

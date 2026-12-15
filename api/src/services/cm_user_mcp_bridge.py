@@ -16,7 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core import request_context
 from src.core.config import settings
 from src.models.user import User
-from src.services import cm_features, memberships
+from src.services import memberships
+from src.cm.core import features as cm_features
 
 PRINCIPAL = request_context.PRINCIPAL
 

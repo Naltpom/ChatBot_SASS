@@ -23,7 +23,7 @@ from src.models.user import User
 from src.services import cm_jobs
 from src.services import cm_media_store as store
 from src.services import cm_service as cm
-from src.services import cm_temp_storage as temp
+from src.cm.core import temp_storage as temp
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret
 

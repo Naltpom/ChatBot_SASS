@@ -1,1 +1,1 @@
-export { default } from '../features/accounts/OAuthReturnScreen'
+export { default } from '../apps/espace/accounts/OAuthReturnScreen'

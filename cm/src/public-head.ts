@@ -1,7 +1,7 @@
 // En-tête des pages publiques pré-rendues (scripts/prerender.mjs) : titre et description des pages qui ne viennent pas
 // d'un registre, texte de l'image d'aperçu, données structurées de l'accueil. Clés françaises : la version anglaise
 // passe par t() (i18n/en/showcase.ts et les dictionnaires des pages, qui posent le même titre dans l'onglet).
-import type { Lang } from './i18n/index.ts'
+import type { Lang } from './lib/i18n'
 import { EN_PAGES } from './public-pages.ts'
 
 export const SITE = 'https://cm.chapote.fr'
@@ -55,7 +55,7 @@ export const OG_IMAGE_ALT = 'Chapote CM : « Tu postes encore ton contenu à la 
 
 export const HOME_CATEGORY = 'Planificateur de réseaux sociaux'
 
-// États des réseaux recopiés de la vue bêta de src/landing/platforms-logic.ts : à changer avec elle, sinon les
+// États des réseaux recopiés de la vue bêta de src/apps/accueil/landing/platforms-logic.ts : à changer avec elle, sinon les
 // moteurs lisent une promesse que la page ne fait plus.
 export const HOME_FEATURES: readonly string[] = [
   'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant), TikTok et en podcast (flux RSS hébergé par Chapote)',

@@ -2,27 +2,23 @@
 // étapes, thèmes, libellés des réglages, limites, phrases des rubriques Nouveau, Projets et Réglages.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { DURATIONS, LAYOUT_LABEL, STEPS, STYLE_LABEL, THEMES, licenseLabel, originLabel, type JobStatus, type JobSummary, type Settings, type Status } from './core/clip.ts'
+import { DURATIONS, LAYOUT_LABEL, STEPS, STYLE_LABEL, THEMES, licenseLabel, originLabel, type JobStatus, type JobSummary, type Settings, type Status } from './core/apps/clip/jobs/clip.ts'
 import {
   AUTO_PROBLEM, NO_KEY, REGION_LABEL, SERIES_PROBLEM, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, costRows, publicationParts,
-} from './core/clip-jobs.ts'
-import { GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong, type ClipQuota } from './core/clip-access.ts'
-import { DERUSH_CHOICES, DERUSH_HINT } from './core/clip-derush.ts'
+} from './core/apps/clip/jobs/clip-jobs.ts'
+import { GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong, type ClipQuota } from './core/apps/clip/jobs/clip-access.ts'
+import { DERUSH_CHOICES, DERUSH_HINT } from './core/apps/clip/editor/clip-derush.ts'
 import {
   DERUSH_SUMMARY, JOB_ACTION_LABEL, JOB_FILTERS, JOB_ORIGIN_LABEL, NEW_SOURCE_LABEL, advancedSummary, autoScheduleSummary, clipSettingsSummary, jobDetail,
-} from './core/clip-home.ts'
+} from './core/apps/clip/jobs/clip-home.ts'
 import {
   SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, WHISPER_LANGS, alertsTitle, sectionState, settingsAlerts, type SettingsFacts,
-} from './core/clip-settings.ts'
-import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './clip/home-texts.ts'
+} from './core/apps/clip/jobs/clip-settings.ts'
+import { CLIP_COUNTS, MODEL_TASKS, TAB_LEAD, TAB_TITLE } from './apps/clip/jobs/home-texts.ts'
+import { englishKeys } from './lib/i18n/english-keys.mjs'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
-const dir = new URL('./i18n/en/', import.meta.url).pathname
-const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+const keys = englishKeys()
 // Un texte fait seulement de valeurs (« {model} ») ou de chiffres n'a rien à traduire.
 const words = (s: string) => /\p{L}{2,}/u.test(s.replaceAll(/\{\w+\}/g, ''))
 const missing = (texts: (string | null | undefined)[]) => [...new Set(texts.filter((s): s is string => !!s && words(s) && !keys.has(s)))]
@@ -37,7 +33,7 @@ const settings = (p: Partial<Settings> = {}): Settings => ({
 })
 const status = (p: Partial<Status> = {}): Status => ({ tools: { ffmpeg: true }, ready: true, disk: { free_gb: 180, total_gb: 400 }, ...p })
 
-test('statuts, étapes, thèmes et libellés de core/clip.ts et core/clip-jobs.ts', () => {
+test('statuts, étapes, thèmes et libellés de core/apps/clip/jobs/clip.ts et core/apps/clip/jobs/clip-jobs.ts', () => {
   const tools = ['selection', 'idees', 'montage', 'reglages', 'relecture', 'textes', 'miniature', 'derush']
   const costs = { usd: 1, calls: 1, by_model: {}, by_tool: Object.fromEntries(tools.map(k => [k, { usd: 1, calls: 1 }])) }
   const texts = [
@@ -69,7 +65,7 @@ test('limites des invités et dépenses par personne', () => {
   assert.deepEqual(missing([...lines, ...long, ...users, ...GUEST_LIMITS.flatMap(l => [l.label, l.hint])]), [])
 })
 
-test('phrases des rubriques Nouveau et Projets (core/clip-home.ts)', () => {
+test('phrases des rubriques Nouveau et Projets (core/apps/clip/jobs/clip-home.ts)', () => {
   const job = (p: Partial<JobSummary>): JobSummary => ({
     id: 'j', created_at: 0, status: 'done', step: 'render', message: null, title: 't', channel: null, duration: 60, thumbnail: null,
     has_thumb: false, clips: 0, done: 0, progress: 0, ...p,
@@ -90,7 +86,7 @@ test('phrases des rubriques Nouveau et Projets (core/clip-home.ts)', () => {
   assert.deepEqual(missing([...details, ...summaries, ...labels]), [])
 })
 
-test('sommaire, états et alertes des réglages (core/clip-settings.ts)', () => {
+test('sommaire, états et alertes des réglages (core/apps/clip/jobs/clip-settings.ts)', () => {
   const facts: SettingsFacts[] = [
     { s: settings(), status: status(), costs: { usd: 1, calls: 2 }, storage: { used_bytes: 1e9, max_bytes: 1e10 } },
     { s: settings({ has_key: false, has_cookies: true, has_proxy: true, pc_url: 'u', has_pc_token: true, pc_always: true, montage_auto: true, guest_projects_day: 1, sub_side: 0 }),

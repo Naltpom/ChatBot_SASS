@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import aliased
 
 from src.models.cm import CmAccountStat, CmDriveLink
-from src.services import platforms
+from src.cm import platforms
 from src.services import cm_bricks as b
 from src.services.bricks.content_sources import FILTERS, account_value, count_param, matches
 

@@ -1,9 +1,9 @@
 // Registre des plateformes de l'app : ce qui est propre à l'app pour chaque plateforme (couleurs du thème, logo,
 // textes de connexion et de mise à niveau, messages privés, réglages du Composer, fiche de publication…).
 // Ce qui est commun avec le site (ordre, nom, routes, capacités, liens de profil) vient du registre partagé
-// (src/core/platforms.ts, copie de shared/cm-core/platforms.ts), ré-exporté ici.
+// (src/core/socle/platforms.ts, copie de shared/cm-core/socle/platforms.ts), ré-exporté ici.
 //
-// Ajouter une plateforme dans l'app : une entrée dans le registre partagé (shared/cm-core/platforms.ts), une entrée
+// Ajouter une plateforme dans l'app : une entrée dans le registre partagé (shared/cm-core/socle/platforms.ts), une entrée
 // dans APP_PLATFORMS ci-dessous (TypeScript refuse une plateforme oubliée) et une entrée dans PLATFORM_UI
 // (lib/platforms-ui.tsx : panneau d'options du Composer, mentions, carte de la fiche du compte).
 // L'ordre d'affichage est toujours celui du registre partagé (PLATFORM_IDS), jamais celui des clés ci-dessous.
@@ -15,19 +15,19 @@
 // Différences propres à l'app : textes en clés (traduits à l'écran ; ceux du site sont des fonctions qui appellent t()),
 // logo en données et réglages du Composer ici, composants dans lib/platforms-ui.tsx (ce fichier tourne sous Node).
 //
-// Fichier PUR (testé avec Node, importé par features/*/logic.ts, planning/compose.ts et planning/sheet.ts) :
+// Fichier PUR (testé avec Node, importé par apps/*/*/logic.ts, apps/content/planning/compose.ts et sheet.ts) :
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
 import type { Account, Config, CreatorInfo } from './api'
-import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/platforms.ts'
-import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, episodeProblems, type EpisodeType } from '../core/podcast.ts'
-import { threadsKindDetails } from '../core/threads-kinds.ts'
+import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/socle/platforms.ts'
+import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, episodeProblems, type EpisodeType } from '../core/apps/content/composer/podcast.ts'
+import { threadsKindDetails } from '../core/apps/content/composer/threads-kinds.ts'
 import {
   YT_TITLE_MAX, categoryLabel, defaults as youtubeDefaults, fromApi as youtubeFromApi, isLongVideo, toApi as youtubeToApi, visibilityChoices,
   visibilityLabel, youtubeProblems, type LongUploads, type YouTubeFormat, type YouTubeOpts,
-} from '../core/youtube.ts'
+} from '../core/socle/youtube.ts'
 
-export * from '../core/platforms.ts'
-export { YT_CATEGORIES } from '../core/youtube.ts'
+export * from '../core/socle/platforms.ts'
+export { YT_CATEGORIES } from '../core/socle/youtube.ts'
 export type { YouTubeOpts }
 
 // ——— Réglages du Composer : types et listes d'options (repris par compose.ts et Panels.tsx) ———
@@ -421,7 +421,7 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
         trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
       toApi: (i: InstaOpts, s) => {
         const collaborators = parseCollaborators(i.collaborators)
-        // Photo ou carrousel (cm les accepte depuis la user story 48) : légende et collaborateurs seulement.
+        // Photo ou carrousel : légende et collaborateurs seulement.
         if (s.kind === 'image' || s.kind === 'carousel') {
           return { ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}) }
         }

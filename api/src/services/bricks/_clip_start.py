@@ -10,9 +10,10 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm_events import CmEvent
-from src.clip import jobs
+from src.cm.apps.clip import jobs
 from src.services import cm_bricks as b
-from src.services import cm_chain_limits, cm_events, safe_fetch
+from src.services import cm_events, safe_fetch
+from src.cm.apps.chain import limits as cm_chain_limits
 from src.services.bricks.content_publish import step_ref
 
 R = b.Reason

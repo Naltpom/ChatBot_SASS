@@ -8,7 +8,7 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.models.user import User
 from src.services import memberships
-from src.services.cm_deps import bearer, service_user
+from src.cm.core.deps import bearer, service_user
 
 logger = logging.getLogger(__name__)
 

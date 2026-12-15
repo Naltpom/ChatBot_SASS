@@ -1,4 +1,4 @@
-// Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
+// Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/lib/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
 import { File } from 'expo-file-system'
@@ -12,58 +12,58 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo } from '../core/types.ts'
-import type { AppliedOther } from '../core/apply-others.ts'
-import { withRotationBody, withRotationConsent } from '../core/storage.ts'
-import { isPlatformWith, oauthPath, PLATFORM_IDS, PLATFORM_LABEL, platformDef, type PostKind } from '../core/platforms.ts'
-import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
-import type { AppsPrefs } from '../core/apps.ts'
-import { hideUnavailableKinds } from '../core/post-kinds-prefs.ts'
-import type { PublicConfig } from '../core/sso.ts'
-import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
-import type { AccountDeleted } from '../core/account-deletion.ts'
-import { publishableAccounts } from '../core/networks.ts'
-import type { KeywordTargets } from '../core/keyword-targets.ts'
-import type { CmRole, Creator, CreatorInfo, GroupAddStatus, GroupBody, Identities, ListOpts, Order, Rights, TargetStatus, Transfer } from '../core/types-accounts.ts'
+import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo } from '../core/socle/types.ts'
+import type { AppliedOther } from '../core/apps/content/composer/apply-others.ts'
+import { withRotationBody, withRotationConsent } from '../core/socle/storage.ts'
+import { isPlatformWith, oauthPath, PLATFORM_IDS, PLATFORM_LABEL, platformDef, type PostKind } from '../core/socle/platforms.ts'
+import { profileAppsPath, targetCaptionsPath } from '../core/socle/api-paths.ts'
+import type { AppsPrefs } from '../core/socle/apps.ts'
+import { hideUnavailableKinds } from '../core/apps/content/composer/post-kinds-prefs.ts'
+import type { PublicConfig } from '../core/socle/sso.ts'
+import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/apps/espace/accounts/meta-testers.ts'
+import type { AccountDeleted } from '../core/apps/espace/settings/account-deletion.ts'
+import { publishableAccounts } from '../core/socle/networks.ts'
+import type { KeywordTargets } from '../core/socle/keyword-targets.ts'
+import type { CmRole, Creator, CreatorInfo, GroupAddStatus, GroupBody, Identities, ListOpts, Order, Rights, TargetStatus, Transfer } from '../core/socle/types-accounts.ts'
 export type { CmRole, Creator, CreatorInfo, GroupAddStatus, Identities, ListOpts, Order, Rights, TargetStatus, Transfer }
-import type { AiAccount, AiConsent, AiKind, AiStatus } from '../core/types-ai.ts'
+import type { AiAccount, AiConsent, AiKind, AiStatus } from '../core/socle/types-ai.ts'
 export type { AiAccount, AiConsent, AiKind, AiStatus }
-import type { CommentStatus, Conversation, DmMessage, DmPlatform } from '../core/types-inbox.ts'
+import type { CommentStatus, Conversation, DmMessage, DmPlatform } from '../core/socle/types-inbox.ts'
 export type { CommentStatus, Conversation, DmMessage, DmPlatform }
-import type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus } from '../core/types-launch.ts'
+import type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus } from '../core/socle/types-launch.ts'
 export type { BetaAccounts, BetaPrice, BetaRole, LaunchStatus }
-import type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet } from '../core/types-library.ts'
+import type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet } from '../core/socle/types-library.ts'
 export type { Analysis, Asset, AssetState, DatePattern, DriveArchive, FolderView, Recipe, RecipeExample, RemovedOnline, Retention, RotationAsk, SheetVideo, Source, Video, VideoSheet }
-import type { NotifKind } from '../core/types-notifications.ts'
+import type { NotifKind } from '../core/socle/types-notifications.ts'
 export type { NotifKind }
-import type { TwoFAChallenge } from '../core/types-security.ts'
+import type { TwoFAChallenge } from '../core/socle/types-security.ts'
 export type { TwoFAChallenge }
-import type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow } from '../core/types-stats.ts'
-import type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats, Storage } from '../core/types-accounts.ts'
+import type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow } from '../core/socle/types-stats.ts'
+import type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats, Storage } from '../core/socle/types-accounts.ts'
 export type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats, Storage }
-import type { Config } from '../core/types-config.ts'
+import type { Config } from '../core/socle/types-config.ts'
 export type { Config }
-import type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/types-inbox.ts'
+import type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/socle/types-inbox.ts'
 export type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend }
-import type { BetaEntry, BetaForm, LaunchAccess, LaunchMe } from '../core/types-launch.ts'
+import type { BetaEntry, BetaForm, LaunchAccess, LaunchMe } from '../core/socle/types-launch.ts'
 export type { BetaEntry, BetaForm, LaunchAccess, LaunchMe }
-import type { Proposal } from '../core/types-library.ts'
+import type { Proposal } from '../core/socle/types-library.ts'
 export type { Proposal }
-import type { Notif } from '../core/types-notifications.ts'
+import type { Notif } from '../core/socle/types-notifications.ts'
 export type { Notif }
-import type { CalendarItem, Post, Target } from '../core/types-posts.ts'
+import type { CalendarItem, Post, Target } from '../core/socle/types-posts.ts'
 export type { CalendarItem, Post, Target }
-import type { Invitation, InviteLink } from '../core/types-sharing.ts'
+import type { Invitation, InviteLink } from '../core/socle/types-sharing.ts'
 export type { Invitation, InviteLink }
-import type { Overview, SeriesPoint, SeriesValues } from '../core/types-stats.ts'
-import type { GroupAddResult, ScopeArg } from '../core/types-accounts.ts'
+import type { Overview, SeriesPoint, SeriesValues } from '../core/socle/types-stats.ts'
+import type { GroupAddResult, ScopeArg } from '../core/socle/types-accounts.ts'
 export type { GroupAddResult }
-import type { Calendar } from '../core/types-posts.ts'
+import type { Calendar } from '../core/socle/types-posts.ts'
 export type { Calendar }
 export type { Overview, SeriesPoint, SeriesValues }
 export type { AccountStats, CalendarDay, DetailedStats, GroupStats, Metric, PlatformStats, StatRow }
 export type { AccountStatus, GroupColor, Platform }
-// Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
+// Plateformes : registre partagé (src/core/socle/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
 export { PLATFORM_LABEL }
@@ -314,7 +314,7 @@ export const cancelAccountRequest = (id: number) => send<{ ok: boolean }>('DELET
 export const disputeAccountRequest = (id: number, message: string) => send<{ ok: boolean; message: string }>('POST', `/api/cm/account-requests/${id}/dispute`, { message })
 
 /** « Traité MCP » d'un commentaire : type et libellés communs (../core/references.ts). */
-export type { AgentAction, CommentAgent } from '../core/references.ts'
+export type { AgentAction, CommentAgent } from '../core/socle/references.ts'
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
 export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
@@ -330,7 +330,7 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 /** Messages d'Instagram par défaut : valeur par défaut du paramètre `platform` de l'API des messages, pas une règle
- *  d'affichage (même valeur dans cm/src/api.ts). */
+ *  d'affichage (même valeur dans cm/src/apps/community/api.ts). */
 export const DM_DEFAULT: DmPlatform = 'instagram'
 export const isDmPlatform = (p: Platform): p is DmPlatform => isPlatformWith(p, 'dm')
 export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>
@@ -393,7 +393,7 @@ export function inviteToken(text: string): string | null {
   return /^[A-Za-z0-9_-]{16,100}$/.test(t) ? t : null
 }
 
-// Question courte au moment d'un abandon (api/src/routers/cm_mobile.py). Chaque avis part avec la version de
+// Question courte au moment d'un abandon (api/src/cm/apps/espace/mobile/router.py). Chaque avis part avec la version de
 // l'app, son build, la mise à jour en cours et le téléphone (app-info.ts) ; le serveur ajoute la sienne.
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>

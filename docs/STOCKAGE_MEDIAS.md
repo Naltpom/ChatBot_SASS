@@ -2,7 +2,7 @@
 
 Les fichiers des publications de cm (vidéo, image, son, diapos d'un carrousel, couverture) sont rangés dans un
 magasin de médias : un bucket privé OVH Object Storage en production, un dossier local en développement et en CI.
-Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/services/cm_post_store.py`
+Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/cm/apps/content/posts/store.py`
 (fichiers des publications : versement, retrait, conversion, lecture), `api/src/services/cm_media_quota.py`
 (quota, rotation, plafond global, ménage), modèles `api/src/models/cm_media.py`.
 
@@ -235,8 +235,8 @@ Suppression d'un compte (`cm_media_store.forget_person`, dans la transaction de 
 ## Administration
 
 Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second facteur en production) :
-`api/src/routers/cm_admin_storage.py`, règles dans `api/src/services/cm_media_admin.py`, types de réponse
-`AdminStorage…` dans `shared/cm-core/types.ts`. Octets partout.
+`api/src/cm/apps/admin/storage/router.py`, règles dans `api/src/cm/apps/admin/storage/service.py`, types de réponse
+`AdminStorage…` dans `shared/cm-core/socle/types.ts`. Octets partout.
 
 | Route | Rôle |
 |---|---|

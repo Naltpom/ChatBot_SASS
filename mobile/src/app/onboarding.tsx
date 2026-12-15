@@ -1,1 +1,1 @@
-export { default } from '../features/onboarding/OnboardingScreen'
+export { default } from '../apps/accueil/onboarding/OnboardingScreen'

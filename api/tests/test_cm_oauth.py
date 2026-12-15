@@ -1,4 +1,4 @@
-"""services/cm_oauth.py : ce que les flux de connexion (TikTok, YouTube, Instagram, Threads, Facebook) partagent.
+"""cm/core/oauth.py : ce que les flux de connexion (TikTok, YouTube, Instagram, Threads, Facebook) partagent.
 
 Sans base ni réseau : les refus du state (avant tout accès à la base), les erreurs Meta, le signed_request (clé de
 l'app concernée, via l'adaptateur) et les textes de l'adaptateur. Les parcours complets sont couverts par
@@ -11,8 +11,8 @@ import pytest
 from fastapi import HTTPException
 
 from src.core.security import _encode
-from src.services import cm_oauth
-from src.services import platforms
+from src.cm.core import oauth as cm_oauth
+from src.cm import platforms
 
 
 class _Body:
@@ -115,7 +115,7 @@ def test_meta_http_codes():
     assert cm_oauth.meta_http(err("x", 0)).status_code == 400
     assert cm_oauth.meta_http(err("x", 500)).detail == "x/500"
     from src.routers import cm_instagram as cm_instagram_router
-    from src.routers import cm_meta
+    from src.cm.apps.community.meta import router as cm_meta
     assert cm_instagram_router._ig_http is cm_oauth.meta_http and cm_meta._meta_http is cm_oauth.meta_http
 
 
@@ -144,11 +144,11 @@ def test_require_enabled(monkeypatch):
 
 
 def test_router_facades():
-    from src.routers import cm_post_files as cm_post_files_router
-    from src.routers import cm_targets as cm_targets_router
+    from src.cm.apps.content.post_files import router as cm_post_files_router
+    from src.cm.apps.content.targets import router as cm_targets_router
     from src.services import cm_account_stats
-    from src.routers import cm_inbox as inbox_router
-    from src.routers import cm_meta
+    from src.cm.apps.community.inbox import router as inbox_router
+    from src.cm.apps.community.meta import router as cm_meta
     assert cm_meta.STATE_SCOPE == {"threads": "threads_oauth", "facebook": "facebook_oauth"}
     assert cm_meta.NAME == {"threads": "Threads", "facebook": "Facebook"}
     assert cm_post_files_router.PULL_PLATFORMS == ("instagram", "threads", "facebook")

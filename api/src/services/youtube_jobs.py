@@ -28,7 +28,7 @@ from src.models.youtube import (
 from src.services import cm_media_direct
 from src.services import youtube_service as yt
 from src.services.background import spawn_background
-from src.services.platforms.base import release_connection
+from src.cm.platforms.base import release_connection
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -437,7 +437,7 @@ async def purge_history(db: AsyncSession) -> None:
     await db.execute(delete(YouTubePost).where(YouTubePost.created_at < utcnow() - HISTORY_RETENTION,
                                                YouTubePost.id.not_in(pending)))
     # Comptes déconnectés : gardés (liste « Déconnecté », groupes) jusqu'à « Supprimer les données »
-    # (services/cm_account_data.py) ; plus de suppression automatique ici.
+    # (cm/core/account_data.py) ; plus de suppression automatique ici.
     await db.commit()
 
 

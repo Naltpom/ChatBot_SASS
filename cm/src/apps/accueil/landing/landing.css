@@ -1,0 +1,28 @@
+@import './footer.css';
+
+/* En-tête et titres des pages vitrine (/fonctionnalites, /vision, /connecteur-mcp, /types-de-publication), mobile
+   d'abord, clair et sombre selon l'appareil (variables de styles.css). */
+.lp { background: var(--bg); color: var(--text); overflow-x: clip; line-height: 1.5; }
+.lp h1, .lp h2, .lp h3 { font-family: var(--display); font-weight: 800; letter-spacing: -0.035em; line-height: 1.08; }
+.lp h1 { font-size: clamp(30px, 7.8vw, 54px); }
+.lp h2 { font-size: clamp(28px, 6.6vw, 44px); }
+.lp :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* Bouton principal */
+.lp-cta { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 14px 26px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 650; font-size: 17px; text-decoration: none; text-align: center; transition: background .2s, transform .15s, box-shadow .2s; box-shadow: 0 12px 30px -12px var(--accent-shadow); }
+.lp-cta:hover { background: var(--primary-hover); color: var(--on-primary); text-decoration: none; transform: translateY(-1px); box-shadow: 0 16px 34px -12px var(--accent-shadow); }
+.lp-cta:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { .lp-cta { transition: none; } }
+
+/* En-tête */
+.lp-top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 85%, transparent); -webkit-backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); }
+@supports (backdrop-filter: blur(1px)) { .lp-top { backdrop-filter: saturate(180%) blur(16px); } }
+.lp-top-row { display: flex; align-items: center; gap: 10px; height: 60px; }
+.lp-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
+.lp-brand:hover { color: var(--text); text-decoration: none; }
+.lp-nav { display: none; margin-inline-start: 24px; gap: 4px; }
+.lp-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 15px; padding: 0 12px; border-radius: 10px; }
+.lp-nav a:hover { color: var(--text); background: var(--surface); }
+@media (min-width: 1024px) { .lp-nav { display: flex; } }
+.lp-login { margin-inline-start: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; }
+.lp-login:hover { color: var(--text); background: var(--surface); text-decoration: none; }

@@ -9,7 +9,8 @@ from typing import Annotated, Literal, Optional
 from pydantic import Field
 
 from src.models.user import User
-from src.services import cm_features, cm_user_mcp
+from src.services import cm_user_mcp
+from src.cm.core import features as cm_features
 from src.services.cm_user_mcp import bridge, caller, tool
 from src.services.cm_user_mcp_read import (Account, Cursor, GroupId, Order, Search, account_key, across_drawers,
                                            clip, first_found, params, perimeter, pick)

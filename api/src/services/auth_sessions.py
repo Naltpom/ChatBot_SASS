@@ -304,7 +304,7 @@ def _alive(row: UserSession, now: datetime) -> bool:
 
 
 async def upgrade_to_mfa(db: AsyncSession, row: UserSession, response: Response) -> None:
-    """Second facteur validé dans une session déjà ouverte (re-vérification) : même session, désormais `mfa`."""
+    """Second facteur validé dans une session déjà ouverte (re-vérification) : même session, qui passe en `mfa`."""
     row.mfa = True
     row.last_seen_at = utcnow()
     await db.commit()
@@ -533,7 +533,7 @@ async def remember_device(db: AsyncSession, request: Request, response: Response
         if dev is None or dev.revoked_at is not None or dev.expires_at <= now:
             continue
         if dev.user_id == user.id:
-            dev.revoked_at = now        # remplacé par le nouveau jeton
+            dev.revoked_at = now        # le nouveau jeton prend sa place
         else:
             keep.append(t)
     dev = TrustedDevice(user_id=user.id, token_hash=_sha(token), created_at=now, expires_at=now + TRUSTED_TTL,

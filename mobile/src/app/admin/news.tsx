@@ -1,1 +1,1 @@
-export { default } from '../../features/admin/NewsScreen'
+export { default } from '../../apps/admin/news/NewsScreen'

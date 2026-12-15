@@ -2,13 +2,8 @@
 notes complètes ou aperçu, abonnement Google Play (achat simulé, notifications)."""
 import asyncio
 import base64
-import hashlib
-import html
 import json
-import re
-import secrets
 from datetime import timedelta
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from sqlalchemy import select
@@ -19,7 +14,8 @@ from src.routers import music_app
 from src.services import google_play
 from src.services import music_service as ms
 
-from test_music import Client, _sheet, _user, music  # noqa: F401  (fixture)
+from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, _pkce, ghapp  # noqa: F401  (fixture)
 
 RAW = {
     "instrument": "batterie", "bpm": 120, "mesure": "4/4", "duree": 40.0,
@@ -81,45 +77,6 @@ def test_google_summary_and_entitlement():
     assert google_play.entitled(info["state"], info["expires_at"])
     assert not google_play.entitled("SUBSCRIPTION_STATE_ON_HOLD", info["expires_at"])
     assert not google_play.entitled("SUBSCRIPTION_STATE_ACTIVE", utcnow() - timedelta(seconds=1))
-
-
-@pytest.fixture
-def ghapp(music, monkeypatch):
-    async def _always(key):
-        return True
-    for lim in (music_app.connect_limiter, music_app.token_limiter, music_app.billing_limiter):
-        monkeypatch.setattr(lim, "check", _always)
-    monkeypatch.setattr(settings, "MOCK_BILLING", True)
-    monkeypatch.setattr(settings, "GOOGLE_PLAY_RTDN_TOKEN", "rtdn-secret")
-    return music
-
-
-def _pkce():
-    verifier = secrets.token_urlsafe(48)
-    return verifier, base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-
-
-async def _link(c, user):
-    verifier, challenge = _pkce()
-    h = c.as_(user)
-    r = await h.post("/api/music/app/connect", data={"redirect_uri": "ghosthands://auth", "challenge": challenge,
-                                                     "state": "s1"})
-    assert r.status_code == 200, r.text
-    loc = html.unescape(re.search(r'content="0;url=([^"]+)"', r.text).group(1))
-    assert loc.startswith("ghosthands://auth?")
-    code = parse_qs(urlparse(loc).query)["code"][0]
-    h.cookies.clear()
-    r = await h.post("/api/music/app/token", json={"code": code, "verifier": verifier, "platform": "android"})
-    assert r.status_code == 200, r.text
-    r2 = await h.post("/api/music/app/token", json={"code": code, "verifier": verifier})
-    assert r2.status_code == 400
-    return r.json()
-
-
-def _bearer(tokens):
-    return {"Authorization": f"Bearer {tokens['access_token']}"}
-
-
 
 
 @pytest.mark.real_db

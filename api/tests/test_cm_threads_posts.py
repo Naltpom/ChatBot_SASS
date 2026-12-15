@@ -20,10 +20,10 @@ from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget
 from src.services import cm_jobs
 
-from test_cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
-from test_cm_meta import _follow_until_done, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
-from test_cm_instagram_media import JPEG, _at, _ig, _upload, igenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
+from helpers.cm_meta import _follow_until_done, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
+from helpers.cm_instagram_media import JPEG, _at, _ig, _upload, igenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 PERMALINK = "https://www.threads.com/@ghosthands/post/X"
 LONG = ("Une chronique écrite à la main, ligne après ligne, café, crème brûlée. " * 60)[:3000]

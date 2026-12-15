@@ -11,13 +11,13 @@ from src.models.cm import LINKEDIN_AUTHOR_PERSON
 from src.models.user import User
 from src.services import cm_debug
 from src.services import cm_journeys
-from src.services import cm_oauth
+from src.cm.core import oauth as cm_oauth
 from src.services import cm_service as cm
 from src.services import linkedin_service as li
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter, SingleUseTokens
-from src.services.cm_deps import capture_account_scope
+from src.cm.core.deps import capture_account_scope
 
 logger = logging.getLogger(__name__)
 

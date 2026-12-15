@@ -1,1 +1,1 @@
-export { default } from '../../features/ai-connections/AiSettingsScreen'
+export { default } from '../../apps/espace/assistant/AiSettingsScreen'

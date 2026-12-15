@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.routers import auth as auth_router
 from src.services import auth_service, rate_limit
 from src.services.auth_sessions import DEVICE_COOKIE
-from test_twofa import _PW, _App, _seed_user
+from helpers.twofa import _PW, _App, _seed_user
 
 
 async def _any_ip(key):

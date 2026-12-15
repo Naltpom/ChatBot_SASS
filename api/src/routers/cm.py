@@ -5,20 +5,15 @@ from fastapi import Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.cm.apps import registry as cm_registry
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.user import User
-from src.services import (
-    apple_oauth,
-    cm_access,
-    cm_clients,
-    cm_diffusion,
-    cm_platform_access,
-    cm_share,
-    cm_storage,
-    memberships,
-    platforms,
-)
+from src.services import apple_oauth, cm_clients, cm_platform_access, cm_share, memberships
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import storage as cm_storage
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
 from src.services import facebook_service as fb
@@ -28,8 +23,8 @@ from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_account_stats import _metrics
-from src.services.cm_deps import cm_router, get_cm_user
-from src.services.cm_post_schemas import PostIn
+from src.cm.core.deps import cm_router, get_cm_user
+from src.cm.apps.content.posts.schemas import PostIn
 
 router = cm_router()
 
@@ -53,7 +48,8 @@ async def public_config():
 async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
-    from src.services import cm_features, cm_flags
+    from src.cm.core import features as cm_features
+    from src.cm.apps.community.flags import service as cm_flags
     app_states = (await cm_features.states_for(db, [user]))[user.id]
     is_cm_admin = await memberships.is_admin_db(db, user, "cm")
     return {
@@ -70,7 +66,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "youtube_keyword_daily_replies": settings.YOUTUBE_KEYWORD_DAILY_REPLIES,
         "instagram_caption_max": ig.CAPTION_MAX,
         "instagram_max_duration_sec": ig.MAX_DURATION_SEC,
-        # Photos, carrousels et stories Instagram (user story 48).
+        # Photos, carrousels et stories Instagram.
         "instagram_image_max_bytes": ig.MAX_IMAGE_SIZE,
         "instagram_carousel_max": ig.CAROUSEL_MAX,
         "instagram_story_max_sec": ig.STORY_MAX_SEC,
@@ -103,14 +99,14 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
-        # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
+        # references : références des publications (cm/apps/community/references/service.py) ; agent_status : « Traité MCP »
         # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
         # dm_routine : messages privés par id de la personne et commentaire d'appel (docs/CM_ROUTINES.md §5 quater) ; toujours
         # vrai une fois déployé (sonde de déploiement de claude-cloud).
         # stats_v2 : reach / avg_watch_ms / interactions et filtre external_id de GET /videos, GET
         # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
         # (docs/CM_ROUTINES.md §11).
-        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
+        # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, cm/core/features.py).
         # clip_relay : recherche et liens de Clip Maker, seulement avec l'app Clip.
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
                      "dm_routine": True, "stats_v2": True, "copyright_check": True,
@@ -140,12 +136,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # pas de connexion ni de nouvelle publication, ses comptes restent visibles.
                      **{key: app_states[key]["on"] for key in cm_features.PLATFORM_FEATURES.values()}},
         "platform_access": cm_platform_access.access_from_states(app_states),
-        # Apps du lanceur (services/cm_features.py, clés app_*). chain exige aussi d'être admin de CM : c'est une app
-        # d'admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
-        "apps": {"content": app_states["app_content"]["on"],
-                 "community": app_states["app_community"]["on"],
-                 "clip": app_states["app_clip"]["on"],
-                 "chain": is_cm_admin and app_states["app_chain"]["on"]},
+        # Apps du lanceur (src/cm/apps/registry.py). Une app « cm_admins » exige aussi d'être admin de CM : la
+        # fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
+        "apps": {a.id: (a.access != "cm_admins" or is_cm_admin) and app_states[a.access_feature]["on"]
+                 for a in cm_registry.launcher_apps()},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),

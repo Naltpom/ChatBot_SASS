@@ -3,7 +3,7 @@
 **Statut (02/12/2026)** : lot 1 « Étiquettes » codé sur la branche `claude/cm-etiquettes` (humains + routines par le jeton de
 service). Lots 2 (modération) et 3 (IA intégrée, MCP) : conception ci-dessous, rien de codé.
 
-S'appuie sur la boîte de réception (`routers/cm_inbox.py`, `services/cm_inbox.py`, `CmComment`), les droits (`cm_access`),
+S'appuie sur la boîte de réception (`cm/apps/community/inbox/router.py`, `cm/apps/community/inbox/service.py`, `CmComment`), les droits (`cm_access`),
 le jeton de service des routines (docs/CM_ROUTINES.md) et, pour le lot 3, l'assistant et le MCP cm (docs/CM_MCP.md).
 
 ## 0. En une page
@@ -49,7 +49,7 @@ Corrections après lecture du code (02/12/2026) :
   avec un Bearer est donc `source = "ai"`, `client = settings.CM_SERVICE_CLIENT` (« routine »), quoi que dise le corps ;
   avec le cookie : `source = "human"`.
 - **Routes** : `POST /api/cm/comments/{id}/flags` serait capturé par `POST /comments/{comment_id}/{action}` (422). Tout passe
-  sous `/api/cm/inbox/…` et `/api/cm/flags`, dans `routers/cm_flags.py` inclus **avant** `cm_inbox` dans `main.py`.
+  sous `/api/cm/inbox/…` et `/api/cm/flags`, dans `cm/apps/community/flags/router.py` inclus **avant** `cm_inbox` dans `main.py`.
 - **Étiquettes système** : `_tenant_check` interdit une ligne sans tiroir → contrainte propre `ck_cm_flags_owner`
   (système = sans tiroir, sinon un seul des deux). Les tests vident les tables à chaque test (`real_db` : TRUNCATE) et
   créent le schéma par `create_all` : les étiquettes système sont donc posées par le code (`ensure_system_flags`,
@@ -193,7 +193,7 @@ Index uniques partiels par tiroir et par (tiroir, plateforme, compte). Effacé a
 
 ## 3. API du lot 1
 
-Toutes les routes : `cm_launch_gate`, `capture_account_scope` (services/cm_deps.py), puis la porte de la fonction (§6). Erreurs en français, comme
+Toutes les routes : `cm_launch_gate`, `capture_account_scope` (cm/core/deps.py), puis la porte de la fonction (§6). Erreurs en français, comme
 le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 
 ### Catalogue
@@ -284,9 +284,9 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
     portée que les mots-clés) ; archivage.
   - Section « Proposées » avec Valider et Refuser.
   - Réglage « Classer à partir du » par compte et par défaut (tout l'historique, ou une date).
-- Logique pure partagée dans `shared/cm-core/flags.ts` (+ tests) : mode le plus strict, repli des libellés, texte d'une puce,
+- Logique pure partagée dans `shared/cm-core/socle/flags.ts` (+ tests) : mode le plus strict, repli des libellés, texte d'une puce,
   correspondance touche → étiquette. Recopiée par `node shared/sync.mjs`.
-- Traductions anglaises (`cm/src/i18n/en/…`), `npm run i18n:check`.
+- Traductions anglaises (`cm/src/lib/i18n/en/…`), `npm run i18n:check`.
 - App mobile : rien au lot 1 (champ `flags` optionnel ignoré) ; consignes pour la conversation de l'app quand on voudra
   afficher les puces.
 
@@ -304,7 +304,7 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 ## 6. Ouverture et droits
 
 - Porte : fonctionnalité « flags » du propriétaire du tiroir, réglée dans Administration → Utilisateurs
-  (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote `cm_launch.is_staff`).
+  (`cm/core/features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote `cm_launch.is_staff`).
   `CM_FLAGS_OPEN` et `CM_FLAGS_EMAILS` sont supprimées (03/12/2026). La porte teste le **propriétaire du tiroir**, jamais l'utilisateur du jeton de service. Fermée →
   `403` `feature_off` sur les routes d'étiquettes. Les champs ajoutés aux commentaires restent présents, mais vides.
 - Voir une étiquette = voir le commentaire (`account_allowed`). Poser, retirer, confirmer = `require(tenant, "edit")` et

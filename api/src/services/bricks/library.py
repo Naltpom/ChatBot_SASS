@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import exists, select
 
 from src.models.cm import CmAsset, CmDriveLink, CmSource
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_bricks as b
 
 OUTPUTS = {"asset.id": "file", "asset.name": "text", "source.id": "integer"}

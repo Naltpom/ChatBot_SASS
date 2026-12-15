@@ -9,8 +9,8 @@ import pytest
 from src.core.time import utcnow
 from src.models.cm import STATS_EXPORT, CmAccountStat
 
-from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _ig_routine, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
 
 
 @pytest.mark.real_db
