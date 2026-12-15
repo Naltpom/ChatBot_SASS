@@ -281,13 +281,19 @@ async def login(body: UserLogin, request: Request, response: Response,
                 db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
     email = body.email.lower().strip()
-    if not await login_account_limiter.check(email):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives, réessayez dans quelques minutes")
+    # La tentative est comptée avant bcrypt (refus sans calcul ni écart de temps, rafales parallèles plafonnées),
+    # puis rendue si le mot de passe est juste : seuls les échecs restent.
+    slot = None
+    if not await auth_sessions.known_device(db, request, email):
+        slot = await login_account_limiter.take(email)
+        if slot is None:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives, réessayez dans quelques minutes")
     try:
         user = await authenticate(db, email, body.password)
     except AuthenticationError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
-    await login_account_limiter.reset(email)
+    if slot is not None:
+        await login_account_limiter.give_back(email, slot)
     if await cm_provisional.is_provisional(db, user.id):
         # Compte d'un parcours d'inscription pas encore finalisé : seulement dans son navigateur d'origine.
         raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
