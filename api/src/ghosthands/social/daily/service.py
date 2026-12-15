@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.ghosthands.notify import service as notify
 from src.ghosthands.social.models import GhDailyPick, GhPostPiece, GhSettings
 from src.ghosthands.social.posts import service as posts
 from src.models.music import SUBMISSION_SELECTED, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote
@@ -83,6 +84,7 @@ async def pick(db: AsyncSession, submission_id: int, auto: bool = False, day: Op
     except IntegrityError:
         await db.rollback()
         raise HTTPException(409, "already_elected")
+    await notify.notify(db, None, s.user_id, "daily", {"title": notify.title_of(s.snapshot)}, f"/community/{s.id}")
     return p
 
 

@@ -1,0 +1,31 @@
+"""Textes des notifications, dans la langue de l'app sur le téléphone (anglais par défaut)."""
+
+TEXTS = {
+    "like": {"en": ("{title}", "@{handle} liked your song."),
+             "fr": ("{title}", "@{handle} a aimé votre morceau.")},
+    "like_anon": {"en": ("{title}", "Someone liked your song."),
+                  "fr": ("{title}", "Quelqu'un a aimé votre morceau.")},
+    "comment": {"en": ("@{handle} commented on {title}", "{body}"),
+                "fr": ("@{handle} a commenté {title}", "{body}")},
+    "friend_request": {"en": ("Friend request", "@{handle} wants to be your friend."),
+                       "fr": ("Demande d'ami", "@{handle} veut être votre ami.")},
+    "friend_accept": {"en": ("New friend", "@{handle} accepted your friend request."),
+                      "fr": ("Nouvel ami", "@{handle} a accepté votre demande d'ami.")},
+    "message": {"en": ("@{handle}", "{body}"), "fr": ("@{handle}", "{body}")},
+    "message_song": {"en": ("@{handle}", "Sent you a song."), "fr": ("@{handle}", "Vous a envoyé un morceau.")},
+    "request": {"en": ("Message request", "@{handle} wants to send you a message."),
+                "fr": ("Demande de message", "@{handle} veut vous envoyer un message.")},
+    "daily": {"en": ("Song of the day", "The community elected {title}. It becomes a Ghost Hands video."),
+              "fr": ("Morceau du jour", "La communauté a élu {title}. Il devient une vidéo Ghost Hands.")},
+}
+
+
+def short(text: str, n: int = 140) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def render(event: str, lang: str, values: dict) -> tuple[str, str]:
+    title, body = TEXTS[event].get(lang) or TEXTS[event]["en"]
+    values = {k: short(str(v)) for k, v in values.items()}
+    return title.format(**values), body.format(**values)

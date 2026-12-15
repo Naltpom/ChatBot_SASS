@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.core.auth import app_user, require_app_user
+from src.ghosthands.notify import service as notify
 from src.ghosthands.social.posts import service as posts
 from src.models.music import MusicCompositionVote as Vote
 from src.models.user import User
@@ -34,7 +35,8 @@ async def community_item(submission_id: int, user: Optional[User] = Depends(app_
 
 
 @router.put("/community/{submission_id}/vote")
-async def vote(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+async def vote(submission_id: int, background: BackgroundTasks, user: User = Depends(require_app_user),
+               db: AsyncSession = Depends(get_db)):
     s = await posts.find(db, submission_id, user)
     if s.user_id == user.id:
         raise HTTPException(409, "own_submission")
@@ -47,6 +49,11 @@ async def vote(submission_id: int, user: User = Depends(require_app_user), db: A
             await db.commit()
         except IntegrityError:
             await db.rollback()
+        else:
+            handle = await notify.handle_of(db, user.id)
+            await notify.notify(db, background, s.user_id, "like" if handle else "like_anon",
+                                {"handle": handle or "", "title": notify.title_of(s.snapshot)}, f"/community/{s.id}",
+                                sender_id=user.id, once=f"like:{s.id}:{user.id}")
     return await posts.detail(db, s, user)
 
 

@@ -1,10 +1,11 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.core.auth import app_user, require_app_user
+from src.ghosthands.notify import service as notify
 from src.ghosthands.social.comments import service as comments
 from src.ghosthands.social.models import GhComment
 from src.ghosthands.social.posts import service as posts
@@ -25,7 +26,8 @@ async def list_comments(submission_id: int, before: Optional[int] = None, user: 
 
 
 @router.post("/community/{submission_id}/comments", status_code=201)
-async def add_comment(submission_id: int, body: comments.CommentIn, user: User = Depends(require_app_user),
+async def add_comment(submission_id: int, body: comments.CommentIn, background: BackgroundTasks,
+                      user: User = Depends(require_app_user),
                       db: AsyncSession = Depends(get_db)):
     me = await profiles.require(db, user)
     s = await posts.find(db, submission_id, user)
@@ -35,6 +37,9 @@ async def add_comment(submission_id: int, body: comments.CommentIn, user: User =
     db.add(c)
     await db.commit()
     await db.refresh(c)
+    await notify.notify(db, background, s.user_id, "comment",
+                        {"handle": me.handle, "title": notify.title_of(s.snapshot), "body": c.body},
+                        f"/community/{s.id}", sender_id=user.id)
     return comments.out(c, profiles.public_out(me), user, s.user_id)
 
 

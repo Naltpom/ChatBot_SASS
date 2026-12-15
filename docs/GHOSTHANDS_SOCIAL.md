@@ -40,3 +40,23 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 
 Candidats du jour : likes des 7 derniers jours, jamais une publication déjà élue ni un morceau d'origine déjà élu. En
 automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure de Paris). L'élu passe en `selected`.
+
+## Notifications push (`src/ghosthands/notify/`)
+
+Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, identifiants chargés dans le projet EAS
+`@naltpom/ghosthands`), après la réponse de la requête ; `DeviceNotRegistered` retire le jeton.
+
+| route | rôle |
+|---|---|
+| `PUT /push` `{token, lang}` | jeton Expo de l'appareil connecté (`en` ou `fr` pour les textes) ; `DELETE /push` le retire |
+| `GET/PUT /notifications` | `kinds` : `likes`, `comments`, `friends`, `messages`, `requests`, `daily` (vrai = reçu) |
+
+| événement | destinataire | `data.url` |
+|---|---|---|
+| like (une fois par jour et par compte) | auteur de la publication | `/community/{id}` |
+| commentaire | auteur de la publication | `/community/{id}` |
+| demande d'ami, demande acceptée | l'autre compte | `/u/{pseudo}` |
+| message (texte, ou « vous a envoyé un morceau »), demande de message (texte jamais montré) | destinataire | `/inbox/{pseudo}` |
+| morceau élu du jour | auteur de la publication | `/community/{id}` |
+
+Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bloqué l'autre, ni pour un type coupé.
