@@ -27,7 +27,7 @@ import { diffsOf, editableText, editMultiline, editOpen, linkOk, LINK_EXAMPLE, m
 import { threadsLength } from './compose'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { THREADS_CAPTION, threadsKindFromOptions, threadsKindLimits, threadsKindPatch, threadsKindProblemTexts } from './threads-kind'
-import { DateTimeField } from './ui'
+import { DateParts } from './DateParts'
 import { useEditOpen } from './editing'
 import { isOAuth } from '../../../lib/platforms'
 import { showDialog } from '../../../ui/dialog'
@@ -322,7 +322,7 @@ function EditInline({ item, kind, targets, onDone, onCancel }: {
   }
   return (
     <View style={{ gap: space.md }}>
-      {draft ? null : <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />}
+      {draft ? null : <DateParts label={t('Nouvelle heure')} value={when} onChange={setWhen} />}
       {edit ? (
         <Field label={t(tkind ? THREADS_CAPTION[tkind].label : edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
           hint={tkind ? t('{n} / {max} caractères.', { n: threadsLength(text).toLocaleString(locale()), max: limits.text.toLocaleString(locale()) })

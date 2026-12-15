@@ -9,6 +9,7 @@ import { refChanges, refValueError } from '../../../core/socle/references.ts'
 import { isThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
 import { linkOk, LINK_EXAMPLE, manualTexts } from './manual'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { DateParts } from '../../../ui/DateParts'
 import { Icon, Msg, type IconName } from '../../../ui/ui'
 import { fromKeyboard, opensMenu } from '../../../ui/action-menu-logic.ts'
 import { confirmDialog, type ConfirmOptions } from '../../../ui/confirm'
@@ -477,7 +478,7 @@ function EditInline({ item, targets, onDone, onCancel }: {
   }
   return (
     <div className="col" style={{ gap: 10 }}>
-      <label className="field">{t('Date et heure')}<input className="input" type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} /></label>
+      <DateParts label={t('Date et heure')} value={new Date(when)} onChange={d => setWhen(toLocalInput(d))} disabled={busy} />
       {editText && (
         <label className="field">{edit ? edit.label() : t('Légende')}
           {edit?.input ? <input className="input" value={text} maxLength={edit.input.maxLength} onChange={e => setText(e.target.value)} />

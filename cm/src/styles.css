@@ -1148,8 +1148,7 @@ body:has(.acc-bulk, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assist
 .dpart { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; }
 .dpart-year { flex: 1.5 1 0; }
 .dpart-hour { margin-left: 8px; }
-.dpart .input { text-align: center; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 4px; padding-right: 4px; }
-.dpart .input[aria-invalid="true"] { border-color: var(--danger); }
+.dpart .select { appearance: none; cursor: pointer; text-align: center; text-align-last: center; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 4px; padding-right: 4px; }
 .acc-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 @supports not (scrollbar-color: auto) { .acc-tabs::-webkit-scrollbar { display: none; } }
 .acc-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 6px; border-radius: 999px; border: 1px solid var(--border-strong, var(--border));

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { CalendarItem, Target } from '../../../lib/api'
 import { threadsKindLimits, type ThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
 import { Msg } from '../../../ui/ui'
+import { DateParts } from '../../../ui/DateParts'
 import { num, toLocalInput } from '../../../lib/format'
 import { t } from '../../../lib/i18n'
 import { useSession } from '../../../lib/session'
@@ -39,7 +40,7 @@ export function ThreadsKindEdit({ item, kind, targets, onDone, onCancel }: Props
   }
   return (
     <div className="col" style={{ gap: 10 }}>
-      <label className="field">{t('Date et heure')}<input className="input" type="datetime-local" value={when} disabled={busy} onChange={e => setWhen(e.target.value)} /></label>
+      <DateParts label={t('Date et heure')} value={new Date(when)} onChange={d => setWhen(toLocalInput(d))} disabled={busy} />
       <ThreadsKindFields kind={kind} text={text} onText={setText} value={value} onChange={setValue} limits={limits} busy={busy} />
       <ApplyOthers state={apply} busy={busy} />
       {problems.length > 0 && <Msg kind="err">{problems[0]}</Msg>}

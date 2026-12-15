@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { type Post } from '../../../lib/api'
 import { scheduleDraft } from '../api'
 import { Icon, Msg, Sheet } from '../../../ui/ui'
+import { DateParts } from '../../../ui/DateParts'
 import { fmtDateTime, toLocalInput } from '../../../lib/format'
 import { t } from '../../../lib/i18n'
 
@@ -24,9 +25,7 @@ export function ScheduleDraftSheet({ p, onClose, onDone }: { p: Post; onClose: (
   return (
     <Sheet title={t('Programmer « {title} »', { title: p.title })} onClose={onClose}>
       <form className="col" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); go(false) }}>
-        <label className="field">{t('Date et heure')}
-          <input className="input" type="datetime-local" required value={when} min={toLocalInput(new Date())} onChange={e => setWhen(e.target.value)} />
-        </label>
+        <DateParts label={t('Date et heure')} value={new Date(when)} onChange={d => setWhen(toLocalInput(d))} disabled={busy} />
         {err && <Msg kind="err">{err}</Msg>}
         <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
           <button type="button" className="btn" disabled={busy} onClick={() => go(true)}><Icon name="bolt" size={16} />{t('Publier maintenant')}</button>

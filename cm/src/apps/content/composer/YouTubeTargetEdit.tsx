@@ -11,6 +11,7 @@ import {
   type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
 } from '../../../core/socle/youtube.ts'
 import { Icon, Msg } from '../../../ui/ui'
+import { DateParts } from '../../../ui/DateParts'
 import { confirmDialog, type ConfirmOptions } from '../../../ui/confirm'
 import { askRotation, depositError } from '../../espace/settings'
 import { OwnText } from './parts'
@@ -199,7 +200,7 @@ function TargetForm({ item, common, duration, targets, onDone, onCancel }: {
   }
   return (
     <div className="col" style={{ gap: 10 }}>
-      {!s.released && <label className="field">{t('Date et heure')}<input className="input" type="datetime-local" value={when} disabled={busy} onChange={e => setWhen(e.target.value)} /></label>}
+      {!s.released && <DateParts label={t('Date et heure')} value={new Date(when)} onChange={d => setWhen(toLocalInput(d))} disabled={busy} />}
       <FormatField name={`yt-format-${item.id}`} format={o.format} choice={formatChoices(duration, config)} disabled={busy || formatFrozen}
                    hint={formatFrozen ? YT_NOTIFY_FROZEN_HINT : undefined} onChange={format => set({ format })} />
       <TextFields o={o} set={set} busy={busy} common={common} title={item.title} released={s.released} name={`yt-kids-${item.id}`} />

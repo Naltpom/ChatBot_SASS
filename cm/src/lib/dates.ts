@@ -21,11 +21,3 @@ export function longDate(d: Date, locale: string = dateLocale()): string {
     return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d)
   } catch { return d.toString() }
 }
-
-/** Date construite depuis les 5 champs (null si invalide : 31 février, 25 h…). */
-export function fromParts(p: { day: number; month: number; year: number; hour: number; minute: number }): Date | null {
-  if ([p.day, p.month, p.year, p.hour, p.minute].some(x => !Number.isFinite(x))) return null
-  const d = new Date(p.year, p.month - 1, p.day, p.hour, p.minute, 0, 0)
-  if (d.getFullYear() !== p.year || d.getMonth() !== p.month - 1 || d.getDate() !== p.day || d.getHours() !== p.hour || d.getMinutes() !== p.minute) return null
-  return d
-}
