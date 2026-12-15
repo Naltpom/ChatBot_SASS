@@ -1,7 +1,7 @@
 // FICHIER COPIÉ depuis shared/cm-core/notifications.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { notifLinks } from './notifications.ts'
+import { anyNotRead, notifLinks, notifUnread } from './notifications.ts'
 
 const one = (url: unknown, label: unknown = 'Voir') => notifLinks({ links: [{ label, url }] })
 
@@ -38,4 +38,21 @@ test('data sans liste de liens → []', () => {
     assert.deepEqual(notifLinks(data), [], JSON.stringify(data))
   }
   assert.deepEqual(notifLinks({ links: [null, 1, 'x'] }), [])
+})
+
+test('point « non lue » : ni lue, ni fermée, ni coupée par les réglages', () => {
+  assert.equal(notifUnread({ read: false }), true)
+  assert.equal(notifUnread({ read: false, state: 'open', muted: false }), true)
+  assert.equal(notifUnread({ read: true }), false)
+  assert.equal(notifUnread({ read: false, state: 'resolved' }), false)
+  assert.equal(notifUnread({ read: false, state: 'expired' }), false)
+  assert.equal(notifUnread({ read: false, muted: true }), false)
+})
+
+test('« Tout marquer comme lu » tant qu’une ligne n’est pas lue, même coupée ou fermée', () => {
+  assert.equal(anyNotRead(null), false)
+  assert.equal(anyNotRead([]), false)
+  assert.equal(anyNotRead([{ read: true }]), false)
+  assert.equal(anyNotRead([{ read: true }, { read: false, muted: true }]), true)
+  assert.equal(anyNotRead([{ read: false, state: 'expired' }]), true)
 })

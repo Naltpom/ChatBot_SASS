@@ -12,7 +12,7 @@ import { CM_PLATFORMS, platformsWhere, upgradeOf } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
 import { type ManagedAccount } from '../api/accounts'
 import { canReconnectAccount } from '../accounts-logic'
-import { notifLinks } from '../core/notifications'
+import { anyNotRead, notifLinks, notifUnread } from '../core/notifications'
 import { APPS } from '../core/apps.ts'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
@@ -82,8 +82,8 @@ export function NotificationBell() {
 
   const markRead = (ids?: number[]) => {
     setItems(list => (list || []).map(n => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)))
-    // Une ligne résolue ou expirée n'est jamais comptée par le serveur (`closed_at IS NULL`) : elle ne décompte rien.
-    setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && !n.read && (n.state ?? 'open') === 'open').length) : 0))
+    // Une ligne résolue, expirée ou coupée par les réglages n'est jamais comptée par le serveur : elle ne décompte rien.
+    setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && notifUnread(n)).length) : 0))
     readNotifications(ids).then(r => setUnread(r.unread)).catch(() => {})
   }
   // Compte à reconnecter / nouvelles permissions : une fenêtre (reconnecter tout de suite ou aller aux Comptes).
@@ -149,7 +149,7 @@ export function NotificationBell() {
         <div ref={panel} id="notif-panel" popover={popover} className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}>
           <div className="notif-head">
             <h2 id="notif-title">{t('Notifications')}</h2>
-            <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
+            <button type="button" className="btn btn-sm btn-ghost" disabled={!unread && !anyNotRead(items)} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>
           </div>
           {/* Corps qui défile seul : l'en-tête et le lien « Régler les notifications » restent toujours visibles. */}
           <div className="notif-body">
@@ -173,9 +173,9 @@ export function NotificationBell() {
                 {items.map(n => {
                   const platform = PLATFORMS.find(p => p === n.data?.platform)
                   const closed = n.state === 'resolved' ? t('Résolue') : n.state === 'expired' ? t('Expirée') : null
+                  const tag = closed || (n.muted ? t('Coupée') : null)
                   const links = notifLinks(n.data)
-                  // Ligne fermée : jamais marquée non lue, « Tout marquer comme lu » (désactivé sans non-lue) ne pourrait pas l'effacer.
-                  const unreadMark = !n.read && !closed
+                  const unreadMark = notifUnread(n)
                   return (
                     <li key={n.id} className={closed ? 'notif-closed' : undefined}>
                       <button type="button" className={`notif-item${unreadMark ? ' unread' : ''}`} onClick={() => openOne(n)}>
@@ -187,7 +187,7 @@ export function NotificationBell() {
                           {n.body && <span className="small muted clamp2">{n.body}</span>}
                           <span className="tiny muted">
                             {fmtAgo(n.created_at)}
-                            {closed && <span className="notif-state">{closed}</span>}
+                            {tag && <span className="notif-state">{tag}</span>}
                           </span>
                         </span>
                         {unreadMark && <span className="notif-dot" aria-hidden="true" />}

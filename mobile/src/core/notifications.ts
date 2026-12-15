@@ -36,3 +36,15 @@ export function notifLinks(data: unknown): NotifLink[] {
   }
   return out
 }
+
+interface NotifRow { read: boolean, state?: NotifState, muted?: boolean }
+
+/** Point « non lue » d'une ligne : seulement celles que la pastille du serveur compte (ouvertes, type voulu). */
+export function notifUnread(n: NotifRow): boolean {
+  return !n.read && (n.state ?? 'open') === 'open' && !n.muted
+}
+
+/** « Tout marquer comme lu » : utile tant qu'une ligne n'est pas lue, même hors pastille (coupée, fermée). */
+export function anyNotRead(items: readonly NotifRow[] | null | undefined): boolean {
+  return !!items?.some(n => !n.read)
+}

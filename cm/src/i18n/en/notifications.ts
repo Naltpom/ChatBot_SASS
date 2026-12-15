@@ -6,6 +6,7 @@ const EN: Record<string, string> = {
   '{n} vidéos à terminer dans TikTok': '{n} videos to finish in TikTok',
   'Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.': 'They are waiting in your TikTok inbox: open TikTok to post them.',
   'Résolue': 'Resolved',
+  'Coupée': 'Muted',
   'Expirée': 'Expired',
   // Notifications du navigateur
   'Notifications bloquées : autorisez-les pour ce site dans les réglages du navigateur.': 'Notifications blocked: allow them for this site in your browser settings.',

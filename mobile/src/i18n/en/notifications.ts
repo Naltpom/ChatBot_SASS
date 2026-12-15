@@ -5,6 +5,7 @@ const EN: Record<string, string> = {
   'À terminer dans TikTok': 'Finish in TikTok',
   'Les vidéos publiées, les échecs et les vidéos à terminer dans TikTok apparaîtront ici.': 'Posted videos, failures and videos to finish in TikTok will show up here.',
   'Résolue': 'Resolved',
+  'Coupée': 'Muted',
   'Expirée': 'Expired',
   // Écran Notifications
   'Les mêmes réglages sur tous vos appareils.': 'The same settings on all your devices.',

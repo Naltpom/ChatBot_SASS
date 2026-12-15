@@ -1,7 +1,8 @@
 // Centre d'activité (la cloche) : ce qui s'est passé sur vos publications, même si une notification a été
 // manquée ou coupée. Vidéos publiées, échecs, vidéos à terminer dans TikTok, 14 derniers jours. Onglet
 // Notifications : la même liste que la cloche du site, avec « Régler les notifications » (Réglages) ; une ligne
-// résolue ou expirée y reste grisée, sans marque de non-lu.
+// résolue ou expirée y reste grisée, sans marque de non-lu ; une ligne d'un type coupé par les réglages porte « Coupée », sans
+// marque de non-lu (hors pastille et sans notification sur le téléphone).
 // Filtre par type (retenu sur l'appareil) : fait par le serveur (`status=`), pour ne pas chercher un brouillon
 // oublié au milieu de centaines de vidéos publiées.
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -14,7 +15,7 @@ import { canReconnectAccount } from '../accounts/logic'
 import { storageHref } from '../storage/parts'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../../lib/api'
 import { driveAlert, myDrawer } from '../../core/spaces.ts'
-import { notifLinks, type NotifLink } from '../../core/notifications.ts'
+import { anyNotRead, notifLinks, notifUnread, type NotifLink } from '../../core/notifications.ts'
 import { API_URL } from '../../lib/http'
 import { draftsLabel } from '../../lib/platforms'
 import { Select } from '../library/ui'
@@ -65,8 +66,8 @@ export default function Activity() {
   const markRead = (n: Notif) => {
     if (n.read) return
     setNotifs(l => (l || []).map(x => (x.id === n.id ? { ...x, read: true } : x)))
-    // Une ligne résolue ou expirée n'est jamais comptée par le serveur : elle ne décompte rien.
-    if (!isClosed(n)) setUnread(u => Math.max(0, u - 1))
+    // Une ligne résolue, expirée ou coupée par les réglages n'est jamais comptée par le serveur : elle ne décompte rien.
+    if (notifUnread(n)) setUnread(u => Math.max(0, u - 1))
     readNotifications([n.id]).then(r => { setUnread(r.unread); notificationsRead() }).catch(() => {})
   }
   const openNotif = (n: Notif) => {
@@ -169,17 +170,18 @@ export default function Activity() {
           {tab === 'notifs' ? (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }}>
               <Button small kind="ghost" icon="settings" title={t('Régler les notifications')} onPress={() => router.push('/settings/notifications')} />
-              {unread > 0 ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} /> : null}
+              {unread > 0 || anyNotRead(notifs) ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} /> : null}
             </View>
           ) : null}
           {tab === 'notifs' ? (!notifs ? <Skeleton h={64} n={4} /> : notifs.length ? notifs.map(n => {
             const closed = !isClosed(n) ? null : n.state === 'resolved' ? t('Résolue') : t('Expirée')
-            const unreadMark = !n.read && !closed
+            const tag = closed || (n.muted ? t('Coupée') : null)
+            const unreadMark = notifUnread(n)
             const links = notifLinks(n.data)
             return (
               <View key={n.id} style={{ borderRadius: radius.lg, backgroundColor: unreadMark ? c.surface2 : c.surface, borderWidth: 1, borderColor: unreadMark ? c.primary : c.border }}>
                 <Pressable onPress={() => openNotif(n)} accessibilityRole="button"
-                  accessibilityLabel={`${unreadMark ? `${t('Non lue')}. ` : ''}${n.title}. ${n.body || ''}${closed ? ` ${closed}.` : ''}`}
+                  accessibilityLabel={`${unreadMark ? `${t('Non lue')}. ` : ''}${n.title}. ${n.body || ''}${tag ? ` ${tag}.` : ''}`}
                   style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
                   <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', opacity: closed ? 0.6 : 1 }}>
                     {n.data?.platform ? <PlatformLogo platform={n.data.platform} size={18} /> : <Icon name={NOTIF_ICON[n.kind] || 'bell'} size={18} color={c.text} />}
@@ -189,7 +191,7 @@ export default function Activity() {
                     {n.body ? <Txt small muted numberOfLines={2}>{n.body}</Txt> : null}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Txt size={12} muted>{ago(n.created_at)}</Txt>
-                      {closed ? <Txt size={12} muted bold style={{ paddingHorizontal: 6, borderRadius: 999, backgroundColor: c.surface2, overflow: 'hidden' }}>{closed}</Txt> : null}
+                      {tag ? <Txt size={12} muted bold style={{ paddingHorizontal: 6, borderRadius: 999, backgroundColor: c.surface2, overflow: 'hidden' }}>{tag}</Txt> : null}
                     </View>
                   </View>
                   {unreadMark ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : <Icon name="right" size={16} color={c.muted} />}
