@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : page publique « Types de publication »
-// (pages/PostTypes.tsx) et liens vers la page. Phrases des règles : post-kinds.ts.
+// (apps/accueil/landing/PostTypes.tsx) et liens vers la page. Phrases des règles : post-kinds.ts.
 const EN: Record<string, string> = {
   'Types de publication de Chapote CM : formats, durées et tailles par réseau': 'Social media post specs: formats, lengths, sizes · Chapote CM',
   'Types de publication': 'Post types',

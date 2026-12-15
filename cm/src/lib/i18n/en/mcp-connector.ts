@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : page publique « Connecteur MCP »
-// (pages/McpConnector.tsx, mcp-connector-logic.ts), libellés des outils de core/apps/accueil/landing/mcp-tools.ts (contrôlés par
+// (apps/accueil/landing/McpConnector.tsx, mcp-connector-logic.ts), libellés des outils de core/apps/accueil/landing/mcp-tools.ts (contrôlés par
 // mcp-connector-logic.test.ts, puisqu'ils passent à t() par variable) et liens vers la page.
 const EN: Record<string, string> = {
   // --- Page

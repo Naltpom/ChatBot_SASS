@@ -55,7 +55,7 @@ export const OG_IMAGE_ALT = 'Chapote CM : « Tu postes encore ton contenu à la 
 
 export const HOME_CATEGORY = 'Planificateur de réseaux sociaux'
 
-// États des réseaux recopiés de la vue bêta de src/landing/platforms-logic.ts : à changer avec elle, sinon les
+// États des réseaux recopiés de la vue bêta de src/apps/accueil/landing/platforms-logic.ts : à changer avec elle, sinon les
 // moteurs lisent une promesse que la page ne fait plus.
 export const HOME_FEATURES: readonly string[] = [
   'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant), TikTok et en podcast (flux RSS hébergé par Chapote)',

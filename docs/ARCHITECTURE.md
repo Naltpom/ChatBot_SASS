@@ -513,7 +513,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 9 — Web, une PR par feature
 
-- Statut : en cours (fait : chain, community, content, clip, espace, admin)
+- Statut : en cours (fait : chain, community, content, clip, espace, admin, accueil)
 - Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) et les parcours
   « planifier » et « discussion » (`apps/accueil/parcours/`) reprennent les formulaires de chaque réseau du compositeur
   de content (`apps/content/composer/platforms.ts`, `parts.tsx`, `ComposerPage.tsx`) ; ces formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).
@@ -525,6 +525,10 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   bibliothèque) ; registre des parcours (`lib/journeys.ts`), liste d'attente (`lib/waitlist-logic.ts`), identité
   (`lib/identity.ts`) et `launch.css`, `journeys.css` dans `lib/` et `ui/`, lus par l'administration ; les pages
   publiques restent routées par `shell/Shell.tsx` (pré-rendu et hydratation), sans manifeste.
+- Accueil : features `guides` (guides et pages « alternative ») en plus du §2 ; textes légaux (`*.md`) et leur
+  registre restent dans `cm/src/legal/`, données lues aussi par l'administration, la coque, le pré-rendu et l'assistant
+  (`api/scripts/cm_assistant/kb/`) ; pièces communes de la zone au niveau de l'app (`home.css`, `LegalFooter.tsx`,
+  `LangSwitch.tsx`, `public-links.ts`) ; portail des apps et menus (`home-nav.ts`) dans `shell/`.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,

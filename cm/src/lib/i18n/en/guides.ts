@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : guides et pages « alternative »
-// (pages/Guide.tsx, pages/GuidesIndex.tsx, components/GuideFrame.tsx) et leurs liens dans les pieds de page.
+// (apps/accueil/guides/Guide.tsx, apps/accueil/guides/GuidesIndex.tsx, apps/accueil/guides/GuideFrame.tsx) et leurs liens dans les pieds de page.
 const EN: Record<string, string> = {
   'Mis à jour le {date}': 'Updated on {date}',
   'À lire aussi': 'Read next',

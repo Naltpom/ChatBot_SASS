@@ -1,5 +1,5 @@
 // Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/shell/nav.ts
-// et cm/src/home-nav.ts).
+// et cm/src/shell/home-nav.ts).
 import {
   APPS, homeApp, launcherCurrentApp, launcherHas, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs,
 } from '../core/socle/apps.ts'

@@ -22,7 +22,7 @@ test('popoverMode : ancrage CSS avec un élément de référence et la condition
 })
 
 test('ANCHOR_SUPPORTS : même condition que les @supports des règles d\'ancrage des feuilles de style', () => {
-  for (const file of ['../styles.css', '../promo/promo.css', './launch.css']) {
+  for (const file of ['../styles.css', '../apps/accueil/promo/promo.css', './launch.css']) {
     const css = readFileSync(new URL(file, import.meta.url), 'utf8')
     const blocks = [...css.matchAll(/@supports ([^{]*anchor[^{]*)\{/g)].map(m => m[1].trim())
     assert.ok(blocks.length > 0, file)

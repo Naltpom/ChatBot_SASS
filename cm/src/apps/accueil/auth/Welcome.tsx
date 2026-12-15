@@ -13,12 +13,12 @@ import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { TooYoung } from '../../../shell/TooYoung'
 import { Invitations } from '../../espace/sharing'
 import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } from '../../../lib/onboarding'
-import Demo from '../../../landing/Demo'
+import { Demo } from '../landing'
 import { useSession } from '../../../lib/session'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { t } from '../../../lib/i18n'
 import { platformDef } from '../../../core/socle/platforms.ts'
-import NetworksBanner from '../../../landing/NetworksBanner'
+import { NetworksBanner } from '../landing'
 
 /** Type de compte attendu (clé i18n du registre commun). */
 const hint = (p: Platform) => platformDef(p).signupHint

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { guidePages } from './guides/guides.ts'
+import { guidePages } from './apps/accueil/guides/guides.ts'
 import { pathLang } from './lang-path.ts'
 import { legalEnPath, legalPath, PLATFORM_LEGAL, platformLegalBySlug } from './legal/platform-legal.ts'
 import {

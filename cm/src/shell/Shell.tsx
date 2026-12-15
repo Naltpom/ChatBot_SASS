@@ -17,7 +17,7 @@ import { isOAuth, PLATFORM_IDS } from '../core/socle/platforms.ts'
 import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
 import { isLegalPath, PLATFORM_LEGAL_EN_ROUTE, PLATFORM_LEGAL_ROUTE } from '../legal/platform-legal'
 import { EN_PAGES, frAddress, queryLang } from '../public-pages'
-import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from '../guides/guides'
+import { GUIDE_KINDS, guideRoute, isGuidePath, sectionPath } from '../apps/accueil/guides/guides'
 import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from '../core/socle/apps.ts'
 import { useAppsPrefs } from './Launcher'
 import { setUser } from '../lib/analytics'
@@ -34,33 +34,33 @@ import { appRoutes } from './routes'
 // demandé dès le départ, en même temps que la page, plutôt qu'après elle.
 export const loadLayout = () => import('./Layout')
 const Layout = lazyPage(loadLayout)
-const HomePage = lazyPage(() => import('../pages/Home'))
+const HomePage = lazyPage(() => import('../apps/accueil/landing/Home'))
 const Login = lazyPage(() => import('../apps/accueil/auth/Login'))
 const Welcome = lazyPage(() => import('../apps/accueil/auth/Welcome'))
 const Register = lazyPage(() => import('../apps/accueil/auth/Register'))
 const Forgot = lazyPage(() => import('../apps/accueil/auth/Forgot'))
 const ConfirmEmail = lazyPage(() => import('../apps/accueil/auth/ConfirmEmail'))
-const Legal = lazyPage(() => import('../pages/Legal'))
-const LegalNoticePage = lazyPage(() => import('../pages/LegalNotice'))
-const PlatformLegal = lazyPage(() => import('../pages/PlatformLegal'))
+const Legal = lazyPage(() => import('../apps/accueil/legal/Legal'))
+const LegalNoticePage = lazyPage(() => import('../apps/accueil/legal/LegalNotice'))
+const PlatformLegal = lazyPage(() => import('../apps/accueil/legal/PlatformLegal'))
 // Guide ouvert directement : son texte arrive avec la page, pas après elle.
 const Guide = lazyPage(async () => {
-  const shownText = typeof window === 'undefined' ? null : import('../guides/guide-texts').then(g => g.loadTextAt(window.location.pathname))
-  const [page] = await Promise.all([import('../pages/Guide'), shownText])
+  const shownText = typeof window === 'undefined' ? null : import('../apps/accueil/guides/guide-texts').then(g => g.loadTextAt(window.location.pathname))
+  const [page] = await Promise.all([import('../apps/accueil/guides/Guide'), shownText])
   return page
 })
-const GuidesIndex = lazyPage(() => import('../pages/GuidesIndex'))
-const Contact = lazyPage(() => import('../pages/Contact'))
+const GuidesIndex = lazyPage(() => import('../apps/accueil/guides/GuidesIndex'))
+const Contact = lazyPage(() => import('../apps/accueil/landing/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration.
-const FeaturesPage = lazyPage(() => import('../pages/Features'))
+const FeaturesPage = lazyPage(() => import('../apps/accueil/landing/Features'))
 // Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration.
-const Vision = lazyPage(() => import('../pages/Vision'))
+const Vision = lazyPage(() => import('../apps/accueil/landing/Vision'))
 // Page publique « Connecteur MCP » (pré-rendue) : le MCP utilisateur expliqué, liste des outils comprise.
-const McpConnectorPage = lazyPage(() => import('../pages/McpConnector'))
-const PostTypesPage = lazyPage(() => import('../pages/PostTypes'))
-const AppsPortal = lazyPage(() => import('../pages/AppsPortalPage'))
-const AiPolicy = lazyPage(() => import('../pages/AiPolicy'))
-const Promo = lazyPage(() => import('../pages/Promo'))
+const McpConnectorPage = lazyPage(() => import('../apps/accueil/landing/McpConnector'))
+const PostTypesPage = lazyPage(() => import('../apps/accueil/landing/PostTypes'))
+const AppsPortal = lazyPage(() => import('./AppsPortalPage'))
+const AiPolicy = lazyPage(() => import('../apps/accueil/legal/AiPolicy'))
+const Promo = lazyPage(() => import('../apps/accueil/promo/Promo'))
 const Waitlist = lazyPage(() => import('../apps/accueil/waitlist/Waitlist'))
 const Maintenance = lazyPage(() => import('../apps/accueil/maintenance/Maintenance'))
 const JourneyClassic = lazyPage(() => import('../apps/accueil/parcours/Classic'))

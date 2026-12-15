@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : pages de confidentialité par réseau
-// (pages/PlatformLegal.tsx, registre legal/platform-legal.ts) et leurs liens du pied de page des pages légales.
+// (apps/accueil/legal/PlatformLegal.tsx, registre legal/platform-legal.ts) et leurs liens du pied de page des pages légales.
 const EN: Record<string, string> = {
   'Politique de confidentialité TikTok': 'TikTok Privacy Policy',
   'Données TikTok traitées par Chapote CM : autorisations demandées, publication en brouillon ou en privé avant l’audit de TikTok, conservation, retrait de l’accès et suppression.':

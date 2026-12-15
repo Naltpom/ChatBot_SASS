@@ -3,12 +3,12 @@
 // avec la démo de l'app qui se joue toute seule.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import LangSwitch from '../../../components/LangSwitch'
+import LangSwitch from '../LangSwitch'
 import { Brand } from '../../../ui/ui'
-import Demo from '../../../landing/Demo'
-import NetworksBanner from '../../../landing/NetworksBanner'
+import { Demo } from '../landing'
+import { NetworksBanner } from '../landing'
 import { t } from '../../../lib/i18n'
-import { localPath } from '../../../public-links'
+import { localPath } from '../public-links'
 
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (

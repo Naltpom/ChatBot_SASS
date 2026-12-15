@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Page d'accueil « / » (pages/Home.tsx et landing/accueil/).
+// Page d'accueil « / » (apps/accueil/landing/Home.tsx et landing/accueil/).
 const EN: Record<string, string> = {
   'Chapote CM · Programme ton contenu sur tous tes réseaux': 'Chapote CM · Free social media scheduler for all your networks',
 

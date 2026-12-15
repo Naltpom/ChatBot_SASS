@@ -753,7 +753,7 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   Réglages…) garde l'app d'où l'on vient : sur le site, l'app affichée juste avant, sinon la dernière app choisie au
   lanceur ; dans l'app, la dernière app ouverte pendant la session. À défaut, l'app d'accueil : Content (Community en
   Community seul) : `launcherCurrentApp` de `shared/cm-core/socle/apps.ts`.
-- **Ordinateur** (`cm/src/shell/Layout.tsx`, menus `cm/src/home-nav.ts`) : barre latérale = lanceur (le logo
+- **Ordinateur** (`cm/src/shell/Layout.tsx`, menus `cm/src/shell/home-nav.ts`) : barre latérale = lanceur (le logo
   avec une seule app), menu de l'app ouverte, puis « Gérer » : Mes réseaux (● si un de mes comptes est à reconnecter)
   · Partage (nombre d'invitations) · Bibliothèque (si Content est disponible) · Podcasts. Menus : Content
   [+ Nouvelle publication] Planning · Stats · Brouillons (pastille : vidéos à valider et propositions du Drive) ;
