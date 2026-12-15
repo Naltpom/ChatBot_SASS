@@ -12,10 +12,13 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.models.music import (
+    BETA_INVITED,
+    BETA_PENDING,
     ORDER_PAID,
     PROMO_AMOUNT,
     PROMO_PERCENT,
     PROMO_TRIAL,
+    MusicBetaSignup,
     MusicOrder,
     MusicOrderItem,
     MusicPromoCode,
@@ -528,3 +531,68 @@ async def tracking_detail(code: str, db: AsyncSession = Depends(get_db)):
         "orders": [{"public_id": o.public_id, "status": o.status, "amount_cents": o.amount_cents,
                     "created_at": _iso(o.created_at), "promo_code": o.promo_code} for o in orders],
     }
+
+
+# --------------------------------------------------------------------------
+# Bêta de l'app Ghost Hands : inscrits (adresse du compte, adresse Google Play pour Android)
+# --------------------------------------------------------------------------
+
+def _beta_filter(stmt, platform: Optional[str], status: Optional[str], q: Optional[str]):
+    if platform:
+        stmt = stmt.where(MusicBetaSignup.platform == platform)
+    if status:
+        stmt = stmt.where(MusicBetaSignup.status == status)
+    if q and q.strip():
+        like = f"%{q.strip()[:80].lower()}%"
+        stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like),
+                              func.coalesce(MusicBetaSignup.play_email, "").like(like)))
+    return stmt
+
+
+def _beta_out(b: MusicBetaSignup, u: User) -> dict:
+    return {"id": b.id, "user_id": u.id, "email": u.email, "name": u.name, "platform": b.platform,
+            "play_email": b.play_email, "lang": b.lang, "status": b.status, "created_at": _iso(b.created_at)}
+
+
+@router.get("/beta")
+async def list_beta(platform: Optional[str] = None, status: Optional[str] = None, q: Optional[str] = None,
+                    offset: int = 0, limit: int = 50, db: AsyncSession = Depends(get_db)):
+    offset, limit = max(0, offset), max(1, min(limit, 200))
+    base = select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id)
+    stmt = _beta_filter(base, platform, status, q)
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    rows = (await db.execute(stmt.order_by(MusicBetaSignup.created_at.desc(), MusicBetaSignup.id.desc())
+                             .offset(offset).limit(limit))).all()
+    counts: dict[str, int] = {}
+    for p, s, n in (await db.execute(select(MusicBetaSignup.platform, MusicBetaSignup.status, func.count(MusicBetaSignup.id))
+                                     .group_by(MusicBetaSignup.platform, MusicBetaSignup.status))).all():
+        for k in ("all", p, s):
+            counts[k] = counts.get(k, 0) + int(n)
+    return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
+            "counts": counts, "items": [_beta_out(b, u) for b, u in rows]}
+
+
+@router.get("/beta/play-emails")
+async def beta_play_emails(status: Optional[str] = BETA_PENDING, db: AsyncSession = Depends(get_db)):
+    """Adresses Google Play des inscrits Android, pour la liste des testeurs de la Play Console."""
+    stmt = select(MusicBetaSignup.play_email).where(MusicBetaSignup.platform == "android",
+                                                    MusicBetaSignup.play_email.is_not(None))
+    if status:
+        stmt = stmt.where(MusicBetaSignup.status == status)
+    return {"emails": sorted(set((await db.execute(stmt)).scalars()))}
+
+
+class BetaPatch(BaseModel):
+    status: str = Field(..., pattern=f"^({BETA_PENDING}|{BETA_INVITED})$")
+
+
+@router.patch("/beta/{signup_id}")
+async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends(get_db)):
+    row = (await db.execute(select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id)
+                            .where(MusicBetaSignup.id == signup_id))).first()
+    if row is None:
+        raise HTTPException(404, "Inscription introuvable")
+    b, u = row
+    b.status = body.status
+    await db.commit()
+    return _beta_out(b, u)

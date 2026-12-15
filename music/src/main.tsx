@@ -20,7 +20,7 @@ const LegalPage = lazy(() => import('./pages/Legal'))
 const AccountPage = lazy(() => import('./pages/Account'))
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccount'))
 const StudioPage = lazy(() => import('./studio/Studio'))
-const AdminPage = lazy(() => import('./pages/Admin'))
+const AdminPage = lazy(() => import('./admin/Admin'))
 
 function NotFound() {
   const { t } = useI18n()
@@ -52,7 +52,7 @@ function Shell() {
         <Route path="/account/delete" element={<DeleteAccountPage />} />
         <Route path="/account/:section" element={<AccountPage />} />
         <Route path="/studio" element={<Suspense fallback={<Center>…</Center>}><StudioPage /></Suspense>} />
-        <Route path="/admin" element={<Suspense fallback={<Center>…</Center>}><AdminPage /></Suspense>} />
+        <Route path="/admin/:tab?" element={<Suspense fallback={<main className="admin" aria-busy="true" />}><AdminPage /></Suspense>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

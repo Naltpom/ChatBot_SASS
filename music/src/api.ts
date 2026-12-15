@@ -132,7 +132,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public detail?: Record<string, unknown>) { super(message) }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
@@ -149,7 +149,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json()
       const d = body?.detail
       if (d && typeof d === 'object' && !Array.isArray(d)) { code = d.code || code; message = d.message || ''; detail = d }
-      else if (typeof d === 'string') message = d
+      else if (typeof d === 'string') { message = d; if (/^[a-z][a-z0-9_]*$/.test(d)) code = d }
     } catch { /* corps non JSON */ }
     throw new ApiError(res.status, code, message, detail)
   }
@@ -256,28 +256,3 @@ export async function stepUpPasskey(challenge: string): Promise<boolean> {
   await post<Me>('/api/auth/2fa/login/webauthn/complete', { challenge, credential })
   return true
 }
-
-// --- administration de la boutique (membres de music.chapote.fr seulement) ---
-export interface AdminMember {
-  id: number
-  email: string
-  name: string
-  nickname: string | null
-  avatar_url: string | null
-  created_at: string | null
-  last_login: string | null
-  status: 'active' | 'blocked'
-  role: 'member' | 'admin'
-  owner: boolean
-  signup_app: string | null
-  orders: number        // commandes payées
-  spent_cents: number
-}
-export const getAdminMembers = (opts: { q?: string; role?: 'admin' }) => {
-  const p = new URLSearchParams()
-  if (opts.q) p.set('q', opts.q)
-  if (opts.role) p.set('role', opts.role)
-  return call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${p}`)
-}
-export const putAdminMember = (id: number, body: { status?: 'active' | 'blocked'; role?: 'member' | 'admin' }) =>
-  call<AdminMember>(`/api/music/admin/members/${id}`, { method: 'PUT', body: JSON.stringify(body) })

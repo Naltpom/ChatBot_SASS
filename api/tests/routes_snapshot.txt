@@ -703,6 +703,9 @@ GET /api/admin/music/reviews
 PATCH /api/admin/music/reviews/{review_id}
 GET /api/admin/music/tracking
 GET /api/admin/music/tracking/{code}
+GET /api/admin/music/beta
+GET /api/admin/music/beta/play-emails
+PATCH /api/admin/music/beta/{signup_id}
 POST /api/uploads
 GET /api/stats/bots/{bot_id}
 GET /api/stats/bots/{bot_id}/conversations
