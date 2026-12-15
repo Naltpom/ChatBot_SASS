@@ -1,1 +1,1 @@
-export { default } from '../../features/onboarding/SetupDriveScreen'
+export { default } from '../../apps/content/setup/SetupDriveScreen'

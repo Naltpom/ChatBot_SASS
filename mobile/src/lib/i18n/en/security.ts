@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : refonte « securite ».
 const EN: Record<string, string> = {
-  // Connexion (features/auth/LoginScreen.tsx)
+  // Connexion (apps/accueil/auth/LoginScreen.tsx)
   'Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser : entrez un code de secours. Ensuite, activez l’empreinte dans Réglages → Sécurité et connexion pour ne plus en avoir besoin.':
     'This account is verified with a passkey, which the app can’t use: enter a backup code. Then turn on fingerprint sign-in in Settings → Security and sign-in so you won’t need one again.',
   'Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser, et il ne lui reste aucun code de secours. Connectez-vous sur cm.chapote.fr avec votre clé, créez de nouveaux codes (Réglages → Sécurité et connexion), puis revenez ici.':

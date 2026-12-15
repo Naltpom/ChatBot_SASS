@@ -1,1 +1,1 @@
-export { default } from '../features/onboarding/WhatsNewScreen'
+export { default } from '../apps/espace/news/WhatsNewScreen'

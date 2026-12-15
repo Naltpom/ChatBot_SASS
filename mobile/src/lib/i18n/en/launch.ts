@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Lancement : liste d'attente de la bêta (features/launch/WaitlistScreen.tsx), maintenance (features/auth/MaintenanceScreen.tsx), connexion.
+// Lancement : liste d'attente de la bêta (apps/accueil/waitlist/WaitlistScreen.tsx), maintenance (apps/accueil/maintenance/MaintenanceScreen.tsx), connexion.
 const EN: Record<string, string> = {
   '2 à 5': '2 to 5',
   '6 à 20': '6 to 20',

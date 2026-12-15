@@ -1,1 +1,1 @@
-export { default } from '../features/launch/WaitlistScreen'
+export { default } from '../apps/accueil/waitlist/WaitlistScreen'

@@ -1,1 +1,1 @@
-export { default } from '../features/auth/LoginScreen'
+export { default } from '../apps/accueil/auth/LoginScreen'

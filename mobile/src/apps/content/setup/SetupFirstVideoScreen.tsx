@@ -2,15 +2,15 @@
 // programmer sa première vidéo.
 import { useRouter } from 'expo-router'
 import { View } from 'react-native'
-import { t } from '../../lib/i18n'
-import { stepTotal } from '../../lib/onboarding'
-import { useSession } from '../../lib/session'
-import { myDrawer } from '../../core/socle/spaces.ts'
-import { driveVisible } from '../../core/socle/storage.ts'
-import { StepHeader, StickyFooter, useOwnAccounts } from '../steps'
-import { StepProgress } from '../../ui/Progress'
-import { Button, Card, H1, Icon, PlatformLogo, Row, Screen, Txt, type IconName } from '../../ui/kit'
-import { radius, space, useTheme } from '../../ui/theme'
+import { t } from '../../../lib/i18n'
+import { stepTotal } from '../../../lib/onboarding'
+import { useSession } from '../../../lib/session'
+import { myDrawer } from '../../../core/socle/spaces.ts'
+import { driveVisible } from '../../../core/socle/storage.ts'
+import { StepHeader, StickyFooter, useOwnAccounts } from '../../../features/steps'
+import { StepProgress } from '../../../ui/Progress'
+import { Button, Card, H1, Icon, PlatformLogo, Row, Screen, Txt, type IconName } from '../../../ui/kit'
+import { radius, space, useTheme } from '../../../ui/theme'
 
 export default function FirstVideo() {
   const router = useRouter()
