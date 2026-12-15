@@ -1,1 +1,1 @@
-export { default } from '../../features/admin/LegalScreen'
+export { default } from '../../apps/admin/legal/LegalScreen'

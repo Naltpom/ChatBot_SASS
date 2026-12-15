@@ -12,7 +12,7 @@ import { openHref } from '../../../lib/nav-logic'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Icon, Row, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 import { ClipFileButtons } from '../parts/ClipFileButtons'
 import { clipError, finalize, reopenReview, validateClip } from '../api'
 

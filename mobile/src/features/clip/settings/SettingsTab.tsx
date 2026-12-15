@@ -10,7 +10,7 @@ import {
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Label, Msg, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { useToneColor } from '../../admin/ui'
+import { useToneColor } from '../../../ui/pill'
 import type { TabProps } from '../contracts'
 import { TOUCH_MIN } from '../parts/Choice'
 import { SECTION_ICON } from '../parts/home-texts'

@@ -3,7 +3,7 @@
 // dépenses, réservés aux admins de CM, passent par la re-vérification (adminCall). Un écran ne l'appelle jamais lui-même.
 import { call } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { adminCall, adminError } from '../admin/stepup'
+import { adminCall, adminError } from '../../apps/espace/settings'
 import { CLIP_BASE, derushPath } from '../../core/apps/clip/jobs/clip.ts'
 import type { derushBody } from '../../core/apps/clip/editor/clip-derush.ts'
 import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../../core/apps/clip/jobs/clip-twitch.ts'

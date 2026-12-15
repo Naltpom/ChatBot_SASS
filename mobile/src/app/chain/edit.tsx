@@ -1,1 +1,1 @@
-export { default } from '../../features/chain/EditRuleScreen'
+export { default } from '../../apps/chain/rules/EditRuleScreen'

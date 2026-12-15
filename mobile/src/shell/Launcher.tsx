@@ -4,7 +4,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { openOnSite } from '../features/admin/ui'
+import { openOnSite } from '../lib/web-link'
 import { appTarget, launcherDot, launcherRowA11y, launcherTileA11y } from '../lib/nav-logic'
 import { t } from '../lib/i18n'
 import { useUnread } from '../lib/unread'

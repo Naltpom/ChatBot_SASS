@@ -8,7 +8,7 @@ import { aiSettingRows } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { Pill, useToneColor } from '../../admin/ui'
+import { Pill, useToneColor } from '../../../ui/pill'
 
 /** `aiSettings` : réglages du clip du serveur, choisis par l'IA en « Clips + montage ». */
 export function AnalysisTab({ clip, aiSettings }: { clip: Clip; aiSettings?: AiSettings }) {

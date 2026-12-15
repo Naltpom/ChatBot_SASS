@@ -10,7 +10,7 @@ import {
 import { t } from '../../../lib/i18n'
 import { Button, Chip, Icon, Msg, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { SwitchRow } from '../../admin/ui'
+import { SwitchRow } from '../../../ui/pill'
 import { clipError, derush } from '../api'
 import { Slider } from '../parts/Slider'
 import { DerushCuts } from './DerushCuts'

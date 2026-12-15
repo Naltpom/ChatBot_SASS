@@ -4,7 +4,7 @@ import { STEPS, type Job, type Step } from '../../../core/apps/clip/jobs/clip.ts
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Msg, Row, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { Bar } from '../../admin/ui'
+import { Bar } from '../../../ui/pill'
 
 function Dot({ status }: { status: Step['status'] }) {
   const { c } = useTheme()

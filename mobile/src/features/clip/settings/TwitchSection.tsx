@@ -9,7 +9,7 @@ import { getTwitchAccounts } from '../../../lib/api-twitch'
 import { t } from '../../../lib/i18n'
 import { Avatar, Button, Card, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { Pill, SwitchRow } from '../../admin/ui'
+import { Pill, SwitchRow } from '../../../ui/pill'
 import { setTwitchFetch, twitchStorage } from '../api'
 
 type Notice = { kind: 'ok' | 'err'; text: string }
