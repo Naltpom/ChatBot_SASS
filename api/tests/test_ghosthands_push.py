@@ -6,9 +6,9 @@ import pytest
 
 from src.ghosthands.notify import service as notify
 
+from helpers.ghosthands import APP, _post, _profile
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
-from test_ghosthands_social import APP, _post, _profile
 
 TOKEN_A, TOKEN_B = "ExponentPushToken[aaa]", "ExponentPushToken[bbb]"
 
