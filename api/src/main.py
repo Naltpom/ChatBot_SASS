@@ -26,6 +26,7 @@ from src.routers import cm_user_mcp_oauth
 from src.services import cm_mcp, emails_mcp
 from src.services import cm_user_mcp, cm_user_mcp_bridge
 from src.services.auth_service import ensure_dev_admin
+from src.ghosthands import registry as ghosthands_registry
 
 logging.basicConfig(level=logging.INFO)
 # httpx journalise chaque URL appelée en INFO, query string comprise : l'URL
@@ -346,6 +347,8 @@ for _router in cm_registry.routers():
 app.include_router(music.router)
 app.include_router(music_app.router)
 app.include_router(music_beta.router)
+for _gh_router in ghosthands_registry.ROUTERS:
+    app.include_router(_gh_router)
 app.include_router(admin_music.router)
 app.include_router(uploads.router)
 app.include_router(stats.router)

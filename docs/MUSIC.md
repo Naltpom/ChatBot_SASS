@@ -58,6 +58,7 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   position, archet ±1]`. En plus : `hands` (piano `{RH, LH: [[t, lo, hi]]}` en touches blanches ; guitare et violon
   `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
   Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
+- **Réseau social de l'app** : [GHOSTHANDS_SOCIAL.md](GHOSTHANDS_SOCIAL.md).
 - **Compositions de l'app** (`/api/music/app/compositions`) : `instrument` = `batterie`, `piano`, `guitare` ou `violon` ;
   case `[pas, piste, vélocité]`, la piste étant l'élément de batterie (0-8) ou la note MIDI dans la tessiture de
   l'instrument (piano 21-108, guitare 40-88, violon 55-103). Main droite (ou mélodie) à partir du do 60 au piano, du mi 52

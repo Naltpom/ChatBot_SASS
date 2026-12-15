@@ -1,0 +1,214 @@
+"""Réseau social de l'app Ghost Hands (src/ghosthands/social), sur la vraie base jetable."""
+from datetime import datetime, timedelta
+
+import pytest
+
+from src.core.config import settings
+from src.ghosthands.social.daily import service as daily
+from src.ghosthands.social.models import GhSettings
+from src.models.music import MusicComposition, MusicCompositionSubmission, MusicCompositionVote
+from src.services import music_compositions as mc
+
+from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
+
+APP = "/api/music/app"
+GRID = {"title": "Groove", "instrument": "batterie", "bpm": 100, "beats_per_bar": 4, "steps_per_beat": 4, "bars": 1,
+        "notes": [[0, 1, 90], [4, 3, 90]]}
+
+
+async def _post(db, user, title="Groove"):
+    comp = MusicComposition(owner_id=user.id, version=1, **{**GRID, "title": title})
+    db.add(comp)
+    await db.flush()
+    s = MusicCompositionSubmission(composition_id=comp.id, user_id=user.id, snapshot=mc.snapshot(comp),
+                                   credit_name=user.name, consent_terms=mc.CONSENT_TERMS)
+    db.add(s)
+    await db.flush()
+    return s
+
+
+async def _profile(c, tokens, handle, **kw):
+    r = await c.http.put(f"{APP}/profile", headers=_bearer(tokens), json={"handle": handle, **kw})
+    assert r.status_code == 200, r.text
+    return r.json()["profile"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_profiles_handles_and_public_page(pg_session, ghapp):
+    a, b = await _user(pg_session, "p-a@t.dev"), await _user(pg_session, "p-b@t.dev")
+    await _post(pg_session, a, "Mine")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        assert (await c.http.get(f"{APP}/profile", headers=_bearer(ta))).json() == {"profile": None}
+        assert (await c.http.put(f"{APP}/profile", headers=_bearer(ta), json={"handle": "ghosthands"})).status_code == 422
+        assert (await c.http.put(f"{APP}/profile", headers=_bearer(ta), json={"handle": "a b"})).status_code == 422
+        p = await _profile(c, ta, "@Ana.Drums", display_name="  Ana   D ", bio="hi")
+        assert p["handle"] == "ana.drums" and p["display_name"] == "Ana D"
+        assert (await c.http.put(f"{APP}/profile", headers=_bearer(tb), json={"handle": "ana.drums"})).status_code == 409
+        assert (await c.http.get(f"{APP}/handles/ana.drums", headers=_bearer(tb))).json()["available"] is False
+        assert (await c.http.get(f"{APP}/handles/ana.drums", headers=_bearer(ta))).json()["available"] is True
+        await _profile(c, tb, "bob")
+        page = (await c.http.get(f"{APP}/users/ana.drums", headers=_bearer(tb))).json()
+        assert page["posts"] == 1 and page["relation"] == "none" and page["latest"][0]["author"]["handle"] == "ana.drums"
+        assert [u["handle"] for u in (await c.http.get(f"{APP}/users?q=an", headers=_bearer(tb))).json()["users"]] == ["ana.drums"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_community_pieces_comments_reports_and_blocks(pg_session, ghapp):
+    a, b = await _user(pg_session, "c-a@t.dev"), await _user(pg_session, "c-b@t.dev")
+    admin = await _user(pg_session, "c-boss@t.dev", is_superadmin=True)
+    await _sheet(pg_session, "swan-1", piece="Swan Lake")
+    s = await _post(pg_session, a, "Swan cover")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _profile(c, ta, "ana")
+        r = await c.http.put(f"{APP}/community/{s.id}/piece", headers=_bearer(tb), json={"piece_slug": "swan-lake"})
+        assert r.status_code == 404
+        r = await c.http.put(f"{APP}/community/{s.id}/piece", headers=_bearer(ta), json={"piece_slug": "nope"})
+        assert r.status_code == 422
+        r = await c.http.put(f"{APP}/community/{s.id}/piece", headers=_bearer(ta), json={"piece_slug": "swan-lake"})
+        assert r.json()["piece"] == {"slug": "swan-lake", "title": "Swan Lake"} and r.json()["mine"] is True
+        assert len((await c.http.get(f"{APP}/community?piece=swan-lake")).json()["items"]) == 1
+        assert (await c.http.get(f"{APP}/community?piece=other")).json()["items"] == []
+        assert (await c.http.get(f"{APP}/community?author=ana")).json()["items"][0]["author"]["handle"] == "ana"
+
+        assert (await c.http.post(f"{APP}/community/{s.id}/comments", headers=_bearer(tb), json={"body": "wow"})).status_code == 409
+        await _profile(c, tb, "bob")
+        r = await c.http.post(f"{APP}/community/{s.id}/comments", headers=_bearer(tb), json={"body": "  wow  "})
+        assert r.status_code == 201 and r.json()["body"] == "wow" and r.json()["can_delete"] is True
+        cid = r.json()["id"]
+        d = (await c.http.get(f"{APP}/community/{s.id}/comments", headers=_bearer(ta))).json()
+        assert d["items"][0]["can_delete"] is True and d["items"][0]["mine"] is False
+        assert (await c.http.get(f"{APP}/community/{s.id}")).json()["comments"] == 1
+
+        assert (await c.http.post(f"{APP}/reports", headers=_bearer(tb), json={"kind": "comment", "target_id": cid})).status_code == 409
+        r = await c.http.post(f"{APP}/reports", headers=_bearer(ta), json={"kind": "comment", "target_id": cid, "reason": "spam"})
+        assert r.status_code == 204
+        h = c.as_(admin)
+        rep = (await h.get("/api/admin/music/social/reports")).json()["items"][0]
+        assert rep["target"] == {"body": "wow"} and rep["reporter"] == "ana" and rep["author"] == "bob"
+        assert (await h.patch(f"/api/admin/music/social/reports/{rep['id']}", json={"action": "hide"})).json()["status"] == "hidden"
+        h.cookies.clear()
+        assert (await c.http.get(f"{APP}/community/{s.id}/comments")).json()["items"] == []
+
+        r = await c.http.post(f"{APP}/reports", headers=_bearer(tb), json={"kind": "profile", "handle": "ana"})
+        assert r.status_code == 204
+        assert (await c.http.put(f"{APP}/blocks/ana", headers=_bearer(tb))).status_code == 204
+        assert (await c.http.get(f"{APP}/community", headers=_bearer(tb))).json()["items"] == []
+        assert (await c.http.get(f"{APP}/community/{s.id}", headers=_bearer(tb))).status_code == 404
+        assert (await c.http.get(f"{APP}/users/bob", headers=_bearer(ta))).status_code == 404
+        assert len((await c.http.get(f"{APP}/community")).json()["items"]) == 1
+        assert (await c.http.delete(f"{APP}/blocks/ana", headers=_bearer(tb))).status_code == 204
+        assert len((await c.http.get(f"{APP}/community", headers=_bearer(tb))).json()["items"]) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_friends_and_message_requests(pg_session, ghapp):
+    a, b, x = (await _user(pg_session, "m-a@t.dev"), await _user(pg_session, "m-b@t.dev"),
+               await _user(pg_session, "m-x@t.dev"))
+    s = await _post(pg_session, a)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb, tx = await _link(c, a), await _link(c, b), await _link(c, x)
+        await _profile(c, ta, "ana")
+        await _profile(c, tb, "bob")
+        await _profile(c, tx, "xav", allow_requests=False)
+
+        assert (await c.http.put(f"{APP}/friends/bob", headers=_bearer(ta))).json()["status"] == "outgoing"
+        assert (await c.http.get(f"{APP}/friends", headers=_bearer(tb))).json()["incoming"][0]["handle"] == "ana"
+        assert (await c.http.put(f"{APP}/friends/ana", headers=_bearer(tb))).json()["status"] == "friends"
+        assert (await c.http.get(f"{APP}/users/bob", headers=_bearer(ta))).json()["relation"] == "friends"
+        r = await c.http.post(f"{APP}/messages/bob", headers=_bearer(ta), json={"body": "hey", "submission_id": s.id})
+        assert r.json()["state"] == "open"
+        inbox = (await c.http.get(f"{APP}/messages", headers=_bearer(tb))).json()
+        assert inbox["unread"] == 1 and inbox["threads"][0]["last"]["submission_id"] == s.id
+        conv = (await c.http.get(f"{APP}/messages/ana", headers=_bearer(tb))).json()
+        assert conv["state"] == "open" and conv["messages"][0]["body"] == "hey"
+        assert (await c.http.get(f"{APP}/messages", headers=_bearer(tb))).json()["unread"] == 0
+
+        assert (await c.http.post(f"{APP}/messages/xav", headers=_bearer(tb), json={"body": "yo"})).status_code == 403
+        r = await c.http.post(f"{APP}/messages/bob", headers=_bearer(tx), json={"body": "hi", "submission_id": s.id})
+        assert r.status_code == 422
+        assert (await c.http.post(f"{APP}/messages/bob", headers=_bearer(tx), json={"body": "hi"})).json()["state"] == "outgoing"
+        assert (await c.http.post(f"{APP}/messages/bob", headers=_bearer(tx), json={"body": "again"})).status_code == 409
+        assert (await c.http.get(f"{APP}/messages", headers=_bearer(tb))).json()["requests"] == 1
+        assert (await c.http.put(f"{APP}/messages/xav/decline", headers=_bearer(tb))).json()["state"] == "declined"
+        assert (await c.http.get(f"{APP}/messages", headers=_bearer(tb))).json()["requests"] == 0
+        assert (await c.http.get(f"{APP}/messages/bob", headers=_bearer(tx))).json()["state"] == "outgoing"
+        assert (await c.http.post(f"{APP}/messages/xav", headers=_bearer(tb), json={"body": "ok"})).json()["state"] == "open"
+
+        await c.http.put(f"{APP}/blocks/ana", headers=_bearer(tb))
+        assert (await c.http.get(f"{APP}/friends", headers=_bearer(ta))).json()["friends"] == []
+        assert (await c.http.post(f"{APP}/messages/bob", headers=_bearer(ta), json={"body": "?"})).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_daily_pick_hall_of_fame_and_no_repeat(pg_session, ghapp):
+    a, b, v = (await _user(pg_session, "d-a@t.dev"), await _user(pg_session, "d-b@t.dev"),
+               await _user(pg_session, "d-v@t.dev"))
+    admin = await _user(pg_session, "d-boss@t.dev", is_superadmin=True)
+    await _sheet(pg_session, "swan-2", piece="Swan Lake")
+    s1, s2, s3 = await _post(pg_session, a, "One"), await _post(pg_session, b, "Two"), await _post(pg_session, b, "Three")
+    old = datetime.utcnow() - timedelta(days=9)
+    for s, users in ((s1, (b, v)), (s2, (a,)), (s3, (a, v))):
+        for u in users:
+            pg_session.add(MusicCompositionVote(submission_id=s.id, user_id=u.id))
+    pg_session.add(MusicCompositionVote(submission_id=s2.id, user_id=v.id, created_at=old))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, a)
+        await c.http.put(f"{APP}/community/{s1.id}/piece", headers=_bearer(ta), json={"piece_slug": "swan-lake"})
+        tb = await _link(c, b)
+        await c.http.put(f"{APP}/community/{s3.id}/piece", headers=_bearer(tb), json={"piece_slug": "swan-lake"})
+        h = c.as_(admin)
+        d = (await h.get("/api/admin/music/social/daily")).json()
+        assert d["settings"] == {"daily_auto": False, "daily_hour": 18}
+        assert [x["id"] for x in d["candidates"]] == [s1.id, s3.id, s2.id]
+        assert (await h.post("/api/admin/music/social/daily/pick", json={"submission_id": s1.id})).status_code == 201
+        assert (await h.post("/api/admin/music/social/daily/pick", json={"submission_id": s2.id})).status_code == 409
+        d = (await h.get("/api/admin/music/social/daily")).json()
+        assert [x["id"] for x in d["candidates"]] == [s2.id]
+        day = d["picks"][0]["day"]
+        r = await h.put(f"/api/admin/music/social/daily/{day}/videos",
+                        json={"videos": [{"platform": "youtube", "url": "https://youtu.be/x"}]})
+        assert r.json()["videos"] == [{"platform": "youtube", "url": "https://youtu.be/x"}]
+        assert (await h.get(f"/api/admin/music/social/daily/{day}/notes.json")).json()["submission_id"] == s1.id
+        h.cookies.clear()
+        hof = (await c.http.get(f"{APP}/hall-of-fame")).json()["items"]
+        assert hof[0]["id"] == s1.id and hof[0]["elected"]["videos"][0]["platform"] == "youtube" and hof[0]["status"] == "selected"
+
+    pg_session.add(GhSettings(id=1, daily_auto=True, daily_hour=18)) if await pg_session.get(GhSettings, 1) is None else None
+    conf = await pg_session.get(GhSettings, 1)
+    conf.daily_auto = True
+    await pg_session.commit()
+    tomorrow_evening = datetime.utcnow().replace(hour=19) + timedelta(days=1)
+    assert (await daily.tick(pg_session, tomorrow_evening.replace(hour=5))) is None
+    p = await daily.tick(pg_session, tomorrow_evening)
+    assert p is not None and p.submission_id == s2.id and p.auto is True
+    assert await daily.tick(pg_session, tomorrow_evening) is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_player_paywall_opens_one_song_per_creator(pg_session, ghapp, monkeypatch):
+    a, b = await _user(pg_session, "w-a@t.dev"), await _user(pg_session, "w-b@t.dev")
+    first, second = await _post(pg_session, a, "First"), await _post(pg_session, a, "Second")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
+        monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "ghosthands_player")
+        r = (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()
+        assert r["playable"] is False and "notes" not in r
+        assert (await c.http.get(f"{APP}/community/{first.id}", headers=_bearer(tb))).json()["playable"] is True
+        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(ta))).json()["playable"] is True
+        await _profile(c, ta, "ana", free_submission_id=second.id)
+        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
+        assert (await c.http.get(f"{APP}/community/{first.id}", headers=_bearer(tb))).json()["playable"] is False

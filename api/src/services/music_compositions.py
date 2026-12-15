@@ -10,7 +10,7 @@ from src.models.music import MusicComposition, MusicCompositionSubmission
 MAX_COMPOSITIONS = 200
 MAX_BARS = 128
 MAX_NOTES = 8000
-CONSENT_TERMS = "2026-12-15"
+CONSENT_TERMS = "2026-12-15.2"
 
 # Pistes de la grille, dans l'ordre des pistes de l'app : élément, note General MIDI, membre.
 LANES = (
