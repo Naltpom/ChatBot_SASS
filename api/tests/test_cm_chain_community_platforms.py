@@ -1,5 +1,5 @@
 """Actions de Community exécutées par une automatisation sur Threads et Facebook (services/bricks/_community_run.py,
-services/cm_inbox_actions.py) : réponse et masquage Threads par l'adaptateur, réponse privée Facebook, commentaire du
+cm/apps/community/inbox/actions.py) : réponse et masquage Threads par l'adaptateur, réponse privée Facebook, commentaire du
 compte Threads du tiroir, permission en attente et réponse trop longue pour Threads sautées sans arrêter la règle.
 Vraie base jetable ; catalogue réel ; clients des plateformes simulés."""
 import uuid

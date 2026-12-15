@@ -218,7 +218,7 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
    (pas de boîte de réception, pas de messages privés, pas de `signed_request`…) : ne surcharger que ce qui change.
 5. **Registre** : ajouter le module à `_MODULES` dans `api/src/services/platforms/__init__.py` (à la fin : l'ordre est
    celui de l'affichage).
-6. **Routes de connexion** : dans un routeur (`routers/cm_meta.py` pour une app Meta, sinon un routeur
+6. **Routes de connexion** : dans un routeur (`cm/apps/community/meta/router.py` pour une app Meta, sinon un routeur
    `routers/mastodon.py` monté dans `main.py`), en passant par `services/cm_oauth.py` (`start`, `verify_state`,
    `finish_connect`, `disconnect`) pour garder le state signé à usage unique et la déconnexion à l'identique. Si les
    routes ne sont pas sous `/api/cm/`, ajouter leur préfixe au `location ~ ^/api/(cm|tiktok|youtube)/` de
@@ -351,7 +351,7 @@ du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : 
 
 ## Threads et Pages Facebook (app Meta « Chapote Publisher »)
 
-`routers/cm_meta.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
+`cm/apps/community/meta/router.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
 erreurs, `signed_request`, signature des webhooks), modèles `ThreadsAccount` / `FacebookPage` (migration
 `c1a0de5e5521`), tests `api/tests/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
 unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnexion, jetons chiffrés, jamais loggés.
@@ -1347,7 +1347,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /
   ignored / contacted ; recherche, tri, pages keyset. Onglets : À traiter, Mot-clé (ex. SHEET : une ligne par personne,
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
-- **Relevé des commentaires** (`services/cm_inbox.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
+- **Relevé des commentaires** (`cm/apps/community/inbox/service.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
   quelques-uns sur YouTube manquaient, dont un « SHEET ») : chaque passage de la tâche planifiée (`sync_due`, 15 min ;
   5 min pour un compte visé par une règle de mot-clé Auto ; YouTube 5 min) relit les 15 vidéos des 30 derniers jours
   comme avant (**première page seulement**, 1 appel par vidéo, comme le webhook Instagram `ig_live.sync_comments`),
@@ -1420,7 +1420,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
   à droite = passer), **Trier** (étiquettes, seulement si la fonction est ouverte : voir ci-dessous).
 - **Étiquettes des commentaires** (lot 1 ; contrat complet, règles et lots suivants : docs/CM_FLAGS.md ; routes pour les
-  routines : docs/CM_ROUTINES.md §5 ter). Code : `services/cm_flags.py` (règles), `routers/cm_flags.py` (inclus avant
+  routines : docs/CM_ROUTINES.md §5 ter). Code : `cm/apps/community/flags/service.py` (règles), `cm/apps/community/flags/router.py` (inclus avant
   `cm_inbox` dans `main.py` : `POST /comments/{id}/{action}` capturerait sinon les chemins), tables `cm_flags`,
   `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5529`).
   - Un commentaire porte une ou plusieurs étiquettes, chacune avec une valeur facultative (« Vivaldi – Les Quatre
@@ -1462,7 +1462,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
   YouTube : lecture si `YOUTUBE_COMMENTS_ENABLED` (après la vérification Google), réponse/masquage avec
   `youtube.force-ssl` (`YOUTUBE_EXTRA_SCOPES`) ; TikTok : pas d'API de commentaires.
-- Réponses automatiques par mot-clé (onglet Mot-clé, `cm_keyword_rules` / `cm_keyword_sends`, services/cm_keywords.py) :
+- Réponses automatiques par mot-clé (onglet Mot-clé, `cm_keyword_rules` / `cm_keyword_sends`, cm/apps/community/keywords/service.py) :
   une règle par espace = des mots (mot entier, majuscules et accents ignorés : BETA trouve « bêta »), des variantes du
   message privé et de la réponse publique (une tirée au hasard, `{pseudo}` = la personne), les comptes Instagram et/ou
   groupes de comptes visés (toujours choisis, jamais « tous les comptes » : un « beta » sous la vidéo d'un autre compte ne
@@ -1523,7 +1523,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - `GET /inbox/comments` : chaque commentaire porte `keyword: {rule_id, state} | null` (state : `will_send` (règle
     Auto) | `manual` (règle sans Auto) | `missing_reference:<clé>` | `reply_never` | `already_sent` | `queued` | `sent`
     | `failed:<erreur>`) et `video_refs: {clé: valeur}`.
-- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, services/cm_references.py, routers/cm_references.py) :
+- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, cm/apps/community/references/service.py, cm/apps/community/references/router.py) :
   une clé par tiroir (`url_music`, `[a-z][a-z0-9_]{1,39}`, jamais `pseudo`, immuable ; `kind` url | text) et une valeur
   par publication cm (une version d'essai hérite de sa publication principale) ou par média en ligne sans publication
   cm (anciens Reels : plateforme, compte, id du média). Un commentaire retrouve sa valeur par son média

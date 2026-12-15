@@ -3,7 +3,7 @@
 **Statut (02/12/2026)** : lot 1 « Étiquettes » codé sur la branche `claude/cm-etiquettes` (humains + routines par le jeton de
 service). Lots 2 (modération) et 3 (IA intégrée, MCP) : conception ci-dessous, rien de codé.
 
-S'appuie sur la boîte de réception (`routers/cm_inbox.py`, `services/cm_inbox.py`, `CmComment`), les droits (`cm_access`),
+S'appuie sur la boîte de réception (`cm/apps/community/inbox/router.py`, `cm/apps/community/inbox/service.py`, `CmComment`), les droits (`cm_access`),
 le jeton de service des routines (docs/CM_ROUTINES.md) et, pour le lot 3, l'assistant et le MCP cm (docs/CM_MCP.md).
 
 ## 0. En une page
@@ -49,7 +49,7 @@ Corrections après lecture du code (02/12/2026) :
   avec un Bearer est donc `source = "ai"`, `client = settings.CM_SERVICE_CLIENT` (« routine »), quoi que dise le corps ;
   avec le cookie : `source = "human"`.
 - **Routes** : `POST /api/cm/comments/{id}/flags` serait capturé par `POST /comments/{comment_id}/{action}` (422). Tout passe
-  sous `/api/cm/inbox/…` et `/api/cm/flags`, dans `routers/cm_flags.py` inclus **avant** `cm_inbox` dans `main.py`.
+  sous `/api/cm/inbox/…` et `/api/cm/flags`, dans `cm/apps/community/flags/router.py` inclus **avant** `cm_inbox` dans `main.py`.
 - **Étiquettes système** : `_tenant_check` interdit une ligne sans tiroir → contrainte propre `ck_cm_flags_owner`
   (système = sans tiroir, sinon un seul des deux). Les tests vident les tables à chaque test (`real_db` : TRUNCATE) et
   créent le schéma par `create_all` : les étiquettes système sont donc posées par le code (`ensure_system_flags`,

@@ -74,7 +74,7 @@ une vidéo déjà envoyée exige `youtube.force-ssl` (ligne « Dates de revue »
   l'API, à régler dans YouTube Studio ; traductions du titre et de la description (`localizations`) : pas prises par
   cm.
 
-Réponses par mot-clé : aucune plateforme n'est nommée dans le moteur (`api/src/services/cm_keywords.py`) ; tout vient
+Réponses par mot-clé : aucune plateforme n'est nommée dans le moteur (`api/src/cm/apps/community/keywords/service.py`) ; tout vient
 de l'adaptateur du registre (`api/src/services/platforms/`), et une plateforme qui gagne la capacité gagne les
 mots-clés sans autre code. Contrat des routes : docs/CM_ROUTINES.md.
 - **Déclencheurs** (`keyword_triggers`, déduits des méthodes redéfinies) : `comment` si la plateforme a une boîte de

@@ -1,4 +1,4 @@
-"""Commentaires sans réponse depuis X h (services/cm_inbox_waiting.py) et leur déclencheur Poll
+"""Commentaires sans réponse depuis X h (cm/apps/community/inbox/waiting.py) et leur déclencheur Poll
 `community.comment.unanswered` (services/bricks/community_triggers.py) : paliers, commentaires écartés, arrivée
 tardive, une seule notification par palier, essai sur 7 jours. Vraie base jetable."""
 import asyncio

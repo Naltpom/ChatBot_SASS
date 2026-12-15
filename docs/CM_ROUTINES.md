@@ -1160,8 +1160,8 @@ passe par la connexion officielle du compte dans cm (mode api, permissions `inst
 authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` au nom de
 `CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
 (B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
-seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
-`services/cm_inbox_messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
+seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `cm/apps/community/inbox/router.py` (routes),
+`cm/apps/community/inbox/messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
 `comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
 
 **Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =

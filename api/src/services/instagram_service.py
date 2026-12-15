@@ -31,7 +31,7 @@ EXTRA_KNOWN = (SCOPE_COMMENTS, SCOPE_MESSAGES)
 REPLY_FIELDS = "id,text,username,from{id,username},timestamp,like_count"
 COMMENT_FIELDS = f"id,text,username,from{{id,username}},timestamp,like_count,replies{{{REPLY_FIELDS}}}"
 # Boîte de réception : plafonds par vidéo et par passage (pages de 50 ; le passage suivant reprend la vidéo si son
-# nombre de commentaires reste au-dessus de celui de cm, services/cm_inbox.py).
+# nombre de commentaires reste au-dessus de celui de cm, cm/apps/community/inbox/service.py).
 COMMENTS_MAX = 1000
 REPLIES_MAX = 200
 # Réponses incluses dans un commentaire : Instagram en donne une page ; au-delà (lien `paging.next`, ou page pleine),

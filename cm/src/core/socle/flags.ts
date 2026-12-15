@@ -70,7 +70,7 @@ export function chipText(f: { label: string; value?: string | null }, label: str
 /** Pose d'une IA pas encore confirmée par un humain : puce en pointillés, ✓ pour confirmer, × pour retirer. */
 export const isUnconfirmed = (f: Pick<CommentFlag, 'source' | 'confirmed'>) => f.source === 'ai' && !f.confirmed
 
-// ---- Étiquettes système (posées par le serveur : services/cm_flags.py, `ensure_system_flags`)
+// ---- Étiquettes système (posées par le serveur : cm/apps/community/flags/service.py, `ensure_system_flags`)
 /** Libellé français et nom de la valeur de chaque étiquette système (clés de traduction côté projets). */
 export const SYSTEM_FLAGS: Readonly<Record<string, { label: string; value_label?: string }>> = {
   remerciement: { label: 'Remerciement' },
