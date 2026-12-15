@@ -33,6 +33,8 @@ def page(body: str, code: int = 200, google: bool = False, head: str = "") -> HT
 
 
 # Connexion Google sur la page même, puis code de double authentification si besoin ; la page se recharge connectée.
+# Seul `challenge` annonce le second facteur : `twofa_required` d'une session ouverte dit seulement qu'un admin doit
+# activer la 2FA.
 CONNECT_JS = """(function () {
   var box = document.getElementById('g'), msg = document.getElementById('m'), form = document.getElementById('f');
   var challenge = null;
@@ -46,7 +48,7 @@ CONNECT_JS = """(function () {
         return b; }); });
   }
   function done(b) {
-    if (b && b.twofa_required) { challenge = b.challenge; form.hidden = false; form.code.focus(); say(''); return; }
+    if (b && b.challenge) { challenge = b.challenge; form.hidden = false; form.code.focus(); say(''); return; }
     location.reload();
   }
   form.addEventListener('submit', function (e) {
