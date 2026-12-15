@@ -439,7 +439,9 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
 
 async def verified_apple_claims(body: AppleAuthPayload, accepted: Optional[list[str]] = None) -> dict:
     try:
-        return await verify_apple_id_token(body.id_token, body.nonce, accepted)
+        if accepted:
+            return await verify_apple_id_token(body.id_token, body.nonce, accepted)
+        return await verify_apple_id_token(body.id_token, body.nonce)
     except AppleNotConfigured as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
     except AppleAuthError as e:
