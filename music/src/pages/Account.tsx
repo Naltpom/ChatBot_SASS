@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, cancelSubscription, changePassword, getAccount, getRetention, googleLogin, login, patchProfile, register, requestVerifyEmail,
-  retainSubscription, uploadAvatar, type AccountView, type Subscription } from '../api'
+  retainSubscription, uploadAvatar, type AccountView, type Me, type StepUpChallenge, type Subscription } from '../api'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMoney } from '../money'
 import { SubscriptionCard, useOffer } from '../components/Subscription'
@@ -11,6 +11,7 @@ import { useAuth } from '../auth'
 import { useI18n } from '../i18n'
 import { Center, Icon, Modal, Stars } from '../components/ui'
 import Player from '../components/Player'
+import { StepUpDialog } from '../components/StepUp'
 
 declare global {
   interface Window { google?: any }
@@ -31,7 +32,7 @@ function loadGsi(): Promise<void> {
 
 /** Le script de Google pèse plus que la page : un bouton au même dessin le remplace jusqu'à ce qu'on l'approche ou le
  *  touche ; un toucher direct enchaîne sur le choix du compte Google (One Tap). */
-function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => void }) {
+function GoogleButton({ clientId, onDone }: { clientId: string; onDone: (r: Me | StepUpChallenge) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const want = useRef(false)
   const { t, lang } = useI18n()
@@ -43,11 +44,7 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => vo
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: async (r: { credential: string }) => {
-          try {
-            const me: any = await googleLogin(r.credential)
-            if (me?.twofa_required) { setErr('2FA'); return }
-            onDone()
-          } catch { setErr(t.errGeneric) }
+          try { onDone(await googleLogin(r.credential)) } catch { setErr(t.errGeneric) }
         },
       })
       window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: 320, locale: lang })
@@ -68,7 +65,7 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => vo
           </button>
         )}
       </div>
-      {err && <div className="msg err" style={{ marginTop: 8 }}>{err === '2FA' ? 'chapote.fr' : err}</div>}
+      {err && <div className="msg err" style={{ marginTop: 8 }}>{err}</div>}
     </div>
   )
 }
@@ -82,18 +79,15 @@ export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [challenge, setChallenge] = useState<StepUpChallenge | null>(null)
+  // `twofa_required` seul marque aussi la session ouverte d'un administrateur : seul `challenge` demande le second facteur.
+  const signedIn = (r: Me | StepUpChallenge) => 'challenge' in r ? setChallenge(r) : refresh()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setErr(''); setBusy(true)
     try {
-      const me: any = mode === 'in' ? await login(email, password) : await register(name || email.split('@')[0], email, password)
-      if (me?.twofa_required) {
-        // compte protégé par la double authentification : la connexion se fait sur chapote.fr
-        window.location.assign('https://chapote.fr/login')
-        return
-      }
-      await refresh()
+      await signedIn(mode === 'in' ? await login(email, password) : await register(name || email.split('@')[0], email, password))
     } catch (e) {
       const ae = e as ApiError
       setErr(ae.status === 409 ? t.emailTaken : ae.status === 401 ? t.authError : ae.status === 422 ? t.passwordHint : t.errGeneric)
@@ -106,7 +100,7 @@ export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
       <p className="muted">{hint || t.accountOptional}</p>
       {googleClientId !== null && (
         <>
-          {googleClientId ? <GoogleButton clientId={googleClientId} onDone={refresh} /> : <div className="gsi-slot" />}
+          {googleClientId ? <GoogleButton clientId={googleClientId} onDone={signedIn} /> : <div className="gsi-slot" />}
           <div className="or"><span>{t.or}</span></div>
         </>
       )}
@@ -130,6 +124,8 @@ export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
           {mode === 'in' ? t.signUp : t.signIn}
         </button>
       </p>
+      <StepUpDialog open={!!challenge} login={challenge ?? undefined} text={t.loginTwofaText}
+                    onDone={() => { setChallenge(null); refresh() }} onClose={() => setChallenge(null)} />
     </main>
   )
 }

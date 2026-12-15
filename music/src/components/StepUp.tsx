@@ -1,6 +1,6 @@
-// Fenêtre de re-vérification d'un administrateur (voir stepup-logic.ts) : code de l'application
-// d'authentification, clé d'accès ou code de secours ; la session courante devient vérifiée (pas de nouvelle
-// connexion), puis `onDone` (la page recharge la fiche).
+// Second facteur (voir stepup-logic.ts) : code de l'application d'authentification, clé d'accès ou code de secours.
+// Sans `login`, re-vérification d'un administrateur : la session courante devient vérifiée. Avec `login`, le défi
+// rendu par une connexion (mot de passe, Google) : sa validation ouvre la session. Puis `onDone`.
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError, stepUp, stepUpCode, stepUpPasskey, type StepUpChallenge } from '../api'
 import { useI18n } from '../i18n'
@@ -8,7 +8,9 @@ import { cleanCode, codeReady } from '../stepup-logic'
 import { passkeysSupported } from '../webauthn'
 import { Modal } from './ui'
 
-export function StepUpDialog({ open, onDone, onClose, text }: { open: boolean; onDone: () => void; onClose: () => void; text?: string }) {
+export function StepUpDialog({ open, onDone, onClose, text, login }: {
+  open: boolean; onDone: () => void; onClose: () => void; text?: string; login?: StepUpChallenge
+}) {
   const { t } = useI18n()
   const [challenge, setChallenge] = useState<StepUpChallenge | null>(null)
   const [code, setCode] = useState('')
@@ -20,7 +22,8 @@ export function StepUpDialog({ open, onDone, onClose, text }: { open: boolean; o
     if (!open) return
     let alive = true
     setChallenge(null); setCode(''); setRecovery(false); setErr('')
-    stepUp().then(c => { if (alive) { setChallenge(c); setRecovery(!c.methods.totp && !(c.methods.passkey && passkeysSupported())) } })
+    const pending = login ? Promise.resolve(login) : stepUp()
+    pending.then(c => { if (alive) { setChallenge(c); setRecovery(!c.methods.totp && !(c.methods.passkey && passkeysSupported())) } })
       .catch(() => { if (alive) setErr(t.errGeneric) })
     return () => { alive = false }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps

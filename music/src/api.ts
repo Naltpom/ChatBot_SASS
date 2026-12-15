@@ -234,10 +234,10 @@ export async function uploadAvatar(file: File): Promise<void> {
     throw new ApiError(r.status, j?.detail?.code || `http_${r.status}`, j?.detail?.message || '')
   }
 }
-export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password })
+export const login = (email: string, password: string) => post<Me | StepUpChallenge>('/api/auth/login', { email, password })
 export const register = (name: string, email: string, password: string) =>
   post<Me>('/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
-export const googleLogin = (credential: string) => post<Me>('/api/auth/google', { credential })
+export const googleLogin = (credential: string) => post<Me | StepUpChallenge>('/api/auth/google', { credential })
 export const logout = () => post<{ ok: boolean }>('/api/auth/logout', {})
 /** Ferme la session de ce site et celles de ce navigateur sur les autres sites Chapote (chapote.fr, cm). */
 export const logoutAll = () => post<{ ok: boolean; closed: number }>('/api/auth/logout-all', {})
