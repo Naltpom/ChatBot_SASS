@@ -12,7 +12,7 @@ from src.models.emails import McpAuditLog
 from src.services import cm_features, cm_flags
 from src.services import cm_user_mcp_community as community
 
-from test_cm_user_mcp_community import _token, as_app, env, http, ok, sent, tool, twins, view, world  # noqa: F401
+from helpers.cm_user_mcp_community import _token, as_app, env, http, ok, sent, tool, twins, view, world  # noqa: F401
 
 FLAG_TOOLS = ("community_set_flags", "community_remove_flag", "community_confirm_flag", "community_flags_batch")
 

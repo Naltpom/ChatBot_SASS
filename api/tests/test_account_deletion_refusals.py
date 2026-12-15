@@ -20,9 +20,9 @@ from src.services.crypto import encrypt_secret
 
 from app_admins import make_admin
 from deletion_helpers import _assert_open, _code, _delete, _fresh, apple_revoke  # noqa: F401  (fixture)
-from test_auth_apple import BUNDLE
-from test_auth_sessions import _browser, _login, db_app, mails  # noqa: F401
-from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.auth_apple import BUNDLE
+from helpers.auth_sessions import _browser, _login, db_app, mails  # noqa: F401
+from helpers.twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 
 # ------------------------------------------------------------------ CA5 ---

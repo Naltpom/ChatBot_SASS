@@ -5,9 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 from src.services import cm_access
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_rights import _shared
-from test_tiktok import Client, _account, _state, _user, tiktok  # noqa: F401  (fixture)
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_rights import _shared
+from helpers.tiktok import Client, _account, _state, _user, tiktok  # noqa: F401  (fixture)
 
 
 @pytest.mark.real_db

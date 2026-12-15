@@ -6,8 +6,8 @@ from src.core.config import settings
 from src.main import app
 from src.routers.cm_mobile import client_line
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 
 @pytest.mark.asyncio

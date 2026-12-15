@@ -20,8 +20,8 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_admin import CmMcpAccess
 from src.models.user import UserApp
 from src.services import cm_journeys, memberships
-from test_cm_launch import beta  # noqa: F401
-from test_tiktok import Client, _user
+from helpers.cm_launch import beta  # noqa: F401
+from helpers.tiktok import Client, _user
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

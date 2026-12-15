@@ -22,7 +22,7 @@ from src.models.signup_signal import SignupSignal
 from src.models.user import User
 from src.services import captcha, geoip, signup_signals
 
-from test_tiktok import Client, _user
+from helpers.tiktok import Client, _user
 
 PUBLIC_IP = "81.2.69.160"
 CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "

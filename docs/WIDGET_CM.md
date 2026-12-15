@@ -58,7 +58,7 @@ Ce que le script règle :
 Retirés exprès : les adresses e-mail (remplacées par un renvoi vers la page en ligne), les détails
 techniques (variables, routine, noms de services internes). Les commentaires sont décrits comme sur la
 page d'accueil, qui fait foi.
-Le test `api/tests/test_cm_assistant_kb.py` vérifie que chaque question et chaque réponse de la FAQ
+Le test `api/tests/cm/apps/espace/assistant/test_cm_assistant_kb.py` vérifie que chaque question et chaque réponse de la FAQ
 affichée à « / » figure mot pour mot dans la base, qu'aucune adresse e-mail n'y figure, et que les
 faits clés de la page sont présents. **Si la page d'accueil ou les pages légales
 changent, mettre à jour ces fichiers puis relancer le script.**

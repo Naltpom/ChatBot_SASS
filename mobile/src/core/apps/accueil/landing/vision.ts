@@ -5,7 +5,7 @@
 // Ce module donne leurs types, les libellés des états, le déplacement d'une ligne (administration) et le CONTENU DE
 // REPLI de la page publique /vision : les lignes publiques de départ, affichées au pré-rendu du build (qui ne peut
 // pas appeler l'API) et tant que l'API n'a pas répondu. Elles doivent rester identiques aux lignes publiques laissées
-// par les migrations de la table cm_vision_entries (api/tests/test_cm_vision.py le vérifie).
+// par les migrations de la table cm_vision_entries (api/tests/cm/apps/admin/vision/test_cm_vision.py le vérifie).
 // Les textes des lignes sont des données (français et anglais) : jamais passés à la fonction de traduction.
 
 /** États d'un réseau : idée → prévu → en cours → fait, ou écarté. */
@@ -53,7 +53,7 @@ export function deplacer(ids: readonly number[], id: number, cible: { delta: num
 export const VISION_DEPART_DATE = '2026-12-11'
 
 /** Lignes publiques de départ (contenu de repli de /vision). Le bloc entre les deux marqueurs est du JSON, une ligne
- *  par réseau, lu tel quel par api/tests/test_cm_vision.py. */
+ *  par réseau, lu tel quel par api/tests/cm/apps/admin/vision/test_cm_vision.py. */
 export const VISION_DEPART: readonly LigneVision[] = [
   // VISION_DEPART:debut
   {"id": -1, "rank": 1, "status": "done", "network": "Podcasts", "network_en": "Podcasts", "detail": "Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music : un seul flux RSS pour tous", "detail_en": "Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music: one RSS feed for all", "audience": "Spotify : environ 700 millions d’auditeurs", "audience_en": "Spotify: about 700 million listeners", "competitors": "Repurpose.io seulement (par Libsyn ou Captivate)", "competitors_en": "Only Repurpose.io (through Libsyn or Captivate)", "api_access": "Aucun audit : un flux RSS hébergé par Chapote CM, inscrit une fois à la main sur chaque plateforme", "api_access_en": "No review: an RSS feed hosted by Chapote CM, submitted once by hand to each platform", "updated_at": null},

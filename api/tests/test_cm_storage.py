@@ -11,10 +11,10 @@ from src.core.time import utcnow
 from src.models.cm import CmDriveLink, CmPost, CmTarget
 from src.services import cm_archive, cm_push, cm_storage, instagram_service
 
-from test_cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
-from test_cm_archive import JPG, MP3, PNG, _file_post, _linked, _post, wdrive  # noqa: F401  (fixture)
-from test_cm_mobile import _device
-from test_tiktok import Client, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
+from helpers.cm_archive import JPG, MP3, PNG, _file_post, _linked, _post, wdrive  # noqa: F401  (fixture)
+from helpers.cm_mobile import _device
+from helpers.tiktok import Client, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
 GB = 1024 ** 3
 

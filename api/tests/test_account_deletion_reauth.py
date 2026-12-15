@@ -17,10 +17,10 @@ from src.models.user import User
 from src.services import auth_sessions
 
 from deletion_helpers import _assert_open, _code, _delete, _fresh, _phone, apple_revoke, google  # noqa: F401
-from test_auth_apple import _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
-from test_auth_sessions import _browser, _claims, _login, _totp_user, db_app, mails  # noqa: F401
-from test_auth_stepup_guards import _trusted_only
-from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.auth_apple import _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
+from helpers.auth_sessions import _browser, _claims, _login, _totp_user, db_app, mails  # noqa: F401
+from helpers.auth_stepup_guards import _trusted_only
+from helpers.twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 
 # ------------------------------------------------------------------ CA2 ---

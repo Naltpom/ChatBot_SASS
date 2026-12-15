@@ -18,9 +18,9 @@ from src.models.cm_media import CmMediaObject, CmMediaUserQuota
 from src.services import cm_media_quota
 from src.services.crypto import encrypt_secret
 
-from test_cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
-from test_cm_archive import _post, wdrive  # noqa: F401  (fixture)
-from test_tiktok import Client, _user, mp4_bytes
+from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
+from helpers.cm_archive import _post, wdrive  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user, mp4_bytes
 
 DRIVE_ROUTES = (("/api/cm/drive/oauth/start", {}), ("/api/cm/drive/storages", {"from_id": 1, "name": "Kiwi"}),
                 ("/api/cm/sources", {"url": "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv"}))

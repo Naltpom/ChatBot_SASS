@@ -353,7 +353,7 @@ du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : 
 
 `cm/apps/community/meta/router.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
 erreurs, `signed_request`, signature des webhooks), modèles `ThreadsAccount` / `FacebookPage` (migration
-`c1a0de5e5521`), tests `api/tests/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
+`c1a0de5e5521`), tests `api/tests/cm/apps/community/meta/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
 unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnexion, jetons chiffrés, jamais loggés.
 
 - **Threads** : `POST /api/cm/threads/oauth/start` → `https://threads.com/oauth/authorize` (client_id = `THREADS_APP_ID`,
@@ -1307,7 +1307,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
     Mermaid affichée en code (pas de bibliothèque Mermaid dans cm).
 
 Routes `api/src/cm/apps/admin/admin/router.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
-`api/tests/test_cm_admin.py` et `api/tests/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
+`api/tests/cm/apps/admin/admin/test_cm_admin.py` et `api/tests/cm/apps/admin/user_stories/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 
@@ -1383,7 +1383,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   tant que `remaining` > 0. `POST /inbox/sync` (bouton « Relire ») relit les récentes et les vidéos en retard (40 s
   au plus pour celles-ci, tous comptes ; le reste à la tâche planifiée) ; l'échec d'un compte (rollback) n'arrête plus
   les autres ni ne fait de 500 (les comptes sont relus par leur id, `errors` : « plateforme:id » en échec). Tests
-  `api/tests/test_cm_inbox_backfill.py`.
+  `api/tests/cm/apps/community/inbox/test_cm_inbox_backfill.py`.
 - « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
   un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
   baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé

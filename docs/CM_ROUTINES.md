@@ -1162,7 +1162,7 @@ authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOK
 (B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
 seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `cm/apps/community/inbox/router.py` (routes),
 `cm/apps/community/inbox/messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
-`comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+`comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/cm/apps/community/inbox/test_cm_dm_routine.py`.
 
 **Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
 version d'avant, ne pas appeler les routes ci-dessous).
@@ -1595,7 +1595,7 @@ curl -s -H "Authorization: Bearer $CM_SERVICE_TOKEN" https://cm.chapote.fr/api/c
 
 ## 12. KPI prédictifs des publications (04/12/2026, user story 55)
 Sonde : `GET /config` → `features.predictions`. Code : `cm/apps/content/stats/predictions.py`, `cm/apps/content/stats/router.py` ;
-tests `api/tests/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
+tests `api/tests/cm/apps/content/stats/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
 `saves`, `reach`, `followers` = abonnés gagnés par le COMPTE) à un horizon (`24`, `72`, `168` h) en fourchette `low ≤
 mid ≤ high`. Écrite **seulement** par le jeton de service (ici) ou l'assistant MCP (actions `predictions` /
 `add_prediction`, docs/CM_MCP.md) ; jamais par une page du site ou de l'appli (session → `403 read_only`). Jamais

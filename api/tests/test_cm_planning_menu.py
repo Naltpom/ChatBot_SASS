@@ -19,9 +19,9 @@ from src.models.cm import POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget
 from src.services import cm_account_stats
 from src.services import platforms
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_rights import _shared
-from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_rights import _shared
+from helpers.tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
 
 REGISTRY_TS = Path(__file__).resolve().parents[2] / "shared" / "cm-core" / "socle" / "platforms.ts"
 

@@ -132,3 +132,18 @@ def test_pas_d_import_entre_deux_apps():
 
 def test_pas_d_import_dans_une_fonction():
     _check("imports_in_function", "import dans une fonction")
+
+
+def test_pas_d_import_entre_fichiers_de_test():
+    tests = Path(__file__).resolve().parent
+    found = []
+    for path in sorted(tests.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            found += [f"{path.relative_to(tests)} -> {n}" for n in names if n.split(".")[-1].startswith("test_")]
+    assert not found, "aide partagée à mettre dans tests/helpers/ :\n" + "\n".join(found)

@@ -27,30 +27,14 @@ from src.models.tiktok import TikTokAccount
 from src.models.user import Membership, Organization
 from src.models.youtube import YouTubeAccount
 
-from test_cm import _send, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
-from test_cm_meta import PAGE_A, metaenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _org, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
-from test_youtube import google  # noqa: F401  (fixture)
+from helpers.cm import _send, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
+from helpers.cm_meta import PAGE_A, metaenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _org, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.youtube import google  # noqa: F401  (fixture)
+from helpers.cm_drawer import _group, _share
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 WEBP = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"\x00" * 64
-
-
-async def _group(c, owner, name, *accounts, **extra):
-    r = await c.as_(owner).post("/api/cm/groups", json={"name": name, "accounts": [
-        {"platform": "tiktok", "account_id": a.id} for a in accounts], **extra})
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-async def _share(c, owner, guest, group_id, role):
-    """Partage accepté ; rend l'identifiant du tiroir du propriétaire vu par l'invité (-N)."""
-    r = await c.as_(owner).post(f"/api/cm/groups/{group_id}/shares", json={"email": guest.email, "role": role})
-    assert r.status_code == 200, r.text
-    inv = next(i for i in (await c.as_(guest).get("/api/cm/invitations")).json() if i["group_id"] == group_id)
-    r = await c.as_(guest).post(f"/api/cm/invitations/{inv['id']}/accept")
-    assert r.status_code == 200, r.text
-    return r.json()["org_id"]
 
 
 async def _post(h, org_id, targets):
@@ -252,8 +236,8 @@ async def test_migrated_team_drawer_on_chapote_and_cm(pg_session, cmenv, tiktok,
     from src.models.tiktok import TikTokPost
     from src.models.youtube import YouTubePost
     from src.services import cm_access
-    from test_tiktok import _shared_group
-    from test_youtube import _account as _yt
+    from helpers.tiktok import _shared_group
+    from helpers.youtube import _account as _yt
     db = pg_session
     owner = await _user(db, "owner@t.dev")
     member = await _user(db, "member@t.dev")
@@ -686,7 +670,7 @@ async def _two_groups(db, c, owner, guest):
 async def test_tiktok_youtube_modules_follow_account_roles(pg_session, cmenv, tiktok, google):
     from src.models.tiktok import TikTokPost
     from src.models.youtube import YouTubePost
-    from test_youtube import _account as _yt
+    from helpers.youtube import _account as _yt
     db = pg_session
     owner = await _user(db, "owner@t.dev")
     guest = await _user(db, "guest@t.dev")
@@ -831,7 +815,7 @@ async def test_routine_routes_in_shared_drawer(pg_session, cmenv, tiktok):
     """Jeton de service d'une personne invitée (ex. Nathan, admin du groupe « Review account ») : les routes de
     routine ne lisent et n'écrivent que les comptes de ses groupes partagés, au rôle de chacun."""
     from src.models.cm import IG_MODE_ROUTINE, CmComment
-    from test_cm import _service
+    from helpers.cm import _service
     db = pg_session
     svc = await _user(db, "a@t.dev")                     # personne du jeton de service (cmenv)
     owner = await _user(db, "owner@t.dev")

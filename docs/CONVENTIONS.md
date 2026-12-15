@@ -18,7 +18,7 @@ migration crée un dossier cible.
 | textes anglais | `i18n.en.ts` d'une feature de `cm/src/apps/`, `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
 | logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
 | API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` ; registre des apps : `api/src/cm/apps/` ; fonctionnalités : `api/src/cm/core/features.py` |
-| tests API | `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py` |
+| tests API | `api/tests/cm/apps/<app>/<feature>/`, sinon `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`, aides partagées dans `api/tests/helpers/` |
 
 `shared/tools/check-arch.mjs`, `api/tests/test_architecture.py`, `api/tests/routes_snapshot.txt`, les baselines et
 `.github/pull_request_template.md` sont créés à l'étape 0 ; les règles qui les citent s'appliquent à partir de là.
@@ -118,9 +118,9 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 ## Tests
 
 - Toute logique pure a son test à côté (`*.test.ts`) ; `npm test` les trouve par `src/**/*.test.ts`.
-- API : aujourd'hui à plat dans `api/tests/test_<module>.py`, fixtures dans `api/tests/conftest.py` et
-  `api/tests/real_db.py` ; cible (étape 11) : `api/tests/cm/apps/<app>/<feature>/test_*.py`, fixtures dans
-  `api/tests/cm/conftest.py`. Pas de nouvel import entre fichiers de test.
+- API : `api/tests/cm/apps/<app>/<feature>/test_*.py` pour une feature rangée, sinon `api/tests/test_<module>.py` ;
+  fixtures dans `api/tests/conftest.py` et `api/tests/real_db.py`. Aucun import entre fichiers de test : une aide
+  partagée va dans `api/tests/helpers/`, un chemin du dépôt vient de `helpers/paths.py`.
 - Un monkeypatch vise le module qui utilise le symbole.
 - Les tests tournent sur Postgres réel en CI (`REQUIRE_REAL_DB=1`).
 - À partir de l'étape 0 : une route ajoutée ou réordonnée met à jour `api/tests/routes_snapshot.txt` dans la même PR.

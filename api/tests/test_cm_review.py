@@ -12,20 +12,11 @@ from src.models.cm import CmPost, CmSource, CmTarget
 from src.services import cm_service, cm_archive
 from src.services import cm_jobs
 
-from test_cm import _ig_routine, _send, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_cm_archive import _linked, _post, wdrive  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
-from test_youtube import google  # noqa: F401  (fixture)
-
-
-async def _ready(h, targets, **kw):
-    data = mp4_bytes(8_000)
-    r = await h.post("/api/cm/posts", json={"title": "x", "file_name": "c.mp4", "video_size": len(data), "targets": targets, **kw})
-    assert r.status_code == 200, r.text
-    pid = r.json()["post_id"]
-    await _send(h, pid, data)
-    assert (await h.post(f"/api/cm/posts/{pid}/submit")).status_code == 200
-    return pid
+from helpers.cm import _ig_routine, _send, _tt_target, cmenv  # noqa: F401  (fixture)
+from helpers.cm_archive import _linked, _post, wdrive  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _shared_group, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.youtube import google  # noqa: F401  (fixture)
+from helpers.cm_review import _ready
 
 
 @pytest.mark.real_db
@@ -346,7 +337,7 @@ async def test_daily_post_limit_counts_created_posts(pg_session, cmenv, tiktok, 
 async def test_service_token_lists_posts_of_every_space(pg_session, cmenv, tiktok):
     """Jeton de service sans org_id : GET /posts trouve aussi les publications des tiroirs partagés avec lui (comme
     GET /posts/{id})."""
-    from test_cm import _service
+    from helpers.cm import _service
     u = await _user(pg_session, "a@t.dev")                 # porteur du jeton de service (cmenv)
     o = await _user(pg_session, "o@t.dev")
     ig = await _ig_routine(pg_session, owner=o)
@@ -368,8 +359,8 @@ async def test_service_token_lists_posts_of_every_space(pg_session, cmenv, tikto
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_rights_and_public_domain_only_channel(pg_session, cmenv, tiktok, google):
-    from test_cm import _yt_target
-    from test_youtube import _account as _yt_account
+    from helpers.cm import _yt_target
+    from helpers.youtube import _account as _yt_account
     u = await _user(pg_session, "a@t.dev")
     tk = await _account(pg_session, owner=u, open_id="rt1")
     yt = await _yt_account(pg_session, owner=u)

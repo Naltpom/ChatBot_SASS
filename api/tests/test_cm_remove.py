@@ -20,8 +20,8 @@ from src.routers import cm_posts as cm_posts_router
 from src.services import cm_service as cm
 from src.services import threads_service as th
 
-from test_cm import SERVICE, _send, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm import SERVICE, _send, _tt_target, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
 
 def _at(days=1):

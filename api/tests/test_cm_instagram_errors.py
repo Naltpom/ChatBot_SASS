@@ -15,8 +15,8 @@ from src.models.cm_notifications import CmNotification
 from src.services import cm_jobs
 from src.services import instagram_service as ig
 
-from test_cm import IG_ID, _ig_api, _ig_target, _send, cmenv, meta  # noqa: F401  (fixtures)
-from test_tiktok import Client, _user, mp4_bytes
+from helpers.cm import IG_ID, _ig_api, _ig_target, _send, cmenv, meta  # noqa: F401  (fixtures)
+from helpers.tiktok import Client, _user, mp4_bytes
 
 
 def _png() -> bytes:
@@ -227,7 +227,7 @@ async def test_caption_mentions_limited_to_20(pg_session, cmenv, meta):
 @pytest.mark.asyncio
 async def test_push_when_account_needs_reconnect(pg_session, cmenv):
     from src.services import cm_push
-    from test_cm_mobile import _device
+    from helpers.cm_mobile import _device
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_api(pg_session, u)
     await _device(pg_session, u, "ExponentPushToken[abc]")

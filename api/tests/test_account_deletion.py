@@ -35,13 +35,13 @@ from src.services.cm_account_data import DISCONNECTED
 from src.services.crypto import encrypt_secret
 
 from deletion_helpers import CHROME, _delete, _fresh, _phone, apple_revoke, google  # noqa: F401  (fixtures)
-from test_auth_apple import BUNDLE, _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
-from test_auth_sessions import _browser, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_drawer import _group, _share
-from test_tiktok import Client, _account, _state, tiktok  # noqa: F401  (fixture)
-from test_tiktok import _user as _cm_user
-from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.auth_apple import BUNDLE, _apple_login, apple, configured, token as apple_token  # noqa: F401  (fixtures)
+from helpers.auth_sessions import _browser, _login, _login_2fa, _totp_user, db_app, mails  # noqa: F401
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_drawer import _group, _share
+from helpers.tiktok import Client, _account, _state, tiktok  # noqa: F401  (fixture)
+from helpers.tiktok import _user as _cm_user
+from helpers.twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 ROOT = Path(__file__).resolve().parents[2]
 

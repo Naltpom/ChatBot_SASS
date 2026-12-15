@@ -11,9 +11,9 @@ from src.models.cm import CmAsset, CmPost, CmProposal, CmSource
 from src.services import cm_library as lib
 from src.services import cm_recipe
 
-from test_cm import _ig_routine, _tt_target, cmenv  # noqa: F401  (fixture)
-from test_cm_library import FOLDER, SUB, _link, drive  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _ig_routine, _tt_target, cmenv  # noqa: F401  (fixture)
+from helpers.cm_library import FOLDER, SUB, _link, drive  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
 
 def test_classify():

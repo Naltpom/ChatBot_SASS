@@ -29,7 +29,7 @@ from src.services import tiktok_service as tt
 from src.services.crypto import encrypt_secret
 
 from messages_helpers import ig_account
-from test_cm_user_mcp_read import _token, _user, env, http, ok, tool, tool_names  # noqa: F401  (fixture env)
+from helpers.cm_user_mcp_read import _token, _user, env, http, ok, tool, tool_names  # noqa: F401  (fixture env)
 
 WRITE_TOOLS = {"content_create_post", "content_update_target", "content_publish_now", "content_cancel_target",
                "content_retry_target", "content_remove_published", "content_hold_post", "content_schedule_post",
