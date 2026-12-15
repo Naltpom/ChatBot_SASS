@@ -1,0 +1,86 @@
+"""Session de l'app Ghost Hands (jeton d'accès `music_app` lié à un appareil) et droits du compte : abonnement
+créateur (Pro : éditeur, import, remix, tout jouer) ou joueur (tout jouer)."""
+from typing import Literal, Optional
+
+import jwt
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.database import get_db
+from src.core.security import bearer_scheme
+from src.core.time import utcnow
+from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSubscription
+from src.models.user import User
+from src.services import google_play
+
+SCOPE = "music_app"
+Plan = Optional[Literal["creator", "player"]]
+
+
+async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+                      db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
+    """Compte et appareil de l'app, ou None sans jeton. Un jeton invalide ou d'un appareil déconnecté : 401, pour que
+    l'app se reconnecte."""
+    if credentials is None:
+        return None
+    try:
+        claims = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.PyJWTError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
+    if claims.get("scope") != SCOPE:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
+    dev = await db.get(MusicAppDevice, int(claims.get("did") or 0))
+    user = await db.get(User, int(claims["sub"]))
+    if dev is None or dev.revoked_at is not None or user is None or not user.is_active or dev.user_id != user.id:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    return user, dev
+
+
+async def app_user(session: Optional[tuple[User, MusicAppDevice]] = Depends(app_session)) -> Optional[User]:
+    return session[0] if session else None
+
+
+async def require_app_user(user: Optional[User] = Depends(app_user)) -> User:
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
+    return user
+
+
+def is_player_product(product_id: Optional[str]) -> bool:
+    return bool(settings.GHOSTHANDS_PLAYER_PRODUCT) and product_id == settings.GHOSTHANDS_PLAYER_PRODUCT
+
+
+async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
+    """`pro` = abonnement créateur : offert par un admin, abonnement Google Play hors offre joueur, ou abonnement
+    music.chapote.fr en cours (lu, jamais modifié). `plan` vaut `player` pour la seule offre joueur."""
+    none = {"pro": False, "plan": None, "source": None, "expires_at": None}
+    if user is None:
+        return none
+    if await db.get(MusicProGift, user.id) is not None:
+        return {"pro": True, "plan": "creator", "source": "gift", "expires_at": None}
+    rows = (await db.execute(select(MusicAppPurchase).where(MusicAppPurchase.user_id == user.id)
+                             .order_by(MusicAppPurchase.expires_at.desc().nullslast()))).scalars().all()
+    player = None
+    for p in rows:
+        if not google_play.entitled(p.state, p.expires_at):
+            continue
+        out = {"source": "google", "expires_at": p.expires_at.isoformat() + "Z", "product_id": p.product_id,
+               "renewing": p.state != "SUBSCRIPTION_STATE_CANCELED"}
+        if not is_player_product(p.product_id):
+            return {"pro": True, "plan": "creator", **out}
+        player = player or {"pro": False, "plan": "player", **out}
+    now = utcnow()
+    subs = (await db.execute(select(MusicSubscription).where(
+        MusicSubscription.user_id == user.id, MusicSubscription.status.in_(SUB_ACTIVE_STATES)))).scalars().all()
+    for sub in subs:
+        end = sub.current_period_end
+        if (end is None and settings.MOCK_BILLING) or (end is not None and end > now):
+            return {"pro": True, "plan": "creator", "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
+    return player or none
+
+
+async def plan_of(db: AsyncSession, user: Optional[User]) -> Plan:
+    return (await entitlement(db, user))["plan"]

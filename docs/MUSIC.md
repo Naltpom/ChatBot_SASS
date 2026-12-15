@@ -58,9 +58,11 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   position, archet ±1]`. En plus : `hands` (piano `{RH, LH: [[t, lo, hi]]}` en touches blanches ; guitare et violon
   `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
   Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
+- **Réseau social de l'app** : [GHOSTHANDS_SOCIAL.md](GHOSTHANDS_SOCIAL.md).
 - **Compositions de l'app** (`/api/music/app/compositions`) : `instrument` = `batterie`, `piano`, `guitare` ou `violon` ;
   case `[pas, piste, vélocité]`, la piste étant l'élément de batterie (0-8) ou la note MIDI dans la tessiture de
-  l'instrument (piano 21-108, guitare 40-88, violon 55-103). Main droite (ou mélodie) à partir du do 60 au piano, du mi 52
+  l'instrument (piano 21-108, guitare 40-88, violon 55-103) ; au piano et à la guitare, une 4e valeur facultative
+  impose la main de la note (1 gauche, 2 droite). Sinon main droite (ou mélodie) à partir du do 60 au piano, du mi 52
   à la guitare ; une note tient jusqu'à la suivante de la même main, une mesure au plus (export `notes.json` et app).
 - **Pseudo Instagram** facultatif à la commande : `GET /api/music/ingest/instagram-pending` +
   `POST /api/music/ingest/instagram-done`, traités par la production (message privé si la fenêtre de 24 h est ouverte).

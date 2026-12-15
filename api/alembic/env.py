@@ -38,7 +38,9 @@ import importlib  # noqa: E402
 import src.models  # noqa: E402,F401
 from src.cm.apps import registry as cm_registry  # noqa: E402
 
-for _module in cm_registry.model_modules():
+from src.ghosthands import registry as ghosthands_registry  # noqa: E402
+
+for _module in cm_registry.model_modules() + ghosthands_registry.MODEL_MODULES:
     importlib.import_module(_module)
 
 config = context.config

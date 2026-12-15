@@ -16,20 +16,17 @@ from urllib.parse import urlencode
 
 import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import (
-    _encode, bearer_scheme, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
+    _encode, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
 )
 from src.core.time import utcnow
 from src.models.music import (
-    SUB_ACTIVE_STATES,
     SUBMISSION_DECLINED,
     SUBMISSION_PENDING,
     SUBMISSION_SELECTED,
@@ -37,12 +34,10 @@ from src.models.music import (
     MusicAppPurchase,
     MusicComposition,
     MusicCompositionSubmission,
-    MusicCompositionVote,
-    MusicProGift,
     MusicSheet,
-    MusicSubscription,
 )
 from src.models.user import User
+from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
 from src.services import auth_sessions, google_play
 from src.services import music_compositions as mc
 from src.services import music_service as ms
@@ -54,7 +49,6 @@ from src.services.user_apps import client_ip
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/music/app", tags=["music-app"])
 
-SCOPE = "music_app"
 CODE_SCOPE = "music_app_code"
 CODE_TTL = timedelta(minutes=3)
 ACCESS_TTL = timedelta(hours=1)
@@ -68,7 +62,6 @@ code_store = SingleUseTokens("rl:ghcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:ghconnect:", 30, 3600)
 token_limiter = RateLimiter("rl:ghtoken:", 60, 3600)
 billing_limiter = RateLimiter("rl:ghbilling:", 30, 3600)
-vote_limiter = RateLimiter("rl:ghvote:", 300, 3600)
 account_limiter = RateLimiter("rl:ghaccount:", 10, 900)
 PASSWORD_MIN_LENGTH = 8
 
@@ -101,58 +94,6 @@ async def _device_by_token(db: AsyncSession, token: str) -> MusicAppDevice:
         await db.commit()
         raise gone
     return dev
-
-
-async def _app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-                       db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
-    """Compte et appareil de l'app (jeton d'accès `music_app`), ou None sans jeton. Un jeton invalide ou d'un appareil
-    déconnecté : 401, pour que l'app se reconnecte."""
-    if credentials is None:
-        return None
-    try:
-        claims = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except jwt.PyJWTError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
-    if claims.get("scope") != SCOPE:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "session_expired")
-    dev = await db.get(MusicAppDevice, int(claims.get("did") or 0))
-    user = await db.get(User, int(claims["sub"]))
-    if dev is None or dev.revoked_at is not None or user is None or not user.is_active or dev.user_id != user.id:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
-    return user, dev
-
-
-async def app_user(session: Optional[tuple[User, MusicAppDevice]] = Depends(_app_session)) -> Optional[User]:
-    return session[0] if session else None
-
-
-async def require_app_user(user: Optional[User] = Depends(app_user)) -> User:
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
-    return user
-
-
-async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
-    """Droit Pro : offert par un admin, sinon abonnement Google Play en cours, sinon abonnement music.chapote.fr en
-    cours (lu, jamais modifié)."""
-    if user is None:
-        return {"pro": False, "source": None, "expires_at": None}
-    if await db.get(MusicProGift, user.id) is not None:
-        return {"pro": True, "source": "gift", "expires_at": None}
-    rows = (await db.execute(select(MusicAppPurchase).where(MusicAppPurchase.user_id == user.id)
-                             .order_by(MusicAppPurchase.expires_at.desc().nullslast()))).scalars().all()
-    for p in rows:
-        if google_play.entitled(p.state, p.expires_at):
-            return {"pro": True, "source": "google", "expires_at": p.expires_at.isoformat() + "Z",
-                    "product_id": p.product_id, "renewing": p.state != "SUBSCRIPTION_STATE_CANCELED"}
-    now = utcnow()
-    subs = (await db.execute(select(MusicSubscription).where(
-        MusicSubscription.user_id == user.id, MusicSubscription.status.in_(SUB_ACTIVE_STATES)))).scalars().all()
-    for sub in subs:
-        end = sub.current_period_end
-        if (end is None and settings.MOCK_BILLING) or (end is not None and end > now):
-            return {"pro": True, "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
-    return {"pro": False, "source": None, "expires_at": None}
 
 
 # --------------------------------------------------------------------------
@@ -289,7 +230,7 @@ async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(
 # Réglages du compte
 # --------------------------------------------------------------------------
 
-async def _require_session(session: Optional[tuple[User, MusicAppDevice]] = Depends(_app_session)
+async def _require_session(session: Optional[tuple[User, MusicAppDevice]] = Depends(app_session)
                            ) -> tuple[User, MusicAppDevice]:
     if session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
@@ -348,7 +289,7 @@ async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(g
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
     return {"sheets": [{
-        "id": s.id, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
+        "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
         "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover,
         "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
     } for s in sheets]}
@@ -360,11 +301,11 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
     data = ms.load_notes(s.id) if s is not None and s.has_notes else None
     if data is None:
         raise HTTPException(404, "not_found")
-    full = s.public_domain or (await entitlement(db, user))["pro"]
+    full = s.public_domain or (await entitlement(db, user))["plan"] is not None
     if not full:
         data = ms.preview_notes(data)
     data.pop("cursor", None)
-    return {**data, "id": s.id, "title": s.piece_title, "composer": s.composer, "full": full}
+    return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full}
 
 
 # --------------------------------------------------------------------------
@@ -533,85 +474,6 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
     await db.commit()
     await db.refresh(c)
     return mc.composition_out(c)
-
-
-# Communauté : les propositions en examen ou retenues, avec leurs votes (lecture libre, vote avec un compte).
-
-def _votes_subquery():
-    return (select(MusicCompositionVote.submission_id, func.count(MusicCompositionVote.id).label("n"))
-            .group_by(MusicCompositionVote.submission_id).subquery())
-
-
-async def _voted(db: AsyncSession, user: Optional[User], ids: list[int]) -> set[int]:
-    if user is None or not ids:
-        return set()
-    return set((await db.execute(select(MusicCompositionVote.submission_id).where(
-        MusicCompositionVote.user_id == user.id, MusicCompositionVote.submission_id.in_(ids)))).scalars())
-
-
-@router.get("/community")
-async def community(sort: str = "top", offset: int = 0, limit: int = 30, user: Optional[User] = Depends(app_user),
-                    db: AsyncSession = Depends(get_db)):
-    offset, limit = max(0, offset), max(1, min(limit, 50))
-    votes = _votes_subquery()
-    n = func.coalesce(votes.c.n, 0)
-    stmt = (select(MusicCompositionSubmission, n)
-            .outerjoin(votes, votes.c.submission_id == MusicCompositionSubmission.id)
-            .where(MusicCompositionSubmission.status != SUBMISSION_DECLINED))
-    order = [MusicCompositionSubmission.created_at.desc(), MusicCompositionSubmission.id.desc()]
-    if sort != "new":
-        order.insert(0, n.desc())
-    rows = (await db.execute(stmt.order_by(*order).offset(offset).limit(limit + 1))).all()
-    more = len(rows) > limit
-    rows = rows[:limit]
-    mine = await _voted(db, user, [s.id for s, _ in rows])
-    return {"items": [mc.community_out(s, int(k), s.id in mine) for s, k in rows],
-            "next_offset": offset + limit if more else None}
-
-
-async def _community_item(db: AsyncSession, submission_id: int) -> MusicCompositionSubmission:
-    s = await db.get(MusicCompositionSubmission, submission_id)
-    if s is None or s.status == SUBMISSION_DECLINED:
-        raise HTTPException(404, "not_found")
-    return s
-
-
-async def _community_detail(db: AsyncSession, s: MusicCompositionSubmission, user: Optional[User]) -> dict:
-    n = (await db.execute(select(func.count(MusicCompositionVote.id))
-                          .where(MusicCompositionVote.submission_id == s.id))).scalar_one()
-    return mc.community_out(s, int(n), bool(await _voted(db, user, [s.id])), with_notes=True)
-
-
-@router.get("/community/{submission_id}")
-async def community_item(submission_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
-    return await _community_detail(db, await _community_item(db, submission_id), user)
-
-
-@router.put("/community/{submission_id}/vote")
-async def vote(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    s = await _community_item(db, submission_id)
-    if s.user_id == user.id:
-        raise HTTPException(409, "own_submission")
-    if not await vote_limiter.check(f"u:{user.id}"):
-        raise HTTPException(429, "too_many_votes")
-    exists = (await db.execute(select(MusicCompositionVote.id).where(
-        MusicCompositionVote.submission_id == s.id, MusicCompositionVote.user_id == user.id))).scalar_one_or_none()
-    if exists is None:
-        db.add(MusicCompositionVote(submission_id=s.id, user_id=user.id))
-        try:
-            await db.commit()
-        except IntegrityError:
-            await db.rollback()
-    return await _community_detail(db, s, user)
-
-
-@router.delete("/community/{submission_id}/vote")
-async def unvote(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    s = await _community_item(db, submission_id)
-    await db.execute(delete(MusicCompositionVote).where(
-        MusicCompositionVote.submission_id == s.id, MusicCompositionVote.user_id == user.id))
-    await db.commit()
-    return await _community_detail(db, s, user)
 
 
 # --------------------------------------------------------------------------
