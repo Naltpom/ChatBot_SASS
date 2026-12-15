@@ -1,7 +1,7 @@
 """music : compositions de l'éditeur de l'app Ghost Hands et propositions pour les comptes Ghost Hands
 
 Revision ID: c4f9a2d81e67
-Revises: 5d1e0b7a9c42
+Revises: 8a4c2e6f1b30
 Create Date: 2026-12-15 03:30:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'c4f9a2d81e67'
-down_revision: Union[str, None] = '5d1e0b7a9c42'
+down_revision: Union[str, None] = '8a4c2e6f1b30'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
