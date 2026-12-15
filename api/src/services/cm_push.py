@@ -435,8 +435,10 @@ class _Fanout:
             logger.exception("cm notifications : e-mails en échec")
 
 
-async def _target_events(db: AsyncSession, fan: _Fanout, audience: _Audience, where) -> None:
-    """Publiée, échec, brouillon TikTok, à publier à la main : cibles arrivées dans un de ces états (`where`)."""
+async def _target_events(db: AsyncSession, fan: _Fanout, audience: _Audience, where,
+                         skip_user: Optional[int] = None) -> None:
+    """Publiée, échec, brouillon TikTok, à publier à la main : cibles arrivées dans un de ces états (`where`).
+    `skip_user` : personne à l'origine de l'événement, qui n'a pas à en être prévenue."""
     from src.models.cm import CmVideo
     rows = (await db.execute(select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id).where(
         CmTarget.status.in_(list(KIND_OF_STATUS)), where).order_by(CmTarget.id))).all()
@@ -446,7 +448,7 @@ async def _target_events(db: AsyncSession, fan: _Fanout, audience: _Audience, wh
         phone, bell = await fan.reserve(kind, t.id)
         if not (phone or bell):
             continue
-        uids = await audience.users(post, t.platform, t.account_id)
+        uids = [u for u in await audience.users(post, t.platform, t.account_id) if u != skip_user]
         label = _label(t.platform)
         title = _short(post.title, 80)
         data = {"type": kind, "post_id": post.id, "target_id": t.id}
@@ -487,12 +489,13 @@ async def _target_events(db: AsyncSession, fan: _Fanout, audience: _Audience, wh
                     body=f"{title} : copiez la légende et publiez dans TikTok.", data=data, bell_data=bell_data, **common)
 
 
-async def notify_targets(db: AsyncSession, target_ids: list[int]) -> int:
-    """Notifications des cibles qu'un passage d'envoi vient de traiter (services/cm_jobs.dispatch_pass), envoyées
-    tout de suite ; le passage suivant de `tick` ne les renvoie pas (réservations). Comme `notify_person`."""
+async def notify_targets(db: AsyncSession, target_ids: list[int], skip_user: Optional[int] = None) -> int:
+    """Notifications des cibles qu'un passage d'envoi vient de traiter (services/cm_jobs.dispatch_pass), ou qu'une
+    personne vient de marquer publiées à la main (`skip_user` : elle n'est pas prévenue), envoyées tout de suite ; le
+    passage suivant de `tick` ne les renvoie pas (réservations). Comme `notify_person`."""
     async def emit() -> _Fanout:
         fan = await _Fanout.load(db)
-        await _target_events(db, fan, _Audience(db), CmTarget.id.in_(target_ids))
+        await _target_events(db, fan, _Audience(db), CmTarget.id.in_(target_ids), skip_user)
         return fan
     return await _deliver(db, "cibles envoyées", emit)
 

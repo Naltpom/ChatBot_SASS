@@ -27,6 +27,7 @@ from src.services import (
     cm_jobs,
     cm_platform_access,
     cm_posts,
+    cm_push,
     cm_remove,
     platforms,
     youtube_captions,
@@ -288,4 +289,7 @@ async def mark_published(target_id: int, body: PublishedIn = PublishedIn(), db: 
     await cm_jobs._record_published(db, t, post)
     await db.commit()
     _, names = await tenant_index(db, tenant)
-    return _target_out(t, names)
+    out = _target_out(t, names)
+    # Comme une publication marquée à la main (cm_manual) : la personne qui l'a marquée n'est pas prévenue.
+    await cm_push.notify_targets(db, [target_id], skip_user=user.id)
+    return out

@@ -13,6 +13,7 @@ from src.services.cm_post_access import _get_target, _target_out, resolve_tiktok
 from src.services.cm_post_schemas import PublishedIn
 from src.services import cm_access
 from src.services import cm_jobs
+from src.services import cm_push
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_deps import capture_account_scope, get_cm_user, tenant_index
@@ -62,7 +63,11 @@ async def published_by_hand(target_id: int, body: PublishedIn = PublishedIn(), d
     await cm_jobs._record_published(db, t, post)
     await db.commit()
     _, names = await tenant_index(db, tenant)
-    return _target_out(t, names)
+    out = _target_out(t, names)
+    # Tout de suite, pour réserver l'événement : sinon le passage de fond préviendrait aussi la personne qui vient de
+    # marquer la vidéo publiée.
+    await cm_push.notify_targets(db, [target_id], skip_user=user.id)
+    return out
 
 
 class LinkIn(BaseModel):

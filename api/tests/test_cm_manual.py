@@ -6,12 +6,13 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmTarget
+from src.models.cm_notifications import CmNotification
 from src.routers.cm_manual import LINKS, video_id
-from src.services import cm_jobs
+from src.services import cm_jobs, cm_push
 
 from test_cm import _tt_target, cmenv  # noqa: F401  (fixture)
 from test_cm_review import _ready
-from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _account, _shared_group, _user, tiktok  # noqa: F401  (fixture)
 
 
 def test_links_and_ids():
@@ -103,3 +104,25 @@ async def test_fix_link_of_published(pg_session, cmenv, tiktok):
         # Lien retiré : plus de lien ni d'identifiant tiré du lien.
         r = await h.put(f"/api/cm/targets/{tid}/link", json={"url": ""})
         assert r.status_code == 200 and r.json()["url"] is None and r.json()["external_id"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_published_by_hand_not_notified_to_who_marked_it(pg_session, cmenv, tiktok):
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    tk = await _account(pg_session, owner=a, open_id="bh5")
+    await _shared_group(pg_session, a, b, tk)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        pid = await _ready(c.as_(a), [_tt_target(tk.id, scheduled_at=(utcnow() + timedelta(days=1)).isoformat() + "Z")])
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+        r = await c.as_(a).post(f"/api/cm/targets/{t.id}/published-by-hand", json={})
+        assert r.status_code == 200, r.text
+
+    async def kinds(user):
+        return [k for (k,) in await pg_session.execute(select(CmNotification.kind).where(CmNotification.user_id == user.id))]
+    assert await kinds(b) == ["published"]
+    assert await kinds(a) == []
+    await cm_push.collect(pg_session)
+    assert await kinds(a) == [] and await kinds(b) == ["published"]
