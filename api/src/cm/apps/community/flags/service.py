@@ -16,7 +16,7 @@ from src.services import cm_access
 from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import platforms
-from src.services.cm_keywords import fold
+from src.cm.apps.community.keywords.service import fold
 
 logger = logging.getLogger("cm.flags")
 
@@ -695,7 +695,7 @@ async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
     """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
     automatisation ou un assistant du MCP utilisateur n'est jamais livrée (services/cm_inbox.cancel_queued : envoi
     noté en échec, erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Ne valide pas."""
-    from src.services import cm_inbox
+    from src.cm.apps.community.inbox import service as cm_inbox
     await cm_inbox.cancel_queued(db, c, "reply_blocked_by_flag")
 
 

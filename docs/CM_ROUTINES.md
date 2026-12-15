@@ -520,7 +520,7 @@ Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagr
 [Threads, texte long](https://developers.facebook.com/docs/threads/create-posts/text-attachments) (TT),
 [Threads, réponses](https://developers.facebook.com/docs/threads/reply-management) (TR). Constantes de cm :
 `api/src/services/instagram_service.py`, `api/src/services/facebook_service.py`, `api/src/services/threads_service.py`,
-`api/src/services/cm_posts.py` (`CAROUSEL_MIN`).
+`api/src/cm/apps/content/posts/service.py` (`CAROUSEL_MIN`).
 
 | plateforme | nature | limite appliquée par cm | source |
 |---|---|---|---|
@@ -1462,7 +1462,7 @@ Pour les bilans de claude-cloud (`instagram.py insights / bilan / media / boutiq
 compte (mode api) et les rend par les routes ci-dessous. Même authentification que le reste (cookie, ou
 `Authorization: Bearer <CM_SERVICE_TOKEN>`) ; `org_id` facultatif (section 0). Lecture seule : le rôle « Lecture
 seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
-`routers/cm_stats.py` (`list_videos`), `routers/cm_accounts.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
+`cm/apps/content/calendar/router.py` (`list_videos`), `routers/cm_accounts.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
 (`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
 `services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
 
@@ -1547,8 +1547,8 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 
 **E. Versions d'essai d'un Reel côte à côte** : `GET /posts/{id}/variants/stats`, `id` étant la publication
 principale ou l'une de ses versions d'essai (`variant_of`) : même réponse dans les deux cas. Pas d'autre paramètre
-(l'espace est celui de la publication, `org_id` inutile). Code : `routers/cm_posts.py` (`post_variants_stats`),
-`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/apps/content/composer/trial-compare.ts` ;
+(l'espace est celui de la publication, `org_id` inutile). Code : `cm/apps/content/posts/router.py` (`post_variants_stats`),
+`cm/apps/content/posts/trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/apps/content/composer/trial-compare.ts` ;
 tests `api/tests/test_cm_trials.py`. La fiche de publication du site et de l'app lit la même route.
 ```json
 {"main_id": 812, "versions": [
@@ -1594,7 +1594,7 @@ curl -s -H "Authorization: Bearer $CM_SERVICE_TOKEN" https://cm.chapote.fr/api/c
 ```
 
 ## 12. KPI prédictifs des publications (04/12/2026, user story 55)
-Sonde : `GET /config` → `features.predictions`. Code : `services/cm_predictions.py`, `routers/cm_predictions.py` ;
+Sonde : `GET /config` → `features.predictions`. Code : `cm/apps/content/stats/predictions.py`, `cm/apps/content/stats/router.py` ;
 tests `api/tests/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
 `saves`, `reach`, `followers` = abonnés gagnés par le COMPTE) à un horizon (`24`, `72`, `168` h) en fourchette `low ≤
 mid ≤ high`. Écrite **seulement** par le jeton de service (ici) ou l'assistant MCP (actions `predictions` /

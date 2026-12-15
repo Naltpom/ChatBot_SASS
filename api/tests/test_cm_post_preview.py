@@ -1,4 +1,4 @@
-"""Miniature d'une publication gardée en base (services/cm_post_preview.py) : WebP inscrit dans 480×854 et 60 Ko au
+"""Miniature d'une publication gardée en base (cm/apps/content/posts/preview.py) : WebP inscrit dans 480×854 et 60 Ko au
 plus, source choisie selon la nature, `preview` des sorties de publication, GET /posts/{id}/preview (ETag, 304,
 publication non visible), refaite après la réponse quand la couverture, l'instant ou la vidéo change et après une
 création hors requête, résultat périmé refait, rattrapage idempotent.

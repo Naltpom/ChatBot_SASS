@@ -7,9 +7,9 @@ from sqlalchemy import or_, select
 
 from src.models.cm import CmComment, CmCommentFlag, CmFlag
 from src.services import cm_bricks as b
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
 from src.services.bricks._community_common import Run, can_edit, trigger_comment
 
 R = b.Reason

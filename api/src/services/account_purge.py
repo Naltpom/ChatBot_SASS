@@ -27,7 +27,8 @@ from src.models.user import (
     User,
     WebAuthnCredential,
 )
-from src.services import cm_account_data, cm_archive, cm_group_avatars, cm_media_store, platforms
+from src.services import cm_account_data, cm_group_avatars, cm_media_store, platforms
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_service as cm
 from src.services import tiktok_service as tt
 from src.services import twitch_service as tw

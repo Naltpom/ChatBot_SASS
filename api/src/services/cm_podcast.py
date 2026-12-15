@@ -25,7 +25,7 @@ from src.models.cm_podcast import (AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, A
                                    CmPodcastShow)
 from src.services.media_cmd import media_cmd
 from src.services import cm_media_store as store
-from src.services import cm_remove
+from src.cm.apps.content.posts import remove as cm_remove
 from src.services.background import spawn_background
 
 logger = logging.getLogger("cm.podcast")
@@ -470,7 +470,7 @@ def remove_files(show_id: int, paths: list[str]) -> None:
 async def withdraw_episode(db: AsyncSession, show: CmPodcastShow, ep: CmPodcastEpisode,
                            user_id: Optional[int]) -> list[str]:
     """Retire un épisode du flux ; sa ligne reste (`deleted_at`) pour que son guid ne serve jamais deux fois. Un épisode
-    publié sort aussi du planning et des chiffres, comme une vidéo retirée (services/cm_remove.py). Pas de commit ;
+    publié sort aussi du planning et des chiffres, comme une vidéo retirée (cm/apps/content/posts/remove.py). Pas de commit ;
     rend les fichiers à effacer après le commit."""
     now = utcnow()
     if in_feed(ep, now):
@@ -665,8 +665,8 @@ async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, boo
             raise PodcastError("Le fichier envoyé n'est plus sur le serveur : renvoyez-le.", "media_missing")
         return ep.upload_path, True, True
     if kind == "post":
-        from src.services import cm_library
-        from src.services import cm_post_store
+        from src.cm.apps.content.library import service as cm_library
+        from src.cm.apps.content.posts import store as cm_post_store
         from src.services import cm_service as cm
         try:
             post = await cm_library.ensure_media(db, int(src["id"]))

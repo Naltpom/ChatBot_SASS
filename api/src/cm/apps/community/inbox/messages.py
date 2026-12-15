@@ -4,8 +4,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services import cm_access
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
 from src.services import platforms
 from src.services.cm_tenant import Tenant
 

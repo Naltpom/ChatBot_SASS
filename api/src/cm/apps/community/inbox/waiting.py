@@ -7,10 +7,11 @@ from sqlalchemy import and_, func, not_, or_, select
 
 from src.models.cm import CmComment
 from src.services import cm_bricks as b
-from src.services import cm_flags, platforms
+from src.services import platforms
+from src.cm.apps.community.flags import service as cm_flags
 from src.services import cm_service as cm
-from src.services.cm_inbox import FRESH_DAYS
-from src.services.cm_inbox_actions import answered_sql
+from src.cm.apps.community.inbox.service import FRESH_DAYS
+from src.cm.apps.community.inbox.actions import answered_sql
 
 KEY = "community.comment.unanswered"
 UNANSWERED_HOURS = (1, 2, 6, 24, 72)

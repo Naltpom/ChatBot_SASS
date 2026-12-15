@@ -591,7 +591,7 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
     """Tâche planifiée : relit les commentaires des comptes qui le permettent (toutes les 15 min ; 5 min pour un
     compte visé par une réponse automatique par mot-clé)."""
     done = 0
-    from src.services import cm_keywords          # comptes avec une réponse automatique : relus toutes les 5 min
+    from src.cm.apps.community.keywords import service as cm_keywords  # comptes avec une réponse automatique : relus toutes les 5 min
     fast = await cm_keywords.auto_accounts(db)
     for a in platforms.INBOX:
         platform, model = a.name, a.model

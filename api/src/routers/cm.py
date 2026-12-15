@@ -30,7 +30,7 @@ from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_account_stats import _metrics
 from src.services.cm_deps import cm_router, get_cm_user
-from src.services.cm_post_schemas import PostIn
+from src.cm.apps.content.posts.schemas import PostIn
 
 router = cm_router()
 
@@ -54,7 +54,8 @@ async def public_config():
 async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
-    from src.services import cm_features, cm_flags
+    from src.services import cm_features
+    from src.cm.apps.community.flags import service as cm_flags
     app_states = (await cm_features.states_for(db, [user]))[user.id]
     is_cm_admin = await memberships.is_admin_db(db, user, "cm")
     return {

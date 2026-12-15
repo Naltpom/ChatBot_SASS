@@ -17,7 +17,7 @@ from src.services import youtube_playlists
 from src.services import youtube_service as yt
 from src.services import youtube_target
 from src.services import youtube_thumbnail
-from src.services.cm_target_state import fail_target
+from src.cm.apps.content.targets.state import fail_target
 
 logger = logging.getLogger(__name__)
 

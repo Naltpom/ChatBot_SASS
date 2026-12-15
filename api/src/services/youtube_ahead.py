@@ -28,7 +28,7 @@ from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services import youtube_target
 from src.services import youtube_thumbnail
-from src.services.cm_target_state import fail_target, record_published
+from src.cm.apps.content.targets.state import fail_target, record_published
 from src.services.platforms import youtube_options as yt_options
 from src.services.platforms.base import Fail, Later
 

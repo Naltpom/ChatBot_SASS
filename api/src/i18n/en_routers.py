@@ -115,7 +115,7 @@ EN = {
     "Ce compte est connecté à l'API Instagram : ses chiffres sont relevés directement.":
         "This account is connected to the Instagram API: its stats are fetched directly.",
 
-    # ---- routers/cm_library.py
+    # ---- cm/apps/content/library/router.py
     "Dossier introuvable": "Folder not found",
     "Trop d’essais : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
     "Connexion Google refusée : {}": "Google sign-in refused: {}",

@@ -13,7 +13,9 @@ from sqlalchemy import func, select
 from src.core.time import utcnow
 from src.models.cm import POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
 from src.models.cm_events import CmEvent
-from src.services import cm_access, cm_posts, cm_references, platforms
+from src.services import cm_access, platforms
+from src.cm.apps.content.posts import service as cm_posts
+from src.cm.apps.community.references import service as cm_references
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import unattended_reused

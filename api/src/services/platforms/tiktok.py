@@ -315,7 +315,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         return {"read": False, "reply": False, "hide": False, "private_reply": False, "messages": False,
                 "source": None, "notice": cm_inbox.PENDING["tiktok"]}
 

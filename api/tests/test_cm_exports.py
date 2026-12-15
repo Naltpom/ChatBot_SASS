@@ -1,4 +1,4 @@
-"""cm.chapote.fr : import des exports TikTok Studio (services/cm_exports.py, routers/cm_exports.py).
+"""cm.chapote.fr : import des exports TikTok Studio (cm/apps/content/exports/service.py, cm/apps/content/exports/router.py).
 
 Lecture des fichiers (dates sans année, « undefined », feuilles ignorées) sans base ; enregistrement, priorité de
 l'API sur l'export et entonnoir sur une vraie base jetable.

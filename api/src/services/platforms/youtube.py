@@ -360,7 +360,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
-        from src.services.cm_inbox import PENDING
+        from src.cm.apps.community.inbox.service import PENDING
         # Lire comme répondre demande youtube.force-ssl.
         ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
         upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
@@ -375,7 +375,7 @@ class Adapter(PlatformAdapter):
 
     async def sync_video_comments(self, db, acc, video, token: str, as_platform: Any = _SELF,
                                   deep: bool = False) -> int:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         v = video
         platform = self.name if as_platform is _SELF else as_platform
         n = 0
@@ -405,7 +405,7 @@ class Adapter(PlatformAdapter):
     async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:
         """YouTube n'a pas de webhook de commentaires : sans `force`, seules les vidéos dont le nombre de
         commentaires a changé sont relues (1 unité de quota pour toutes ; mémoire cm_inbox._seen_count)."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         n = 0
         counts = await yt.comment_counts(token, [v.external_id for v in videos])
         for v in videos:

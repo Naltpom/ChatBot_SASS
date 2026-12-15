@@ -61,7 +61,7 @@ const asset = (i: number) => ({ id: i, source_id: 1, source_name: 'Contes', grou
   folder: 'contes/KHM-0' + (20 + i), mime_type: 'video/mp4', size: 4.1e7, duration_sec: 74, width: 1080, height: 1920, drive_created_at: iso(now - i * D),
   thumbnail: null, drive_url: 'https://drive.google.com', removed: false, kind: i < 2 ? 'published' : i < 4 ? 'reserve' : null, moved_published: false, scheduled: 0, published: i < 2 ? 3 : 0, last_published_at: null })
 const assets = own.length ? [1, 2, 3, 4, 5, 6].map(asset) : []
-// Sous-dossiers directs de `path` et vidéos posées dedans, comptés comme api/src/routers/cm_library.py (source_folders).
+// Sous-dossiers directs de `path` et vidéos posées dedans, comptés comme api/src/cm/apps/content/library/router.py (source_folders).
 const folderView = (sourceId: number, path: string) => {
   const base = path.replaceAll(/^\/+|\/+$/g, '')
   const children = new Map<string, number>()
@@ -279,7 +279,7 @@ const routes: Route[] = [
   [/\/api\/cm\/sources/, () => own.length ? [{ id: 1, provider: 'gdrive', folder_id: 'f', name: 'Contes', url: 'https://drive.google.com', role: 'writer', can_organize: true, shared_by: 'nathan@gmail.com', verified: true, group_id: 1, move_published: true, last_scan_at: iso(now - H), last_error: null, videos: 64, new: 3, created_at: iso(now - 30 * D), auto_drafts: true, recipe: null }] : []],
   [/\/api\/cm\/assets\/(\d+)/, m => asset(Number(m[1]))],
   [/\/api\/cm\/assets/, (_m, _method, query) => {
-    // Dossier exact, sans les sous-dossiers, comme api/src/routers/cm_library.py (list_assets) ; « / » = racine du dossier relié.
+    // Dossier exact, sans les sous-dossiers, comme api/src/cm/apps/content/library/router.py (list_assets) ; « / » = racine du dossier relié.
     const folder = query.get('folder')
     if (folder === null) return assets
     const f = folder.replaceAll(/^\/+|\/+$/g, '')

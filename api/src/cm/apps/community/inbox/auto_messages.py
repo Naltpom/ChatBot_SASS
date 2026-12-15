@@ -13,10 +13,10 @@ from src.models.cm import CmComment
 from src.models.cm_events import CmEvent
 from src.services import cm_access
 from src.services import cm_events
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_messages as messages
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import messages
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import platforms

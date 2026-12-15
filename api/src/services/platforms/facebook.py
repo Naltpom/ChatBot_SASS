@@ -350,7 +350,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         r, m = fb.has_scope(acc, fb.SCOPE_ENGAGEMENT), fb.has_scope(acc, fb.SCOPE_MANAGE_ENGAGEMENT)
         dm = fb.has_scope(acc, fb.SCOPE_MESSAGING)
         return {"read": r, "reply": m, "hide": m, "private_reply": dm, "messages": dm, "source": "api",
@@ -367,7 +367,7 @@ class Adapter(PlatformAdapter):
         """Ancienne branche facebook de cm_inbox._sync_video : commentaires d'une publication et leurs réponses (un
         niveau, 50 au plus) ; `deep` : toutes les pages, et toutes les réponses quand la liste incluse est tronquée.
         Pas de commit."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         n = 0
         comments = await (fb.object_comments(token, video.external_id, max_items=fb.COMMENTS_MAX) if deep
                           else fb.object_comments(token, video.external_id))
@@ -401,7 +401,7 @@ class Adapter(PlatformAdapter):
     # ---- Messages privés Messenger (routers/cm_inbox) -----------------------------------------------------
     def dm_check(self, acc) -> None:
         # Partie Facebook de services/cm_inbox_messages.dm_account (après le contrôle d'accès 404 de `account`).
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         if not fb.has_scope(acc, fb.SCOPE_MESSAGING):
             raise cm_inbox.pending("messages_fb")
 
@@ -426,7 +426,7 @@ class Adapter(PlatformAdapter):
         """Envoi Messenger de routers/cm_inbox.send, après les gardes de services/cm_inbox_messages.dm_sender.
         Jeton comme `_dm_token` (à reconnecter -> 409, hors try) ; fenêtre de 24 h -> 409 ; toute erreur Facebook
         de la lecture ou de l'envoi -> 502 (try global). Signal ig_live.mark après l'envoi."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         from src.services import ig_live
         try:
             token = await fb.valid_token(db, acc)

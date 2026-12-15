@@ -1,4 +1,4 @@
-"""Publication reçue depuis l'URL d'un fichier, côté base (services/cm_post_receive.py) : création en réception,
+"""Publication reçue depuis l'URL d'un fichier, côté base (cm/apps/content/posts/receive.py) : création en réception,
 fin une fois le fichier téléchargé (mêmes contrôles que l'envoi du Composer), retrait, limite des envois simultanés
 partagée avec POST /posts, import direct (origine « direct ») hors du ménage de Chain et annulé avec sa raison. Vraie base jetable ; aucun appel réseau."""
 import os
