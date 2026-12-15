@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import String, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -18,7 +19,10 @@ from src.models.music import (
     PROMO_AMOUNT,
     PROMO_PERCENT,
     PROMO_TRIAL,
+    SUBMISSION_PENDING,
+    SUBMISSION_STATES,
     MusicBetaSignup,
+    MusicCompositionSubmission,
     MusicOrder,
     MusicOrderItem,
     MusicPromoCode,
@@ -30,6 +34,7 @@ from src.models.music import (
 )
 from src.models.user import User, UserApp
 from src.services import memberships
+from src.services import music_compositions as mc
 from src.services import music_service as ms
 
 router = APIRouter(prefix="/api/admin/music", tags=["admin-music"],
@@ -596,3 +601,65 @@ async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends
     b.status = body.status
     await db.commit()
     return _beta_out(b, u)
+
+
+# --------------------------------------------------------------------------
+# Propositions de compositions de l'app pour les comptes Ghost Hands
+# --------------------------------------------------------------------------
+
+def _submission_out(s: MusicCompositionSubmission, u: User) -> dict:
+    snap = s.snapshot
+    return {"id": s.id, "status": s.status, "title": snap["title"], "instrument": snap["instrument"],
+            "bpm": snap["bpm"], "beats_per_bar": snap["beats_per_bar"], "steps_per_beat": snap["steps_per_beat"],
+            "bars": snap["bars"], "notes": snap["notes"], "credit_name": s.credit_name, "user_id": u.id,
+            "email": u.email, "name": u.name, "consent_terms": s.consent_terms, "consent_at": _iso(s.consent_at),
+            "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at)}
+
+
+@router.get("/submissions")
+async def list_submissions(status: Optional[str] = None, offset: int = 0, limit: int = 20,
+                           db: AsyncSession = Depends(get_db)):
+    offset, limit = max(0, offset), max(1, min(limit, 50))
+    stmt = select(MusicCompositionSubmission, User).join(User, User.id == MusicCompositionSubmission.user_id)
+    if status:
+        stmt = stmt.where(MusicCompositionSubmission.status == status)
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    rows = (await db.execute(stmt.order_by(MusicCompositionSubmission.created_at.desc(),
+                                           MusicCompositionSubmission.id.desc()).offset(offset).limit(limit))).all()
+    counts = {"all": 0}
+    for st, n in (await db.execute(select(MusicCompositionSubmission.status, func.count(MusicCompositionSubmission.id))
+                                   .group_by(MusicCompositionSubmission.status))).all():
+        counts[st] = int(n)
+        counts["all"] += int(n)
+    return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
+            "counts": counts, "items": [_submission_out(s, u) for s, u in rows]}
+
+
+class SubmissionPatch(BaseModel):
+    status: str = Field(..., pattern=f"^({'|'.join(SUBMISSION_STATES)})$")
+
+
+async def _submission_row(db: AsyncSession, submission_id: int) -> tuple[MusicCompositionSubmission, User]:
+    row = (await db.execute(select(MusicCompositionSubmission, User)
+                            .join(User, User.id == MusicCompositionSubmission.user_id)
+                            .where(MusicCompositionSubmission.id == submission_id))).first()
+    if row is None:
+        raise HTTPException(404, "Proposition introuvable")
+    return row[0], row[1]
+
+
+@router.patch("/submissions/{submission_id}")
+async def patch_submission(submission_id: int, body: SubmissionPatch, db: AsyncSession = Depends(get_db)):
+    s, u = await _submission_row(db, submission_id)
+    s.status = body.status
+    s.reviewed_at = None if body.status == SUBMISSION_PENDING else utcnow()
+    await db.commit()
+    return _submission_out(s, u)
+
+
+@router.get("/submissions/{submission_id}/notes.json")
+async def submission_notes(submission_id: int, db: AsyncSession = Depends(get_db)):
+    """La proposition au format notes.json de la production, avec l'auteur à créditer."""
+    s, _ = await _submission_row(db, submission_id)
+    data = {**mc.production_notes(s.snapshot), "credit": s.credit_name, "submission_id": s.id}
+    return JSONResponse(data, headers={"Content-Disposition": f'attachment; filename="ghosthands-submission-{s.id}.json"'})
