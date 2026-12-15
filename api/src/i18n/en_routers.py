@@ -235,7 +235,7 @@ EN = {
     "Réclamation envoyée au support de Chapote : réponse par e-mail sous 5 jours ouvrés.":
         "Claim sent to Chapote support: you'll get an email reply within 5 business days.",
 
-    # ---- routers/cm_inbox.py
+    # ---- cm/apps/community/inbox/router.py
     "Relecture déjà demandée récemment : réessayez dans quelques minutes.":
         "A refresh was requested recently. Try again in a few minutes.",
     "Commentaire introuvable": "Comment not found",

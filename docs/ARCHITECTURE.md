@@ -617,7 +617,13 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 13 — API, une PR par feature
 
-- Statut : à faire
+- Statut : en cours (fait : community)
+- Chaque module est déplacé en entier ; son ancien chemin (`src/routers/cm_*.py`, `src/services/cm_*.py`) devient un
+  alias (`sys.modules[__name__] = …`), si bien que les imports existants et les `monkeypatch` des tests visent le même
+  module. Les imports entre modules gardent les anciens chemins jusqu'à l'étape 12 ; les tests restent dans
+  `api/tests/` jusqu'à l'étape 11, qui les range par app.
+- Restent dans `src/services/` : `cm_meta_testers.py` (Instagram de l'espace s'en sert aussi), `ig_live.py`
+  (plateformes, étape 12). Cycles `cm_flags ↔ cm_keywords` et `cm_access ↔ cm_flags` : pas encore cassés.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste (`api/src/cm/apps/<app>/__init__.py`) passe
   d'abord (étape 4) ; ensuite une PR par feature, ou par petit groupe de features nommé dans le titre et justifié dans
   la description. Chaque PR déplace le routeur et le service de sa feature dans `api/src/cm/apps/<app>/<feature>/` et

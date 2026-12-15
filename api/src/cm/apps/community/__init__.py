@@ -5,8 +5,9 @@ APP = CmApp(
     id="community", kind="app",
     # flags en premier : POST /api/cm/comments/{id}/{action} d'inbox capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
     routers=(
-        "src.routers.cm_flags:router", "src.routers.cm_inbox:router", "src.routers.cm_references:router",
-        "src.routers.cm_meta:router", "src.routers.cm_meta:public_router",
+        "src.cm.apps.community.flags.router:router", "src.cm.apps.community.inbox.router:router",
+        "src.cm.apps.community.references.router:router", "src.cm.apps.community.meta.router:router",
+        "src.cm.apps.community.meta.router:public_router",
     ),
     features=(
         Feature(key="app_community", label="App Community", description="Commentaires, messages privés et mots-clés.",

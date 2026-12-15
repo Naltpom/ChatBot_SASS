@@ -242,7 +242,7 @@ que l'adaptateur par défaut sert aux plateformes inconnues.
 // Affiché après un moment positif (askConsent) ou, sur la page d'accueil, après 20 s : demandé à froid, il est refusé.
 ```
 
-**Journal de versions dans une docstring** — `api/src/services/cm_keywords.py`
+**Journal de versions dans une docstring** — `api/src/cm/apps/community/keywords/service.py`
 
 ```python
 # avant

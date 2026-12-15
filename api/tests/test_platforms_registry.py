@@ -312,8 +312,8 @@ def test_register_fake_platform():
 
 def test_platforms_import_is_light():
     code = ("import sys; import src.services.platforms; "
-            "bad = [m for m in sys.modules if m.startswith('src.routers') or m in "
-            "('src.services.cm_service', 'src.services.cm_jobs', 'src.services.cm_inbox', 'src.services.cm_access', "
+            "bad = [m for m in sys.modules if m.startswith('src.routers') or m.endswith('.router') or m in "
+            "('src.services.cm_service', 'src.services.cm_jobs', 'src.cm.apps.community.inbox.service', 'src.services.cm_access', "
             "'src.services.cm_account_data', 'src.main')]; "
             "assert not bad, bad")
     api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

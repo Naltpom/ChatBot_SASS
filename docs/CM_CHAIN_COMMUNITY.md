@@ -8,10 +8,10 @@ changer le statut), `api/src/services/bricks/_community_dm.py` (message privé),
 (déclencheurs), `api/src/services/bricks/community_conditions.py` (conditions),
 `api/src/services/bricks/community_templates.py` et `api/src/services/bricks/content_templates.py` (modèles),
 `api/src/services/bricks/_platform_made.py` (code commun aux briques tirées du registre des plateformes),
-`api/src/services/cm_inbox_actions.py` (gardes et envoi unique sur un commentaire),
-`api/src/services/cm_inbox_auto_messages.py` (message privé et commentaire d'appel : gardes, réservation, envoi
-unique), `api/src/services/cm_inbox_messages.py` (gardes des routes de messages, reprises par les automatisations),
-`api/src/services/cm_inbox_waiting.py` (commentaires sans réponse), `api/src/services/ig_live.py` (événement des
+`api/src/cm/apps/community/inbox/actions.py` (gardes et envoi unique sur un commentaire),
+`api/src/cm/apps/community/inbox/auto_messages.py` (message privé et commentaire d'appel : gardes, réservation, envoi
+unique), `api/src/cm/apps/community/inbox/messages.py` (gardes des routes de messages, reprises par les automatisations),
+`api/src/cm/apps/community/inbox/waiting.py` (commentaires sans réponse), `api/src/services/ig_live.py` (événement des
 messages privés), `api/src/services/cm_events.py` (réservations, `withdraw`), `api/src/services/cm_bricks.py`
 (`Reason`) ; textes des raisons : `shared/cm-core/apps/chain/rules/chain.ts`.
 

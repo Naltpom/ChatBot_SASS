@@ -3,7 +3,7 @@
 // à l'app (mobile/). Ne modifiez que shared/cm-core/ : `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et
 // mobile/src/core/.
 // Sans interface : clés citées dans un message ({pseudo}, {url_music}…), insertion d'une clé au curseur, contrôle d'une
-// clé et d'une valeur (mêmes règles que le serveur : api/src/services/cm_references.py), lecture de l'état d'un
+// clé et d'une valeur (mêmes règles que le serveur : api/src/cm/apps/community/references/service.py), lecture de l'état d'un
 // commentaire pour une règle de mot-clé (`keyword.state`) et du « Traité MCP » (`agent`), emplacements de références
 // d'une fiche (état, effet d'une valeur manquante, tri, écriture). Les textes rendus sont des clés françaises, traduites
 // par l'appelant ; les emplacements rendent des sortes, sans texte.

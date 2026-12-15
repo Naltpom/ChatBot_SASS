@@ -1,4 +1,4 @@
-"""cm.chapote.fr : moteur des mots-clés sans nom de plateforme (services/cm_keywords.py). Clients des plateformes
+"""cm.chapote.fr : moteur des mots-clés sans nom de plateforme (cm/apps/community/keywords/service.py). Clients des plateformes
 simulés ; plateforme factice avec sa table propre (comme test_platforms_fake.py) ; vraie base."""
 import importlib.util
 import logging

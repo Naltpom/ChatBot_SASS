@@ -1,4 +1,4 @@
-// Étiquettes des commentaires, lot 1 (docs/CM_FLAGS.md §3 ; api/src/routers/cm_flags.py) : catalogue du tiroir
+// Étiquettes des commentaires, lot 1 (docs/CM_FLAGS.md §3 ; api/src/cm/apps/community/flags/router.py) : catalogue du tiroir
 // (système, tous mes comptes, comptes et groupes), propositions des routines à valider, réglage « Classer à partir
 // du », étiquettes d'un commentaire (poser, retirer, confirmer, en lot) et résumé. `org` désigne le tiroir (null = le
 // mien, -N = celui de la personne N) ; pour un commentaire, le serveur retrouve le tiroir à partir du commentaire.

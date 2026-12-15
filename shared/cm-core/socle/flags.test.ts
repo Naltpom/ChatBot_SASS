@@ -51,7 +51,7 @@ test('libellés système traduits, libellés saisis jamais', () => {
   assert.equal(systemLabel({ key: 'remerciement', label: 'Thanks' }, tr), 'Thanks')
   assert.equal(systemLabel({ key: 'demande_morceau', label: 'Demande de morceau', system: false }, tr), 'Demande de morceau')
   assert.equal(systemLabel({ key: 'question', label: 'Question', system: false }, tr), 'Question')
-  // Même libellé que le serveur (services/cm_flags.py, apostrophe droite) : traduit.
+  // Même libellé que le serveur (cm/apps/community/flags/service.py, apostrophe droite) : traduit.
   assert.equal(systemLabel({ key: 'question_ia', label: "Question sur l'IA", system: true }, tr), "EN:Question sur l'IA")
   assert.equal(systemValueLabel({ key: 'demande_contenu', value_label: 'Sujet', system: true }, tr), 'EN:Sujet')
   assert.equal(systemValueLabel({ key: 'demande_morceau', value_label: 'Morceau', system: false }, tr), 'Morceau')

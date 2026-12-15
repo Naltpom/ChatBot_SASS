@@ -335,7 +335,7 @@ class CmVideo(Base):
     # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
-    # Boîte de réception (services/cm_inbox.py) : dernière relecture complète des commentaires de cette vidéo, et son
+    # Boîte de réception (cm/apps/community/inbox/service.py) : dernière relecture complète des commentaires de cette vidéo, et son
     # nombre de commentaires (`comments`) à ce moment-là. Une vidéo dont `comments` dépasse les commentaires gardés
     # par cm est relue, quel que soit son âge, tant que ce nombre a changé depuis (NULL : jamais relue entièrement).
     inbox_synced_count = Column(BigInteger, nullable=True)
@@ -550,7 +550,7 @@ class CmComment(Base):
     la routine (comptes Instagram gérés par la routine). `pending_action` : réponse / masquage / réponse
     privée demandés dans cm et exécutés par la routine pour ses comptes.
     status : new | replied | hidden | ignored | contacted.
-    classified_at / classified_by : classé (étiquettes ou « rien à signaler », services/cm_flags.py) ; classified_by =
+    classified_at / classified_by : classé (étiquettes ou « rien à signaler », cm/apps/community/flags/service.py) ; classified_by =
     human | ai:<client>. NULL = encore « À classer »."""
     __tablename__ = "cm_comments"
     __table_args__ = (
@@ -734,7 +734,7 @@ class CmKeywordSend(Base):
 
 class CmRefKey(Base):
     """Référence d'un tiroir (« url_music », « lien_produit »…) : une valeur par publication, citée dans les messages des
-    mots-clés ({url_music}) et lue par les routines (services/cm_references.py). key : [a-z][a-z0-9_]{1,39}, jamais
+    mots-clés ({url_music}) et lue par les routines (cm/apps/community/references/service.py). key : [a-z][a-z0-9_]{1,39}, jamais
     « pseudo », immuable (les modèles de messages restent valides) ; kind : url | text."""
     __tablename__ = "cm_ref_keys"
     __table_args__ = (

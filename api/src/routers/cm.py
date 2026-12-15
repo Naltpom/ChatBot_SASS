@@ -104,7 +104,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "google_client_id": settings.GOOGLE_CLIENT_ID or None,
         "app_url": settings.APP_URL,
         # Fonctions ouvertes pour cette personne (étiquettes des commentaires : docs/CM_FLAGS.md §6).
-        # references : références des publications (services/cm_references.py) ; agent_status : « Traité MCP »
+        # references : références des publications (cm/apps/community/references/service.py) ; agent_status : « Traité MCP »
         # (agent_*, filtre agent=, POST /inbox/comments/{id}/agent-done), séparé du statut « Traité interface ».
         # dm_routine : messages privés par id de la personne et commentaire d'appel (docs/CM_ROUTINES.md §5 quater) ; toujours
         # vrai une fois déployé (sonde de déploiement de claude-cloud).
