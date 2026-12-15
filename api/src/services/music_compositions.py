@@ -4,6 +4,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from src.core.config import settings
 from src.models.music import MusicComposition, MusicCompositionSubmission
 
 MAX_COMPOSITIONS = 200
@@ -107,8 +108,37 @@ def summary_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = N
             "version": c.version, "updated_at": _iso(c.updated_at), "submission": submission_out(s)}
 
 
+def share_url(token: Optional[str]) -> Optional[str]:
+    return f"{settings.MUSIC_URL.rstrip('/')}/g/{token}" if token else None
+
+
 def composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {**summary_out(c, s), "notes": c.notes, "created_at": _iso(c.created_at)}
+    return {**summary_out(c, s), "notes": c.notes, "created_at": _iso(c.created_at), "share_url": share_url(c.share_token),
+            "remix_of_id": c.remix_of_id}
+
+
+def grid_out(snap: dict) -> dict:
+    """Grille seule, pour une page partagée ou la communauté (ni auteur, ni identifiant interne)."""
+    return {k: snap[k] for k in ("title", "instrument", "bpm", "beats_per_bar", "steps_per_beat", "bars", "notes")}
+
+
+class RemixIn(BaseModel):
+    token: Optional[str] = Field(None, max_length=32)
+    submission_id: Optional[int] = None
+
+
+def remix_title(title: str, suffix: str = " (remix)") -> str:
+    return title[: 80 - len(suffix)] + suffix
+
+
+def community_out(s: MusicCompositionSubmission, votes: int, voted: bool, with_notes: bool = False) -> dict:
+    snap = s.snapshot
+    out = {"id": s.id, "status": s.status, "credit_name": s.credit_name, "votes": votes, "voted": voted,
+           "created_at": _iso(s.created_at), **grid_out(snap)}
+    if not with_notes:
+        out.pop("notes")
+        out["note_count"] = len(snap["notes"])
+    return out
 
 
 def _pitched_notes(snap: dict, step: float) -> list[dict]:

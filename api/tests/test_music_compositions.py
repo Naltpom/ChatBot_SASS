@@ -125,3 +125,56 @@ async def test_submission_consent_snapshot_admin_review_and_export(pg_session, g
         assert (await c.http.put(sub, headers=_bearer(t), json=ok)).status_code == 409
         r = await c.http.get(BASE, headers=_bearer(t))
         assert r.json()["compositions"][0]["submission"]["status"] == "selected"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_share_link_remix_and_community_votes(pg_session, ghapp):
+    a = await _user(pg_session, "share-a@t.dev")
+    b = await _user(pg_session, "share-b@t.dev")
+    admin = await _user(pg_session, "share-boss@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _pro(c, ta)
+        comp = (await c.http.post(BASE, headers=_bearer(ta), json=SONG)).json()
+        assert comp["share_url"] is None
+        r = await c.http.put(f"{BASE}/{comp['id']}/share", headers=_bearer(ta))
+        url = r.json()["share_url"]
+        assert url.startswith("https://music.test/g/")
+        assert (await c.http.put(f"{BASE}/{comp['id']}/share", headers=_bearer(ta))).json()["share_url"] == url
+        token = url.rsplit("/", 1)[1]
+        r = await c.http.get(f"/api/music/app/shared/{token}")
+        assert r.status_code == 200 and r.json()["title"] == "First groove" and "owner_id" not in r.json()
+        assert len(r.json()["notes"]) == 3
+
+        r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": token})
+        assert r.status_code == 403
+        await _pro(c, tb)
+        r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": token})
+        assert r.status_code == 201 and r.json()["title"] == "First groove (remix)" and r.json()["remix_of_id"] == comp["id"]
+        assert r.json()["notes"] == comp["notes"]
+        assert (await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": "nope"})).status_code == 404
+
+        assert (await c.http.delete(f"{BASE}/{comp['id']}/share", headers=_bearer(ta))).json()["share_url"] is None
+        assert (await c.http.get(f"/api/music/app/shared/{token}")).status_code == 404
+
+        ok = {"credit_name": "Ana", "consent": True, "terms": mc.CONSENT_TERMS}
+        await c.http.put(f"{BASE}/{comp['id']}/submission", headers=_bearer(ta), json=ok)
+        d = (await c.http.get("/api/music/app/community")).json()
+        assert len(d["items"]) == 1 and d["items"][0]["votes"] == 0 and "notes" not in d["items"][0]
+        sid = d["items"][0]["id"]
+        assert (await c.http.put(f"/api/music/app/community/{sid}/vote")).status_code == 401
+        assert (await c.http.put(f"/api/music/app/community/{sid}/vote", headers=_bearer(ta))).status_code == 409
+        r = await c.http.put(f"/api/music/app/community/{sid}/vote", headers=_bearer(tb))
+        assert r.json()["votes"] == 1 and r.json()["voted"] is True and len(r.json()["notes"]) == 3
+        r = await c.http.put(f"/api/music/app/community/{sid}/vote", headers=_bearer(tb))
+        assert r.json()["votes"] == 1
+        h = c.as_(admin)
+        assert (await h.get("/api/admin/music/submissions?sort=votes")).json()["items"][0]["votes"] == 1
+        await h.patch(f"/api/admin/music/submissions/{sid}", json={"status": "declined"})
+        h.cookies.clear()
+        assert (await c.http.get("/api/music/app/community")).json()["items"] == []
+        assert (await c.http.get(f"/api/music/app/community/{sid}")).status_code == 404
+        r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"submission_id": sid})
+        assert r.status_code == 404

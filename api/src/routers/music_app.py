@@ -18,7 +18,8 @@ import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -29,12 +30,14 @@ from src.core.security import (
 from src.core.time import utcnow
 from src.models.music import (
     SUB_ACTIVE_STATES,
+    SUBMISSION_DECLINED,
     SUBMISSION_PENDING,
     SUBMISSION_SELECTED,
     MusicAppDevice,
     MusicAppPurchase,
     MusicComposition,
     MusicCompositionSubmission,
+    MusicCompositionVote,
     MusicProGift,
     MusicSheet,
     MusicSubscription,
@@ -65,6 +68,7 @@ code_store = SingleUseTokens("rl:ghcode:", int(CODE_TTL.total_seconds()))
 connect_limiter = RateLimiter("rl:ghconnect:", 30, 3600)
 token_limiter = RateLimiter("rl:ghtoken:", 60, 3600)
 billing_limiter = RateLimiter("rl:ghbilling:", 30, 3600)
+vote_limiter = RateLimiter("rl:ghvote:", 300, 3600)
 account_limiter = RateLimiter("rl:ghaccount:", 10, 900)
 PASSWORD_MIN_LENGTH = 8
 
@@ -384,6 +388,14 @@ async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositi
                              .where(MusicCompositionSubmission.composition_id == comp_id))).scalar_one_or_none()
 
 
+async def _require_room(db: AsyncSession, user: User) -> None:
+    await _require_pro(db, user)
+    count = (await db.execute(select(func.count(MusicComposition.id))
+                              .where(MusicComposition.owner_id == user.id))).scalar_one()
+    if count >= mc.MAX_COMPOSITIONS:
+        raise HTTPException(409, "too_many_compositions")
+
+
 @router.get("/compositions")
 async def list_compositions(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(
@@ -397,11 +409,7 @@ async def list_compositions(user: User = Depends(require_app_user), db: AsyncSes
 @router.post("/compositions", status_code=201)
 async def create_composition(body: mc.CompositionIn, user: User = Depends(require_app_user),
                              db: AsyncSession = Depends(get_db)):
-    await _require_pro(db, user)
-    count = (await db.execute(select(func.count(MusicComposition.id))
-                              .where(MusicComposition.owner_id == user.id))).scalar_one()
-    if count >= mc.MAX_COMPOSITIONS:
-        raise HTTPException(409, "too_many_compositions")
+    await _require_room(db, user)
     c = MusicComposition(owner_id=user.id, version=1)
     mc.apply(c, body)
     db.add(c)
@@ -476,6 +484,134 @@ async def withdraw_submission(comp_id: int, user: User = Depends(require_app_use
         await db.delete(s)
         await db.commit()
     return {"submission": None}
+
+
+@router.put("/compositions/{comp_id}/share")
+async def share_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    c = await _composition(db, user, comp_id)
+    if c.share_token is None:
+        c.share_token = secrets.token_urlsafe(12)
+        await db.commit()
+    return {"share_url": mc.share_url(c.share_token)}
+
+
+@router.delete("/compositions/{comp_id}/share")
+async def unshare_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    c = await _composition(db, user, comp_id)
+    c.share_token = None
+    await db.commit()
+    return {"share_url": None}
+
+
+@router.get("/shared/{token}")
+async def shared_composition(token: str, db: AsyncSession = Depends(get_db)):
+    """Composition partagée par lien : la grille, lisible sans compte (page web et app)."""
+    c = (await db.execute(select(MusicComposition).where(MusicComposition.share_token == token[:32]))).scalar_one_or_none()
+    if c is None:
+        raise HTTPException(404, "not_found")
+    return {**mc.grid_out(mc.snapshot(c)), "token": c.share_token}
+
+
+@router.post("/compositions/remix", status_code=201)
+async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Copie dans « Mes morceaux » d'une composition partagée par lien ou proposée à la communauté."""
+    if body.token:
+        src = (await db.execute(select(MusicComposition).where(MusicComposition.share_token == body.token))).scalar_one_or_none()
+        snap, source_id = (mc.snapshot(src), src.id) if src is not None else (None, None)
+    elif body.submission_id:
+        sub = await db.get(MusicCompositionSubmission, body.submission_id)
+        visible = sub is not None and sub.status != SUBMISSION_DECLINED
+        snap, source_id = (sub.snapshot, sub.composition_id) if visible else (None, None)
+    else:
+        snap = source_id = None
+    if snap is None:
+        raise HTTPException(404, "not_found")
+    await _require_room(db, user)
+    c = MusicComposition(owner_id=user.id, version=1, remix_of_id=source_id)
+    mc.apply(c, mc.CompositionIn(**{**mc.grid_out(snap), "title": mc.remix_title(snap["title"])}))
+    db.add(c)
+    await db.commit()
+    await db.refresh(c)
+    return mc.composition_out(c)
+
+
+# Communauté : les propositions en examen ou retenues, avec leurs votes (lecture libre, vote avec un compte).
+
+def _votes_subquery():
+    return (select(MusicCompositionVote.submission_id, func.count(MusicCompositionVote.id).label("n"))
+            .group_by(MusicCompositionVote.submission_id).subquery())
+
+
+async def _voted(db: AsyncSession, user: Optional[User], ids: list[int]) -> set[int]:
+    if user is None or not ids:
+        return set()
+    return set((await db.execute(select(MusicCompositionVote.submission_id).where(
+        MusicCompositionVote.user_id == user.id, MusicCompositionVote.submission_id.in_(ids)))).scalars())
+
+
+@router.get("/community")
+async def community(sort: str = "top", offset: int = 0, limit: int = 30, user: Optional[User] = Depends(app_user),
+                    db: AsyncSession = Depends(get_db)):
+    offset, limit = max(0, offset), max(1, min(limit, 50))
+    votes = _votes_subquery()
+    n = func.coalesce(votes.c.n, 0)
+    stmt = (select(MusicCompositionSubmission, n)
+            .outerjoin(votes, votes.c.submission_id == MusicCompositionSubmission.id)
+            .where(MusicCompositionSubmission.status != SUBMISSION_DECLINED))
+    order = [MusicCompositionSubmission.created_at.desc(), MusicCompositionSubmission.id.desc()]
+    if sort != "new":
+        order.insert(0, n.desc())
+    rows = (await db.execute(stmt.order_by(*order).offset(offset).limit(limit + 1))).all()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    mine = await _voted(db, user, [s.id for s, _ in rows])
+    return {"items": [mc.community_out(s, int(k), s.id in mine) for s, k in rows],
+            "next_offset": offset + limit if more else None}
+
+
+async def _community_item(db: AsyncSession, submission_id: int) -> MusicCompositionSubmission:
+    s = await db.get(MusicCompositionSubmission, submission_id)
+    if s is None or s.status == SUBMISSION_DECLINED:
+        raise HTTPException(404, "not_found")
+    return s
+
+
+async def _community_detail(db: AsyncSession, s: MusicCompositionSubmission, user: Optional[User]) -> dict:
+    n = (await db.execute(select(func.count(MusicCompositionVote.id))
+                          .where(MusicCompositionVote.submission_id == s.id))).scalar_one()
+    return mc.community_out(s, int(n), bool(await _voted(db, user, [s.id])), with_notes=True)
+
+
+@router.get("/community/{submission_id}")
+async def community_item(submission_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
+    return await _community_detail(db, await _community_item(db, submission_id), user)
+
+
+@router.put("/community/{submission_id}/vote")
+async def vote(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    s = await _community_item(db, submission_id)
+    if s.user_id == user.id:
+        raise HTTPException(409, "own_submission")
+    if not await vote_limiter.check(f"u:{user.id}"):
+        raise HTTPException(429, "too_many_votes")
+    exists = (await db.execute(select(MusicCompositionVote.id).where(
+        MusicCompositionVote.submission_id == s.id, MusicCompositionVote.user_id == user.id))).scalar_one_or_none()
+    if exists is None:
+        db.add(MusicCompositionVote(submission_id=s.id, user_id=user.id))
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+    return await _community_detail(db, s, user)
+
+
+@router.delete("/community/{submission_id}/vote")
+async def unvote(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    s = await _community_item(db, submission_id)
+    await db.execute(delete(MusicCompositionVote).where(
+        MusicCompositionVote.submission_id == s.id, MusicCompositionVote.user_id == user.id))
+    await db.commit()
+    return await _community_detail(db, s, user)
 
 
 # --------------------------------------------------------------------------

@@ -23,6 +23,7 @@ from src.models.music import (
     SUBMISSION_STATES,
     MusicBetaSignup,
     MusicCompositionSubmission,
+    MusicCompositionVote,
     MusicOrder,
     MusicOrderItem,
     MusicPromoCode,
@@ -607,32 +608,38 @@ async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends
 # Propositions de compositions de l'app pour les comptes Ghost Hands
 # --------------------------------------------------------------------------
 
-def _submission_out(s: MusicCompositionSubmission, u: User) -> dict:
+def _submission_out(s: MusicCompositionSubmission, u: User, votes: int = 0) -> dict:
     snap = s.snapshot
     return {"id": s.id, "status": s.status, "title": snap["title"], "instrument": snap["instrument"],
             "bpm": snap["bpm"], "beats_per_bar": snap["beats_per_bar"], "steps_per_beat": snap["steps_per_beat"],
             "bars": snap["bars"], "notes": snap["notes"], "credit_name": s.credit_name, "user_id": u.id,
             "email": u.email, "name": u.name, "consent_terms": s.consent_terms, "consent_at": _iso(s.consent_at),
-            "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at)}
+            "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at), "votes": votes}
 
 
 @router.get("/submissions")
-async def list_submissions(status: Optional[str] = None, offset: int = 0, limit: int = 20,
+async def list_submissions(status: Optional[str] = None, sort: str = "new", offset: int = 0, limit: int = 20,
                            db: AsyncSession = Depends(get_db)):
     offset, limit = max(0, offset), max(1, min(limit, 50))
-    stmt = select(MusicCompositionSubmission, User).join(User, User.id == MusicCompositionSubmission.user_id)
+    votes = (select(MusicCompositionVote.submission_id, func.count(MusicCompositionVote.id).label("n"))
+             .group_by(MusicCompositionVote.submission_id).subquery())
+    n = func.coalesce(votes.c.n, 0)
+    stmt = (select(MusicCompositionSubmission, User, n).join(User, User.id == MusicCompositionSubmission.user_id)
+            .outerjoin(votes, votes.c.submission_id == MusicCompositionSubmission.id))
     if status:
         stmt = stmt.where(MusicCompositionSubmission.status == status)
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
-    rows = (await db.execute(stmt.order_by(MusicCompositionSubmission.created_at.desc(),
-                                           MusicCompositionSubmission.id.desc()).offset(offset).limit(limit))).all()
+    order = [MusicCompositionSubmission.created_at.desc(), MusicCompositionSubmission.id.desc()]
+    if sort == "votes":
+        order.insert(0, n.desc())
+    rows = (await db.execute(stmt.order_by(*order).offset(offset).limit(limit))).all()
     counts = {"all": 0}
     for st, n in (await db.execute(select(MusicCompositionSubmission.status, func.count(MusicCompositionSubmission.id))
                                    .group_by(MusicCompositionSubmission.status))).all():
         counts[st] = int(n)
         counts["all"] += int(n)
     return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
-            "counts": counts, "items": [_submission_out(s, u) for s, u in rows]}
+            "counts": counts, "items": [_submission_out(s, u, int(k)) for s, u, k in rows]}
 
 
 class SubmissionPatch(BaseModel):
@@ -654,7 +661,9 @@ async def patch_submission(submission_id: int, body: SubmissionPatch, db: AsyncS
     s.status = body.status
     s.reviewed_at = None if body.status == SUBMISSION_PENDING else utcnow()
     await db.commit()
-    return _submission_out(s, u)
+    n = (await db.execute(select(func.count(MusicCompositionVote.id))
+                          .where(MusicCompositionVote.submission_id == s.id))).scalar_one()
+    return _submission_out(s, u, int(n))
 
 
 @router.get("/submissions/{submission_id}/notes.json")

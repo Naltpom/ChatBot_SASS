@@ -1,4 +1,4 @@
-// Écoute d'une grille dans l'administration (batterie ou instrument à hauteur), sons synthétisés (aucun échantillon à charger).
+// Écoute d'une grille (batterie ou instrument à hauteur), sons synthétisés (aucun échantillon à charger).
 export interface Grid { bpm: number; steps_per_beat: number; notes: number[][]; instrument?: string }
 
 type Voice = { kind: 'tone'; from: number; to: number; decay: number } | { kind: 'noise'; hp: number; decay: number; body?: number }

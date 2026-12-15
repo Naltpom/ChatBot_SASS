@@ -689,6 +689,14 @@ PUT /api/music/app/compositions/{comp_id}
 DELETE /api/music/app/compositions/{comp_id}
 PUT /api/music/app/compositions/{comp_id}/submission
 DELETE /api/music/app/compositions/{comp_id}/submission
+PUT /api/music/app/compositions/{comp_id}/share
+DELETE /api/music/app/compositions/{comp_id}/share
+GET /api/music/app/shared/{token}
+POST /api/music/app/compositions/remix
+GET /api/music/app/community
+GET /api/music/app/community/{submission_id}
+PUT /api/music/app/community/{submission_id}/vote
+DELETE /api/music/app/community/{submission_id}/vote
 POST /api/music/app/billing/google
 POST /api/music/app/billing/google/rtdn
 GET /api/music/beta

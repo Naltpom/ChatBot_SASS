@@ -126,9 +126,9 @@ export type SubmissionStatus = 'pending' | 'selected' | 'declined'
 export interface Submission {
   id: number; status: SubmissionStatus; title: string; instrument: string; bpm: number; beats_per_bar: number
   steps_per_beat: number; bars: number; notes: number[][]; credit_name: string; user_id: number; email: string
-  name: string; consent_terms: string; consent_at: string; created_at: string; reviewed_at: string | null
+  name: string; consent_terms: string; consent_at: string; created_at: string; reviewed_at: string | null; votes: number
 }
-export const getSubmissions = (o: { status?: SubmissionStatus; offset: number }) =>
+export const getSubmissions = (o: { status?: SubmissionStatus; sort?: 'new' | 'votes'; offset: number }) =>
   call<Page<Submission> & { counts: Record<string, number> }>(`${A}/submissions?${qs({ ...o, limit: 20 })}`)
 export const patchSubmission = (id: number, status: SubmissionStatus) => send<Submission>('PATCH', `${A}/submissions/${id}`, { status })
 export const getSubmissionNotes = (id: number) => call<Record<string, unknown>>(`${A}/submissions/${id}/notes.json`)
