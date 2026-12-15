@@ -1,0 +1,108 @@
+"""Notifications push de l'app Ghost Hands, envoyées par le service Expo (APNs pour iOS, FCM pour Android).
+Destinataires, réglages et textes sont lus pendant la requête ; l'appel à Expo part après la réponse."""
+import logging
+from typing import Optional
+
+import httpx
+from fastapi import BackgroundTasks
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.database import AsyncSessionLocal
+from src.ghosthands.notify import texts
+from src.ghosthands.notify.models import GhNotifyPrefs, GhPushToken
+from src.ghosthands.social.models import GhProfile
+from src.ghosthands.social.common import blocked_ids
+from src.models.music import MusicAppDevice
+from src.services.rate_limit import SingleUseTokens
+
+logger = logging.getLogger(__name__)
+
+EXPO_URL = "https://exp.host/--/api/v2/push/send"
+KINDS = ("likes", "comments", "friends", "messages", "requests", "daily")
+KIND_OF = {"like": "likes", "like_anon": "likes", "comment": "comments", "friend_request": "friends", "friend_accept": "friends",
+           "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily"}
+LANGS = ("en", "fr")
+BATCH = 100
+_once = SingleUseTokens("rl:ghpush:", 24 * 3600)
+_transport: Optional[httpx.AsyncBaseTransport] = None
+
+
+def title_of(snapshot: Optional[dict]) -> str:
+    return (snapshot or {}).get("title") or "Ghost Hands"
+
+
+async def handle_of(db: AsyncSession, user_id: int) -> Optional[str]:
+    p = await db.get(GhProfile, user_id)
+    return p.handle if p is not None and p.hidden_at is None else None
+
+
+async def register(db: AsyncSession, user_id: int, device_id: int, token: str, lang: str) -> None:
+    lang = lang if lang in LANGS else "en"
+    await db.execute(delete(GhPushToken).where(GhPushToken.token == token, GhPushToken.device_id != device_id))
+    await db.execute(pg_insert(GhPushToken).values(device_id=device_id, user_id=user_id, token=token, lang=lang)
+                     .on_conflict_do_update(index_elements=["device_id"], set_={"token": token, "lang": lang,
+                                                                                "user_id": user_id}))
+
+
+async def unregister(db: AsyncSession, device_id: int) -> None:
+    await db.execute(delete(GhPushToken).where(GhPushToken.device_id == device_id))
+
+
+async def prefs(db: AsyncSession, user_id: int) -> dict[str, bool]:
+    row = await db.get(GhNotifyPrefs, user_id)
+    off = set(row.off or []) if row else set()
+    return {k: k not in off for k in KINDS}
+
+
+async def save_prefs(db: AsyncSession, user_id: int, changes: dict[str, bool]) -> dict[str, bool]:
+    current = await prefs(db, user_id)
+    current.update({k: v for k, v in changes.items() if k in KINDS})
+    off = [k for k in KINDS if not current[k]]
+    await db.execute(pg_insert(GhNotifyPrefs).values(user_id=user_id, off=off)
+                     .on_conflict_do_update(index_elements=["user_id"], set_={"off": off}))
+    return current
+
+
+async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_id: int, event: str, values: dict,
+                 url: str, sender_id: Optional[int] = None, once: Optional[str] = None) -> None:
+    """Prévient `user_id` sur ses téléphones, sauf s'il a coupé ce type, s'il est l'auteur de l'action ou si l'un a
+    bloqué l'autre. `once` : clé qui n'envoie qu'une fois par jour (un like retiré puis remis). Sans `background`,
+    l'envoi est attendu."""
+    if user_id == sender_id or not (await prefs(db, user_id))[KIND_OF[event]]:
+        return
+    if sender_id is not None and sender_id in await blocked_ids(db, user_id):
+        return
+    rows = (await db.execute(select(GhPushToken.token, GhPushToken.lang)
+                             .join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
+                             .where(GhPushToken.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).all()
+    if not rows or (once and not await _once.claim(once)):
+        return
+    out = []
+    for token, lang in rows:
+        title, body = texts.render(event, lang, values)
+        out.append({"to": token, "title": title, "body": body, "sound": "default", "data": {"url": url}})
+    if background is None:
+        await send(out)
+    else:
+        background.add_task(send, out)
+
+
+async def send(messages: list[dict]) -> None:
+    dead: list[str] = []
+    try:
+        async with httpx.AsyncClient(transport=_transport, timeout=15) as client:
+            for i in range(0, len(messages), BATCH):
+                chunk = messages[i:i + BATCH]
+                r = await client.post(EXPO_URL, json=chunk, headers={"Accept": "application/json"})
+                r.raise_for_status()
+                for msg, ticket in zip(chunk, r.json().get("data") or []):
+                    if ticket.get("status") == "error" and (ticket.get("details") or {}).get("error") == "DeviceNotRegistered":
+                        dead.append(msg["to"])
+        if dead:
+            async with AsyncSessionLocal() as db:
+                await db.execute(delete(GhPushToken).where(GhPushToken.token.in_(dead)))
+                await db.commit()
+    except Exception:
+        logger.exception("ghost hands : envoi des notifications en échec")
