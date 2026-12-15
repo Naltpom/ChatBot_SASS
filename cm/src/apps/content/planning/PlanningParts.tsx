@@ -3,7 +3,7 @@
 // bordure gauche à la couleur du groupe. Fiche : une carte par plateforme qui se déplie sur place (seulement ce qui
 // diffère, ses chiffres, le lien de la publication et ses actions), droits d'auteur et références.
 import { useEffect, useId, useRef, useState } from 'react'
-import { ApiError, getReferences, PLATFORM_LABEL, type Rights, type CalendarItem, type Group, type Post, type RefKey, type Target } from '../../../api'
+import { ApiError, getReferences, PLATFORM_LABEL, type Rights, type CalendarItem, type Group, type Post, type RefKey, type Target } from '../../../lib/api'
 import { cancelTarget, fixLink, getPost, markPublished, patchPost, publishNow, publishedByHand, resendDraft, retryTarget, RIGHTS_LABEL, RIGHTS_WARNING } from '../api'
 import { refChanges, refValueError } from '../../../core/socle/references.ts'
 import { isThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'

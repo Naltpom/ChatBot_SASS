@@ -6,7 +6,7 @@
 //   ouvre le composeur pré-rempli, « Écarter » : la vidéo ne sera plus proposée. Section montrée s'il y en a.
 import { useState, type CSSProperties } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getProposalCount, type Post, type Proposal } from '../../../api'
+import { getProposalCount, type Post, type Proposal } from '../../../lib/api'
 import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalsPage, postThumbnailPath } from '../api'
 import { LiveCount, useMorePages } from '../../../ui/list'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

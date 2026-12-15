@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { type Post } from '../../../api'
+import { type Post } from '../../../lib/api'
 import { scheduleDraft } from '../api'
 import { Icon, Msg, Sheet } from '../../../ui/ui'
 import { fmtDateTime, toLocalInput } from '../../../lib/format'

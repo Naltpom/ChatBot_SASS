@@ -4,7 +4,7 @@
 // fiche du compte), sans bouton qui échouerait.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, startOAuth, type Platform } from '../../../api'
+import { PLATFORM_LABEL, startOAuth, type Platform } from '../../../lib/api'
 import type { ManagedAccount } from './api'
 import { reconnectShow } from './podcasts-api'
 import { canReconnectAccount, connectsByForm } from './accounts-logic'

@@ -5,7 +5,7 @@
 // Ordinateur : même mise en page que connexion et inscription (formulaire à gauche, panneau de marque à droite).
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ALL, getPosts, PLATFORM_LABEL, startOAuth, type Platform } from '../../../api'
+import { ALL, getPosts, PLATFORM_LABEL, startOAuth, type Platform } from '../../../lib/api'
 import { connectChoices } from '../../espace/accounts'
 import { getIdentity, putIdentity, type Identity } from '../../../lib/identity'
 import { Brand, Icon, Loading, Msg } from '../../../ui/ui'

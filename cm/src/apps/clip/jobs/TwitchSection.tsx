@@ -2,7 +2,7 @@
 // le serveur. Les chaînes se connectent et se déconnectent dans Mes réseaux.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getTwitchAccounts } from '../../../api.ts'
+import { getTwitchAccounts } from '../../../lib/api.ts'
 import { Avatar, Msg, Skeleton } from '../../../ui/ui'
 import { useAdmin } from '../../espace/settings'
 import { Pill, Progress } from '../../../ui/pill'

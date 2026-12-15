@@ -3,8 +3,8 @@
 // (docs/CM_CHAIN_PLANS.md). Un plan ferme à son titulaire toutes les briques qu'il ne contient pas, sauf exception
 // personnelle « activée » : la page le dit avant d'attribuer.
 import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError } from '../../../api'
-import type { AdminUser } from '../../../api/admin'
+import { ApiError } from '../../../lib/api'
+import type { AdminUser } from '../../../lib/admin-public-api'
 import {
   assignChainPlan, createChainPlan, deleteChainPlan, getChainBricks, getChainPlans, updateChainPlan,
   type AdminBrick, type AdminPlan, type PlanHolder,

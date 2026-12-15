@@ -5,7 +5,7 @@
 // pas une « session expirée » (sendWhileLeaving) ; pas pendant la re-vérification, où rien n'est encore fermé.
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { deleteAccount } from '../../../api'
+import { deleteAccount } from '../api'
 import { track } from '../../../lib/analytics'
 import { deletionDone, deletionMethod, deletionNeedsPassword, deletionReauthHint, deletionWarning } from '../../../core/apps/espace/settings/account-deletion.ts'
 import { stepUpCancelled, useStepUp } from './StepUp'

@@ -1,7 +1,7 @@
 // Règles de la page Notifications, sans React (testées : notif-logic.test.ts) : rubriques des types, résumé
 // de l'exception d'un compte, outils de la liste des comptes selon leur nombre (règle commune du produit :
 // ≤ 5 la liste seule, ≥ 6 pastilles de filtre, ≥ 15 recherche, ≥ 50 sections par groupe), et ?compte=.
-import type { AccountMode, NotifAccount, NotifType } from '../../../api/notifications'
+import type { AccountMode, NotifAccount, NotifType } from '../../../lib/notifications-api'
 import { ACCOUNT_KEY_RE } from '../../../core/socle/platforms.ts'
 
 export const CHIPS_AT = 6

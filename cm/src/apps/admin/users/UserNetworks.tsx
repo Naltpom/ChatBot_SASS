@@ -5,7 +5,7 @@
 // allumé : une colonne MCP de plus dans chaque tableau, réglée à part (McpCell).
 // API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState, type ReactNode } from 'react'
-import { type ProfileApp, type ProfileFeature } from '../../../api/admin'
+import { type ProfileApp, type ProfileFeature } from '../../../lib/admin-public-api'
 import { setUserFeature, setUserMcpFeature } from '../api'
 import { KIND_LABEL } from '../../../core/apps/content/composer/post-kinds.ts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
@@ -18,7 +18,7 @@ import {
   kindNetworkLabels, networkAccessSource, overrideChoice, overrideValue, type AdminNetwork, type OverrideChoice,
 } from '../../../core/socle/network-admin.ts'
 import { platformFeatureKey } from '../../../core/socle/networks.ts'
-import type { PostKind } from '../../../api'
+import type { PostKind } from '../../../lib/api'
 import { errorText, useAdmin } from '../shared'
 import { McpCell } from './McpCell'
 import { featureLabel } from './users-logic'

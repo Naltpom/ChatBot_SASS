@@ -4,7 +4,7 @@
 // Les libellés saisis par les utilisateurs sont des données : jamais passés à t() ; seuls les libellés système le sont
 // (core/socle/flags.ts, `systemLabel`).
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ApiError, type Account, type Comment, type Group } from '../../../api'
+import { ApiError, type Account, type Comment, type Group } from '../../../lib/api'
 import {
   confirmCommentFlag, createFlag, getFlags, removeCommentFlag, setCommentFlags, type CommentFlag, type Flag, type FlagIn,
   type FlagKind, type ReplyMode,

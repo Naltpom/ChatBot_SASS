@@ -1,6 +1,6 @@
 // Heure de publication trop proche (Nouvelle publication) : messages bloquants à un instant donné. Les textes sont des
 // clés françaises traduites par `t` (le dictionnaire du site n'est pas chargeable hors de Vite).
-import type { Platform } from '../../../api'
+import type { Platform } from '../../../lib/api'
 
 export type Tr = (fr: string, vars?: Record<string, string | number | null | undefined>) => string
 export interface TimeAccount { platform: Platform; id: number; name: string | null }

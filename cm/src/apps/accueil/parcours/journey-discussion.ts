@@ -4,7 +4,7 @@
 // et de l'état du serveur (vidéo reçue, compte connecté, publication de test programmée, partie, en ligne).
 // Rien n'est rejoué : recharger la page, ou revenir d'une connexion chez TikTok / Google / Instagram, retrouve la
 // conversation au même endroit.
-import type { Platform } from '../../../api'
+import type { Platform } from '../../../lib/api'
 import type { Typical } from './journey-estimate'
 
 export type Who = 'own' | 'others' | 'both'

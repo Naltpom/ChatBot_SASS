@@ -4,7 +4,7 @@
 // exception → coupure globale → plan → activation globale → règle automatique (docs/CM_CHAIN_PLANS.md §2) : une
 // coupure globale vaut pour tous sauf les exceptions « activée ».
 import { useEffect, useRef, useState } from 'react'
-import { type AdminUser } from '../../../api/admin'
+import { type AdminUser } from '../../../lib/admin-public-api'
 import { getAdminUsers, setFeatureDefault, setUserFeature } from '../api'
 import { getChainBricks, type AdminBrick, type BrickException } from './api'
 import { confirmDialog } from '../../../ui/confirm'

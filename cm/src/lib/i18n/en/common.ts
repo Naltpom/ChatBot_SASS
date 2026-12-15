@@ -34,7 +34,7 @@ const EN: Record<string, string> = {
   'Déconnecter les autres': 'Sign out the others',
   // Bulle de l'assistant (ChapoteAssistant) : info-bulle
   'Une question ? Demandez à l’assistant': 'A question? Ask the assistant',
-  // Fenêtre d'accord de la mesure d'audience (components/ConsentBanner.tsx)
+  // Fenêtre d'accord de la mesure d'audience (ui/ConsentBanner.tsx)
   'Cookies de mesure': 'Analytics cookies',
   'En savoir plus': 'Learn more',
   'Voir la politique des cookies': 'Read the cookie policy',

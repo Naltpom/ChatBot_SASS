@@ -3,7 +3,7 @@
 // nombre de résultats annoncé, cibles de 44 px sur mobile.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { Order, Page } from '../api'
+import type { Order, Page } from '../lib/api'
 import { Icon } from './ui'
 import { t } from '../lib/i18n'
 import { useChanged, useChangedOrMount } from '../lib/hooks'

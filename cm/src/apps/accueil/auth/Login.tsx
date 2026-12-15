@@ -6,7 +6,8 @@
 // Session perdue en cours d'usage (session.tsx) : un mot l'explique, et la connexion ramène à la page quittée.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, login, type TwoFAChallenge } from '../../../api'
+import { ApiError, type TwoFAChallenge } from '../../../lib/api'
+import { login } from '../api'
 import { passwordlessLogin } from '../../espace/settings'
 import { AppleButton } from '../../espace/settings'
 import { GoogleButton } from '../../espace/settings'

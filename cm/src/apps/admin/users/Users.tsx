@@ -7,7 +7,7 @@
 // API : GET/PUT /api/cm/admin/features[?channel=mcp], GET /api/cm/admin/users (api/src/routers/cm_admin.py).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort } from '../../../api/admin'
+import { type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort } from '../../../lib/admin-public-api'
 import { getAdminFeatures, getAdminUsers, setFeatureDefault, setFeatureMcpDefault } from '../api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Msg, Seg, Skeleton } from '../../../ui/ui'

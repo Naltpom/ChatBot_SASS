@@ -2,7 +2,8 @@
 // peut pas publier sont montrées, décochées et signalées ; celles déjà connectées sont cochées d'office.
 // « Connecter » envoie la sélection (valable 15 minutes, une fois) ; les Pages refusées sont rendues à l'appelant.
 import { useState } from 'react'
-import { ApiError, connectFacebookPages, type Account, type FacebookPageChoice, type FacebookRefused } from '../../../api'
+import { ApiError, type Account, type FacebookPageChoice, type FacebookRefused } from '../../../lib/api'
+import { connectFacebookPages } from './api'
 import { initialSelection, pickedIds, refusedLines } from './facebook-logic'
 import { Avatar, Msg } from '../../../ui/ui'
 import { t } from '../../../lib/i18n'

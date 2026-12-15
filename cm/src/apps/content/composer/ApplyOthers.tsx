@@ -1,7 +1,7 @@
 // Formulaires « Modifier » d'une cible : case « Appliquer aussi aux autres plateformes » (décochée), puis les autres
 // plateformes du post, cochées sauf celles qui ne se modifient plus. Logique : core/apply-others.ts.
 import { useMemo, useState } from 'react'
-import { type Target } from '../../../api'
+import { type Target } from '../../../lib/api'
 import { patchTarget } from '../api'
 import { appliedSummary, initialPicked, otherChoices, othersToSend, type OtherChoice } from '../../../core/apps/content/composer/apply-others.ts'
 

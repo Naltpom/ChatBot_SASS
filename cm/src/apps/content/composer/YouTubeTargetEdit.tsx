@@ -4,7 +4,7 @@
 // YouTube ne laisse plus changer figés.
 // Décisions : core/apps/content/composer/youtube-target.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
-import { type CalendarItem, type Post, type Target } from '../../../api'
+import { type CalendarItem, type Post, type Target } from '../../../lib/api'
 import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo } from '../api'
 import {
   formatChoices, onlineEditable, visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,

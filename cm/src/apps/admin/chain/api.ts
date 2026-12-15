@@ -2,7 +2,7 @@
 // Contrat : docs/CM_CHAIN_PLANS.md §4 (api/src/routers/cm_admin_chain.py). Le réglage global d'une brique et
 // l'exception d'une personne passent par les routes des fonctionnalités (`setFeatureDefault`, `setUserFeature` de
 // ../api.ts), avec la clé `brick.<clé>`.
-import { call } from '../../../api'
+import { call } from '../../../lib/api'
 import { chainCatalogPath, type BrickEffect, type BrickKind, type Catalog } from '../../../core/apps/chain/rules/chain.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>

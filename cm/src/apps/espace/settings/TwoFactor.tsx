@@ -3,7 +3,7 @@
 // par défaut : plus rien n'est demandé sur ce navigateur pendant 14 jours) et à la re-vérification d'une session
 // déjà ouverte (apps/espace/settings/StepUp.tsx : pas de case, la session reste la même).
 import { useState, type FormEvent } from 'react'
-import type { ApiError, Me, TwoFAChallenge } from '../../../api'
+import type { ApiError, Me, TwoFAChallenge } from '../../../lib/api'
 import { codeLogin, passkeyLogin } from './security-api'
 import { Icon, Msg } from '../../../ui/ui'
 import { passkeysSupported } from '../../../lib/webauthn'

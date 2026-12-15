@@ -8,7 +8,7 @@
 // Légende = boutons (masquer / montrer une plateforme, l'échelle suit). Survol : repère vertical + infobulle (chaque
 // plateforme, du plus grand au plus petit, et le total). Vue en tableau à côté.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../../../api'
+import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../../../lib/api'
 import { num, short, signed } from '../../../lib/format'
 import { METRIC_SHORT, metricWord } from '../../../core/socle/planning-actions.ts'
 import { locale, t } from '../../../lib/i18n'

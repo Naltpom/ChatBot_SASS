@@ -1,7 +1,7 @@
 // Choix du type de publication (Nouvelle publication, étape 1) : une carte par type, et dans son coin un (i) qui ouvre
 // la fenêtre du type sans le choisir. Une carte grisée garde son (i) : la fenêtre dit quels réseaux reçoivent le type.
 import { useEffect, useId, useRef, useState } from 'react'
-import { type Account, type PostKind } from '../../../api'
+import { type Account, type PostKind } from '../../../lib/api'
 import { getHideUnavailableKinds, saveHideUnavailableKinds } from '../api'
 import { KIND_GLYPHS, kindLabel } from '../../../core/apps/content/composer/post-kinds.ts'
 import { hidePrefMemory } from '../../../core/apps/content/composer/post-kinds-prefs.ts'

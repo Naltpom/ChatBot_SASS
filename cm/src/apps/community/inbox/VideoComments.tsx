@@ -1,6 +1,6 @@
 // Commentaires d'une fiche vidéo de Content, prêtés par Community (lib/app-parts.ts) : fil par pages, réponses repliées.
 import { useState } from 'react'
-import { ALL, type Comment } from '../../../api'
+import { ALL, type Comment } from '../../../lib/api'
 import { getCommentsPage } from '../api'
 import type { AppParts } from '../../../lib/app-parts'
 import { useLoad } from '../../../lib/session'

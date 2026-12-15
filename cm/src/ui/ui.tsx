@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom'
 import { PlatformLogo } from './PlatformLogo'
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
+import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../lib/api'
 import { STATUS, signed } from '../lib/format'
 import { t } from '../lib/i18n'
 

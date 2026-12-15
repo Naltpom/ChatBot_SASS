@@ -1,7 +1,7 @@
 // Chain Maker : catalogue, automatisations, essai, versions et exécutions (docs/CM_CHAIN.md), webhooks entrants et
 // secrets du tiroir (docs/CM_CHAIN_HOOKS.md). Types, chemins et règles communs au site et à l'app :
 // ../../core/apps/chain/rules/chain.ts, ../../core/apps/chain/rules/chain-hooks.ts.
-import { ApiError, call } from '../../api'
+import { ApiError, call } from '../../lib/api'
 import {
   chainCatalogPath, chainRuleEnabledPath, chainRulePath, chainRuleReactivatePath, chainRuleRunsPath, chainRulesPath,
   chainRuleTrialPath, chainRuleVersionsPath, chainRunPath,

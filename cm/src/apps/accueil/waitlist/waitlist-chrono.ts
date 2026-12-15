@@ -1,7 +1,7 @@
 // Chrono du questionnaire de la liste d'attente (« une minute chrono* ») et petites phrases de fin selon la façon
 // de répondre. Sans React, testé (waitlist-chrono.test.ts). Le site compte le temps actif (onglet visible) par écran ;
 // l'API garde la référence et borne chaque envoi au temps réellement écoulé (routers/cm_launch.py, _merge_timing).
-import type { BetaTiming } from '../../../api'
+import type { BetaTiming } from '../../../lib/api'
 import type { Screen } from './waitlist-wizard'
 
 export const CHRONO_MS = 60_000

@@ -2,7 +2,7 @@
 // un clic sur une colonne affiche sa version dans l'aperçu de la fiche.
 // Règles (ordre des lignes, meilleure valeur, mise en forme) : core/apps/content/composer/trial-compare.ts ; ici, seulement l'affichage.
 import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from 'react'
-import { type Asset, type Post } from '../../../api'
+import { type Asset, type Post } from '../../../lib/api'
 import { getAsset, getPost, getTrialStats } from '../api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { StatusText } from '../../../ui/ui'

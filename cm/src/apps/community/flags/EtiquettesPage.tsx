@@ -8,7 +8,7 @@
 // (GET /api/cm/config → features.flags faux) : la page le dit.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, type Account } from '../../../api.ts'
+import { PLATFORM_LABEL, type Account } from '../../../lib/api.ts'
 import {
   approveFlag, createFlag, getFlags, getFlagSettings, putFlagSettings, rejectFlag, updateFlag, type Flag, type FlagSettings,
 } from '../api'

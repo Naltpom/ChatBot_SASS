@@ -3,7 +3,8 @@
 // Formulaire fermé (pas de clé Turnstile en production) : on propose de se connecter à la place.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getContactConfig, sendContact } from '../../../api'
+import { ApiError } from '../../../lib/api'
+import { getContactConfig, sendContact } from '../api'
 import { Msg } from '../../../ui/ui'
 import { AuthLayout } from '../auth'
 import { getLang, t } from '../../../lib/i18n'

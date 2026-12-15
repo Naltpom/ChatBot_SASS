@@ -22,7 +22,7 @@ export const acceptLegal = (ids: number[]) =>
   call<{ pending: PendingLegal[] }>('/api/cm/legal/accept', { method: 'POST', body: JSON.stringify({ ids }) })
 
 // ---------- Administration de la plateforme (admins de CM, /api/cm/admin/…) ----------
-// Mêmes routes et mêmes types que le site (cm/src/api/admin.ts). Chaque appel passe par `adminCall`
+// Mêmes routes et mêmes types que le site (cm/src/lib/admin-public-api.ts). Chaque appel passe par `adminCall`
 // (features/admin/stepup.tsx) : re-vérification par le second facteur si l'API la demande.
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })

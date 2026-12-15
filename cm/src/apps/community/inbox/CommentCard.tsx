@@ -6,7 +6,8 @@
 // (`agent` : un agent du jeton de service ou du MCP l'a traité), affiché en petite mention. État du mot-clé (`keyword`).
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, PLATFORM_LABEL, refreshUnread, type Comment } from '../../../api'
+import { ApiError, PLATFORM_LABEL, type Comment } from '../../../lib/api'
+import { refreshUnread } from '../api'
 import { commentAction, getCommentThread } from '../api'
 import { can, cmPlatform, commentUrl } from '../../../platforms'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

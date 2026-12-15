@@ -19,7 +19,7 @@
 // clés et traduit à l'écran), textes de retour de connexion (connectTitle…), SheetPublication et dm.Closed
 // (composants légers ici ; l'app les met dans lib/platforms-ui.tsx, car ce fichier-là tourne sous Node).
 import type { ComponentType } from 'react'
-import type { Account, Config } from './api'
+import type { Account, Config } from './lib/api'
 import { t } from './lib/i18n'
 import { isPlatform, platformDef, type Platform } from './core/socle/platforms.ts'
 import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/apps/content/composer/podcast.ts'
@@ -28,7 +28,7 @@ import { num } from './lib/format'
 import {
   facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, linkedinLogo, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,
-} from './components/platform-parts'
+} from './platform-parts'
 
 // Registre commun, repris ici (sauf PLATFORMS, qui dans api.ts désigne la liste des identifiants : PLATFORM_IDS).
 export {

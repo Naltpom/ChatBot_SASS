@@ -513,7 +513,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 9 — Web, une PR par feature
 
-- Statut : en cours (fait : chain, community, content, clip, espace, admin, accueil)
+- Statut : fait
 - Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) et les parcours
   « planifier » et « discussion » (`apps/accueil/parcours/`) reprennent les formulaires de chaque réseau du compositeur
   de content (`apps/content/composer/platforms.ts`, `parts.tsx`, `ComposerPage.tsx`) ; ces formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).
@@ -529,6 +529,12 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   registre restent dans `cm/src/legal/`, données lues aussi par l'administration, la coque, le pré-rendu et l'assistant
   (`api/scripts/cm_assistant/kb/`) ; pièces communes de la zone au niveau de l'app (`home.css`, `LegalFooter.tsx`,
   `LangSwitch.tsx`, `public-links.ts`) ; portail des apps et menus (`home-nav.ts`) dans `shell/`.
+- Socle : appels communs à plusieurs apps dans `lib/api.ts` (comme `mobile/src/lib/api.ts`), notifications dans
+  `lib/notifications-api.ts`, partie publique de l'administration (textes légaux, nouveautés, vision) dans
+  `lib/admin-public-api.ts` ; sélecteurs de comptes, erreur de chargement et fenêtre d'accord des cookies dans `ui/` ;
+  assistant et version dans `shell/` ; bandeau des textes légaux dans `apps/espace/settings/`, « aucun compte » dans
+  `apps/espace/accounts/` ; `platform-parts.tsx` à côté du registre `platforms.ts`. Écart gardé :
+  `ui/GroupAvatar.tsx` lit la session (groupes vus par la personne).
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,

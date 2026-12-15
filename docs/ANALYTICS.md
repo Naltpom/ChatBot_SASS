@@ -14,7 +14,7 @@ Google Search Console. Pas de Semrush (payant).
 | Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
 
 Le staff (superadmin) n'est pas compté (site et app) ; `localStorage cm.analytics.staff = 1` pour essayer sur le site.
-Fenêtre d'accord (`cm/src/components/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou
+Fenêtre d'accord (`cm/src/ui/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou
 `VITE_CLARITY_ID` est posée) : feuille modale gardée (`Sheet` verrouillé, `closedby="none"`), ouverte dès l'arrivée tant
 qu'aucun choix n'est enregistré (`localStorage cm.consent.mesure` = `oui` ou `non`). Ni croix, ni Échap, ni clic sur le
 fond : seuls Refuser et Accepter la ferment, deux boutons de même classe et de même taille, Refuser d'abord, focus

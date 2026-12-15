@@ -6,7 +6,8 @@
 // - Dessiné ici selon les règles d'Apple (logo, titre autorisé, noir sur thème clair, blanc sur thème sombre) : il suit
 //   notre forme de bouton et la langue du site, et s'affiche avant le script, désactivé jusqu'à ce qu'il soit prêt.
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, appleLogin } from '../../../api'
+import { ApiError } from '../../../lib/api'
+import { appleLogin } from '../api'
 import { appleCancelled, type SignupContext } from '../../../core/socle/sso.ts'
 import { Msg } from '../../../ui/ui'
 import { getLang, t } from '../../../lib/i18n'

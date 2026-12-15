@@ -6,7 +6,7 @@
 // le tout borné par CM_MAX_UPLOAD_MB (1 Go par défaut) — les mêmes que cm_service.check_video_for.
 // Les débits ci-dessous sont des ordres de grandeur d'une vidéo verticale filmée au téléphone (H.264 / HEVC) :
 // c'est une estimation, qui se précise avec la vidéo de test de la personne.
-import type { Platform } from '../../../api.ts'
+import type { Platform } from '../../../lib/api.ts'
 import { PLATFORM_IDS as PLATFORMS } from '../../../core/socle/platforms.ts'
 
 export const MB = 1024 ** 2

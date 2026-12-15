@@ -4,32 +4,16 @@
 // vigueur) ; « Plus tard » le cache jusqu'à la prochaine ouverture du site. Monté par la coque (Layout).
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { acceptLegal, getLegalPending, type PendingLegal } from '../api/admin'
-import { locale, t } from '../lib/i18n'
-import { Icon } from '../ui/ui'
-import '../ui/admin.css'
+import type { PendingLegal } from '../../../lib/admin-public-api'
+import { useLegalPending } from '../../../lib/legal-pending'
+import { locale, t } from '../../../lib/i18n'
+import { Icon } from '../../../ui/ui'
+import '../../../ui/admin.css'
 
 const LATER = 'cm.legal-later'
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const later = () => { try { return sessionStorage.getItem(LATER) || '' } catch { return '' } }
 const keyOf = (p: PendingLegal[]) => p.map(x => x.id).join(',')
-
-// Versions à accepter, partagées par le bandeau et les pages légales (bouton J'accepte en bas du texte).
-let cache: PendingLegal[] | null = null
-const listeners = new Set<(p: PendingLegal[]) => void>()
-const publish = (p: PendingLegal[]) => { cache = p; listeners.forEach(fn => fn(p)) }
-
-/** `fresh` : relire (le bandeau, à chaque ouverture de l'application) ; sinon la dernière lecture suffit. */
-export function useLegalPending(fresh = false): [PendingLegal[], (ids: number[]) => Promise<void>] {
-  const [pending, setPending] = useState<PendingLegal[]>(fresh ? [] : cache || [])
-  useEffect(() => {
-    listeners.add(setPending)
-    if (fresh || cache === null) getLegalPending().then(r => publish(r.pending)).catch(() => {})
-    return () => { listeners.delete(setPending) }
-  }, [fresh])
-  const accept = async (ids: number[]) => { publish((await acceptLegal(ids)).pending) }
-  return [pending, accept]
-}
 
 /** Phrase d'une version : « Conditions d'utilisation : nouvelle version le 1 janvier 2027 ». */
 export function legalLine(p: PendingLegal) {

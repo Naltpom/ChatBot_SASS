@@ -11,10 +11,10 @@
 // API : api/src/routers/cm_notifications.py (GET / PATCH /api/cm/notifications/settings).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { PLATFORM_LABEL, PLATFORMS } from '../../../api'
+import { PLATFORM_LABEL, PLATFORMS } from '../../../lib/api'
 import {
   getNotifSettings, patchNotifSettings, type AccountMode, type Channel, type NotifAccount, type NotifSettings, type NotifSettingsPatch, type NotifType,
-} from '../../../api/notifications'
+} from '../../../lib/notifications-api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { Avatar, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
 import { SearchBox } from '../../../ui/list'

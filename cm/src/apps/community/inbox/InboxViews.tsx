@@ -12,7 +12,8 @@
 // aux trois vues (commentaires pas encore traités par un agent) et suivi par « Tout marquer comme lu ».
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ApiError, PLATFORM_LABEL, refreshUnread, type Comment } from '../../../api'
+import { ApiError, PLATFORM_LABEL, type Comment } from '../../../lib/api'
+import { refreshUnread } from '../api'
 import { getCommentsPage } from '../api'
 import { commentAction, getInboxVideos, markCommentsRead, type AgentFilter, type FlagFilter, type InboxVideo } from '../api'
 import { getFlags, type Flag } from '../api'

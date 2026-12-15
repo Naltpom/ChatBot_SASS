@@ -3,7 +3,7 @@
 // Sans geste, la démo se joue seule ; au premier geste, le visiteur prend la main. Mouvement réduit : état final.
 // Le choix du visiteur est gardé (sessionStorage) pour le rappeler sur la page d'inscription.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import type { Platform } from '../../../api'
+import type { Platform } from '../../../lib/api'
 import { Glyph } from '../../../ui/Glyph'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { KIND_GLYPHS, kindLabel } from '../../../core/apps/content/composer/post-kinds.ts'

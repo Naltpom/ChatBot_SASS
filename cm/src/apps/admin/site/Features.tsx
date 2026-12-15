@@ -4,7 +4,7 @@
 // dates de revue (TikTok, Google, Meta). Aucune donnée de l'API : tout vient de core/apps/accueil/landing/features.ts, la même
 // source que la page publique (modifier shared/cm-core/apps/accueil/landing/features.ts, puis `node shared/sync.mjs`).
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL } from '../../../api.ts'
+import { PLATFORM_LABEL } from '../../../lib/api.ts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import {
   ACCES_META, AFFICHAGE_LABEL, ATTENTE_LABEL, AUDIT_TIKTOK, CASES, ETATS, ETAT_INFO, FONCTIONS, INFO_PLATEFORMES, PLATEFORMES,

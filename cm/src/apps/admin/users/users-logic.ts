@@ -1,6 +1,6 @@
 // Règles d'affichage des pages Utilisateurs, profil d'une personne, Quotas et stockage des médias (sans React,
 // testées : users-logic.test.ts). Libellés en français, traduits avec t() à l'affichage.
-import type { AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaRule, QuotaUsage, UsersFilter, UsersSort } from '../../../api/admin'
+import type { AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaRule, QuotaUsage, UsersFilter, UsersSort } from '../../../lib/admin-public-api'
 import type { QuotasQuery, UsersQuery } from '../api'
 import type { AdminStorageMonth, MediaType } from '../../../core/socle/types.ts'
 import { mcpChoiceOf, mcpLocked, type McpFeatureState } from '../../../core/socle/mcp-access.ts'

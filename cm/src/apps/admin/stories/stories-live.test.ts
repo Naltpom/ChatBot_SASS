@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FOLLOW_OVERLAP, changedFields, excerpt, followForm, fileProblem, firstEventId, followFrom, lastEventId, mergeEvents, previewable, sizeParts, timeline, touchedStories, unseen } from './stories-live.ts'
-import type { StoryActor, StoryComment, StoryEvent, StoryMedia } from '../../../api/admin.ts'
+import type { StoryActor, StoryComment, StoryEvent, StoryMedia } from '../../../lib/admin-public-api.ts'
 
 const human: StoryActor = { kind: 'human', client: null, user_id: 1, name: 'Nathan', label: 'Nathan' }
 const claude: StoryActor = { kind: 'service', client: 'claude-cloud', user_id: 1, name: 'Nathan', label: 'Claude (jeton de service · claude-cloud)' }

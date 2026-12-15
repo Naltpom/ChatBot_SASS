@@ -7,7 +7,7 @@ rgpd@chapote.fr ne sert qu'en repli.
 
 Code : `DELETE /me` de `api/src/routers/auth.py`, `api/src/services/account_deletion.py` (refus, revérification,
 fermeture, Apple), `api/src/services/account_purge.py` (purge), `shared/cm-core/apps/espace/settings/account-deletion.ts` (délais, adresse,
-textes et suites d'un échec, communs au site et à l'app), `deleteAccount` de `cm/src/api.ts` et
+textes et suites d'un échec, communs au site et à l'app), `deleteAccount` de `cm/src/apps/espace/api.ts` et
 `mobile/src/lib/api.ts`. Les délais de 7 jours et de 15 minutes sont écrits côté serveur et dans
 `shared/cm-core/apps/espace/settings/account-deletion.ts` (`DELETION_DAYS`, `REAUTH_MINUTES`) ; un test de l'API vérifie qu'ils sont égaux.
 

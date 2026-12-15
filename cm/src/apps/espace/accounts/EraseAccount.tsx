@@ -5,7 +5,7 @@
 // ses fichiers s'affiche) ; sa section n'apparaît que s'il y a des fichiers rangés par Chapote dans un Drive. Toujours confirmé par un code reçu par e-mail : c'est irréversible
 // (api/src/services/cm_account_data.py).
 import { useEffect, useState, type FormEvent } from 'react'
-import { PLATFORM_LABEL } from '../../../api'
+import { PLATFORM_LABEL } from '../../../lib/api'
 import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from './api'
 import { Msg, Sheet, Skeleton } from '../../../ui/ui'
 import { confirmDialog } from '../../../ui/confirm'

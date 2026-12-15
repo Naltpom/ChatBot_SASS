@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { setBetaAccess } from '../api'
-import { type AdminProfile, type AdminUser } from '../../../api/admin'
+import { type AdminProfile, type AdminUser } from '../../../lib/admin-public-api'
 import { getUserNetworks, getUserProfile, setUserMcp, setUserMembership } from '../api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Msg, Skeleton } from '../../../ui/ui'

@@ -1,8 +1,8 @@
 // Réglages compte par compte (même parcours que l'app) : les comptes en onglets, et dessous une page par compte
 // qu'on fait défiler à gauche / à droite comme un carrousel (glisser au doigt, flèches du clavier, onglets).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { PLATFORM_LABEL, type Account } from '../api'
-import { Avatar, Icon } from '../ui/ui'
+import { PLATFORM_LABEL, type Account } from '../lib/api'
+import { Avatar, Icon } from './ui'
 import { t } from '../lib/i18n'
 import { useChanged } from '../lib/hooks'
 

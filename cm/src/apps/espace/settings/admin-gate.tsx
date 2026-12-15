@@ -3,7 +3,7 @@
 // re-vérification commune (./StepUp.tsx) s'ouvre, puis l'appel est rejoué. Une seule fenêtre à la fois, même si
 // plusieurs appels la demandent.
 import { createContext, useContext, type ReactNode } from 'react'
-import { ApiError } from '../../../api'
+import { ApiError } from '../../../lib/api'
 import { t } from '../../../lib/i18n'
 import { useStepUp } from './StepUp'
 

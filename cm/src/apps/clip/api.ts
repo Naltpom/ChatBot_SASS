@@ -1,6 +1,6 @@
 // Clip Maker (/clip-maker) : appels à /api/cm/admin/proto-cut/… pour qui a l'app Clip, réglages et dépenses réservés
 // aux admins de CM (contrat : docs/PROTO_CUT.md). Prototype à part : rien d'autre dans cm n'utilise ces appels.
-import { call } from '../../api.ts'
+import { call } from '../../lib/api.ts'
 import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, derushPath, importRetryDelay, proxyPath, thumbPath } from '../../core/apps/clip/jobs/clip.ts'
 import type {
   Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source, Status,

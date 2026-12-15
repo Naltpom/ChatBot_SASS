@@ -4,7 +4,8 @@
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte (une émission
 //   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : core/apps/espace/accounts/reconnect.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../../../api'
+import { PLATFORM_LABEL, startOAuth, type Platform } from '../../../lib/api'
+import { addAccountsToGroup } from './api'
 import type { ManagedAccount } from './api'
 import type { ManagedGroup } from '../sharing'
 import { SearchBox } from '../../../ui/list'

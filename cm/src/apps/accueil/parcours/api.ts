@@ -1,5 +1,5 @@
 // Parcours d'inscription cachés (api/src/routers/cm_journeys.py) : départ, compte provisoire, sa vidéo, finalisation.
-import { call, type Account, type Platform } from '../../../api'
+import { call, type Account, type Platform } from '../../../lib/api'
 import type { Journey } from '../../../lib/journeys'
 import type { Answers } from './journey-discussion'
 import type { PlatformLimits } from './journey-estimate'

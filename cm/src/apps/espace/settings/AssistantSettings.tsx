@@ -3,10 +3,8 @@
 // personnes invitées). Retirer l'accord se fait en un geste et prend effet tout de suite.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  eraseAiConversations, getAiStatus, PLATFORM_LABEL, putAiConsent, putAiPermissions,
-  type AiAccount, type AiKind, type AiStatus,
-} from '../../../api'
+import { PLATFORM_LABEL, putAiConsent, type AiAccount, type AiKind, type AiStatus } from '../../../lib/api'
+import { eraseAiConversations, getAiStatus, putAiPermissions } from '../api'
 import { Icon, Msg } from '../../../ui/ui'
 import { confirmDialog } from '../../../ui/confirm'
 import { t } from '../../../lib/i18n'

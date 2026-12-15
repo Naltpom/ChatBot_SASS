@@ -9,7 +9,7 @@
 // démarrer.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../../../api'
+import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../../../lib/api'
 import { useSession } from '../../../lib/session'
 import { myDrawer } from '../../../core/socle/spaces.ts'
 import { driveVisible } from '../../../core/socle/storage.ts'

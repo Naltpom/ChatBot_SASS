@@ -5,8 +5,8 @@
 // API : PUT /api/cm/admin/users/{id}/quotas (api/src/routers/cm_admin.py).
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, type PostKind } from '../../../api'
-import { type AdminProfile, type QuotaAccount } from '../../../api/admin'
+import { PLATFORM_LABEL, type PostKind } from '../../../lib/api'
+import { type AdminProfile, type QuotaAccount } from '../../../lib/admin-public-api'
 import { setUserQuotas } from '../api'
 import { KIND_LABEL } from '../../../core/apps/content/composer/post-kinds.ts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

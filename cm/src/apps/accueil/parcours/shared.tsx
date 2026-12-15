@@ -4,7 +4,7 @@
 // pendant la phase de test de Meta : aide pour accepter l'invitation de testeur, TesterHelp).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../../api.ts'
+import { ApiError, exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../../lib/api.ts'
 import { reportTesterFailure } from '../../espace/accounts'
 import { FacebookPagePicker, RefusedPages } from '../../espace/accounts'
 import { TesterHelp } from '../../espace/accounts'

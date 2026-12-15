@@ -1,7 +1,7 @@
 // Mot de passe oublié : envoie le lien de réinitialisation (réponse toujours neutre côté API).
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { forgotPassword } from '../../../api'
+import { forgotPassword } from '../api'
 import { Msg } from '../../../ui/ui'
 import { useSession } from '../../../lib/session'
 import AuthLayout from './AuthLayout'

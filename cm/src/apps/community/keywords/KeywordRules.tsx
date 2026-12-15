@@ -8,7 +8,7 @@
 // et ne viser que les commentaires qui ne sont QUE le mot (`match: exact`). « Aperçu » : ce qui partirait maintenant.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getReferences, PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordRule, type KeywordRuleIn, type KeywordSend, type RefKey, type RefKind } from '../../../api'
+import { ApiError, getReferences, PLATFORM_LABEL, type Account, type Comment, type Group, type KeywordMatch, type KeywordRule, type KeywordRuleIn, type KeywordSend, type RefKey, type RefKind } from '../../../lib/api'
 import { createKeywordRule, createReference, deleteKeywordRule, deleteReference, getKeywordPreview, getKeywordRules, getKeywordTargets, getKeywordSends, getRulePeople, updateKeywordRule, updateReference, type KeywordPreview } from '../api'
 import type { Platform } from '../../../core/socle/types.ts'
 import { getFlags, type Flag } from '../api'

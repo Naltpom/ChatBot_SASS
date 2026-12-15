@@ -2,7 +2,7 @@
 // registre du Composer (apps/content/composer/platforms.ts) : forme d'une entrée, props des panneaux, carte, case à cocher,
 // texte propre à un réseau, miniature et image de couverture.
 import type { ComponentType, ReactNode } from 'react'
-import type { Account, Config, CreatorInfo, PostKind } from '../../../api'
+import type { Account, Config, CreatorInfo, PostKind } from '../../../lib/api'
 import type { MediaLimits } from './compose-kinds'
 import { FramePicker, fmtTime as fmtMs } from './FramePicker'
 import { locale, t } from '../../../lib/i18n'

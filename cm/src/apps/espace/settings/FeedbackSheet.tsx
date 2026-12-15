@@ -1,7 +1,7 @@
 // « Donner mon avis » : trois questions courtes, toutes facultatives. Les réponses arrivent dans les retours
 // de l'app (liste réservée à l'administration), avec la version du site (le serveur ajoute la sienne et le navigateur).
 import { useState, type FormEvent } from 'react'
-import { sendFeedback } from '../../../api'
+import { sendFeedback } from '../api'
 import { Msg, Sheet } from '../../../ui/ui'
 import { t } from '../../../lib/i18n'
 

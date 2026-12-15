@@ -1,4 +1,4 @@
-// Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/api.ts), avec la session
+// Appels à l'API de cm.chapote.fr, les mêmes que le site (copie de cm/src/lib/api.ts), avec la session
 // de l'application mobile (voir ./http.ts) : /api/cm/..., /api/tiktok/..., /api/youtube/..., /api/auth/...
 import * as WebBrowser from 'expo-web-browser'
 import { File } from 'expo-file-system'
@@ -330,7 +330,7 @@ export const updateKeywordRule = (org: number | null, id: number, body: Partial<
 export const deleteKeywordRule = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/inbox/keyword-rules/${id}${q(org)}`)
 export const getKeywordSends = (org: number | null, id: number) => call<KeywordSend[]>(`/api/cm/inbox/keyword-rules/${id}/sends${q(org)}`)
 /** Messages d'Instagram par défaut : valeur par défaut du paramètre `platform` de l'API des messages, pas une règle
- *  d'affichage (même valeur dans cm/src/api.ts). */
+ *  d'affichage (même valeur dans cm/src/apps/community/api.ts). */
 export const DM_DEFAULT: DmPlatform = 'instagram'
 export const isDmPlatform = (p: Platform): p is DmPlatform => isPlatformWith(p, 'dm')
 export const getConversations = (org: number | null, accountId: number, platform: DmPlatform = DM_DEFAULT) =>

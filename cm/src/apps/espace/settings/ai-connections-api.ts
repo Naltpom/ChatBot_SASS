@@ -1,6 +1,6 @@
 // Appels de Réglages → IA & MCP, onglet MCP (api/src/routers/cm_ai_connections.py, docs/CM_MCP_UTILISATEUR.md) :
 // connexions de la personne au MCP de cm, révocation, journal des appels.
-import { ApiError, call, callPage, type Page } from '../../../api'
+import { ApiError, call, callPage, type Page } from '../../../lib/api'
 import {
   aiConnectionPath, aiConnectionsPath, aiJournalPath, type AiConnections, type AiJournalEntry,
 } from '../../../core/socle/mcp-access.ts'

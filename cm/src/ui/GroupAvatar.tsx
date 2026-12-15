@@ -3,7 +3,7 @@
 // charge pas (adresse signée expirée…) laisse place à la suivante. Règle commune avec l'app : ../core/groups.ts
 // (groupPhotos).
 import { useState } from 'react'
-import type { GroupColor, Platform } from '../api'
+import type { GroupColor, Platform } from '../lib/api'
 import { groupInitials, groupPhotos } from '../core/socle/groups.ts'
 import { useSession } from '../lib/session'
 

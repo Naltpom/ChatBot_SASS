@@ -5,7 +5,7 @@
 // Pays et ville du relevé viennent de DB-IP Lite (CC BY 4.0) : attribution sous la liste.
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ApiError } from '../../../api'
+import { ApiError } from '../../../lib/api'
 import { getBetaAdmin, notifyOpening, removeBetaUser, setBetaAccess, setBetaSuspect, type BetaAdmin as Data, type BetaRow } from '../api'
 import BetaAdminList, { type RowActions } from './BetaAdminList'
 import BetaAdminStats from './BetaAdminStats'

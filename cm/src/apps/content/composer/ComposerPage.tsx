@@ -8,9 +8,9 @@
 // Rien n'est publié avant l'heure choisie (une vidéo YouTube longue peut partir à l'avance, privée jusque-là).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
-import { AccountPicker } from '../../../components/AccountPicker'
+import { AccountPicker } from '../../../ui/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ALL, ApiError, creatorInfo, createPost, getAccounts, putPart, submitPost, PLATFORM_LABEL, type Account, type Asset, type PostKind, type Rights, type Proposal } from '../../../api'
+import { ALL, ApiError, creatorInfo, createPost, getAccounts, putPart, submitPost, PLATFORM_LABEL, type Account, type Asset, type PostKind, type Rights, type Proposal } from '../../../lib/api'
 import { deletePost, getAsset, getProposal, getRobot, putCover, RIGHTS_LABEL, RIGHTS_WARNING } from '../api'
 import {
   accountAccepts, availableKinds, DOCUMENT_ACCEPT, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
@@ -18,7 +18,7 @@ import {
 import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../../../ui/ui'
 import { confirmDialog } from '../../../ui/confirm'
 import { AssetGrid } from '../library'
-import { NoAccount } from '../../../components/NoAccount'
+import { NoAccount } from '../../espace/accounts'
 import { fmtDuration, fmtSize, num, toLocalInput } from '../../../lib/format'
 import { peekHandoff, takeFromHandoff } from '../../../lib/handoff'
 import { KindGrid } from './KindGrid'
@@ -33,7 +33,7 @@ import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTar
 import { timeProblems } from './composer-time-logic'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { DateParts } from '../../../ui/DateParts'
-import { AccountPager } from '../../../components/AccountPager'
+import { AccountPager } from '../../../ui/AccountPager'
 import { ReviewSheet } from './ReviewSheet'
 import { dateLocale } from '../../../lib/dates'
 import { t } from '../../../lib/i18n'

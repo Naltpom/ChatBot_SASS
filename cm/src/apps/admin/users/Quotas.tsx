@@ -6,8 +6,8 @@
 // Sous les comptes, le stockage des médias (StorageCard.tsx).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { PLATFORM_LABEL, type Platform, type PostKind } from '../../../api'
-import { type AdminQuotas, type QuotaAccount, type QuotaSettings } from '../../../api/admin'
+import { PLATFORM_LABEL, type Platform, type PostKind } from '../../../lib/api'
+import { type AdminQuotas, type QuotaAccount, type QuotaSettings } from '../../../lib/admin-public-api'
 import { getAdminQuotas, setGlobalQuotas } from '../api'
 import { KIND_LABEL } from '../../../core/apps/content/composer/post-kinds.ts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

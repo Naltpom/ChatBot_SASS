@@ -2,7 +2,7 @@
 // réglages, reconnexion), épisodes (modification, retrait du flux, image, transcription), aperçu du flux, écoutes.
 // Un épisode naît d'une publication (Nouvelle publication) ; la déconnexion passe par celle de tous les comptes
 // (disconnect de api.ts, chemin du registre commun). Contrat : api/src/routers/cm_podcast.py (docs/CM_ROUTINES.md §13).
-import { ApiError, call, scopeQuery, type Account } from '../../../api'
+import { ApiError, call, scopeQuery, type Account } from '../../../lib/api'
 import type { Category, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType } from '../../../core/apps/content/composer/podcast.ts'
 import { getLang, t } from '../../../lib/i18n'
 

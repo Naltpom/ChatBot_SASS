@@ -233,7 +233,7 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 
 **Site** (`cm/`)
 9. Une entrée dans `CM_PLATFORMS` de `cm/src/platforms.ts` (couleur, logo, textes de connexion et de mise à niveau,
-   fiche, messages) ; le logo dans `cm/src/components/platform-parts.tsx`.
+   fiche, messages) ; le logo dans `cm/src/platform-parts.tsx`.
 10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
     `cm/src/apps/content/composer/platforms.ts`.
 11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
@@ -928,7 +928,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   (connecter, Drive, 1re vidéo, notifications).
 - **États vides** : chaque page principale dit en une phrase à quoi elle sert et propose l'étape suivante.
   Planning, Stats, Nouvelle publication et Boîte sans compte → « Connecter un compte » (composant web
-  `components/NoAccount.tsx`, hook `useNoAccount` côté app) ; Boîte avec seulement TikTok → explique que TikTok
+  `apps/espace/accounts/NoAccount.tsx`, hook `useNoAccount` côté app) ; Boîte avec seulement TikTok → explique que TikTok
   n'a pas d'API de commentaires ; Brouillons → explique « Enregistrer en brouillon » et « Mettre en brouillon » et
   propose une nouvelle publication (l'app ajoute que les brouillons préparés depuis les dossiers Drive y arrivent).
 - Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
@@ -1261,7 +1261,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/legal` : versions des CGU, de la confidentialité et des CGV (page publique `/cgv`) ; un brouillon par
   document, publication numérotée et figée, date d'effet, résumé, e-mail à tous et / ou acceptation demandée
   (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
-  fois) ; le bandeau d'acceptation (web `components/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
+  fois) ; le bandeau d'acceptation (web `apps/espace/settings/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
   rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
   `POST /api/cm/legal/accept`. Les routes d'administration des textes (`GET /api/cm/admin/legal`,
   `PUT|DELETE /api/cm/admin/legal/{kind}/draft`, `POST /api/cm/admin/legal/{kind}/publish`) acceptent aussi le jeton

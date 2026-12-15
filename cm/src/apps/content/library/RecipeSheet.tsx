@@ -3,7 +3,7 @@
 // chacune avec « Changer » ; 3. Activer. Rien ne part sans validation (page « À valider »).
 // Chapote lit seulement les noms des dossiers et des fichiers, jamais les vidéos.
 import { useEffect, useRef, useState } from 'react'
-import { type Analysis, type DatePattern, type Recipe, type RecipeExample, type Source } from '../../../api'
+import { type Analysis, type DatePattern, type Recipe, type RecipeExample, type Source } from '../../../lib/api'
 import { analyzeSource, previewRecipe, saveRecipe } from '../api'
 import { fmtDateTime } from '../../../lib/format'
 import { useSession } from '../../../lib/session'

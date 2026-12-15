@@ -10,7 +10,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import LangSwitch from '../LangSwitch'
 import { BrandMark } from '../../../ui/ui'
-import { PLATFORM_LABEL } from '../../../api.ts'
+import { PLATFORM_LABEL } from '../../../lib/api.ts'
 import { useSession } from '../../../lib/session'
 import {
   AFFICHAGES, AFFICHAGE_LABEL, CASES, CONCURRENTS, INFO_PLATEFORMES, PLATEFORMES, RELEVE, TRANSVERSES,

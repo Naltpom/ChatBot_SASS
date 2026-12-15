@@ -3,7 +3,8 @@
 // GET /api/cm/twitch/accounts et de la liste des comptes quand l'API les y met. La connexion part chez Twitch et revient
 // par /twitch/callback, qui ramène sur Mes réseaux.
 import { useEffect, useState } from 'react'
-import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../../../api'
+import { getTwitchAccounts } from '../../../lib/api'
+import { disconnectTwitch, startTwitchOAuth } from './api'
 import { confirmDialog } from '../../../ui/confirm'
 import { TwitchLogo } from './TwitchLogo'
 import { Avatar } from '../../../ui/ui'

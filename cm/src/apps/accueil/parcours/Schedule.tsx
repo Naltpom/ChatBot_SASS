@@ -14,7 +14,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startOAuth,
   type Account, type CreatorInfo, type Platform,
-} from '../../../api.ts'
+} from '../../../lib/api.ts'
 import {
   abandonJourney, claimJourneyAccount, claimJourneyGoogle, createJourneyVideo, finaliseJourney, getJourney, scheduleJourney,
   startJourney, type JourneyState, type JourneyVideo,
