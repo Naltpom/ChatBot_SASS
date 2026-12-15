@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+from PIL import Image as PILImage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -321,8 +322,7 @@ def thumb(sheet_id: int) -> Optional[Path]:
     dst = sheet_dir(sheet_id) / "thumb.webp"
     if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
         return dst
-    from PIL import Image
-    with Image.open(src) as im:
+    with PILImage.open(src) as im:
         im = im.convert("RGB")
         im.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 2))
         tmp = dst.with_suffix(".tmp")
