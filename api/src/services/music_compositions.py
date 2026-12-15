@@ -10,7 +10,7 @@ from src.models.music import MusicComposition, MusicCompositionSubmission
 MAX_COMPOSITIONS = 200
 MAX_BARS = 128
 MAX_NOTES = 8000
-CONSENT_TERMS = "2026-12-15"
+CONSENT_TERMS = "2026-12-15.2"
 
 # Pistes de la grille, dans l'ordre des pistes de l'app : élément, note General MIDI, membre.
 LANES = (
@@ -28,6 +28,7 @@ LANES = (
 PITCH_RANGES = {"piano": (21, 108), "guitare": (40, 88), "violon": (55, 103)}
 # Note sous laquelle la case va à la main gauche (piano) ou à la basse (guitare) ; le violon n'a qu'une partie.
 SPLITS = {"piano": 60, "guitare": 52, "violon": 0}
+HANDS = {1: "G", 2: "D"}
 Instrument = Literal["batterie", "piano", "guitare", "violon"]
 
 
@@ -53,17 +54,20 @@ class CompositionIn(BaseModel):
         return v
 
     def clean_notes(self) -> list[list[int]]:
-        """Cases valides de la grille, une par (pas, piste ou note), triées."""
+        """Cases valides de la grille, une par (pas, piste ou note), triées. Au piano et à la guitare, une 4e valeur
+        impose la main de la note (1 gauche, 2 droite) au lieu de la note de partage."""
         steps = self.bars * self.beats_per_bar * self.steps_per_beat
         lo, hi = lane_range(self.instrument)
-        cells: dict[tuple[int, int], int] = {}
+        handed = SPLITS.get(self.instrument, 0) > 0
+        cells: dict[tuple[int, int], list[int]] = {}
         for n in self.notes:
-            if len(n) != 3:
+            if len(n) not in (3, 4):
                 continue
-            step, lane, vel = n
+            step, lane, vel = n[:3]
             if 0 <= step < steps and lo <= lane <= hi and 1 <= vel <= 127:
-                cells[(step, lane)] = vel
-        return [[s, lane, v] for (s, lane), v in sorted(cells.items())]
+                hand = n[3] if len(n) == 4 and handed and n[3] in HANDS else None
+                cells[(step, lane)] = [vel] if hand is None else [vel, hand]
+        return [[s, lane, *rest] for (s, lane), rest in sorted(cells.items())]
 
 
 class CompositionUpdate(CompositionIn):
@@ -147,12 +151,17 @@ def _pitched_notes(snap: dict, step: float) -> list[dict]:
     bar = snap["beats_per_bar"] * snap["steps_per_beat"]
     end = snap["bars"] * bar
     cells = sorted(snap["notes"])
+
+    def main_of(cell: list[int]) -> str:
+        return HANDS[cell[3]] if len(cell) == 4 else ("D" if cell[1] >= split else "G")
+
     onsets: dict[str, list[int]] = {"D": [], "G": []}
-    for s, p, _ in cells:
-        onsets["D" if p >= split else "G"].append(s)
+    for cell in cells:
+        onsets[main_of(cell)].append(cell[0])
     notes = []
-    for s, p, vel in cells:
-        main = "D" if p >= split else "G"
+    for cell in cells:
+        s, p, vel = cell[:3]
+        main = main_of(cell)
         nxt = next((o for o in onsets[main] if o > s), end)
         length = max(1, min(nxt, end, s + bar) - s)
         notes.append({"t": round(s * step, 4), "d": round(length * step, 4), "p": p, "v": vel, "main": main,
@@ -167,7 +176,7 @@ def production_notes(snap: dict) -> dict:
     if snap["instrument"] in PITCH_RANGES:
         notes = _pitched_notes(snap, step)
     else:
-        for s, lane, vel in snap["notes"]:
+        for s, lane, vel, *_ in snap["notes"]:
             element, pitch, membre = LANES[lane]
             notes.append({"t": round(s * step, 4), "d": 0.1, "p": pitch, "v": vel,
                           "main": "D" if membre in ("D", "pied_D") else "G", "element": element, "membre": membre})

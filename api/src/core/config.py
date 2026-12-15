@@ -444,6 +444,9 @@ class Settings(BaseSettings):
     STRIPE_MUSIC_WEBHOOK_SECRET: str | None = None
     # --- App Ghost Hands (Android) : /api/music/app ---
     GHOSTHANDS_ANDROID_PACKAGE: str = "fr.chapote.ghosthands"
+    # Abonnement Google Play « joueur » de l'app (tout jouer, sans les outils) ; vide = pas de mur de paiement sur
+    # les partitions de la communauté.
+    GHOSTHANDS_PLAYER_PRODUCT: str = ""
     # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.
     GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: str | None = None
     # Jeton secret de l'URL de push Pub/Sub des notifications Google Play (?token=). Vide = notifications refusées.
