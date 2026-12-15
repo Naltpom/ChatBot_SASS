@@ -16,6 +16,7 @@ from urllib.parse import urlencode
 
 import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -290,9 +291,19 @@ async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(g
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
     return {"sheets": [{
         "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
-        "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover,
+        "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover, "cover": ms.app_cover_url(s),
         "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
     } for s in sheets]}
+
+
+@router.get("/sheets/{sheet_id}/cover.jpg")
+async def sheet_cover(sheet_id: int, db: AsyncSession = Depends(get_db)):
+    """Image du morceau, publique comme le catalogue de l'app."""
+    s = await db.get(MusicSheet, sheet_id)
+    path = ms.cover_path(sheet_id)
+    if s is None or not s.has_notes or not s.has_cover or not path.exists():
+        raise HTTPException(404, "Introuvable")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800, immutable"})
 
 
 @router.get("/sheets/{sheet_id}/notes")

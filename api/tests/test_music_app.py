@@ -289,3 +289,30 @@ async def test_admin_gift_gives_pro_until_removed(pg_session, ghapp):
         assert (await h.put(f"/api/music/admin/members/{u.id}", json={"pro_gift": False})).json()["pro_gift"] is False
         h.cookies.clear()
         assert (await me()).json()["entitlement"]["pro"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sheet_cover_uploaded_by_admin_shows_in_app_catalog(pg_session, ghapp):
+    from io import BytesIO
+
+    from PIL import Image
+    s = await _sheet(pg_session, "gh/cover", piece="Can-Can", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    admin = await _user(pg_session, "admin-cover@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    img = BytesIO()
+    Image.new("RGB", (40, 40), (200, 30, 30)).save(img, "PNG")
+    async with Client(pg_session) as c:
+        sheet = (await c.http.get("/api/music/app/catalog")).json()["sheets"][0]
+        assert sheet["cover"] is None
+        assert (await c.http.get(f"/api/music/app/sheets/{s.id}/cover.jpg")).status_code == 404
+        h = c.as_(admin)
+        r = await h.post(f"/api/admin/music/sheets/{s.id}/cover", files={"file": ("x.txt", b"nope", "text/plain")})
+        assert r.status_code == 422
+        r = await h.post(f"/api/admin/music/sheets/{s.id}/cover", files={"file": ("c.png", img.getvalue(), "image/png")})
+        assert r.status_code == 200, r.text
+        url = (await c.http.get("/api/music/app/catalog")).json()["sheets"][0]["cover"]
+        assert url == r.json()["cover"] and url.startswith(f"/api/music/app/sheets/{s.id}/cover.jpg?v=")
+        r = await c.http.get(url)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"

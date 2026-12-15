@@ -38,13 +38,19 @@ export interface AdminSheet {
   instrument: string; instrument_label: string; rights: string | null; public_domain: boolean; published: boolean
   pages: number; reel_url: string | null; price_cents: number | null; effective_price_cents: number
   released_at: string | null; sales: number; revenue_cents: number; url: string; preview: string
-  likes: number | null; has_notes: boolean; owners: number
+  likes: number | null; has_notes: boolean; owners: number; cover: string | null
 }
 export const getSheets = (o: { q?: string; status?: string; offset: number }) =>
   call<{ total: number; next_offset: number | null; sheets: AdminSheet[] }>(`${A}/sheets?${qs({ ...o, limit: 50 })}`)
     .then(d => ({ total: d.total, next_offset: d.next_offset, items: d.sheets }))
 export const patchSheet = (id: number, body: { published?: boolean; price_cents?: number; reset_price?: boolean }) =>
   send<{ id: number; published: boolean; price_cents: number | null }>('PATCH', `${A}/sheets/${id}`, body)
+
+export const uploadCover = (id: number, file: File) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return call<{ id: number; cover: string | null }>(`${A}/sheets/${id}/cover`, { method: 'POST', body: fd })
+}
 
 export interface Owner {
   order_id: number; item_id: number; email: string | null; user_id: number | null; name: string | null

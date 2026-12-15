@@ -310,6 +310,14 @@ def cover_path(sheet_id: int) -> Path:
     return sheet_dir(sheet_id) / "cover.jpg"
 
 
+def app_cover_url(sheet) -> Optional[str]:
+    """URL de l'image pour l'app ; la date du fichier dans l'URL renouvelle le cache quand l'image change."""
+    path = cover_path(sheet.id)
+    if not sheet.has_cover or not path.exists():
+        return None
+    return f"/api/music/app/sheets/{sheet.id}/cover.jpg?v={int(path.stat().st_mtime)}"
+
+
 THUMB_WIDTH = 480
 
 

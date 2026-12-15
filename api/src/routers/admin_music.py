@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from sqlalchemy import String, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -144,7 +146,7 @@ async def list_sheets(q: Optional[str] = None, instrument: Optional[str] = None,
         "price_cents": s.price_cents, "effective_price_cents": ms.sheet_price(s, st),
         "released_at": _iso(s.released_at), "sales": sales.get(s.id, (0, 0))[0],
         "revenue_cents": sales.get(s.id, (0, 0))[1], "url": ms.piece_url(s.piece_slug, s.instrument),
-        "preview": f"/api/admin/music/sheets/{s.id}/page1.png",
+        "preview": f"/api/admin/music/sheets/{s.id}/page1.png", "cover": ms.app_cover_url(s),
         "likes": s.instagram_likes, "has_notes": s.has_notes,
         "owners": owners.get(s.id, 0),
     } for s in sheets]}
@@ -245,6 +247,29 @@ async def admin_page1(sheet_id: int, db: AsyncSession = Depends(get_db)):
     if s is None or not path.exists():
         raise HTTPException(404, "Introuvable")
     return FileResponse(path, media_type="image/png")
+
+
+MAX_COVER_BYTES = 8 * 1024 * 1024
+
+
+@router.post("/sheets/{sheet_id}/cover")
+async def upload_cover(sheet_id: int, file: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+    """Image du morceau dans l'app (photo, visuel de la vidéo) : remplace la précédente."""
+    s = await db.get(MusicSheet, sheet_id)
+    if s is None:
+        raise HTTPException(404, "Partition introuvable")
+    data = await file.read(MAX_COVER_BYTES + 1)
+    if not data or len(data) > MAX_COVER_BYTES:
+        raise HTTPException(422, "Image vide ou trop lourde (8 Mo au plus)")
+    try:
+        with Image.open(BytesIO(data)) as im:
+            im.verify()
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(422, "Image illisible")
+    ms.save_sheet_files(sheet_id, None, data)
+    s.has_cover = True
+    await db.commit()
+    return {"id": s.id, "cover": ms.app_cover_url(s)}
 
 
 class SheetPatch(BaseModel):
