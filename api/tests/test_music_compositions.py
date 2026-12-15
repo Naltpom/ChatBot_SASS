@@ -178,3 +178,12 @@ async def test_share_link_remix_and_community_votes(pg_session, ghapp):
         assert (await c.http.get(f"/api/music/app/community/{sid}")).status_code == 404
         r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"submission_id": sid})
         assert r.status_code == 404
+
+
+def test_pitched_cells_keep_a_forced_hand():
+    body = mc.CompositionIn(**{**SONG, "instrument": "piano", "notes": [[0, 72, 90, 1], [0, 48, 90, 2], [4, 50, 90, 3], [8, 64, 90]]})
+    assert body.clean_notes() == [[0, 48, 90, 2], [0, 72, 90, 1], [4, 50, 90], [8, 64, 90]]
+    drums = mc.CompositionIn(**{**SONG, "notes": [[0, 1, 90, 1]]})
+    assert drums.clean_notes() == [[0, 1, 90]]
+    out = mc.production_notes({**SONG, "title": "P", "instrument": "piano", "notes": body.clean_notes()})
+    assert [(n["p"], n["main"]) for n in out["notes"]] == [(48, "D"), (72, "G"), (50, "G"), (64, "D")]
