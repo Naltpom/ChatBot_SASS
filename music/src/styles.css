@@ -477,7 +477,7 @@ img.avatar { object-fit: cover; padding: 0; }
 .user-list .user-err { margin: 4px 6px 2px; }
 
 /* administration (/admin/:tab) */
-.admin { min-height: 100vh; max-width: 1120px; margin: 0 auto; padding: 32px 16px 60px; }
+main.admin { min-height: 100vh; max-width: 1120px; margin: 0 auto; padding: 32px 16px 60px; }
 .admin h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; margin: 8px 0 4px; }
 .admin > .muted { margin: 0 0 18px; }
 .admin > .msg { margin-bottom: 12px; }
@@ -567,3 +567,4 @@ img.avatar { object-fit: cover; padding: 0; }
   .adm-order { grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.4fr) auto; }
   .adm-review { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto; }
 }
+.adm-pro { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; margin-right: 4px; }
