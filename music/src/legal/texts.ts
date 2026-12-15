@@ -133,6 +133,7 @@ Nathan Provost, personne physique, éditeur du service Chapote. Contact : rgpd@c
 - **Commande :** partitions achetées, montants, code promo, dates, horodatage du consentement à la fourniture immédiate, statut du paiement.
 - **Adresse e-mail :** celle que vous saisissez sur le site ou sur la page de paiement Stripe, pour vous envoyer vos liens de téléchargement.
 - **Pseudo Instagram (facultatif) :** pour vous envoyer aussi vos partitions dans la conversation Instagram où vous les avez demandées.
+- **Bêta de l'app Ghost Hands (facultatif) :** plateforme choisie (Android ou iPhone) et, sur Android, l'adresse e-mail de votre compte Google Play, transmise à Google pour vous inscrire comme testeur. Conservées jusqu'à ce que vous quittiez la bêta ou supprimiez votre compte.
 - **Studio (bêta) :** le son du micro est analysé dans votre navigateur, sur votre appareil ; il n'est ni envoyé à nos serveurs ni enregistré par nous.
 - **Suivi d'un lien envoyé (seulement avec votre accord) :** si vous arrivez par un lien que nous vous avons envoyé sur Instagram, il porte un code ; avec votre accord (bannière), nous enregistrons avec ce code les pages vues et les actions faites sur le site pendant vos visites (lecture, panier, paiement), pour savoir si nos liens sont utiles. Ce code nous permet de savoir à quel compte Instagram nous avons envoyé le lien. Refuser ne change rien au site. Conservation : 13 mois. Vous pouvez changer d'avis par le lien « Statistiques de visite » en bas de page.
 - **Compte (facultatif) :** nom, adresse e-mail, mot de passe (conservé sous forme chiffrée irréversible) ou identifiant Google, service par lequel le compte a été créé et services utilisés (music.chapote.fr, chapote.fr).
@@ -152,7 +153,7 @@ Le site n'utilise ni cookie publicitaire, ni outil de mesure d'audience tiers, n
 - **${STRIPE_FR}** : paiement. Stripe peut traiter certaines données hors de l'Union européenne dans le cadre de garanties appropriées (clauses contractuelles types).
 - **OVH SAS** : hébergement (serveurs en France) et envoi des e-mails (serveurs dans l'Union européenne).
 - **Meta Platforms (Instagram)** : seulement si vous indiquez votre pseudo Instagram, pour l'envoi dans votre conversation.
-- **Google** : seulement si vous choisissez « Continuer avec Google ».
+- **Google** : seulement si vous choisissez « Continuer avec Google », ou si vous rejoignez la bêta Android (Google Play).
 
 ## Durées de conservation
 - Données de commande : 10 ans (obligation comptable).
@@ -286,6 +287,7 @@ Nathan Provost, individual, publisher of the Chapote service. Contact: rgpd@chap
 - **Order:** sheets bought, amounts, promo code, dates, timestamp of the consent to immediate supply, payment status.
 - **E-mail address:** the one you enter on the website or on the Stripe payment page, to send your download links.
 - **Instagram username (optional):** to also send your sheets in the Instagram conversation where you asked for them.
+- **Ghost Hands app beta (optional):** the platform you choose (Android or iPhone) and, on Android, the e-mail address of your Google Play account, shared with Google to add you as a tester. Kept until you leave the beta or delete your account.
 - **Studio (beta):** the microphone sound is analysed in your browser, on your device; it is neither sent to our servers nor stored by us.
 - **Tracking of a link we sent (only with your consent):** if you arrive through a link we sent you on Instagram, it carries a code; with your consent (banner), we record with this code the pages viewed and the actions taken on the website during your visits (playing, cart, payment), to know whether our links are useful. This code tells us which Instagram account we sent the link to. Refusing changes nothing on the website. Retention: 13 months. You can change your mind with the "Visit statistics" link at the bottom of the page.
 - **Account (optional):** name, e-mail address, password (stored as an irreversible hash) or Google identifier, service where the account was created and services used (music.chapote.fr, chapote.fr).
@@ -305,7 +307,7 @@ The website uses no advertising cookie, no third-party audience measurement tool
 - **${STRIPE_EN}**: payment. Stripe may process some data outside the European Union under appropriate safeguards (standard contractual clauses).
 - **OVH SAS**: hosting (servers in France) and e-mail sending (servers in the European Union).
 - **Meta Platforms (Instagram)**: only if you give your Instagram username, for delivery in your conversation.
-- **Google**: only if you choose "Continue with Google".
+- **Google**: only if you choose "Continue with Google", or join the Android beta (Google Play).
 
 ## Retention
 - Order data: 10 years (accounting obligation).
@@ -439,6 +441,7 @@ Nathan Provost, persona física, editor del servicio Chapote. Contacto: rgpd@cha
 - **Pedido:** partituras compradas, importes, código promocional, fechas, fecha y hora del consentimiento al suministro inmediato, estado del pago.
 - **E-mail:** el que indicas en el sitio o en la página de pago de Stripe, para enviarte los enlaces de descarga.
 - **Usuario de Instagram (opcional):** para enviarte también las partituras en la conversación de Instagram donde las pediste.
+- **Beta de la app Ghost Hands (opcional):** la plataforma elegida (Android o iPhone) y, en Android, el e-mail de tu cuenta de Google Play, que se comparte con Google para añadirte como tester. Se conservan hasta que dejes la beta o elimines tu cuenta.
 - **Estudio (beta):** el sonido del micrófono se analiza en tu navegador, en tu dispositivo; no se envía a nuestros servidores ni lo guardamos.
 - **Seguimiento de un enlace enviado (solo con tu consentimiento):** si llegas por un enlace que te enviamos en Instagram, lleva un código; con tu consentimiento (banner), registramos con ese código las páginas vistas y las acciones en el sitio durante tus visitas (reproducción, carrito, pago), para saber si nuestros enlaces son útiles. Este código nos indica a qué cuenta de Instagram enviamos el enlace. Rechazar no cambia nada en el sitio. Conservación: 13 meses. Puedes cambiar de opinión con el enlace «Estadísticas de visita» al pie de la página.
 - **Cuenta (opcional):** nombre, e-mail, contraseña (guardada como hash irreversible) o identificador de Google, servicio desde el que se creó la cuenta y servicios usados (music.chapote.fr, chapote.fr).
@@ -458,7 +461,7 @@ El sitio no usa cookies publicitarias, ni herramientas de medición de audiencia
 - **${STRIPE_ES}**: pago. Stripe puede tratar algunos datos fuera de la Unión Europea con garantías adecuadas (cláusulas contractuales tipo).
 - **OVH SAS**: alojamiento (servidores en Francia) y envío de e-mails (servidores en la Unión Europea).
 - **Meta Platforms (Instagram)**: solo si indicas tu usuario de Instagram, para el envío en tu conversación.
-- **Google**: solo si eliges «Continuar con Google».
+- **Google**: solo si eliges «Continuar con Google» o te unes a la beta de Android (Google Play).
 
 ## Plazos de conservación
 - Datos del pedido: 10 años (obligación contable).
@@ -592,6 +595,7 @@ music@chapote.fr`,
 - **Заказ:** купленные ноты, суммы, промокод, даты, время согласия на немедленное предоставление, статус оплаты.
 - **E-mail:** адрес, указанный на сайте или на странице оплаты Stripe, для отправки ссылок на скачивание.
 - **Ник в Instagram (необязательно):** чтобы также отправить ноты в диалог Instagram, где вы их просили.
+- **Бета приложения Ghost Hands (по желанию):** выбранная платформа (Android или iPhone) и, на Android, адрес электронной почты вашего аккаунта Google Play, который передаётся Google, чтобы добавить вас в тестировщики. Хранятся, пока вы не выйдете из бета-версии или не удалите аккаунт.
 - **Студия (бета):** звук микрофона анализируется в вашем браузере, на вашем устройстве; он не отправляется на наши серверы и не сохраняется нами.
 - **Отслеживание присланной ссылки (только с вашего согласия):** если вы пришли по ссылке, которую мы отправили вам в Instagram, в ней есть код; с вашего согласия (баннер) мы записываем с этим кодом просмотренные страницы и действия на сайте во время ваших визитов (прослушивание, корзина, оплата), чтобы понять, полезны ли наши ссылки. Этот код показывает, какому аккаунту Instagram мы отправили ссылку. Отказ ничего не меняет на сайте. Срок хранения: 13 месяцев. Передумать можно по ссылке «Статистика посещений» внизу страницы.
 - **Аккаунт (необязательно):** имя, e-mail, пароль (хранится в виде необратимого хеша) или идентификатор Google, сервис, через который создан аккаунт, и используемые сервисы (music.chapote.fr, chapote.fr).
@@ -611,7 +615,7 @@ music@chapote.fr`,
 - **${STRIPE_RU}**: оплата. Stripe может обрабатывать часть данных за пределами Европейского союза при надлежащих гарантиях (типовые договорные условия).
 - **OVH SAS**: хостинг (серверы во Франции) и отправка писем (серверы в Европейском союзе).
 - **Meta Platforms (Instagram)**: только если вы укажете ник в Instagram — для отправки в ваш диалог.
-- **Google**: только если вы выберете «Продолжить с Google».
+- **Google**: только если вы выберете «Продолжить с Google» или присоединитесь к бета-версии для Android (Google Play).
 
 ## Сроки хранения
 - Данные заказов: 10 лет (бухгалтерское требование).

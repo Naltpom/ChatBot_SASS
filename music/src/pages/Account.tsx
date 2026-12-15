@@ -16,12 +16,29 @@ declare global {
   interface Window { google?: any }
 }
 
+let gsi: Promise<void> | null = null
+function loadGsi(): Promise<void> {
+  gsi ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = 'https://accounts.google.com/gsi/client'
+    s.async = true
+    s.onload = () => resolve()
+    s.onerror = () => { gsi = null; reject(new Error('gsi')) }
+    document.head.appendChild(s)
+  })
+  return gsi
+}
+
+/** Le script de Google pèse plus que la page : un bouton au même dessin le remplace jusqu'à ce qu'on l'approche ou le
+ *  touche ; un toucher direct enchaîne sur le choix du compte Google (One Tap). */
 function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const want = useRef(false)
   const { t, lang } = useI18n()
   const [err, setErr] = useState('')
-  useEffect(() => {
-    const render = () => {
+  const [live, setLive] = useState(!!window.google)
+  const load = () => {
+    loadGsi().then(() => {
       if (!window.google || !box.current) return
       window.google.accounts.id.initialize({
         client_id: clientId,
@@ -34,23 +51,29 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => vo
         },
       })
       window.google.accounts.id.renderButton(box.current, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: 320, locale: lang })
-    }
-    if (window.google) { render(); return }
-    const s = document.createElement('script')
-    s.src = 'https://accounts.google.com/gsi/client'
-    s.async = true
-    s.onload = render
-    document.head.appendChild(s)
-  }, [clientId, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+      setLive(true)
+      if (want.current) window.google.accounts.id.prompt()
+    }).catch(() => setErr(t.errNetwork))
+  }
+  useEffect(() => { if (window.google) load() }, [clientId, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
-      <div ref={box} style={{ minHeight: 44, display: 'flex', justifyContent: 'center' }} />
+      <div className="gsi-slot">
+        <div ref={box} hidden={!live} />
+        {!live && (
+          <button type="button" className="gsi-facade" onPointerEnter={load} onFocus={load} onTouchStart={load}
+                  onClick={() => { want.current = true; load() }}>
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.4 0 24 0 14.6 0 6.6 5.4 2.6 13.2l8 6.2C12.5 13.7 17.8 9.5 24 9.5z" /><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z" /><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-8-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.2z" /><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.2-13.4-9.9l-8 6.2C6.6 42.6 14.6 48 24 48z" /></svg>
+            {t.google}
+          </button>
+        )}
+      </div>
       {err && <div className="msg err" style={{ marginTop: 8 }}>{err === '2FA' ? 'chapote.fr' : err}</div>}
     </div>
   )
 }
 
-function AuthForm() {
+export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
   const { t } = useI18n()
   const { refresh, googleClientId } = useAuth()
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -79,11 +102,11 @@ function AuthForm() {
 
   return (
     <main className="auth">
-      <h1>{mode === 'in' ? t.signIn : t.signUp}</h1>
-      <p className="muted">{t.accountOptional}</p>
-      {googleClientId && (
+      <h1>{title || (mode === 'in' ? t.signIn : t.signUp)}</h1>
+      <p className="muted">{hint || t.accountOptional}</p>
+      {googleClientId !== null && (
         <>
-          <GoogleButton clientId={googleClientId} onDone={refresh} />
+          {googleClientId ? <GoogleButton clientId={googleClientId} onDone={refresh} /> : <div className="gsi-slot" />}
           <div className="or"><span>{t.or}</span></div>
         </>
       )}
@@ -256,6 +279,11 @@ function SecurityTab({ data }: { data: AccountView }) {
           <button type="button" className="btn small" disabled={allBusy} onClick={everywhere}>{allBusy ? '…' : t.signOutAll}</button>
         </div>
         <small style={{ color: 'var(--mut)' }}>{t.signOutAllHint}</small>
+      </div>
+      <div className="acc-card">
+        <h3>{t.deleteAccount}</h3>
+        <span>{t.delShared}</span>
+        <div><Link className="btn ghost danger small" to="/account/delete">{t.deleteAccount}</Link></div>
       </div>
     </section>
   )

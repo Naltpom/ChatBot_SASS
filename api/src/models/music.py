@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
@@ -222,4 +223,125 @@ class MusicSubDownload(Base):
     subscription_id = Column(Integer, ForeignKey("music_subscriptions.id", ondelete="CASCADE"), nullable=False, index=True)
     sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False)
     in_trial = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class MusicAppDevice(Base):
+    """Téléphone relié à un compte par l'app Ghost Hands (jeton d'appareil haché)."""
+    __tablename__ = "music_app_devices"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    platform = Column(String(10), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+
+class MusicAppPurchase(Base):
+    """Abonnement acheté dans l'app (Google Play), tel que Google l'a confirmé à la dernière lecture."""
+    __tablename__ = "music_app_purchases"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    store = Column(String(10), nullable=False, default="google")
+    token_hash = Column(String(64), nullable=False, unique=True)
+    purchase_token = Column(Text, nullable=False)
+    product_id = Column(String(120), nullable=True)
+    order_id = Column(String(120), nullable=True)
+    state = Column(String(60), nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    acknowledged = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+
+class MusicProGift(Base):
+    """Pro de l'app Ghost Hands offert par un admin de music, sans abonnement, jusqu'à son retrait."""
+    __tablename__ = "music_pro_gifts"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    granted_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+BETA_PENDING = "pending"
+BETA_INVITED = "invited"
+BETA_PLATFORMS = ("android", "ios")
+
+
+class MusicBetaSignup(Base):
+    """Demande d'accès à la bêta de l'app Ghost Hands, une par compte. Sur Android, `play_email` est l'adresse du compte
+    Google Play à inviter comme testeur."""
+    __tablename__ = "music_beta_signups"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    platform = Column(String(10), nullable=False)
+    play_email = Column(String(255), nullable=True)
+    lang = Column(String(5), nullable=False, default="en")
+    status = Column(String(12), nullable=False, default=BETA_PENDING)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+COMPOSITION_INSTRUMENTS = ("batterie",)
+SUBMISSION_PENDING = "pending"
+SUBMISSION_SELECTED = "selected"
+SUBMISSION_DECLINED = "declined"
+SUBMISSION_STATES = (SUBMISSION_PENDING, SUBMISSION_SELECTED, SUBMISSION_DECLINED)
+
+
+class MusicComposition(Base):
+    """Morceau écrit dans l'éditeur de l'app Ghost Hands. `notes` est un ensemble de cases de la grille
+    `[pas, piste, vélocité]` : poser ou retirer une case commute, ce qui permettra de fusionner les modifications de
+    plusieurs auteurs ; `version` augmente à chaque enregistrement et refuse une écriture faite sur une copie dépassée."""
+    __tablename__ = "music_compositions"
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(80), nullable=False)
+    instrument = Column(String(40), nullable=False, default="batterie")
+    bpm = Column(Integer, nullable=False)
+    beats_per_bar = Column(Integer, nullable=False, default=4)
+    steps_per_beat = Column(Integer, nullable=False, default=4)
+    bars = Column(Integer, nullable=False)
+    notes = Column(JSON, nullable=False, default=list)
+    version = Column(Integer, nullable=False, default=1)
+    # Lien de partage (lecture pour tous, remix pour un Pro) ; NULL = non partagée.
+    share_token = Column(String(32), nullable=True, unique=True)
+    remix_of_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class MusicCompositionSubmission(Base):
+    """Composition proposée pour les comptes Ghost Hands : copie figée au moment de la proposition (l'auteur peut
+    continuer à modifier la sienne), accord de l'auteur daté avec la version du texte accepté, nom sous lequel le
+    créditer. Une proposition par composition ; les votes s'y rattacheront par `id`."""
+    __tablename__ = "music_composition_submissions"
+
+    id = Column(Integer, primary_key=True)
+    composition_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    snapshot = Column(JSON, nullable=False)
+    credit_name = Column(String(80), nullable=False)
+    consent_terms = Column(String(20), nullable=False)
+    consent_at = Column(DateTime, nullable=False, default=utcnow)
+    status = Column(String(12), nullable=False, default=SUBMISSION_PENDING, index=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class MusicCompositionVote(Base):
+    """Vote d'un compte pour une proposition de la communauté (un par compte et par proposition)."""
+    __tablename__ = "music_composition_votes"
+    __table_args__ = (UniqueConstraint("submission_id", "user_id", name="uq_music_composition_vote"),)
+
+    id = Column(Integer, primary_key=True)
+    submission_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), nullable=False,
+                           index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     created_at = Column(DateTime, nullable=False, default=utcnow)

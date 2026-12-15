@@ -1,6 +1,7 @@
 """Worker des tâches de fond (`python -m src.worker`, service `worker` de docker-compose.prod.yml) : les boucles de
 services/schedulers.py hors des process de l'API, pour qu'une vague d'envois ne ralentisse pas le site. Les envois
-à l'heure y ont leur propre réserve de connexions (CM_WORKER_DISPATCH_CONCURRENCY envois simultanés).
+à l'heure y ont leur propre réserve de CM_WORKER_DB_POOL connexions (CM_WORKER_DISPATCH_CONCURRENCY envois
+simultanés : aucun ne tient de connexion pendant un appel à une plateforme).
 
 Santé : le fichier HEARTBEAT est touché toutes les HEARTBEAT_SECONDS tant que la boucle d'événements répond."""
 import asyncio
@@ -19,6 +20,7 @@ logger = logging.getLogger("src.worker")
 
 HEARTBEAT = Path("/tmp/worker-heartbeat")
 HEARTBEAT_SECONDS = 15
+POOL_TIMEOUT_SECONDS = 300
 
 
 async def _heartbeat() -> None:
@@ -32,12 +34,15 @@ async def _heartbeat() -> None:
 
 async def run() -> None:
     n = max(1, settings.CM_WORKER_DISPATCH_CONCURRENCY)
-    # Réserve des envois : n envois + la connexion du verrou de passage + celle qui choisit les cibles.
-    engine = create_async_engine(settings.DATABASE_URL, pool_size=n + 2, max_overflow=0)
+    # Réserve des envois : CM_WORKER_DB_POOL + la connexion du verrou de passage + celle qui choisit les cibles. Attente
+    # longue : un envoi qui vient de publier doit pouvoir écrire son résultat même au plus fort d'une vague.
+    engine = create_async_engine(settings.DATABASE_URL, pool_size=max(1, settings.CM_WORKER_DB_POOL) + 2,
+                                 max_overflow=0, pool_timeout=POOL_TIMEOUT_SECONDS)
     cm_jobs.configure_dispatch(n, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
-    # Pool commun (ticks, notifications) : n de plus, pour les envois TikTok / YouTube que chaque envoi lance en tâche
-    # de fond (tiktok_jobs.launch, youtube_jobs.launch) et qui gardent leur session le temps de l'envoi.
-    shared = create_async_engine(settings.DATABASE_URL, pool_size=15, max_overflow=n)
+    # Pool commun : ticks, notifications et envois TikTok / YouTube en tâche de fond (tiktok_jobs.launch,
+    # youtube_jobs.launch).
+    shared = create_async_engine(settings.DATABASE_URL, pool_size=15, max_overflow=20,
+                                 pool_timeout=POOL_TIMEOUT_SECONDS)
     AsyncSessionLocal.configure(bind=shared)
     cm_bricks.discover()
     stopping = asyncio.Event()

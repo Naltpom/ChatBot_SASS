@@ -28,7 +28,7 @@ from src.models.cm import (
 from src.services import instagram_service as ig
 from src.cm.platforms import options as opt
 from src.cm.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, Retry, _bool,
-                                        _cover_ms, _slugify, _with_hashtags, bad)
+                                        _cover_ms, _slugify, _with_hashtags, bad, release_connection)
 
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).
 _stats_logger = logging.getLogger("src.services.cm_service")
@@ -410,6 +410,7 @@ class Adapter(PlatformAdapter):
         except Exception as e:
             _jobs_logger.info("cm : image de la publication %s non convertie en JPEG (%s)", post.id, type(e).__name__)
             raise Fail("invalid_image", "Instagram : image illisible, impossible de la convertir en JPEG.")
+        await release_connection(db)
         if post.kind == POST_KIND_CAROUSEL:
             children = []
             for i, it in enumerate(post.items or []):
@@ -453,6 +454,7 @@ class Adapter(PlatformAdapter):
         o = t.options or {}
         try:
             token = await ig.valid_token(db, acc)
+            await release_connection(db)
             # Limite de 100 publications par 24 h : vérifiée avant (sinon Meta télécharge la vidéo pour rien).
             try:
                 quota = await ig.publishing_quota(token, acc.ig_user_id)
@@ -480,6 +482,7 @@ class Adapter(PlatformAdapter):
             await cm_library.ensure_cover(db, post)
             await cm_post_store.ensure_jpeg_cover(db, post)          # Instagram n'accepte que le JPEG pour cover_url
             cover = cm.cover_url(t, path=post.cover_path) if cm.has_file(post.cover_path) else None
+            await release_connection(db)
             container = await ig.create_reel_container(
                 token, acc.ig_user_id, cm.media_url(t, post.mime_type, path=post.media_path), o.get("caption") or "",
                 bool(o.get("share_to_feed", True)), o.get("thumb_offset_ms"), cover, o.get("collaborators") or None,

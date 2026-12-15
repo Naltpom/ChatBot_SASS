@@ -433,6 +433,7 @@ async def valid_access_token(db: AsyncSession, account: TikTokAccount, *,
     if not force_refresh:
         token = _fresh(locked)
         if token:
+            await db.commit()           # verrou rendu : la connexion n'est pas tenue pendant l'appel qui suit
             return token
 
     async def _dead(reason: str, *, erase: bool = False):

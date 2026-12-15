@@ -18,7 +18,7 @@ from src.models.cm import (
 from src.services import cm_media_direct
 from src.services import linkedin_service as li
 from src.cm.platforms import options as opt
-from src.cm.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
+from src.cm.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad, release_connection
 
 # Même logger que l'envoi des autres plateformes (cm_jobs) : mêmes lignes de journal, même filtrage.
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
@@ -206,6 +206,7 @@ class Adapter(PlatformAdapter):
         if not li.can_publish(acc):
             raise Fail("scope_missing", li.ERROR_MESSAGES["scope_missing"])
         o = t.options or {}
+        await release_connection(db)
         try:
             token = await li.valid_token(db, acc)
             content = await _content(t, post, token, acc.author_urn)

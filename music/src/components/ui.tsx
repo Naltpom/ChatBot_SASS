@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useCart } from '../cart'
 import { useAuth } from '../auth'
 import { LANGS, useI18n, type Lang } from '../i18n'
+import { useLandingText } from '../landing-text'
 import { consentState, setConsent, track, trackCode } from '../track'
 
 // Version du site : tag du déploiement (VITE_APP_VERSION, posé par deploy.sh), « dev » en local.
@@ -31,10 +32,14 @@ export const Icon = {
 }
 
 /** Une feuille de partition : l'aperçu réel s'il existe, sinon une portée dessinée. */
-export function Paper({ src, title, alt = '' }: { src?: string | null; title?: string; alt?: string }) {
+export function Paper({ src, title, alt = '', priority }: { src?: string | null; title?: string; alt?: string; priority?: boolean }) {
   const [broken, setBroken] = useState(false)
   if (src && !broken) {
-    return <div className="paper"><img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} /></div>
+    return (
+      <div className="paper">
+        <img src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} {...(priority ? { fetchpriority: 'high' } : {})} onError={() => setBroken(true)} />
+      </div>
+    )
   }
   return (
     <div className="paper paper-drawn" aria-hidden="true">
@@ -46,12 +51,19 @@ export function Paper({ src, title, alt = '' }: { src?: string | null; title?: s
 
 export function Header() {
   const { t, lang, setLang } = useI18n()
+  const L = useLandingText()
   const cart = useCart()
   const { me } = useAuth()
+  const { pathname } = useLocation()
+  const app = pathname === '/' || pathname === '/beta'
   return (
     <header className="top">
       <div className="wrap top-row">
-        <Link to="/" className="brand"><Logo />Ghost Hands <small>{t.brandSub}</small></Link>
+        <Link to="/" className="brand"><Logo />Ghost Hands {!app && <small>{t.brandSub}</small>}</Link>
+        <nav className="top-nav" aria-label="Ghost Hands">
+          <NavLink to="/" end>{L.navApp}</NavLink>
+          <NavLink to="/shop">{L.navShop}</NavLink>
+        </nav>
         <div className="top-actions">
           <LangMenu lang={lang} setLang={setLang} label={t.language} />
           {me ? <UserMenu /> : (
@@ -127,9 +139,15 @@ function LangMenu({ lang, setLang, label }: { lang: Lang; setLang: (l: Lang) => 
 
 export function Footer() {
   const { t } = useI18n()
+  const L = useLandingText()
   return (
     <footer className="foot">
       <div className="wrap">
+        <nav className="sisters" aria-label={L.sisterH}>
+          <span>{L.sisterH}</span>
+          <a href="https://chapote.fr/">{L.sisterChapote}</a>
+          <a href="https://cm.chapote.fr/">{L.sisterCm}</a>
+        </nav>
         <p>{t.footerPrices}</p>
         <div className="foot-row">
           <span>{t.footerService}</span>

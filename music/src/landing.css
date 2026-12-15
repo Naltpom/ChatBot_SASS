@@ -1,0 +1,82 @@
+/* Accueil (app Ghost Hands), bêta, navigation de l'en-tête et liens vers les autres sites Chapote. */
+.top-nav { display: none; gap: 4px; margin-right: auto; margin-left: 12px; }
+.top-nav a { color: var(--ink2); font-size: 14px; font-weight: 500; padding: 8px 12px; border-radius: 10px; }
+.top-nav a:hover { background: var(--tile); text-decoration: none; }
+.top-nav a.active { color: var(--ink); font-weight: 600; }
+@media (min-width: 640px) { .top-nav { display: flex; } }
+
+.eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--new); }
+.proofs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--mut); }
+.proofs li { display: flex; gap: 8px; align-items: baseline; }
+.proofs li::before { content: "✓"; color: var(--ok); font-weight: 800; }
+
+.land section + section { margin-top: 72px; }
+.land h2 { font-size: clamp(26px, 4.4vw, 40px); line-height: 1.1; font-weight: 700; text-wrap: balance; }
+.land-hero { display: grid; gap: 36px; align-items: center; padding-top: 32px; }
+.land-hero-text { display: grid; gap: 16px; justify-items: start; }
+.land-hero h1 { font-size: clamp(36px, 8.6vw, 64px); line-height: 1.02; font-weight: 700; letter-spacing: -0.035em; text-wrap: balance; }
+.land-hero h1 span { color: var(--faint); }
+.land-lead { margin: 0; max-width: 34ch; font-size: clamp(17px, 2vw, 21px); color: var(--ink2); text-wrap: pretty; }
+.land-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 4px; }
+@media (min-width: 900px) {
+  .land-hero { grid-template-columns: 1.15fr 0.85fr; gap: 48px; padding-top: 56px; }
+}
+
+/* téléphone de l'app : quatre couloirs, un par membre, et des notes qui tombent vers la ligne de frappe */
+.hw-phone { --w: min(270px, 58vw); position: relative; justify-self: center; width: var(--w); aspect-ratio: 9 / 19; padding: 10px; border-radius: calc(var(--w) * 0.16); background: #1c1c1e; box-shadow: 0 0 0 1px #3a3a3c inset, 0 30px 60px -20px rgba(0, 0, 0, 0.45), 0 0 120px -30px rgba(125, 211, 252, 0.55); }
+.hw-screen { position: relative; height: 100%; overflow: hidden; border-radius: calc(var(--w) * 0.13); background: linear-gradient(#0b0e14, #0f172a); }
+.hw-lane { position: absolute; top: 0; bottom: 0; left: calc(8% + var(--x) * 21%); width: 21%; border-left: 1px solid rgba(148, 163, 184, 0.12); }
+.hw-lane::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 13%; height: 6px; border-radius: 3px; background: var(--c); opacity: 0.35; }
+.hw-hit { position: absolute; left: 8%; right: 8%; bottom: 14%; height: 2px; background: rgba(226, 232, 240, 0.5); }
+.hw-note { position: absolute; top: -6%; left: calc(8% + var(--x) * 21% + 3%); width: 15%; height: 3.2%; border-radius: 6px; background: var(--c); box-shadow: 0 0 14px var(--c); animation: hw-fall 2.4s linear infinite; animation-delay: calc(var(--at) * -2.4s); }
+@keyframes hw-fall { to { transform: translateY(calc(var(--w) * 2.2)); } }
+@media (prefers-reduced-motion: reduce) { .hw-note { animation-play-state: paused; } }
+
+.land-features { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.land-features li { background: var(--tile); border-radius: 20px; padding: 22px; border-top: 4px solid var(--c); }
+.land-features h3 { font-size: 18px; }
+.land-features p { margin: 6px 0 0; color: var(--mut); font-size: 15px; }
+
+.land-sheets { display: grid; gap: 28px; align-items: center; }
+.land-sheets > div:first-child { display: grid; gap: 14px; justify-items: start; }
+.land-sheets p, .land-reels p, .land-close p { margin: 0; max-width: 46ch; color: var(--ink2); font-size: 17px; }
+@media (min-width: 820px) { .land-sheets { grid-template-columns: 1fr 1fr; } }
+
+.land-reels { display: grid; gap: 10px; justify-items: center; text-align: center; }
+.land-close { background: var(--announce); color: #f5f5f7; padding: 56px 0; text-align: center; }
+.land-close .wrap { display: grid; gap: 14px; justify-items: center; }
+.land-close p { color: #d1d1d6; }
+.shell > .land + .foot { margin-top: 0; }
+
+/* bêta */
+.beta-page { max-width: 460px; margin: 0 auto; padding: 40px 16px 60px; display: flex; flex-direction: column; gap: 16px; }
+.beta-page h1 { font-size: 32px; }
+.beta-platforms { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.beta-platforms legend { padding: 0; }
+.beta-choice { position: relative; display: flex; align-items: center; justify-content: center; min-height: 56px; border: 1px solid var(--line); border-radius: 14px; font-weight: 600; cursor: pointer; }
+.beta-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.beta-choice:has(input:checked) { border: 2px solid var(--blue); background: var(--hover-blue); }
+.beta-choice:has(input:focus-visible) { outline: 3px solid rgba(0, 113, 227, 0.45); outline-offset: 2px; }
+.beta-note { margin: 0; }
+.beta-done { background: var(--tile); border-radius: 20px; padding: 24px; display: grid; gap: 12px; }
+.beta-done h1::before { content: "✓ "; color: var(--ok); }
+.beta-done p { margin: 0; color: var(--ink2); }
+.beta-actions { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; }
+.linkish.danger { color: var(--danger); }
+
+/* liens vers les autres sites Chapote */
+.foot .sisters { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.foot .sisters span { color: var(--mut); font-weight: 600; padding: 4px 0; }
+
+/* le pied de page commence sous la ligne de flottaison : rien ne bouge quand le contenu arrive */
+.shell > main, .shell > .center { min-height: calc(100svh - 54px); }
+main p a:not(.btn):not(.link-more) { text-decoration: underline; }
+
+/* bouton Google (à la place du bouton de Google tant que son script n'est pas chargé) */
+.gsi-slot { height: 44px; display: flex; justify-content: center; }
+.gsi-facade { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 320px; max-width: 100%; height: 40px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #3c4043; font: 500 14px Roboto, var(--sans); cursor: pointer; }
+.gsi-facade:hover { background: #f8faff; border-color: #d2e3fc; }
+.groove-page { max-width: 640px; margin: 0 auto; padding: 40px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+.groove-page h1 { font-size: 32px; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.groove-page .muted { margin: 0; }
+.groove-actions { display: flex; flex-wrap: wrap; gap: 10px; }

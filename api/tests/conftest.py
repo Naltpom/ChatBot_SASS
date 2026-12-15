@@ -55,6 +55,7 @@ from src.main import app
 # disponibles à toute la suite (collectées via ce conftest). Le marqueur `real_db`
 # est déclaré dans pytest.ini (source unique). Voir tests/real_db.py.
 from real_db import pg_engine, pg_session  # noqa: E402,F401
+from conn_guard import conn_guard  # noqa: E402,F401
 
 
 # --------------------------------------------------------------------------

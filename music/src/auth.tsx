@@ -5,7 +5,8 @@ import { ApiError, getConfig, getMe, logout as apiLogout, logoutAll as apiLogout
 interface AuthCtx {
   me: Me | null
   ready: boolean
-  googleClientId: string | null
+  /** undefined tant que la configuration n'est pas lue */
+  googleClientId: string | null | undefined
   refresh: () => Promise<void>
   signOut: () => Promise<void>
   /** « Se déconnecter de partout » : ce site + les sessions de ce navigateur sur chapote.fr et cm. Lève l'erreur si l'API refuse. */
@@ -17,13 +18,13 @@ const Ctx = createContext<AuthCtx>({ me: null, ready: false, googleClientId: nul
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [ready, setReady] = useState(false)
-  const [googleClientId, setGoogle] = useState<string | null>(null)
+  const [googleClientId, setGoogle] = useState<string | null | undefined>(undefined)
   const refresh = useCallback(async () => {
     try { setMe(await getMe()) } catch { setMe(null) } finally { setReady(true) }
   }, [])
   useEffect(() => {
     refresh()
-    getConfig().then(c => setGoogle(c.google_client_id)).catch(() => {})
+    getConfig().then(c => setGoogle(c.google_client_id)).catch(() => setGoogle(null))
   }, [refresh])
   const signOut = async () => { try { await apiLogout() } finally { setMe(null) } }
   const signOutAll = async () => {

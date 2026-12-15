@@ -1,0 +1,78 @@
+"""Demande d'accès à la bêta de l'app Ghost Hands (music.chapote.fr/beta), pour un compte connecté."""
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.database import get_db
+from src.core.security import get_current_user
+from src.models.music import BETA_PENDING, MusicBetaSignup
+from src.models.user import User
+from src.services.user_apps import record_app
+
+router = APIRouter(prefix="/api/music/beta", tags=["music-beta"])
+
+GOOGLE_DOMAINS = ("gmail.com", "googlemail.com")
+LANGS = ("en", "fr", "es", "ru")
+
+
+class BetaIn(BaseModel):
+    platform: Literal["android", "ios"]
+    play_email: Optional[EmailStr] = None
+    lang: str = "en"
+
+
+def _suggested_play_email(user: User) -> Optional[str]:
+    """Un compte Google (connexion Google ou adresse Gmail) est très probablement celui du Play Store du téléphone."""
+    email = (user.email or "").lower()
+    if user.auth_source == "google" or email.rsplit("@", 1)[-1] in GOOGLE_DOMAINS:
+        return email
+    return None
+
+
+def _out(user: User, s: Optional[MusicBetaSignup]) -> dict:
+    return {
+        "signup": None if s is None else {
+            "platform": s.platform, "play_email": s.play_email, "status": s.status,
+            "created_at": s.created_at.isoformat() + "Z",
+        },
+        "suggested_play_email": _suggested_play_email(user),
+    }
+
+
+async def _mine(db: AsyncSession, user: User) -> Optional[MusicBetaSignup]:
+    return (await db.execute(select(MusicBetaSignup).where(MusicBetaSignup.user_id == user.id))).scalar_one_or_none()
+
+
+@router.get("")
+async def get_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    return _out(user, await _mine(db, user))
+
+
+@router.post("")
+async def join_beta(body: BetaIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    play_email = str(body.play_email).strip().lower() if body.platform == "android" and body.play_email else None
+    if body.platform == "android" and not play_email:
+        raise HTTPException(422, {"code": "play_email_required", "message": "Google Play e-mail required."})
+    s = await _mine(db, user)
+    if s is None:
+        s = MusicBetaSignup(user_id=user.id)
+        db.add(s)
+    elif (s.platform, s.play_email) != (body.platform, play_email):
+        s.status = BETA_PENDING
+    s.platform = body.platform
+    s.play_email = play_email
+    s.lang = body.lang if body.lang in LANGS else "en"
+    await record_app(db, user, "music")
+    await db.commit()
+    await db.refresh(s)
+    return _out(user, s)
+
+
+@router.delete("")
+async def leave_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await db.execute(delete(MusicBetaSignup).where(MusicBetaSignup.user_id == user.id))
+    await db.commit()
+    return _out(user, None)

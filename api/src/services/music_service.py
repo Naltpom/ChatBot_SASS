@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+from PIL import Image as PILImage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -309,6 +310,27 @@ def cover_path(sheet_id: int) -> Path:
     return sheet_dir(sheet_id) / "cover.jpg"
 
 
+THUMB_WIDTH = 480
+
+
+def thumb(sheet_id: int) -> Optional[Path]:
+    """Vignette WebP de la première page pour les cartes du catalogue (la page entière pèse dix fois plus),
+    refaite quand la page change."""
+    src = page_path(sheet_id, 1)
+    if not src.exists():
+        return None
+    dst = sheet_dir(sheet_id) / "thumb.webp"
+    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+        return dst
+    with PILImage.open(src) as im:
+        im = im.convert("RGB")
+        im.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 2))
+        tmp = dst.with_suffix(".tmp")
+        im.save(tmp, "WEBP", quality=80, method=4)
+    tmp.replace(dst)
+    return dst
+
+
 def render_previews(pdf: bytes, out_dir: Path) -> int:
     from PIL import Image, ImageFilter
 
@@ -577,11 +599,65 @@ def notes_path(sheet_id: int) -> Path:
     return sheet_dir(sheet_id) / "notes.json"
 
 
+LIMBS = {"G": "LH", "D": "RH", "pied_G": "LF", "pied_D": "RF"}
+PLUCKS = {"p": 0, "i": 1, "m": 2, "a": 3}
+# Placement d'une note par instrument (champs de la production) : liste d'entiers, ordre fixe.
+PLACEMENT = {
+    "piano": ("doigt",),
+    "guitare": ("corde", "case", "doigt", "pince"),
+    "violon": ("corde", "demi", "doigt", "position", "archet"),
+}
+
+
+def _placement(instrument: str, n: dict) -> Optional[list]:
+    fields = PLACEMENT.get(instrument)
+    if not fields or n.get("role") == "fond":
+        return None
+    out = []
+    for f in fields:
+        v = PLUCKS.get(n.get(f), -1) if f == "pince" else n.get(f)
+        out.append(int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else -1)
+    return out if any(v != -1 for v in out) else None
+
+
+def _changes(rows: list) -> list:
+    """Garde seulement les lignes où la position change (la production en écrit une par temps)."""
+    out = []
+    for r in rows:
+        if not out or out[-1][1:] != r[1:]:
+            out.append(r)
+    return out[:5000]
+
+
+def _hand_positions(instrument: str, raw: dict) -> Optional[object]:
+    """Position de la main gauche (ou des deux mains au piano) au fil du morceau."""
+    pos = raw.get("positions")
+    num = (int, float)
+    if instrument == "piano" and isinstance(pos, dict):
+        out = {}
+        for hand, key in (("D", "RH"), ("G", "LH")):
+            rows = [[round(float(e["t"]), 3), e["lo"], e["hi"]] for e in pos.get(hand) or []
+                    if isinstance(e, dict) and all(isinstance(e.get(k), num) for k in ("t", "lo", "hi"))]
+            if rows:
+                out[key] = _changes(rows)
+        return out or None
+    key = {"guitare": "pos", "violon": "position"}.get(instrument)
+    if key and isinstance(pos, list):
+        rows = [[round(float(e["t"]), 3), int(e[key])] for e in pos
+                if isinstance(e, dict) and isinstance(e.get("t"), num) and isinstance(e.get(key), num)]
+        return _changes(rows) or None
+    return None
+
+
 def compact_notes(raw: dict) -> dict:
     """notes.json de la production -> forme compacte servie au lecteur :
-    notes = [[t, d, p, v, main (0 gauche, 1 droite), rôle (1 mélodie/instrument, 0 accompagnement), élément?]]."""
+    notes = [[t, d, p, v, main (0 gauche, 1 droite), rôle (1 mélodie/instrument, 0 accompagnement), élément?, membre?]]
+    (élément et membre LH, RH, LF, RF : batterie seulement). Piano, guitare et violon : 7e case = placement
+    (liste d'entiers de PLACEMENT, -1 si absent), plus `hands` (position des mains), `strings` (notes à vide)
+    et `pedals` (pédale de résonance du piano). Plus mesure, sections et changements de tempo."""
     if not isinstance(raw, dict) or not isinstance(raw.get("notes"), list):
         raise ValueError("champ notes manquant")
+    instrument = str(raw.get("instrument") or "")
     out = []
     for n in raw["notes"][:20000]:
         try:
@@ -590,13 +666,44 @@ def compact_notes(raw: dict) -> dict:
             continue
         row = [round(t, 3), round(max(0.05, d), 3), p, int(n.get("v") or 80),
                1 if n.get("main") == "D" else 0, 0 if n.get("role") == "fond" else 1]
-        if n.get("element"):
-            row.append(str(n["element"])[:30])
+        limb = LIMBS.get(n.get("membre"))
+        place = _placement(instrument, n)
+        if place is not None:
+            row.append(place)
+        elif n.get("element") or limb:
+            row.append(str(n.get("element") or "")[:30])
+            if limb:
+                row.append(limb)
         out.append(row)
     out.sort(key=lambda r: r[0])
     duree = float(raw.get("duree") or (max((r[0] + r[1] for r in out), default=0)))
-    return {"instrument": str(raw.get("instrument") or ""), "duration": round(duree, 2),
+    data = {"instrument": instrument, "duration": round(duree, 2),
             "bpm": raw.get("bpm") if isinstance(raw.get("bpm"), (int, float)) else None, "notes": out}
+    hands = _hand_positions(instrument, raw)
+    if hands:
+        data["hands"] = hands
+    strings = raw.get("cordes")
+    if instrument in ("guitare", "violon") and isinstance(strings, list) and all(isinstance(c, int) for c in strings):
+        data["strings"] = strings[:8]
+    pedals = [[round(float(e["t0"]), 3), round(float(e["t1"]), 3)] for e in raw.get("pedales") or []
+              if isinstance(e, dict) and e.get("type") == "resonance"
+              and isinstance(e.get("t0"), (int, float)) and isinstance(e.get("t1"), (int, float))]
+    if instrument == "piano" and pedals:
+        data["pedals"] = pedals[:5000]
+    if isinstance(raw.get("mesure"), str):
+        data["time_signature"] = raw["mesure"][:10]
+    sections = [[round(float(s["t"]), 3), str(s.get("nom") or "")[:60]] for s in raw.get("niveaux") or []
+                if isinstance(s, dict) and isinstance(s.get("t"), (int, float))]
+    if sections:
+        data["sections"] = sections[:200]
+    tempos = []
+    for s in raw.get("tempos") or []:
+        if isinstance(s, dict) and isinstance(s.get("t"), (int, float)) and isinstance(s.get("bpm"), (int, float)):
+            if not tempos or tempos[-1][1] != s["bpm"]:
+                tempos.append([round(float(s["t"]), 3), s["bpm"]])
+    if tempos:
+        data["tempos"] = tempos[:500]
+    return data
 
 
 def save_notes(sheet_id: int, raw: dict) -> bool:
@@ -625,6 +732,8 @@ def preview_notes(data: dict) -> dict:
            "full_duration": data["duration"], "preview_seconds": PREVIEW_SECONDS}
     if data.get("cursor"):
         out["cursor"] = [e for e in data["cursor"] if e[0] < PREVIEW_SECONDS]
+    if data.get("pedals"):
+        out["pedals"] = [e for e in data["pedals"] if e[0] < PREVIEW_SECONDS]
     return out
 
 

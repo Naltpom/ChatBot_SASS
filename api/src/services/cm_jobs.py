@@ -72,8 +72,8 @@ logger = logging.getLogger(__name__)
 
 TICK_SECONDS = 60
 # Envois à l'heure : boucle à part, calée sur l'horloge (:00, :15, :30, :45), que les tâches lentes du tick ne
-# retardent pas. Envois simultanés : chacun garde une connexion (parfois le temps d'un téléchargement Drive) ; dans
-# l'API, bien sous le pool SQLAlchemy (5 + 10) qui sert aussi les requêtes ; le worker a sa réserve (configure_dispatch).
+# retardent pas. Envois simultanés : un envoi ne tient de connexion qu'entre deux appels aux plateformes ; dans l'API,
+# peu, le pool SQLAlchemy (5 + 10) servant aussi les requêtes ; le worker a sa réserve (configure_dispatch).
 DISPATCH_SECONDS = 15
 DISPATCH_CONCURRENCY = 6
 DISPATCH_BATCH = 200

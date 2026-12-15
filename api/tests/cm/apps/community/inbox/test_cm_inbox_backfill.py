@@ -10,6 +10,7 @@ ghost-hands jamais arrivés dans cm, dont un « SHEET »).
 APIs simulées ; vraie base jetable."""
 from datetime import datetime, timedelta, timezone
 
+import logging
 import httpx
 import pytest
 from sqlalchemy import func, select
@@ -624,3 +625,24 @@ async def test_youtube_full_backfill_only_videos_with_a_gap(pg_session, cmenv):
     await pg_session.commit()
     rows = (await pg_session.execute(inbox._full_query("youtube", acc.id))).scalars().all()
     assert [v.external_id for v in rows] == ["y1"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_scheduled_sync_error_logs_platform_code(pg_session, cmenv, monkeypatch, caplog):
+    from src.core.config import settings
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+
+    async def refused(*_a, **_k):
+        raise yt.YouTubeError("commentsDisabled", "off", 403)
+
+    async def free(*_a, **_k):
+        return True
+
+    monkeypatch.setattr(inbox, "sync_account", refused)
+    monkeypatch.setattr(inbox.sync_lock, "claim", free)
+    caplog.set_level(logging.INFO)
+    await _reader(pg_session, await _user(pg_session, "a@t.dev"))
+    await pg_session.commit()
+    await inbox.sync_due(pg_session)
+    assert "non relus (commentsDisabled)" in caplog.text
