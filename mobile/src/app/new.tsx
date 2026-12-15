@@ -1,1 +1,1 @@
-export { default } from '../features/planning/NewPostScreen'
+export { default } from '../apps/content/planning/NewPostScreen'

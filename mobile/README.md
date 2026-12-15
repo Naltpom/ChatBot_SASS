@@ -16,12 +16,12 @@ App Android / iOS (téléphones et tablettes) de cm.chapote.fr. Elle appelle la 
 ## Administration (admins de CM)
 Réglages → **Administration** (ligne visible seulement pour un admin de CM ; l'API refuse les autres) : les mêmes
 rubriques que cm.chapote.fr/admin, mêmes routes `/api/cm/admin/…` (`src/lib/api-admin.ts`, écrans `src/app/admin/`,
-règles testées `src/features/admin/logic.ts`) : tableau de bord, user stories (liste, fiche, état et priorité,
+règles testées `src/apps/admin/logic.ts`) : tableau de bord, user stories (liste, fiche, état et priorité,
 commentaires, historique, création), nouveautés de « Quoi de neuf », utilisateurs (accès, rôle d'admin, exceptions et
 réglage global des fonctionnalités), diffusion par plateforme, niveaux des notifications, textes légaux (brouillon,
 publication), RGPD. Proto Cut s'ouvre sur le site (lien connecté au même compte).
 - **Re-vérification** : la session du téléphone n'a pas la marque « second facteur » ; à la première réponse 403
-  `twofa_session_required`, la fenêtre « Confirmez que c'est vous » (`src/features/admin/stepup.tsx`) demande le code de
+  `twofa_session_required`, la fenêtre « Confirmez que c'est vous » (`src/apps/espace/settings/stepup.tsx`) demande le code de
   l'application, un code de secours ou l'empreinte de ce téléphone, puis `POST /api/cm/mobile/step-up` rend une session
   vérifiée d'une heure (le renouvellement suivant la retire) et l'appel est relancé.
 - Démo web : `?demo=admin` (ajouter `&stepup=1` pour la fenêtre de re-vérification) ; captures dans `docs/captures/cm-mobile-admin/`.
@@ -117,9 +117,9 @@ d'événements que le site, pour le bilan quotidien de la routine.
   **non partagée**, finalité « Analyse ».
 
 ## Structure
-- `src/app/` : écrans (expo-router). Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
+- `src/app/` : routes minces (expo-router) qui réexportent les écrans. Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
 - `src/lib/` : API (copie des appels du site), session, connexion, envoi en morceaux, notifications.
 - `src/ui/` : thème clair / sombre (couleurs du site, réglage dans l'app), composants communs, dont `List`
   (`src/ui/list.tsx`) pour les listes longues, sur `@shopify/flash-list` v2, paquet en JavaScript seul (aucun code
   natif) : passe par une mise à jour OTA, sans build pour les stores.
-- `src/features/` : composants et logique propres à chaque partie, avec leurs tests.
+- `src/apps/<app>/<feature>/` : écrans, composants et logique de chaque app (et des zones espace, admin, accueil), avec leurs tests ; `src/shell/` : coque (barre d’onglets, lanceur).

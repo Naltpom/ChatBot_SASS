@@ -12,7 +12,7 @@ import {
   EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, LISTING_URL_INVALID, UNSUPPORTED_SOUND,
 } from './logic.ts'
 import { APP_PLATFORMS, platformDef } from '../../../../lib/platforms.ts'
-import { kindProblem, stepProblems, type ComposeState } from '../../../../features/planning/compose.ts'
+import { kindProblem, stepProblems, type ComposeState } from '../../../content/planning/compose.ts'
 import type { Account, Config } from '../../../../lib/api'
 
 // Même lecture des clés que scripts/i18n-check.mjs.

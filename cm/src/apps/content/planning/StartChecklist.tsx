@@ -1,4 +1,4 @@
-// Premiers pas sur le Planning du site, comme dans l'app (mobile/src/features/StartChecklist.tsx et ExampleWeek.tsx) :
+// Premiers pas sur le Planning du site, comme dans l'app (mobile/src/apps/content/planning/StartChecklist.tsx et ExampleWeek.tsx) :
 // - « Bien démarrer » : de vraies actions, une progression qui ne part jamais de zéro (compte créé) ; la carte
 //   disparaît quand tout est fait ou si on la masque (mémorisé par personne, sur ce navigateur).
 // - « À quoi ressemblera votre semaine » : aperçu grisé d'une semaine type, marqué « Exemple », tant que rien
@@ -86,7 +86,7 @@ export function StartChecklist() {
 }
 
 // Contenu de démonstration (choix éditorial figé), pas la liste des plateformes : il ne suit pas le registre
-// (comme mobile/src/features/ExampleWeek.tsx).
+// (comme mobile/src/apps/content/planning/ExampleWeek.tsx).
 const SAMPLE: [string, string, Platform[]][] = [
   ['Lun. 18:30', 'Les coulisses du tournage', ['tiktok', 'instagram']],
   ['Mer. 12:00', 'Astuce de la semaine', ['youtube', 'tiktok']],

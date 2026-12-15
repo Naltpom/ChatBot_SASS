@@ -20,9 +20,9 @@ const RULES = [
   { from: 'mobile/src/core/', allow: ['mobile/src/core/'], why: 'core/ n’importe que core/' },
   { from: 'cm/src/ui/', deny: ['cm/src/lib/session', 'cm/src/apps/', 'cm/src/shell/'], why: 'ui/ ne connaît ni la session, ni les apps, ni la coque' },
   { from: 'cm/src/lib/', deny: ['cm/src/apps/', 'cm/src/shell/', 'cm/src/ui/'], why: 'lib/ ne connaît ni les écrans ni ui/' },
-  { from: 'mobile/src/ui/', deny: ['mobile/src/lib/session.tsx', 'mobile/src/lib/api', 'mobile/src/lib/http', 'mobile/src/features/', 'mobile/src/app/'], why: 'ui/ ne connaît ni la session ni le métier' },
-  { from: 'mobile/src/lib/', deny: ['mobile/src/features/', 'mobile/src/ui/', 'mobile/src/app/'], why: 'lib/ ne connaît ni les écrans ni ui/' },
-  { from: 'mobile/src/features/', deny: ['mobile/src/app/'], why: 'une feature n’importe pas une route' },
+  { from: 'mobile/src/ui/', deny: ['mobile/src/lib/session.tsx', 'mobile/src/lib/api', 'mobile/src/lib/http', 'mobile/src/apps/', 'mobile/src/shell/', 'mobile/src/app/'], why: 'ui/ ne connaît ni la session ni le métier' },
+  { from: 'mobile/src/lib/', deny: ['mobile/src/apps/', 'mobile/src/shell/', 'mobile/src/ui/', 'mobile/src/app/'], why: 'lib/ ne connaît ni les écrans ni ui/' },
+  { from: 'mobile/src/apps/', deny: ['mobile/src/app/', 'mobile/src/shell/'], why: 'une app n’importe ni une route ni la coque' },
 ]
 
 // Une app (ou zone) n'importe aucune autre app, sauf l'index d'une feature d'espace ; entre deux features d'une même

@@ -1,1 +1,1 @@
-export { default } from '../../features/insights/StatsScreen'
+export { default } from '../../apps/content/insights/StatsScreen'

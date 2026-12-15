@@ -12,7 +12,7 @@ migration crée un dossier cible.
 
 | sujet | emplacement actuel |
 |---|---|
-| écrans et composants | `cm/src/apps/<app>/<feature>/` (apps et zones) ; coque : `cm/src/shell/` ; `mobile/src/app/`, `mobile/src/features/` ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
+| écrans et composants | `cm/src/apps/<app>/<feature>/` (apps et zones) ; coque : `cm/src/shell/` ; `mobile/src/apps/<app>/<feature>/` (routes minces dans `mobile/src/app/`) ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
 | socle technique du site | `cm/src/lib/` (http, session, hooks, format, analytics…) |
 | appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/apps/<app>/api.ts` (appels d'une app), `cm/src/lib/api.ts` (appels communs à plusieurs apps), `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
 | textes anglais | `i18n.en.ts` d'une feature de `cm/src/apps/`, `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |

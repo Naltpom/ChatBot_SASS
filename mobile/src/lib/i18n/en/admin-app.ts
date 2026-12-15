@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : administration de la plateforme dans l'app
-// (app/admin/*, features/admin/*). Reprises du site (cm/src/lib/i18n/en/*.ts) quand le texte est le même.
+// (app/admin/*, apps/admin/*). Reprises du site (cm/src/lib/i18n/en/*.ts) quand le texte est le même.
 const EN: Record<string, string> = {
   ', {n} en échec': ', {n} failed',
   '« {label} » : ce réglage vaut pour toutes les personnes sans exception.': '“{label}”: this setting applies to everyone without an exception.',

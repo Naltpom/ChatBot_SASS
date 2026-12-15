@@ -135,15 +135,16 @@ mobile/src/
                                 analytics.ts app-update.tsx store-update.tsx app-info.ts features.ts nav-logic.ts
                                 i18n/index.ts i18n/en/*.ts
   ui/                           kit, thème, icônes, dialogues
-  shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx Attention.tsx
+  shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx PortalScreen.tsx
   apps/
     define.ts index.ts          export const APPS = [content, community, clip, chain, espace, admin]
-    content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/ insights/
-    community/                  manifest.ts api.ts inbox/ keywords/ references/
-    clip/                       manifest.ts api.ts jobs/ editor/
+    parts.ts                    parties prêtées d'une app à une autre (lib/app-parts.ts)
+    content/                    manifest.ts planning/ (compositeur, fiche, brouillons) library/ setup/ insights/
+    community/                  manifest.ts inbox/ keywords/
+    clip/                       manifest.ts api.ts jobs/
     chain/                      manifest.ts api.ts rules/
     espace/                     accounts/ sharing/ settings/ notifications/ news/ assistant/
-    admin/
+    admin/                      api.ts home/ users/ legal/ news/ stories/
     accueil/                    zone sans manifeste (écrans déclarés par Gate) : auth/ waitlist/ maintenance/ onboarding/
 ```
 
@@ -551,7 +552,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 10 — Mobile, une PR par feature
 
-- Statut : en cours (fait : chain, admin, clip, accueil, community, espace)
+- Statut : fait
 - Comme sur le site : pastilles, interrupteur avec libellé et barres dans `mobile/src/ui/pill.tsx`, re-vérification
   de l'administration (`adminCall`, `StepUpHost`) dans `apps/espace/settings/` (Clip Maker s'en sert), partie publique
   des appels d'administration (nouveautés, textes légaux, re-vérification) dans `lib/admin-public-api.ts`.
@@ -567,6 +568,17 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   plusieurs apps : préférences d'ouverture des apps dans `lib/apps-prefs.ts`, comptes de la personne dans
   `lib/own-accounts.ts`, hauteur du bandeau légal dans `lib/legal-banner-inset.ts`, en-tête des étapes d'inscription
   dans `ui/steps.tsx`, portail des apps dans `shell/PortalScreen.tsx`.
+- Content : `apps/content/planning/` garde ensemble le planning, le compositeur, la fiche d'une publication et les
+  brouillons (ils s'importent en boucle) ; `library/`, `insights/` (Stats, Vidéos, fiche d'une vidéo) et `setup/` à
+  part. Le stockage (Drive, espace Chapote) est dans `apps/espace/settings/`, comme sur le site. Contrôles de formulaire
+  communs dans `ui/choices.tsx`, ouverture d'un lien dans `ui/open-link.ts`, nom des chiffres par plateforme dans
+  `lib/views.ts`, tuile d'une app dans `ui/AppTile.tsx`.
+- La fiche d'une vidéo affiche les commentaires par `lib/app-parts.ts` : Community les prête
+  (`apps/community/inbox/comments-part.tsx`), `apps/parts.ts` les fournit au démarrage (importé par `shell/Gate.tsx`).
+- Écarts : pas de groupes `(content)/`, `(espace)/`… dans `mobile/src/app/` (les noms des `Stack.Screen` changeraient
+  avec eux) ; `lib/platforms-ui.tsx`, partagé par Content, Clip et Espace, importe encore le compositeur (baseline).
+  Les liens de `+native-intent.tsx` n'ont pas été essayés sur un build `preview` : les adresses et les routes n'ont pas
+  changé.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 7) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `library`, `storage`, `ExampleWeek`, `PlanningNudge`, `StartChecklist`, écran `new` découpé dans

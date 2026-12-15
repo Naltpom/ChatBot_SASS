@@ -1,4 +1,4 @@
-// Nouvelle publication : petites règles pures, les mêmes que l'app (mobile/src/features/planning/compose.ts).
+// Nouvelle publication : petites règles pures, les mêmes que l'app (mobile/src/apps/content/planning/compose.ts).
 
 import { locale } from './i18n'
 

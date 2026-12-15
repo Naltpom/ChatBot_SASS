@@ -1,1 +1,1 @@
-export { default } from '../../features/library/AssetScreen'
+export { default } from '../../apps/content/library/AssetScreen'

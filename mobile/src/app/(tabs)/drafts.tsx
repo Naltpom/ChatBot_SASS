@@ -1,1 +1,1 @@
-export { default } from '../../features/planning/DraftsScreen'
+export { default } from '../../apps/content/planning/DraftsScreen'

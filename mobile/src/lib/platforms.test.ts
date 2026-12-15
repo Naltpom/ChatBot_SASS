@@ -11,8 +11,8 @@ import {
   YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
 } from '../core/socle/youtube.ts'
 import type { Config } from './api'
-import { kindAllows } from '../features/planning/compose.ts'
-import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
+import { kindAllows } from '../apps/content/planning/compose.ts'
+import { LINK_EXAMPLE } from '../apps/content/planning/sheet.ts'
 
 test('une entrée par plateforme du registre partagé, avec lien publié et logo', () => {
   assert.deepEqual(Object.keys(APP_PLATFORMS).sort(), [...PLATFORM_IDS].sort())
