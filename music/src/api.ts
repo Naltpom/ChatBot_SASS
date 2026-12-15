@@ -139,7 +139,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
     res = await fetch(path, {
       ...init,
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'music', ...(init?.headers || {}) },
+      headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-Chapote-App': 'music', ...(init?.headers || {}) },
     })
   } catch {
     throw new ApiError(0, 'network', 'network')

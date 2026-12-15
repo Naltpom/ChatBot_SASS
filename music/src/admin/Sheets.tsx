@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
-import { getOwners, getPricing, getSheets, grantSheet, patchSheet, revokeGrant, type AdminSheet, type Owner } from './api'
+import { getOwners, getPricing, getSheets, grantSheet, patchSheet, revokeGrant, uploadCover, type AdminSheet, type Owner } from './api'
 import { Chips, Debounced, errText, eur, fromCents, ListState, toCents, useAdmin, usePaged } from './shared'
 
 type Status = 'all' | 'published' | 'private'
@@ -99,6 +99,14 @@ export default function Sheets() {
     } catch (e) { setErr(errText(e, t)); throw e }
   }
 
+  const cover = async (s: AdminSheet, file: File) => {
+    setErr('')
+    try {
+      const r = await run(() => uploadCover(s.id, file))
+      list.update(same(s.id), { cover: r.cover })
+    } catch (e) { setErr(errText(e, t)) }
+  }
+
   return (
     <>
       <div className="adm-tools">
@@ -114,7 +122,13 @@ export default function Sheets() {
               {items.map(s => (
                 <Fragment key={s.id}>
                   <tr>
-                    <td className="adm-cell-thumb"><img className="adm-thumb" src={s.preview} alt="" loading="lazy" width={40} height={52} /></td>
+                    <td className="adm-cell-thumb">
+                      <label className="adm-cover" title={t.changeCover(s.piece_title)}>
+                        <img className="adm-thumb" src={s.cover ?? s.preview} alt="" loading="lazy" width={40} height={52} />
+                        <input type="file" accept="image/*" className="sr-only" aria-label={t.changeCover(s.piece_title)}
+                               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void cover(s, f) }} />
+                      </label>
+                    </td>
                     <td>
                       <a href={s.url} target="_blank" rel="noreferrer"><b>{s.piece_title}</b></a> · {s.instrument_label}
                       <small className="muted adm-sub">{s.composer || '—'} · {t.pages(s.pages)}{s.has_notes ? ` · ${t.player}` : ''} · {s.source_ref}

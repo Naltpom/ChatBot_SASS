@@ -40,7 +40,7 @@ const en = {
 
   sheetSearch: 'Search a piece, a composer, a reference…',
   onSale: 'On sale', private: 'Private', noSheet: 'No sheet.',
-  colPreview: 'Page 1', colPiece: 'Piece', colRights: 'Rights', colOnSale: 'On sale', colPrice: 'Price', colSales: 'Sales', colOwners: 'Owners',
+  colPreview: 'Image', changeCover: (title: string) => `Change the app image of ${title}`, colPiece: 'Piece', colRights: 'Rights', colOnSale: 'On sale', colPrice: 'Price', colSales: 'Sales', colOwners: 'Owners',
   colLikes: 'Likes', colReleased: 'Released',
   pages: (n: number) => `${n} p.`, player: 'player', publicDomain: 'Public domain', protected: 'Protected',
   priceEdit: 'Change this sheet’s price (empty = general price)', priceOwn: 'own', priceGeneral: 'general',
@@ -146,7 +146,7 @@ const fr: AdminText = {
 
   sheetSearch: 'Chercher un morceau, un compositeur, une référence…',
   onSale: 'En vente', private: 'Privées', noSheet: 'Aucune partition.',
-  colPreview: 'Page 1', colPiece: 'Morceau', colRights: 'Droits', colOnSale: 'En vente', colPrice: 'Prix', colSales: 'Ventes', colOwners: 'Propriétaires',
+  colPreview: 'Image', changeCover: (title: string) => `Changer l’image de ${title} dans l’app`, colPiece: 'Morceau', colRights: 'Droits', colOnSale: 'En vente', colPrice: 'Prix', colSales: 'Ventes', colOwners: 'Propriétaires',
   colLikes: 'J’aime', colReleased: 'Sortie',
   player: 'lecteur', publicDomain: 'Domaine public', protected: 'Protégé',
   priceEdit: 'Changer le prix de cette partition (vide = prix général)', priceOwn: 'propre', priceGeneral: 'général',
