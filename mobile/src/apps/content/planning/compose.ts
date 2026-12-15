@@ -258,16 +258,6 @@ export function needsOptions(chosen: Account[], opts: Record<string, Opts>): boo
   })
 }
 
-/** Ordre des champs de date dans la langue (jour/mois/année) : ex. fr → d m y, en-US → m d y, ja → y m d. */
-export function dateOrder(locale?: string): ('day' | 'month' | 'year')[] {
-  try {
-    const parts = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date(2026, 10, 25))
-    const order = parts.map(p => p.type).filter((t): t is 'day' | 'month' | 'year' => t === 'day' || t === 'month' || t === 'year')
-    if (order.length === 3) return order
-  } catch { /* Intl incomplet */ }
-  return ['day', 'month', 'year']
-}
-
 /** Date complète en toutes lettres, dans la langue : « lundi 30 novembre 2026 à 19:10 ». */
 export function longDate(d: Date, locale?: string): string {
   try {

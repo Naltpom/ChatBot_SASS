@@ -6,7 +6,7 @@ import {
 } from './calendar.ts'
 import { diffsOf, editableText, editOpen, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
-  accountProblems, buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, postOrg, earliestSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
+  accountProblems, buildBody, buildTarget, kindProblem, offeredKinds, recapOf, postOrg, earliestSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
 import type { Account, CalendarItem, Config, CreatorInfo, Group, Post } from '../../../lib/api'
@@ -320,7 +320,7 @@ test('créneaux de 15 minutes, au moins 15 minutes après maintenant', () => {
   assert.equal(hm(earliestSlot(at(23, 50))), '26 0:15')
 })
 
-test('récapitulatif par compte et ordre des dates selon la langue', () => {
+test('récapitulatif par compte', () => {
   const common = { title: 'Clair de lune', caption: 'Debussy #piano' }
   const tt = recapOf({ platform: 'tiktok' }, { ...(defaults({ platform: 'tiktok' }) as TikTokOpts), privacy: 'PUBLIC_TO_EVERYONE', comment: true, coverMs: 41500, aigc: true }, common,
     { privacyLabel: v => (v === 'PUBLIC_TO_EVERYONE' ? 'Tout le monde' : v), fmtMs: ms => `${ms / 1000} s` })
@@ -333,8 +333,6 @@ test('récapitulatif par compte et ordre des dates selon la langue', () => {
     { coverImage: true, duration, config: { ...config, youtube_long_max_duration_sec: 43200 } })).Miniature
   assert.equal(ytRecap(600), 'image choisie')
   assert.equal(ytRecap(60), 'choisie par YouTube')
-  assert.deepEqual(dateOrder('fr-FR'), ['day', 'month', 'year'])
-  assert.deepEqual(dateOrder('en-US'), ['month', 'day', 'year'])
 })
 
 test('filtre d’état : action requise, publié, non publié (par publication)', () => {

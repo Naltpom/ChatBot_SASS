@@ -1,7 +1,7 @@
-// Jour et heure en 5 listes sur une ligne, dans l'ordre de la langue, avec la date en toutes lettres au-dessus
+// Date et heure en 5 listes sur une ligne, de l'année aux minutes, avec la date en toutes lettres au-dessus
 // (même composant que l'app : mobile/src/apps/content/planning/DateParts.tsx).
-import { dateLocale, dateOrder, longDate } from '../lib/dates'
-import { dateFields, partOptions, withPart, type DatePart } from '../core/socle/dates.ts'
+import { dateLocale, longDate } from '../lib/dates'
+import { DATE_PARTS, dateFields, partOptions, withPart, type DatePart } from '../core/socle/dates.ts'
 import { t } from '../lib/i18n'
 import { useNow } from '../lib/hooks'
 
@@ -15,7 +15,6 @@ export function DateParts({ value, onChange, disabled, label, locale = dateLocal
   const now = new Date(useNow(60_000))
   const options = partOptions(value, now)
   const fields = dateFields(value)
-  const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const pick = (p: Part, n: number) => {
     const d = withPart(value, p, n, now)
     if (d.getTime() !== value.getTime()) onChange(d)
@@ -25,7 +24,7 @@ export function DateParts({ value, onChange, disabled, label, locale = dateLocal
       {label && <span className="small strong">{label}</span>}
       <span className="strong" aria-live="polite">{longDate(value, locale)}</span>
       <div className="dparts">
-        {order.map(p => (
+        {DATE_PARTS.map(p => (
           <label key={p} className={`dpart dpart-${p}`}>
             <select className="select" value={fields[p]} disabled={disabled}
                     aria-label={label ? t('{label} : {part}', { label, part: t(LABEL[p]) }) : t(LABEL[p])}
