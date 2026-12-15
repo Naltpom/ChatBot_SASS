@@ -396,6 +396,17 @@ services:
       api:
         condition: service_healthy
 
+  # Lecture des partitions importées dans l'app Ghost Hands (photos, PDF -> notes), appelée par le worker sur le
+  # réseau interne seulement. Bornée en mémoire et en CPU pour ne pas gêner l'API pendant une lecture.
+  omr:
+    build:
+      context: ./omr
+      dockerfile: Dockerfile
+    container_name: chatbot-omr
+    restart: unless-stopped
+    mem_limit: 3g
+    cpus: 2
+
   # Site cm.chapote.fr (gestion des réseaux sociaux) : bundle statique + relais
   # /api/cm/, /api/tiktok/, /api/youtube/ et de l'authentification vers `api`
   # (même origine). Le reverse proxy de l'hôte termine le TLS de cm.chapote.fr.

@@ -732,6 +732,9 @@ POST /api/admin/music/social/daily/pick
 PUT /api/admin/music/social/daily/{day}/videos
 DELETE /api/admin/music/social/daily/{day}
 GET /api/admin/music/social/daily/{day}/notes.json
+POST /api/music/app/imports
+GET /api/music/app/imports
+GET /api/music/app/imports/{import_id}
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
