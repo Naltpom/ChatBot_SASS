@@ -682,6 +682,13 @@ GET /api/music/app/me
 POST /api/music/app/account/password
 GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/notes
+GET /api/music/app/compositions
+POST /api/music/app/compositions
+GET /api/music/app/compositions/{comp_id}
+PUT /api/music/app/compositions/{comp_id}
+DELETE /api/music/app/compositions/{comp_id}
+PUT /api/music/app/compositions/{comp_id}/submission
+DELETE /api/music/app/compositions/{comp_id}/submission
 POST /api/music/app/billing/google
 POST /api/music/app/billing/google/rtdn
 GET /api/music/beta
@@ -708,6 +715,9 @@ GET /api/admin/music/tracking/{code}
 GET /api/admin/music/beta
 GET /api/admin/music/beta/play-emails
 PATCH /api/admin/music/beta/{signup_id}
+GET /api/admin/music/submissions
+PATCH /api/admin/music/submissions/{submission_id}
+GET /api/admin/music/submissions/{submission_id}/notes.json
 POST /api/uploads
 GET /api/stats/bots/{bot_id}
 GET /api/stats/bots/{bot_id}/conversations

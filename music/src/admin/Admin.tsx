@@ -19,9 +19,10 @@ import Reviews from './Reviews'
 import Links from './Links'
 import Members from './Members'
 import Beta from './Beta'
+import Submissions from './Submissions'
 
 const TABS = { overview: Overview, sheets: Sheets, orders: Orders, prices: Prices, reviews: Reviews, links: Links,
-  members: Members, beta: Beta } as const
+  members: Members, beta: Beta, submissions: Submissions } as const
 type Tab = keyof typeof TABS
 type Gate = { kind: 'auth' } | { kind: 'reserved' } | { kind: 'setup'; url: string }
 

@@ -18,7 +18,7 @@ import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -27,9 +27,21 @@ from src.core.security import (
     _encode, bearer_scheme, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
 )
 from src.core.time import utcnow
-from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSheet, MusicSubscription
+from src.models.music import (
+    SUB_ACTIVE_STATES,
+    SUBMISSION_PENDING,
+    SUBMISSION_SELECTED,
+    MusicAppDevice,
+    MusicAppPurchase,
+    MusicComposition,
+    MusicCompositionSubmission,
+    MusicProGift,
+    MusicSheet,
+    MusicSubscription,
+)
 from src.models.user import User
 from src.services import auth_sessions, google_play
+from src.services import music_compositions as mc
 from src.services import music_service as ms
 from src.services.music_app_connect import CONNECT_JS, GSI, page
 from src.services.background import spawn_background
@@ -349,6 +361,121 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
         data = ms.preview_notes(data)
     data.pop("cursor", None)
     return {**data, "id": s.id, "title": s.piece_title, "composer": s.composer, "full": full}
+
+
+# --------------------------------------------------------------------------
+# Compositions (éditeur, Pro pour créer et modifier ; l'auteur garde toujours la lecture et la suppression)
+# --------------------------------------------------------------------------
+
+async def _require_pro(db: AsyncSession, user: User) -> None:
+    if not (await entitlement(db, user))["pro"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "pro_required")
+
+
+async def _composition(db: AsyncSession, user: User, comp_id: int) -> MusicComposition:
+    c = await db.get(MusicComposition, comp_id)
+    if c is None or c.owner_id != user.id:
+        raise HTTPException(404, "not_found")
+    return c
+
+
+async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
+    return (await db.execute(select(MusicCompositionSubmission)
+                             .where(MusicCompositionSubmission.composition_id == comp_id))).scalar_one_or_none()
+
+
+@router.get("/compositions")
+async def list_compositions(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(
+        select(MusicComposition, MusicCompositionSubmission)
+        .outerjoin(MusicCompositionSubmission, MusicCompositionSubmission.composition_id == MusicComposition.id)
+        .where(MusicComposition.owner_id == user.id)
+        .order_by(MusicComposition.updated_at.desc(), MusicComposition.id.desc()))).all()
+    return {"compositions": [mc.summary_out(c, s) for c, s in rows], "limit": mc.MAX_COMPOSITIONS}
+
+
+@router.post("/compositions", status_code=201)
+async def create_composition(body: mc.CompositionIn, user: User = Depends(require_app_user),
+                             db: AsyncSession = Depends(get_db)):
+    await _require_pro(db, user)
+    count = (await db.execute(select(func.count(MusicComposition.id))
+                              .where(MusicComposition.owner_id == user.id))).scalar_one()
+    if count >= mc.MAX_COMPOSITIONS:
+        raise HTTPException(409, "too_many_compositions")
+    c = MusicComposition(owner_id=user.id, version=1)
+    mc.apply(c, body)
+    db.add(c)
+    await db.commit()
+    await db.refresh(c)
+    return mc.composition_out(c)
+
+
+@router.get("/compositions/{comp_id}")
+async def get_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    c = await _composition(db, user, comp_id)
+    return mc.composition_out(c, await _submission(db, c.id))
+
+
+@router.put("/compositions/{comp_id}")
+async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: User = Depends(require_app_user),
+                             db: AsyncSession = Depends(get_db)):
+    await _require_pro(db, user)
+    c = await _composition(db, user, comp_id)
+    if body.version != c.version:
+        raise HTTPException(409, {"code": "version_conflict", "version": c.version})
+    mc.apply(c, body)
+    c.version += 1
+    await db.commit()
+    await db.refresh(c)
+    return mc.composition_out(c, await _submission(db, c.id))
+
+
+@router.delete("/compositions/{comp_id}", status_code=204)
+async def delete_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    await db.delete(await _composition(db, user, comp_id))
+    await db.commit()
+
+
+@router.put("/compositions/{comp_id}/submission")
+async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = Depends(require_app_user),
+                             db: AsyncSession = Depends(get_db)):
+    """Propose la composition, telle qu'elle est maintenant, pour les comptes Ghost Hands. Une proposition retenue
+    ne change plus ; une proposition écartée peut être proposée de nouveau."""
+    await _require_pro(db, user)
+    if body.terms != mc.CONSENT_TERMS:
+        raise HTTPException(409, "terms_outdated")
+    c = await _composition(db, user, comp_id)
+    if not c.notes:
+        raise HTTPException(422, "empty_composition")
+    s = await _submission(db, c.id)
+    if s is not None and s.status == SUBMISSION_SELECTED:
+        raise HTTPException(409, "already_selected")
+    if s is None:
+        s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
+        db.add(s)
+    now = utcnow()
+    s.snapshot = mc.snapshot(c)
+    s.credit_name = " ".join(body.credit_name.split())[:80] or (user.name or "Anonymous")
+    s.consent_terms = body.terms
+    s.consent_at = now
+    s.status = SUBMISSION_PENDING
+    s.reviewed_at = None
+    s.created_at = now
+    await db.commit()
+    await db.refresh(s)
+    return {"submission": mc.submission_out(s)}
+
+
+@router.delete("/compositions/{comp_id}/submission")
+async def withdraw_submission(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    c = await _composition(db, user, comp_id)
+    s = await _submission(db, c.id)
+    if s is not None:
+        if s.status == SUBMISSION_SELECTED:
+            raise HTTPException(409, "already_selected")
+        await db.delete(s)
+        await db.commit()
+    return {"submission": None}
 
 
 # --------------------------------------------------------------------------

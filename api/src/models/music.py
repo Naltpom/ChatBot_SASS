@@ -1,4 +1,5 @@
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
@@ -281,5 +282,51 @@ class MusicBetaSignup(Base):
     play_email = Column(String(255), nullable=True)
     lang = Column(String(5), nullable=False, default="en")
     status = Column(String(12), nullable=False, default=BETA_PENDING)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+COMPOSITION_INSTRUMENTS = ("batterie",)
+SUBMISSION_PENDING = "pending"
+SUBMISSION_SELECTED = "selected"
+SUBMISSION_DECLINED = "declined"
+SUBMISSION_STATES = (SUBMISSION_PENDING, SUBMISSION_SELECTED, SUBMISSION_DECLINED)
+
+
+class MusicComposition(Base):
+    """Morceau écrit dans l'éditeur de l'app Ghost Hands. `notes` est un ensemble de cases de la grille
+    `[pas, piste, vélocité]` : poser ou retirer une case commute, ce qui permettra de fusionner les modifications de
+    plusieurs auteurs ; `version` augmente à chaque enregistrement et refuse une écriture faite sur une copie dépassée."""
+    __tablename__ = "music_compositions"
+
+    id = Column(Integer, primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(80), nullable=False)
+    instrument = Column(String(40), nullable=False, default="batterie")
+    bpm = Column(Integer, nullable=False)
+    beats_per_bar = Column(Integer, nullable=False, default=4)
+    steps_per_beat = Column(Integer, nullable=False, default=4)
+    bars = Column(Integer, nullable=False)
+    notes = Column(JSON, nullable=False, default=list)
+    version = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class MusicCompositionSubmission(Base):
+    """Composition proposée pour les comptes Ghost Hands : copie figée au moment de la proposition (l'auteur peut
+    continuer à modifier la sienne), accord de l'auteur daté avec la version du texte accepté, nom sous lequel le
+    créditer. Une proposition par composition ; les votes s'y rattacheront par `id`."""
+    __tablename__ = "music_composition_submissions"
+
+    id = Column(Integer, primary_key=True)
+    composition_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="CASCADE"), nullable=False, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    snapshot = Column(JSON, nullable=False)
+    credit_name = Column(String(80), nullable=False)
+    consent_terms = Column(String(20), nullable=False)
+    consent_at = Column(DateTime, nullable=False, default=utcnow)
+    status = Column(String(12), nullable=False, default=SUBMISSION_PENDING, index=True)
+    reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
