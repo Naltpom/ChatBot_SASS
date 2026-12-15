@@ -11,7 +11,7 @@ Google Search Console. Pas de Semrush (payant).
 | Site cm.chapote.fr (`cm/src/lib/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
 | Site | Clarity | rien | chargé (cartes de clics, visites filmées) |
 | App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de fenêtre d'accord dans l'app) |
-| Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
+| Serveur (`api/src/cm/apps/admin/analytics/service.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
 
 Le staff (superadmin) n'est pas compté (site et app) ; `localStorage cm.analytics.staff = 1` pour essayer sur le site.
 Fenêtre d'accord (`cm/src/ui/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou

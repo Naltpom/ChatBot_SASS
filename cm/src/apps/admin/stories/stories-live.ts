@@ -1,6 +1,6 @@
 // Tickets des user stories (Administration → User stories), sans React (testé dans stories-live.test.ts) : fusion du
 // fil d'historique suivi en direct, frise d'une story (événements, commentaires et fichiers entrelacés par date),
-// contrôle d'un fichier avant l'envoi (mêmes règles que l'API : api/src/services/cm_user_stories.py).
+// contrôle d'un fichier avant l'envoi (mêmes règles que l'API : api/src/cm/apps/admin/user_stories/service.py).
 import type { StoryComment, StoryEvent, StoryMedia, UserStoryDetail } from '../../../lib/admin-public-api.ts'
 
 /** Suivi en direct : une relecture toutes les 5 s tant que l'onglet est visible. */

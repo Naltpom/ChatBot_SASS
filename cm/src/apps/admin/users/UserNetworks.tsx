@@ -3,7 +3,7 @@
 // des natures (fonctionnalités kind_*, réglées pour la personne et valables sur chaque réseau qui les accepte). Les
 // natures viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas. « MCP disponible »
 // allumé : une colonne MCP de plus dans chaque tableau, réglée à part (McpCell).
-// API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
+// API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}[?channel=mcp] (api/src/cm/apps/admin/admin/router.py).
 import { useState, type ReactNode } from 'react'
 import { type ProfileApp, type ProfileFeature } from '../../../lib/admin-public-api'
 import { setUserFeature, setUserMcpFeature } from '../api'

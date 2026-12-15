@@ -5,7 +5,7 @@
 // l'état de la navigation.
 // « MCP disponible » (allumé à l'activation du compte, sauf si un admin l'a éteint) : allumé, les onglets Apps et Réseaux
 // montrent le réglage MCP de chaque ligne.
-// API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership et …/mcp (api/src/routers/cm_admin.py) ;
+// API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership et …/mcp (api/src/cm/apps/admin/admin/router.py) ;
 // accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'

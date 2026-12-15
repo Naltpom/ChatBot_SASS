@@ -1,4 +1,4 @@
-"""Suivi d'audience de cm (GET /api/cm/admin/analytics, services/cm_analytics.py) : sources non configurées,
+"""Suivi d'audience de cm (GET /api/cm/admin/analytics, cm/apps/admin/analytics/service.py) : sources non configurées,
 source en erreur isolée, chemins à id regroupés, aucun jeton dans la réponse, accès superadmin seulement (session
 ou jeton de service), borne de `jours`, cache. Aucun appel réseau : httpx.MockTransport ; aucune base."""
 import base64

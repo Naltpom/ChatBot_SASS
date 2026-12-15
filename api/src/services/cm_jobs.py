@@ -38,12 +38,12 @@ from src.services import account_purge
 from src.services import cm_ai_connections
 from src.cm.apps.content.archive import service as cm_archive
 from src.cm.apps import registry as cm_registry
-from src.services import cm_diffusion
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_events
 from src.cm.apps.community.inbox import service as cm_inbox
 from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import cm_launch as launch_service
-from src.services import cm_legal
+from src.cm.apps.admin.legal import service as cm_legal
 from src.cm.apps.content.library import service as cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store

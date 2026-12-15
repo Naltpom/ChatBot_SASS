@@ -1,6 +1,6 @@
 // Administration → Niveaux des notifications (comme cm.chapote.fr/admin/notifications) : le niveau de chaque type
 // (critique, important, info) décide où il arrive par défaut ; « Rétablir » le rend au catalogue.
-// API : services/cm_admin_levels.py.
+// API : cm/apps/admin/admin/levels.py.
 import { View } from 'react-native'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminNotifType, type Level } from '../api'
 import { t } from '../../../lib/i18n'

@@ -1,6 +1,6 @@
 // Administration → Diffusion par plateforme (comme cm.chapote.fr/admin/diffusion) : publication programmée ou non, pour
 // tous les utilisateurs. Coupée : à l'heure prévue rien ne part, la personne est prévenue (« C'est l'heure pour … ») et
-// publie elle-même. Enregistré dès le choix ; couper demande confirmation. API : services/cm_diffusion.py.
+// publie elle-même. Enregistré dès le choix ; couper demande confirmation. API : cm/apps/admin/changelog/diffusion.py.
 import { View } from 'react-native'
 import { getAdminDiffusion, setAdminDiffusion, type AdminDiffusion } from '../api'
 import type { Platform } from '../../../lib/api'

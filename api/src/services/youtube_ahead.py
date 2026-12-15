@@ -20,7 +20,7 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_service as cm

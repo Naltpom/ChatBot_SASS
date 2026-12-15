@@ -1,5 +1,5 @@
 // Pages légales publiques de cm.chapote.fr (/privacy, /terms, /cgv) : lisibles sans compte, connecté ou non.
-// Texte : la version en vigueur publiée par l'équipe (Administration → Textes légaux, api/src/services/cm_legal.py)
+// Texte : la version en vigueur publiée par l'équipe (Administration → Textes légaux, api/src/cm/apps/admin/legal/service.py)
 // s'il y en a une, sinon le texte d'origine de src/legal/*.md (déclaré chez Google pour la connexion Google Drive ;
 // c'est aussi lui que lit le pré-rendu). `?version=N` montre une version précise (lien du bandeau « Nos
 // conditions évoluent » et de l'e-mail) ; une version à accepter se valide en bas de la page.

@@ -3,9 +3,11 @@ from src.cm.apps.define import CmApp
 APP = CmApp(
     id="admin", kind="zone",
     routers=(
-        "src.routers.cm_debug:router", "src.routers.cm_admin:router", "src.routers.cm_admin_chain:router",
-        "src.routers.cm_admin_public:router", "src.routers.cm_admin_storage:router", "src.routers.cm_analytics:router",
-        "src.routers.cm_vision:router", "src.routers.cm_journeys:router", "src.routers.cm_journeys_discussion:router",
+        "src.cm.apps.admin.debug.router:router", "src.cm.apps.admin.admin.router:router",
+        "src.cm.apps.admin.chain.router:router", "src.cm.apps.admin.admin_public.router:router",
+        "src.cm.apps.admin.storage.router:router", "src.cm.apps.admin.analytics.router:router",
+        "src.cm.apps.admin.vision.router:router", "src.routers.cm_journeys:router",
+        "src.routers.cm_journeys_discussion:router",
     ),
     model_modules=("src.models.cm_launch",),
 )

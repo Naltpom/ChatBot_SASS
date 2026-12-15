@@ -2,7 +2,7 @@
 // toutes les stories, et, dans une story, sa frise (changements, commentaires et fichiers entrelacés), la boîte de
 // commentaire et le dépôt de fichiers (images, SVG, PDF, source Mermaid). Les changements viennent d'une personne
 // (session superadmin) ou de Claude par le jeton de service (routine, docs/CM_ROUTINES.md → « User stories (routine) »).
-// Contrats : api/src/routers/cm_admin.py et api/src/services/cm_user_stories.py ; règles sans React : stories-live.ts.
+// Contrats : api/src/cm/apps/admin/admin/router.py et api/src/cm/apps/admin/user_stories/service.py ; règles sans React : stories-live.ts.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { type StoryActor, type StoryEvent, type StoryMedia, type StoryPriority, type StoryStatus, type UserStoryDetail } from '../../../lib/admin-public-api'

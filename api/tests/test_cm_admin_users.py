@@ -1,5 +1,5 @@
 """Administration → profil d'une personne, liste des personnes (tri, filtre par app, comptes, exceptions) et page
-Quotas (services/cm_admin_users.py, règles de services/cm_quotas.py). Vraie base jetable."""
+Quotas (cm/apps/admin/admin/users.py, règles de services/cm_quotas.py). Vraie base jetable."""
 from datetime import timedelta
 
 import pytest

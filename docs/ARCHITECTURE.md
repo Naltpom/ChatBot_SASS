@@ -617,7 +617,9 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 13 — API, une PR par feature
 
-- Statut : en cours (fait : community, content, clip, espace)
+- Statut : fait pour community, content, clip, espace et admin. Le reste de `routers/cm*.py` et `services/cm_*.py`
+  (socle : accès, tenant, notifications, stockage, OAuth… ; routeurs des comptes, MCP, parcours) part à l'étape 12,
+  Chain Maker à l'étape 14.
 - Chaque module est déplacé en entier ; son ancien chemin (`src/routers/cm_*.py`, `src/services/cm_*.py`) devient un
   alias (`sys.modules[__name__] = …`), si bien que les imports existants et les `monkeypatch` des tests visent le même
   module. Le code de `api/src` importe les nouveaux chemins (un alias importé au milieu d'un cycle donnerait un module
@@ -653,6 +655,10 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   rendus visibles (baseline `app_imports_app`) : les brouillons de l'Assistant créent des publications et la
   bibliothèque de content les lit, l'Assistant lit les prévisions de content, les groupes effacent les étiquettes de
   community.
+- Admin : `admin/` (routeur, niveaux, utilisateurs), `admin_public/`, `debug/`, `chain/` (réglages Chain Maker des
+  admins), `storage/` (médias), `analytics/`, `vision/`, `user_stories/`, `changelog/` (nouveautés et diffusion),
+  `legal/`. Restent dans `src/routers/` et `src/services/` les parcours (`cm_journeys`, `cm_journeys_discussion`,
+  `cm_discussion`) et `services/cm_debug.py`, que content et community appellent aussi (vers `cm/core` à l'étape 12).
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.
 - Fin : `api/src/routers/cm*.py` et `api/src/services/cm_*.py` ne contiennent plus que des alias.

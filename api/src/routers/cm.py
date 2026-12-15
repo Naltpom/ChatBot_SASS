@@ -9,17 +9,8 @@ from src.cm.apps import registry as cm_registry
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.user import User
-from src.services import (
-    apple_oauth,
-    cm_access,
-    cm_clients,
-    cm_diffusion,
-    cm_platform_access,
-    cm_share,
-    cm_storage,
-    memberships,
-    platforms,
-)
+from src.services import apple_oauth, cm_access, cm_clients, cm_platform_access, cm_share, cm_storage, memberships, platforms
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
 from src.services import facebook_service as fb

@@ -1,4 +1,4 @@
-"""Administration du stockage des médias de cm (services/cm_media_admin.py) : routes réservées aux admins de cm ;
+"""Administration du stockage des médias de cm (cm/apps/admin/storage/service.py) : routes réservées aux admins de cm ;
 quota par défaut et exceptions par personne (note, auteur, liste paginée) ; état global (espace, objets, plafond,
 tiroirs presque pleins et pleins) ; courbes du journal par jour de Paris (ajouté, retiré, net, espace occupé en fin
 de jour), globales ou pour une personne (avec les tiroirs des équipes dont elle est propriétaire) ; moyenne
