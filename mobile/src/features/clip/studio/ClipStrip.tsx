@@ -7,7 +7,7 @@ import { PUBLICATION_MARK } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Icon, IconButton, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { useToneColor } from '../../admin/ui'
+import { useToneColor } from '../../../ui/pill'
 import { SAVE_LABEL, type SaveStatus } from './autosave-logic'
 
 export interface ClipStripProps {

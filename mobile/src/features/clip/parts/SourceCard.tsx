@@ -5,7 +5,7 @@ import { fmtCount, fmtTime, isFreeLicense, licenseLabel } from '../../../core/ap
 import { t } from '../../../lib/i18n'
 import { Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 import type { SourceCardProps } from '../contracts'
 import { onMediaError } from '../media'
 

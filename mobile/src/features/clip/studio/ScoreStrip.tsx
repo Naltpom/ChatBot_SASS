@@ -5,7 +5,7 @@ import { PLATFORM, bestPlatform, montageScore, scoreToneStrict } from '../../../
 import { t } from '../../../lib/i18n'
 import { Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { useToneColor } from '../../admin/ui'
+import { useToneColor } from '../../../ui/pill'
 
 export function ScoreStrip({ clip, onOpen }: { clip: Clip; onOpen(): void }) {
   const { c } = useTheme()

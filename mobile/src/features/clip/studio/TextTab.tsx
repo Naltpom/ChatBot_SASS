@@ -8,7 +8,7 @@ import { platformTexts } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Chip, Field, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 import type { StudioTabProps } from '../contracts'
 import { Slider } from '../parts/Slider'
 

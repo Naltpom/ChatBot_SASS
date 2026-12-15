@@ -7,7 +7,7 @@ import { CUT_KIND_LABEL, cutGroups, dropCut, fmtSec, offTopicProposals, setCutAc
 import { t } from '../../../lib/i18n'
 import { Button, Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 import { cutAt, cutBoxes } from './derush-logic'
 
 const STRIP_H = 28

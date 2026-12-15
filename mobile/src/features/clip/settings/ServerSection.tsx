@@ -4,7 +4,7 @@ import type { Status } from '../../../core/apps/clip/jobs/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 
 export function ServerSection({ status }: { status: Status | null }) {
   if (!status) return <Skeleton h={96} />

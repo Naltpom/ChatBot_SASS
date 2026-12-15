@@ -13,7 +13,6 @@
     "mobile/src/lib/app-update.tsx -> mobile/src/ui/kit.tsx",
     "mobile/src/lib/app-update.tsx -> mobile/src/ui/theme.tsx",
     "mobile/src/lib/appearance-sync.tsx -> mobile/src/ui/theme.tsx",
-    "mobile/src/lib/mcp-access-i18n.test.ts -> mobile/src/features/admin/mcp-logic.ts",
     "mobile/src/lib/passkey.ts -> mobile/src/ui/dialog.tsx",
     "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/Panels.tsx",
     "mobile/src/lib/platforms-ui.tsx -> mobile/src/features/planning/compose.ts",

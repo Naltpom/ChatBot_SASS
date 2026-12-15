@@ -12,7 +12,7 @@ import { autoScheduleSummary, clipSettingsSummary, type HomePhrase } from '../..
 import { t } from '../../../lib/i18n'
 import { Field, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { SwitchRow } from '../../admin/ui'
+import { SwitchRow } from '../../../ui/pill'
 import type { OptionsFormProps } from '../contracts'
 import { AutoScheduleBox } from './AutoSchedule'
 import { ChoiceSeg } from './Choice'

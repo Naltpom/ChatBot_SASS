@@ -1,1 +1,1 @@
-export { default } from '../../../features/admin/UserScreen'
+export { default } from '../../../apps/admin/users/UserScreen'

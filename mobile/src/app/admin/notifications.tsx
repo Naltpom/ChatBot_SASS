@@ -1,1 +1,1 @@
-export { default } from '../../features/admin/NotificationsScreen'
+export { default } from '../../apps/admin/news/NotificationsScreen'

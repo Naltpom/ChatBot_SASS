@@ -12,7 +12,7 @@ import { t } from '../../../lib/i18n'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Empty, Msg, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Pill } from '../../../ui/pill'
 import type {
   MontageProps, MontageTool, Placement, PreviewFrame, PreviewHandle, PreviewMode, StudioProps, StudioTabProps,
 } from '../contracts'

@@ -17,3 +17,7 @@ export const shownCount = (total: number, expanded: boolean) => (expanded || tot
 /** À la connexion dans l'app, sans application d'authentification : le code demandé est un code de secours
  *  (clé d'accès seule : l'app ne sait pas l'utiliser, l'empreinte de l'app n'est pas encore activée). */
 export const recoveryFirst = (methods: { totp: boolean; recovery: boolean }) => !methods.totp && methods.recovery
+
+/** L'API demande la re-vérification (session sans second facteur) ou un second facteur pas encore activé. */
+export const needsStepUp = (e: unknown) => (e as { status?: number; message?: string })?.status === 403 && (e as Error).message === 'twofa_session_required'
+export const needsSetup = (e: unknown) => (e as Error)?.message === 'twofa_setup_required'
