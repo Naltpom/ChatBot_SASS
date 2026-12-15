@@ -90,6 +90,9 @@ class _MemoryWindow:
         q.append(now)
         return True
 
+    def is_full(self, key: str) -> bool:
+        return len(self._live(key, time.monotonic())) >= self.max_events
+
     def reset(self, key: str) -> None:
         """Oublie tous les evenements de `key` (ex. reset apres un succes)."""
         self._events.pop(key, None)
@@ -140,6 +143,22 @@ class RateLimiter:
             await client.zrem(rkey, member)
             return False
         return True
+
+    async def is_full(self, key: str) -> bool:
+        """True si `key` a atteint la limite, sans compter d'evenement."""
+        client = _get_redis()
+        if client is None:
+            return self._memory.is_full(key)
+        try:
+            rkey = f"{self.prefix}{key}"
+            async with client.pipeline(transaction=True) as pipe:
+                pipe.zremrangebyscore(rkey, 0, time.time() - self.window)
+                pipe.zcard(rkey)
+                _, count = await pipe.execute()
+            return count >= self.max_events
+        except Exception as exc:
+            _redis_failed(exc)
+            return self._memory.is_full(key)
 
     async def reset(self, key: str) -> None:
         """Oublie tous les evenements de `key` (ex. apres un succes 2FA)."""
@@ -353,8 +372,8 @@ ip_limiter = RateLimiter(
 )
 # Anti-bruteforce login/register : 10 tentatives / 15 min par IP
 auth_limiter = RateLimiter("rl:auth:", 10, 900)
-# Connexion par mot de passe, par compte (adresse en minuscules) : une attaque répartie sur beaucoup d'IP. Remis à
-# zéro par une connexion réussie ; la fenêtre glissante ne bloque jamais le compte plus de 15 minutes.
+# Échecs de connexion par mot de passe, par compte et par IP : une clé par compte seul laisserait n'importe qui
+# bloquer la connexion du titulaire en ratant exprès depuis d'autres adresses.
 login_account_limiter = RateLimiter("rl:loginacct:", 10, 900)
 # Boutique de partitions : devis avec code promo et commandes, par IP (anti-devinette des codes promo)
 music_limiter = RateLimiter("rl:music:", 30, 600)

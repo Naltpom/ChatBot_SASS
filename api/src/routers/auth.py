@@ -285,13 +285,15 @@ async def login(body: UserLogin, request: Request, response: Response,
                 db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
     email = body.email.lower().strip()
-    if not await login_account_limiter.check(email):
+    failures = f"{email}:{client_ip(request)}"
+    if await login_account_limiter.is_full(failures):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives, réessayez dans quelques minutes")
     try:
         user = await authenticate(db, email, body.password)
     except AuthenticationError as e:
+        await login_account_limiter.check(failures)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
-    await login_account_limiter.reset(email)
+    await login_account_limiter.reset(failures)
     if await cm_provisional.is_provisional(db, user.id):
         # Compte d'un parcours d'inscription pas encore finalisé : seulement dans son navigateur d'origine.
         raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
