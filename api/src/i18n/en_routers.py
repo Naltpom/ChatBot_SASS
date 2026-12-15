@@ -142,7 +142,7 @@ EN = {
     "Trop de tentatives : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
     "Stockage introuvable": "Storage not found",
 
-    # ---- routers/cm_team.py
+    # ---- cm/apps/espace/team/router.py
     "Donnez un nom à l'équipe.": "Give the team a name.",
     "10 équipes au plus par compte.": "Up to 10 teams per account.",
     "Trop d'invitations : réessayez dans une heure.": "Too many invitations. Try again in an hour.",
@@ -181,7 +181,7 @@ EN = {
     "Seul un administrateur du groupe peut le partager.": "Only a group admin can share it.",
     "Partage introuvable": "Share not found",
 
-    # ---- routers/cm_mobile.py
+    # ---- cm/apps/espace/mobile/router.py
     "Appareil déconnecté : reconnectez-vous.": "Device signed out. Please sign in again.",
     "Déconnecté après 7 jours sans ouvrir l'app : reconnectez-vous.":
         "Signed out after 7 days without opening the app. Please sign in again.",
@@ -221,7 +221,7 @@ EN = {
     "Écrivez votre message.": "Write your message.",
     "Vérification anti-robot échouée. Réessayez.": "Bot check failed. Please try again.",
 
-    # ---- routers/cm_account_requests.py
+    # ---- cm/apps/espace/account_requests/router.py
     "Demande introuvable": "Request not found",
     "Cette demande n'est plus en attente.": "This request is no longer pending.",
     "Trop de demandes : réessayez dans une heure.": "Too many requests. Try again in an hour.",
@@ -258,11 +258,11 @@ EN = {
     "Ce compte est géré par la routine : cm n'a pas d'accès à l'API Instagram pour cette action.":
         "This account is managed by the routine: cm has no Instagram API access for this action.",
 
-    # ---- routers/cm_invite_links.py
+    # ---- cm/apps/espace/invite_links/router.py
     "Trop de liens créés : réessayez dans une heure.": "Too many links created. Try again in an hour.",
     "Lien d'invitation invalide ou expiré : demandez-en un nouveau.": "Invitation link is invalid or expired. Ask for a new one.",
 
-    # ---- routers/cm_passkey.py, cm_biometric.py
+    # ---- cm/apps/espace/passkey/router.py, cm_biometric.py
     "origine de l'app non reconnue ({})": "app origin not recognized ({})",
     "Délai dépassé : recommencez l'activation.": "Timed out. Start the setup again.",
     "Empreinte non vérifiée : {}.": "Fingerprint not verified: {}.",
@@ -276,7 +276,7 @@ EN = {
     "Empreinte non reconnue pour ce compte : réactivez-la dans Réglages.":
         "Fingerprint not recognized for this account. Turn it on again in Settings.",
 
-    # ---- routers/cm_assistant.py
+    # ---- cm/apps/espace/assistant/router.py
     "Assistant IA indisponible": "AI assistant unavailable",
     "L'assistant IA sur vos données est réservé aux personnes de {} ans et plus.":
         "The AI assistant on your data is only for people aged {} and over.",

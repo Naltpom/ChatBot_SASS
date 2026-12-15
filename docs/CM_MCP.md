@@ -11,9 +11,9 @@
 
 | Partie | Fichier |
 |---|---|
-| Jeton, accord, permissions, alias, 4 outils, audit, limites, purge | `api/src/services/cm_assistant.py` |
+| Jeton, accord, permissions, alias, 4 outils, audit, limites, purge | `api/src/cm/apps/espace/assistant/service.py` |
 | Serveur MCP HTTP (`/api/cm/mcp`) | `api/src/services/cm_mcp.py` |
-| Routes cm (`/api/cm/assistant/public`, `/status`, `/consent`, `/accounts/…/permissions`, `/token`, `/conversations/erase`) | `api/src/routers/cm_assistant.py` |
+| Routes cm (`/api/cm/assistant/public`, `/status`, `/consent`, `/accounts/…/permissions`, `/token`, `/conversations/erase`) | `api/src/cm/apps/espace/assistant/router.py` |
 | Tables (accord, historique, permissions par compte, audit) + `conversations.data_mode` / `user_hash` | `api/src/models/cm_assistant.py`, migration `c1e3a5b7d9f2` |
 | Relais par chapote.fr : jeton dans une variable de contexte propre à la requête ; outils cm appelés **dans le même processus**, sans réseau | `api/src/routers/widget.py`, `api/src/services/mcp_client.py` |
 | Widget : `setUserTokenProvider`, `setAliases`, 409 = nouvelle conversation | `widget/widget.js` |
@@ -116,7 +116,7 @@ autorisé ; un alias inconnu renvoie « aucun compte de ce nom dans votre périm
 | `my_accounts` | aucun | comptes et groupes autorisés, sous leurs alias : réseau, nombre de vidéos suivies, date du dernier relevé | comptes (alias) |
 
 Pas d'outil pour programmer, supprimer ou modifier une publication. Actions trouvées par `search_actions` et lancées
-par `execute_action` (services/cm_assistant.py) : `library_search`, `suggest_slots`, `account_style`, `create_draft`
+par `execute_action` (cm/apps/espace/assistant/service.py) : `library_search`, `suggest_slots`, `account_style`, `create_draft`
 (brouillon « à valider », jamais publié) et, depuis le 04/12/2026, les **KPI prédictifs** (docs/CM_ROUTINES.md §12) :
 
 | Action | Paramètres | Effet | Type de données |

@@ -393,7 +393,7 @@ export function inviteToken(text: string): string | null {
   return /^[A-Za-z0-9_-]{16,100}$/.test(t) ? t : null
 }
 
-// Question courte au moment d'un abandon (api/src/routers/cm_mobile.py). Chaque avis part avec la version de
+// Question courte au moment d'un abandon (api/src/cm/apps/espace/mobile/router.py). Chaque avis part avec la version de
 // l'app, son build, la mise à jour en cours et le téléphone (app-info.ts) ; le serveur ajoute la sienne.
 export type AbandonReason = 'no_video' | 'too_complex' | 'when' | 'accounts' | 'other'
 export const sendFeedback = (reason: AbandonReason, text?: string) =>

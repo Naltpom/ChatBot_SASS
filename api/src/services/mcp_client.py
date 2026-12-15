@@ -50,7 +50,7 @@ def _cache_key(conversation_id: str) -> str:
 
 def _assistant_tools(server_name: str) -> tuple[list[dict], dict]:
     """Outils du serveur cm « mes données », décrits localement (même processus : pas d'appel réseau)."""
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     tools, names = [], {}
     for tool, description, schema in cm_assistant.exposed_tools():
         suffix = _sanitize_tool_name(server_name, tool)
@@ -230,7 +230,7 @@ async def list_mcp_tools(bot, conversation_id: str) -> list[dict]:
 
     # Serveur cm « mes données » (bot assistant + adresse exacte) : outils locaux, seulement avec un
     # jeton utilisateur ; sans jeton, rien n'est proposé (le bot reste en mode public).
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     local = [s for s in servers if cm_assistant.is_assistant_server(bot, s)]
     servers = [s for s in servers if s not in local]
     # Cache negatif consulte AVANT de payer le timeout : un serveur durablement
@@ -306,7 +306,7 @@ async def call_mcp_tool(bot, conversation_id: str, full_name: str, args: dict) -
             return ("Tool MCP inconnu", True)
         tool_name = full_name[best_len:]
     server_name = str(server.get("name"))
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     if cm_assistant.is_assistant_server(bot, server):
         token = user_token.get()
         if not token:

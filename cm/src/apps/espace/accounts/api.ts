@@ -1,5 +1,5 @@
 // Appels de la page Comptes et de la fiche compte (refonte « comptes ») : demandes de reprise d'un compte
-// relié ailleurs (api/src/routers/cm_account_requests.py) et droits du propriétaire sur un compte.
+// relié ailleurs (api/src/cm/apps/espace/account_requests/router.py) et droits du propriétaire sur un compte.
 import { call, connectTracked, type Account, type FacebookRefused } from '../../../lib/api.ts'
 import { scopeQuery as q } from '../../../lib/http'
 import { erasePath, networksAllPath, twitchAccountsPath, twitchOAuthPath } from '../../../core/socle/api-paths.ts'

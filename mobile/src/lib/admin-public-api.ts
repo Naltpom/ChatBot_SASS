@@ -11,7 +11,7 @@ export const markNewsSeen = () => call<{ ok: boolean }>('/api/cm/changelog/seen'
 export const getLegalPending = () => call<{ pending: PendingLegal[] }>('/api/cm/legal/pending')
 export const acceptLegal = (ids: number[]) =>
   call<{ pending: PendingLegal[] }>('/api/cm/legal/accept', { method: 'POST', body: JSON.stringify({ ids }) })
-// Re-vérification du téléphone (api/src/routers/cm_mobile.py, POST /step-up) : défi de /api/auth/2fa/step-up,
+// Re-vérification du téléphone (api/src/cm/apps/espace/mobile/router.py, POST /step-up) : défi de /api/auth/2fa/step-up,
 // puis code ou empreinte ; rend une session `mfa` d'une heure.
 export interface StepUpChallenge { twofa_required: true; challenge: string; methods: { totp: boolean; passkey: boolean; recovery: boolean } }
 export const stepUpChallenge = () => send<StepUpChallenge>('POST', '/api/auth/2fa/step-up')

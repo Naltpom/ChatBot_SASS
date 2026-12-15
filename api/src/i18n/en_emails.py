@@ -61,7 +61,7 @@ EN = {
     "Dans le cas contraire, réinitialisez immédiatement votre mot de passe et contactez le support :":
         "If you didn't, reset your password right away and contact support:",
 
-    # ---- Chapote CM : reprise d'un compte (routers/cm_account_requests.py)
+    # ---- Chapote CM : reprise d'un compte (cm/apps/espace/account_requests/router.py)
     "Demande de reprise du compte {}": "Request to take over {}",
     "{} demande à reprendre le compte {} « {} », que vous gérez dans Chapote CM.":
         "{} is asking to take over the {} account “{}”, which you manage in Chapote CM.",

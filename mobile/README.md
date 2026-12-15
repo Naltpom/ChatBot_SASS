@@ -9,7 +9,7 @@ App Android / iOS (téléphones et tablettes) de cm.chapote.fr. Elle appelle la 
 - **E-mail / mot de passe** (+ code de double authentification) : `/api/auth/login`, puis `/api/cm/mobile/devices`.
 - L'appareil garde un jeton longue durée dans le coffre du téléphone (expo-secure-store) ; il obtient des sessions
   d'une heure (`/api/cm/mobile/refresh`) envoyées dans l'en-tête `Cookie` (`src/lib/http.ts`). Déconnexion et liste
-  des appareils dans Réglages. Côté serveur : `api/src/routers/cm_mobile.py`.
+  des appareils dans Réglages. Côté serveur : `api/src/cm/apps/espace/mobile/router.py`.
 - Comptes TikTok / Google / Instagram : connexions du site, ouvertes dans le navigateur (aucun changement sur les
   portails des plateformes).
 
@@ -70,7 +70,7 @@ Différences de la préversion : schéma `chapotecmpreview`, aucun lien https (p
 Firebase par `GOOGLE_SERVICES_JSON_PREVIEW` (sans lui, pas de notifications Android). Les deux apps s'enregistrent comme
 deux appareils : couper « Recevoir ici » sur l'une pour ne pas recevoir chaque notification en double.
 La connexion par le navigateur revient dans l'app qui l'a demandée (`chapotecmpreview://auth`, accepté par
-`api/src/routers/cm_mobile.py`). Restent partagés avec la production : les invitations (`chapotecm://join`) et les liens
+`api/src/cm/apps/espace/mobile/router.py`). Restent partagés avec la production : les invitations (`chapotecm://join`) et les liens
 vérifiés `/…/callback`, `/reset-password` et `/api/cm/join`, qu'Android ouvre dans la production. Les connexions de
 plateformes (TikTok, YouTube, Instagram, Drive) lancées depuis la préversion ne sont pas prises en charge.
 
@@ -84,7 +84,7 @@ plateformes (TikTok, YouTube, Instagram, Drive) lancées depuis la préversion n
   `GOOGLE_SERVICES_JSON_PREVIEW` de l'environnement EAS `preview`.
 - Google Cloud (client `55021064822`) : client OAuth **Android** `fr.chapote.cm.preview` avec le SHA-1 de la clé de
   signature Play (sans lui, la connexion Google échoue).
-- Passkeys : l'API n'accepte que les empreintes de `CM_ANDROID_CERT_SHA256` (`api/src/routers/cm_passkey.py` ; sans
+- Passkeys : l'API n'accepte que les empreintes de `CM_ANDROID_CERT_SHA256` (`api/src/cm/apps/espace/passkey/router.py` ; sans
   la variable, sa liste par défaut, celle de `fr.chapote.cm`) et `app/public/.well-known/assetlinks.json` ne déclare
   que `fr.chapote.cm`. Pour la connexion par passkey dans la préversion : `CM_ANDROID_CERT_SHA256` avec les SHA-256 de
   la production et de la préversion (la variable remplace la liste par défaut), et une entrée `fr.chapote.cm.preview`

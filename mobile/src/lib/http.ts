@@ -1,5 +1,5 @@
 // Transport HTTP de l'app : URL de l'API, session mobile (cookie `chapote_session` d'une heure obtenu
-// avec le jeton de l'appareil, voir api/src/routers/cm_mobile.py), nouvel essai après un 401,
+// avec le jeton de l'appareil, voir api/src/cm/apps/espace/mobile/router.py), nouvel essai après un 401,
 // erreurs lisibles en français.
 import { getLang, t } from './i18n'
 import Constants from 'expo-constants'

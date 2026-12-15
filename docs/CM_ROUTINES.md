@@ -1462,7 +1462,7 @@ Pour les bilans de claude-cloud (`instagram.py insights / bilan / media / boutiq
 compte (mode api) et les rend par les routes ci-dessous. Même authentification que le reste (cookie, ou
 `Authorization: Bearer <CM_SERVICE_TOKEN>`) ; `org_id` facultatif (section 0). Lecture seule : le rôle « Lecture
 seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
-`cm/apps/content/calendar/router.py` (`list_videos`), `routers/cm_accounts.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
+`cm/apps/content/calendar/router.py` (`list_videos`), `cm/apps/espace/accounts/router.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
 (`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
 `services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
 

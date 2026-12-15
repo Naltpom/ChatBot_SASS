@@ -403,7 +403,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Fichiers : `mobile/app.config.js`, `mobile/eas.json`, `mobile/README.md`, `mobile/src/lib/app-config.test.ts` ;
   retour de connexion vers le schéma de la build et préversion hors PostHog, d'après l'identifiant natif de la build :
   `mobile/src/lib/auth.ts`, `mobile/src/lib/session-logic.ts` (+ test), `mobile/src/lib/analytics.ts`,
-  `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/routers/cm_mobile.py`,
+  `mobile/src/app/auth.tsx`, `mobile/src/app/+native-intent.tsx`, `api/src/cm/apps/espace/mobile/router.py`,
   `api/tests/test_cm_mobile.py`.
 - `APP_VARIANT=preview` (`app.config.js`) : nom « Chapote CM Préversion », package Android et bundle iOS
   `fr.chapote.cm.preview`, schéma `chapotecmpreview`, icône adaptative distinguée par sa couleur de fond (fond uni
@@ -487,7 +487,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   - shared : `shared/cm-core/socle/apps.ts` (registre, préférences, règles du lanceur et du portail) + `apps.test.ts`,
     chemin `profileAppsPath()` dans `shared/cm-core/socle/api-paths.ts`, copies générées ;
   - API : `api/src/services/cm_features.py` (clés `app_*`), `api/src/routers/cm.py` (`/config` → `apps`),
-    `api/src/routers/cm_team.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
+    `api/src/cm/apps/espace/team/router.py` (`GET`/`PATCH /profile/apps`), `api/src/models/cm.py` (`CmProfile.apps_prefs`),
     migration `2026_12_07_c1a0de5e5541_espace_apps_prefs.py`, `api/tests/test_cm_apps.py` ;
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
@@ -617,7 +617,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 13 — API, une PR par feature
 
-- Statut : en cours (fait : community, content, clip)
+- Statut : en cours (fait : community, content, clip, espace)
 - Chaque module est déplacé en entier ; son ancien chemin (`src/routers/cm_*.py`, `src/services/cm_*.py`) devient un
   alias (`sys.modules[__name__] = …`), si bien que les imports existants et les `monkeypatch` des tests visent le même
   module. Le code de `api/src` importe les nouveaux chemins (un alias importé au milieu d'un cycle donnerait un module
@@ -648,6 +648,11 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
   leur dossier de travail `parents[4]`. `clip/autoschedule.py` importe la création des publications de content
   (ligne `app_imports_app` de la baseline, comme sur le site).
 - espace, admin : une PR par sous-dossier de §2.
+- Espace : `accounts/`, `groups/` (routeur et photos des groupes), `team/`, `mobile/`, `notifications/`, `assistant/`
+  (routeur, service, brouillons), `invite_links/`, `sharing/`, `account_requests/`, `passkey/`, `biometric/`. Écarts
+  rendus visibles (baseline `app_imports_app`) : les brouillons de l'Assistant créent des publications et la
+  bibliothèque de content les lit, l'Assistant lit les prévisions de content, les groupes effacent les étiquettes de
+  community.
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.
 - Fin : `api/src/routers/cm*.py` et `api/src/services/cm_*.py` ne contiennent plus que des alias.

@@ -660,7 +660,7 @@ async def launch_proposal(proposal_id: int, body: LaunchIn, db: AsyncSession = D
     la publication passe par exactement les mêmes vérifications qu'une publication faite à la main."""
     import hmac as _hmac
     from src.cm.apps.content.posts.router import PostIn, TargetIn, create_post
-    from src.services.cm_assistant_drafts import launch_sig
+    from src.cm.apps.espace.assistant.drafts import launch_sig
     p = await db.get(CmProposal, proposal_id)
     if p is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Brouillon introuvable")

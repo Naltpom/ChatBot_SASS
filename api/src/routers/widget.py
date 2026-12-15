@@ -249,7 +249,7 @@ def _assistant_token(body: "MessageRequest", bot: Bot, conversation: Conversatio
     raw = (body.user_token or "").strip()
     if not raw:
         return None
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     if not cm_assistant.enabled() or bot.public_key != settings.CM_ASSISTANT_BOT_KEY:
         return None
     try:

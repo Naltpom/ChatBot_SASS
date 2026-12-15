@@ -228,7 +228,7 @@ def _mock(mode: str, prompt: str) -> str:
 async def ai_available(db: AsyncSession) -> Optional[str]:
     """Prestataire de l'assistant de cm s'il peut répondre (nom affiché), sinon None."""
     from src.services import ai_service
-    from src.services import cm_assistant as ca
+    from src.cm.apps.espace.assistant import service as ca
 
     if settings.MOCK_AI:
         return "Chapote"
@@ -244,7 +244,7 @@ async def _llm(db: AsyncSession, mode: str, system: str, prompt: str) -> str:
     import httpx
 
     from src.services import ai_service
-    from src.services import cm_assistant as ca
+    from src.cm.apps.espace.assistant import service as ca
 
     if settings.MOCK_AI:
         return _mock(mode, prompt)

@@ -3,10 +3,12 @@ from src.cm.apps.define import CmApp
 APP = CmApp(
     id="espace", kind="zone",
     routers=(
-        "src.routers.cm_accounts:router", "src.routers.cm_groups:router", "src.routers.cm_team:router",
-        "src.routers.cm_mobile:router", "src.routers.cm_notifications:router", "src.routers.cm_assistant:router",
-        "src.routers.cm_invite_links:router", "src.routers.cm_sharing:router", "src.routers.cm_account_requests:router",
-        "src.routers.cm_passkey:router", "src.routers.cm_biometric:router",
+        "src.cm.apps.espace.accounts.router:router", "src.cm.apps.espace.groups.router:router",
+        "src.cm.apps.espace.team.router:router", "src.cm.apps.espace.mobile.router:router",
+        "src.cm.apps.espace.notifications.router:router", "src.cm.apps.espace.assistant.router:router",
+        "src.cm.apps.espace.invite_links.router:router", "src.cm.apps.espace.sharing.router:router",
+        "src.cm.apps.espace.account_requests.router:router", "src.cm.apps.espace.passkey.router:router",
+        "src.cm.apps.espace.biometric.router:router",
     ),
     model_modules=("src.models.cm_mobile", "src.models.cm_notifications"),
 )

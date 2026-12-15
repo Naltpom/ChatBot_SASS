@@ -421,7 +421,7 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
         if empty:
             dropped.append(g.name)
             await _drop_group(db, g)
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     await cm_assistant.erase_for_account(db, acc)
     await cm_events.erase_for_account(db, platform, acc.id)
     name = cm.account_name(platform, acc)
