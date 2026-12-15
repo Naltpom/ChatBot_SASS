@@ -2,7 +2,6 @@
 // Mobile : le formulaire seul, centré. Ordinateur : formulaire à gauche, panneau de marque à droite
 // avec la démo de l'app qui se joue toute seule.
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import LangSwitch from '../LangSwitch'
 import { Brand } from '../../../ui/ui'
 import { Demo } from '../landing'
@@ -10,14 +9,15 @@ import { NetworksBanner } from '../landing'
 import { t } from '../../../lib/i18n'
 import { localPath } from '../public-links'
 
+// Pages de l'app (sous le préfixe) : l'accueil de la vitrine est hors du routeur, d'où des liens <a>.
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="auth">
       <div className="auth-main">
         <div className="auth-top">
-          <Brand to={localPath('/')} />
+          <Brand href={localPath('/')} />
           <LangSwitch className="small" style={{ marginInlineStart: 'auto' }} />
-          <Link to={localPath('/')} className="small muted">← {t('Accueil')}</Link>
+          <a href={localPath('/')} className="small muted">← {t('Accueil')}</a>
         </div>
         <div className="auth-form">{children}</div>
         <p className="tiny muted" style={{ textAlign: 'center' }}>

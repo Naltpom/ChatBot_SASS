@@ -85,7 +85,7 @@ export default function Contact() {
       {state === 'done' ? (
         <div className="col" style={{ gap: 14 }}>
           <Msg kind="ok">{t('Merci ! Ton message est bien parti. Tu auras une réponse à l’adresse indiquée.')}</Msg>
-          <Link to={localPath('/')} className="btn btn-ghost btn-block">{t('Retour à l’accueil')}</Link>
+          <a href={localPath('/')} className="btn btn-ghost btn-block">{t('Retour à l’accueil')}</a>
         </div>
       ) : cfg && !cfg.enabled ? (
         <div className="col" style={{ gap: 14 }}>
