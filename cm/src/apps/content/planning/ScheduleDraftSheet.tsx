@@ -16,6 +16,7 @@ export function ScheduleDraftSheet({ p, onClose, onDone }: { p: Post; onClose: (
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const go = async (now: boolean) => {
+    if (!now && new Date(when).getTime() < Date.now()) { setErr(t("L'heure choisie est déjà passée.")); return }
     setBusy(true); setErr('')
     try {
       await scheduleDraft(p.id, now ? { now: true } : { scheduled_at: new Date(when).toISOString() })

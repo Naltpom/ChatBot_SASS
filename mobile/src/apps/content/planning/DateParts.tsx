@@ -6,10 +6,10 @@ import { Pressable, View } from 'react-native'
 import { dateFields, partOptions, withPart, type DatePart } from '../../../core/socle/dates.ts'
 import { locale as appLocale } from '../../../lib/locale'
 import { t } from '../../../lib/i18n'
-import { useNow } from '../../../lib/hooks'
 import { Row, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
 import { dateOrder, longDate } from './compose'
+import { useNow } from './ui'
 
 type Part = DatePart
 const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
@@ -20,7 +20,7 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
 }) {
   const { c } = useTheme()
   const [open, setOpen] = useState<Part | null>(null)
-  const now = new Date(useNow(60_000))
+  const now = useNow()
   const options = partOptions(value, now)
   const fields = dateFields(value)
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
@@ -48,12 +48,12 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
           </View>
         ))}
       </Row>
-      {open ? (
+      {open && !disabled ? (
         <View accessibilityRole="radiogroup" accessibilityLabel={partLabel(open)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {options[open].map(n => {
             const on = n === fields[open]
             return (
-              <Pressable key={n} onPress={() => pick(open, n)} accessibilityRole="radio" accessibilityState={{ checked: on }}
+              <Pressable key={n} onPress={() => pick(open, n)} disabled={disabled} accessibilityRole="radio" accessibilityState={{ checked: on }}
                 style={({ pressed }) => ({ minWidth: open === 'year' ? 72 : 48, minHeight: 44, paddingHorizontal: 6, borderRadius: radius.md,
                   alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: on ? c.primary : c.border,
                   backgroundColor: on ? c.primary : pressed ? c.surface2 : c.surface })}>

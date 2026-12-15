@@ -24,11 +24,11 @@ test('toLocalInput : valeur de datetime-local en heure locale', () => {
 
 const NOW = at(2026, 12, 15, 13, 32)
 
-test('dateBounds : de maintenant arrondi aux 5 minutes suivantes à 23:55 le même jour 6 mois plus tard', () => {
-  assert.deepEqual(dateBounds(NOW), { min: at(2026, 12, 15, 13, 35), max: at(2027, 6, 15, 23, 55) })
-  assert.equal(dateBounds(at(2026, 12, 15, 13, 35)).min.getTime(), at(2026, 12, 15, 13, 35).getTime())
-  assert.equal(dateBounds(new Date(2026, 11, 15, 13, 35, 10)).min.getTime(), at(2026, 12, 15, 13, 40).getTime())
-  assert.equal(dateBounds(at(2026, 12, 15, 23, 58)).min.getTime(), at(2026, 12, 16, 0, 0).getTime())
+test('dateBounds : de dans 15 minutes arrondi aux 5 minutes suivantes à 23:55 le même jour 6 mois plus tard', () => {
+  assert.deepEqual(dateBounds(NOW), { min: at(2026, 12, 15, 13, 50), max: at(2027, 6, 15, 23, 55) })
+  assert.equal(dateBounds(at(2026, 12, 15, 13, 35)).min.getTime(), at(2026, 12, 15, 13, 50).getTime())
+  assert.equal(dateBounds(new Date(2026, 11, 15, 13, 35, 10)).min.getTime(), at(2026, 12, 15, 13, 55).getTime())
+  assert.equal(dateBounds(at(2026, 12, 15, 23, 58)).min.getTime(), at(2026, 12, 16, 0, 15).getTime())
   assert.equal(dateBounds(at(2026, 8, 31, 10, 0)).max.getTime(), at(2027, 2, 28, 23, 55).getTime())
 })
 
@@ -39,7 +39,8 @@ test('partOptions : années, mois, jours, heures et minutes possibles entre main
   assert.deepEqual(o.day, [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])
   assert.deepEqual(o.hour, [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
   assert.deepEqual(o.minute, [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
-  assert.deepEqual(partOptions(at(2026, 12, 15, 13, 40), NOW).minute, [35, 40, 45, 50, 55])
+  assert.deepEqual(partOptions(at(2026, 12, 15, 13, 55), NOW).minute, [50, 55])
+  assert.deepEqual(partOptions(at(2026, 12, 15, 13, 40), NOW).minute, [40, 50, 55])
   const later = partOptions(at(2027, 2, 10, 9, 0), NOW)
   assert.deepEqual(later.month, [1, 2, 3, 4, 5, 6])
   assert.equal(later.day.length, 28)
@@ -60,10 +61,18 @@ test('withPart : change une case et garde le reste de la date', () => {
 })
 
 test('withPart : ce qui n’est plus possible prend la valeur possible la plus proche', () => {
-  assert.equal(withPart(at(2026, 12, 20, 10, 0), 'day', 15, NOW).getTime(), at(2026, 12, 15, 13, 35).getTime())
+  assert.equal(withPart(at(2026, 12, 20, 10, 0), 'day', 15, NOW).getTime(), at(2026, 12, 15, 13, 50).getTime())
   assert.equal(withPart(at(2026, 12, 20, 15, 30), 'year', 2027, NOW).getTime(), at(2027, 6, 15, 15, 30).getTime())
   assert.equal(withPart(at(2027, 1, 20, 15, 30), 'year', 2026, NOW).getTime(), at(2026, 12, 20, 15, 30).getTime())
-  assert.equal(withPart(at(2026, 11, 2, 8, 0), 'minute', 30, NOW).getTime(), at(2026, 12, 15, 13, 35).getTime())
+})
+
+test('withPart : les cases plus larges et une minute hors pas encore possible ne bougent pas', () => {
+  assert.equal(withPart(at(2027, 9, 1, 9, 0), 'minute', 30, NOW).getTime(), at(2027, 9, 1, 9, 30).getTime())
+  assert.equal(withPart(at(2026, 12, 20, 14, 17), 'day', 21, NOW).getTime(), at(2026, 12, 21, 14, 17).getTime())
+})
+
+test('partOptions : pas d’heure sautée le jour du passage à l’heure d’été', () => {
+  assert.ok(partOptions(at(2027, 3, 28, 12, 0), NOW).hour.every(h => new Date(2027, 2, 28, h).getHours() === h))
 })
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)

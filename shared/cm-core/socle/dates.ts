@@ -19,7 +19,9 @@ export type DatePart = 'day' | 'month' | 'year' | 'hour' | 'minute'
 const PARTS: DatePart[] = ['year', 'month', 'day', 'hour', 'minute']
 /** Pas des minutes proposées. */
 export const MINUTE_STEP = 5
-/** Une date se choisit de maintenant à la fin du jour, ce nombre de mois plus tard. */
+/** Avance minimale d'une date choisie, en minutes (la même que les créneaux de l'app). */
+export const MIN_LEAD_MINUTES = 15
+/** Une date se choisit jusqu'à la fin du jour, ce nombre de mois plus tard. */
 export const HORIZON_MONTHS = 6
 
 type Fields = Record<DatePart, number>
@@ -29,11 +31,11 @@ const dateOf = (f: Fields) => new Date(f.year, f.month - 1, f.day, f.hour, f.min
 const daysIn = (year: number, month: number) => new Date(year, month, 0).getDate()
 const range = (from: number, to: number, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step)
 
-/** Premier et dernier instant proposés : maintenant arrondi au pas suivant, et le dernier pas du jour dans 6 mois. */
+/** Premier et dernier instant proposés : dans 15 minutes arrondi au pas suivant, et le dernier pas du jour dans 6 mois. */
 export function dateBounds(now: Date): { min: Date; max: Date } {
   const late = now.getSeconds() || now.getMilliseconds() ? 1 : 0
   const min = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(),
-    Math.ceil((now.getMinutes() + late) / MINUTE_STEP) * MINUTE_STEP)
+    Math.ceil((now.getMinutes() + MIN_LEAD_MINUTES + late) / MINUTE_STEP) * MINUTE_STEP)
   const end = new Date(now.getFullYear(), now.getMonth() + HORIZON_MONTHS, 1)
   const max = new Date(end.getFullYear(), end.getMonth(), Math.min(now.getDate(), daysIn(end.getFullYear(), end.getMonth() + 1)),
     23, 60 - MINUTE_STEP)
@@ -51,15 +53,21 @@ function spanOf(f: Fields, p: DatePart, n: number): [Date, Date] {
   }
 }
 
-function choices(f: Fields, p: DatePart, { min, max }: { min: Date; max: Date }): number[] {
+type Bounds = { min: Date; max: Date }
+
+/** Valeur possible : elle existe (pas de 31 février ni d'heure sautée au changement d'heure) et touche la plage. */
+function fits(f: Fields, p: DatePart, n: number, { min, max }: Bounds): boolean {
+  const [start, end] = spanOf(f, p, n)
+  return dateFields(start)[p] === n && start <= max && end > min
+}
+
+function choices(f: Fields, p: DatePart, bounds: Bounds): number[] {
+  const { min, max } = bounds
   const all = p === 'year' ? range(min.getFullYear(), max.getFullYear())
     : p === 'month' ? range(1, 12)
       : p === 'day' ? range(1, daysIn(f.year, f.month))
         : p === 'hour' ? range(0, 23) : range(0, 60 - MINUTE_STEP, MINUTE_STEP)
-  return all.filter(n => {
-    const [start, end] = spanOf(f, p, n)
-    return start <= max && end > min
-  })
+  return all.filter(n => fits(f, p, n, bounds))
 }
 
 /** Valeurs proposées pour chaque case, selon les cases plus larges de la date ; la valeur actuelle reste toujours proposée. */
@@ -75,15 +83,17 @@ export function partOptions(value: Date, now: Date): Record<DatePart, number[]> 
 }
 
 /**
- * Date après le choix d'une case : chaque case suivante qui n'est plus possible (31 en février, heure passée, mois
- * au-delà de l'horizon) prend la valeur possible la plus proche, pour garder le reste de la date tel quel.
+ * Date après le choix d'une case : chaque case plus fine qui n'est plus possible (31 en février, heure passée, mois
+ * au-delà de l'horizon) prend la valeur possible la plus proche ; les cases plus larges ne bougent pas, pour qu'une
+ * date déjà au-delà de l'horizon garde son jour quand on change l'heure.
  */
 export function withPart(value: Date, part: DatePart, n: number, now: Date): Date {
   const f = { ...dateFields(value), [part]: n }
   const bounds = dateBounds(now)
-  for (const p of PARTS) {
+  for (const p of PARTS.slice(PARTS.indexOf(part) + 1)) {
+    if (fits(f, p, f[p], bounds)) continue
     const list = choices(f, p, bounds)
-    if (list.length && !list.includes(f[p])) f[p] = list.reduce((a, b) => Math.abs(b - f[p]) < Math.abs(a - f[p]) ? b : a)
+    if (list.length) f[p] = list.reduce((a, b) => Math.abs(b - f[p]) < Math.abs(a - f[p]) ? b : a)
   }
   return dateOf(f)
 }
