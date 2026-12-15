@@ -1,1 +1,1 @@
-export { default } from '../../features/clip/ClipProjectScreen'
+export { default } from '../../apps/clip/jobs/ClipProjectScreen'

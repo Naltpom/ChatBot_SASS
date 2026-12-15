@@ -546,7 +546,7 @@ YouTube (vues, courbe d'audience, idées) est gardée.
 Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets et, pour un admin de CM, Réglages,
 choisis par `?onglet=`), page d'un projet `/clip/<id>` et studio, mêmes actions que le site, mêmes droits et limites
 (`shared/cm-core/apps/clip/jobs/clip-access.ts`). Les notifications et les liens `/clip-maker[/<id>]` ou
-`/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
+`/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/apps/clip/` ; logique et types communs au site et à
 l'app dans `shared/cm-core/clip*.ts`.
 
 - **Accès** : `apps.clip` de `GET /api/cm/config` (fonctionnalité `app_clip`) ; sinon l'écran revient en
