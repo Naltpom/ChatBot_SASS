@@ -21,8 +21,10 @@ export function BrandMark({ size = 32 }: { size?: number }) {
   )
 }
 
-export function Brand({ to }: { to?: string }) {
+/** `to` : lien du routeur ; `href` : adresse complète, pour une page de l'autre zone (vitrine depuis l'app). */
+export function Brand({ to, href }: { to?: string; href?: string }) {
   const inner = <><BrandMark size={28} /><span>Chapote CM</span></>
+  if (href !== undefined) return <a href={href} className="brand" aria-label={t('Chapote CM, accueil')}>{inner}</a>
   return to !== undefined ? <Link to={to} className="brand" aria-label={t('Chapote CM, accueil')}>{inner}</Link> : <span className="brand">{inner}</span>
 }
 
