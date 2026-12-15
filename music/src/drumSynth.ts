@@ -1,5 +1,5 @@
-// Écoute d'une grille de batterie dans l'administration, sons synthétisés (aucun échantillon à charger).
-export interface Grid { bpm: number; steps_per_beat: number; notes: number[][] }
+// Écoute d'une grille (batterie ou instrument à hauteur), sons synthétisés (aucun échantillon à charger).
+export interface Grid { bpm: number; steps_per_beat: number; notes: number[][]; instrument?: string }
 
 type Voice = { kind: 'tone'; from: number; to: number; decay: number } | { kind: 'noise'; hp: number; decay: number; body?: number }
 
@@ -41,7 +41,20 @@ export function playGrid(grid: Grid, onEnd: () => void): () => void {
     o.stop(at + decay)
   }
 
+  const pitched = !!grid.instrument && grid.instrument !== 'batterie'
   for (const [s, lane, vel] of grid.notes) {
+    if (pitched) {
+      // Piano, guitare, violon : la case porte la note MIDI, jouée en son pur et court.
+      const at = t0 + s * step
+      const o = ctx.createOscillator()
+      o.type = 'triangle'
+      o.frequency.value = 440 * Math.pow(2, (lane - 69) / 12)
+      o.connect(env(at, 0.1 + (vel / 127) * 0.3, 0.6))
+      o.start(at)
+      o.stop(at + 0.6)
+      end = Math.max(end, at + 0.6)
+      continue
+    }
     const v = VOICES[lane]
     if (!v) continue
     const at = t0 + s * step
