@@ -45,7 +45,7 @@ async def service_user(db: AsyncSession, given: str) -> User:
 
 
 # Périmètre « un seul compte » (?account=tiktok:12) : lu une fois pour toutes les routes et appliqué
-# au même endroit que le filtre de groupe (tenant_index, et _scoped de routers/cm_accounts.py).
+# au même endroit que le filtre de groupe (tenant_index, et _scoped de cm/apps/espace/accounts/router.py).
 ACCOUNT_SCOPE: ContextVar[Optional[tuple]] = ContextVar("cm_account_scope", default=None)
 
 

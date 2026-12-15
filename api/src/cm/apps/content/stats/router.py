@@ -156,7 +156,7 @@ async def write_items(db: AsyncSession, tenant: Tenant, items: list, source: str
 async def add_predictions(body: PredictionsIn, request: Request, org_id: Optional[int] = Query(None),
                           db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Ajoute des prévisions en lot. Jeton de service seulement (les pages du site et de l'appli ne les écrivent
-    jamais) ; l'assistant MCP passe par l'action add_prediction (services/cm_assistant.py)."""
+    jamais) ; l'assistant MCP passe par l'action add_prediction (cm/apps/espace/assistant/service.py)."""
     if bearer(request) is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "read_only", "message":
                             "Les prévisions s'écrivent seulement par l'API des routines ou le MCP."})

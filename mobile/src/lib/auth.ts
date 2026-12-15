@@ -1,6 +1,6 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
 // authentification…), par Google ou Apple natifs, ou par le formulaire e-mail / mot de passe. Toutes finissent
-// par un jeton d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
+// par un jeton d'appareil gardé dans le coffre du téléphone (voir api/src/cm/apps/espace/mobile/router.py).
 import { errorInfo, isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'

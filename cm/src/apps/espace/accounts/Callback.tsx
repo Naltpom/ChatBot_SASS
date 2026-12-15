@@ -7,7 +7,7 @@
 // Comptes, qui enchaîne avec le compte suivant.
 // Compte déjà connecté chez quelqu'un d'autre : refusé. La personne qui vient de s'y connecter chez la
 // plateforme peut le DEMANDER à celle qui le gère (comme dans l'app) : elle accepte ou refuse sur sa page
-// Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (routers/cm_account_requests.py).
+// Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (cm/apps/espace/account_requests/router.py).
 // Instagram ou Threads refusé par Meta pendant la phase de test : étapes pour accepter l'invitation de testeur, pseudo
 // à envoyer aux admins (TesterHelp) ; une erreur rendue par Meta au retour leur est signalée.
 import { useEffect, useRef, useState } from 'react'

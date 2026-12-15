@@ -1,4 +1,4 @@
-// Appels de la page Partage (api/src/routers/cm_sharing.py, cm_team.py, cm_invite_links.py) : personnes qui ont
+// Appels de la page Partage (api/src/cm/apps/espace/sharing/router.py, cm_team.py, cm_invite_links.py) : personnes qui ont
 // accès à ce que je gère, ce qu'on partage avec moi, « Donner accès », liens d'invitation, nom affiché.
 // Depuis la fusion du 01/12/2026, partager = ajouter quelqu'un à un groupe : plus d'accès à « tous les comptes »
 // ni de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la

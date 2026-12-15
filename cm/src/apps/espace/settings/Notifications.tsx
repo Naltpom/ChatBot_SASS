@@ -8,7 +8,7 @@
 //    verrouillée : impossible à couper (compte à reconnecter).
 // 3. Par compte : une exception (Comme d'habitude / Seulement l'important / Aucune / Personnalisé) ; on règle QUOI,
 //    pas PAR OÙ. ?compte=<plateforme>:<id> ouvre directement ce compte (lien « Notifications de ce compte »).
-// API : api/src/routers/cm_notifications.py (GET / PATCH /api/cm/notifications/settings).
+// API : api/src/cm/apps/espace/notifications/router.py (GET / PATCH /api/cm/notifications/settings).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PLATFORM_LABEL, PLATFORMS } from '../../../lib/api'

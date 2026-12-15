@@ -177,7 +177,7 @@ async def finish_connect(db, adapter, acc, grp: Optional[int], restored: bool) -
 
 async def revoke_local(db, adapter, acc) -> Optional[str]:
     from src.services import cm_account_data
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     warning = await adapter.before_disconnect(db, acc)
     adapter.clear_tokens(acc)
     acc.revoked_at = utcnow()

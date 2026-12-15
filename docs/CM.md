@@ -1106,7 +1106,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   (`kind="invitation"`, `data.link=/partage?invitation=<id>`) ; renvoi limité (3 par heure). Personne sans compte :
   le lien passe par `/inscription?suite=…`. Lien d'invitation (`POST /groups/{id}/invite-link`) : `web_url`
   (site, bouton « Continuer sur le site ») et `url` (`/api/cm/join?t=`, ouvre l'app).
-- **API de la page Partage** (`routers/cm_sharing.py`) : `GET /api/cm/sharing/people`, `PATCH|DELETE
+- **API de la page Partage** (`cm/apps/espace/sharing/router.py`) : `GET /api/cm/sharing/people`, `PATCH|DELETE
   /sharing/people/{email}`, `POST /sharing/people/{email}/resend`, `GET /sharing/shared-with-me`, `POST
   /sharing/leave`, `POST /sharing/give`. Un membre restreint ne voit pas les personnes hors de ses groupes.
 - **Anciennes routes** (apps Android déjà installées, jamais cassées) : `POST /shares` crée désormais une
