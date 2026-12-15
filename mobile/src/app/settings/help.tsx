@@ -1,1 +1,1 @@
-export { default } from '../../features/settings/HelpScreen'
+export { default } from '../../apps/espace/settings/HelpScreen'

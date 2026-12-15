@@ -6,7 +6,7 @@ const EN: Record<string, string> = {
   'Ce compte se vérifie avec une clé d’accès, que l’app ne sait pas utiliser, et il ne lui reste aucun code de secours. Connectez-vous sur cm.chapote.fr avec votre clé, créez de nouveaux codes (Réglages → Sécurité et connexion), puis revenez ici.':
     'This account is verified with a passkey, which the app can’t use, and it has no backup codes left. Sign in on cm.chapote.fr with your passkey, create new codes (Settings → Security and sign-in), then come back here.',
 
-  // Réglages → Sécurité et connexion (features/settings/SecurityScreen.tsx)
+  // Réglages → Sécurité et connexion (apps/espace/settings/SecurityScreen.tsx)
   'C’est votre seule méthode : la vérification en deux étapes sera désactivée.': 'It’s your only method: two-step verification will be turned off.',
   'Elle ne servira plus pour se connecter.': 'It will no longer be used to sign in.',
   'Se déconnecter de ce téléphone ?': 'Sign out of this phone?',

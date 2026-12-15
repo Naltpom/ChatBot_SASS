@@ -551,7 +551,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 10 — Mobile, une PR par feature
 
-- Statut : en cours (fait : chain, admin, clip, accueil, community)
+- Statut : en cours (fait : chain, admin, clip, accueil, community, espace)
 - Comme sur le site : pastilles, interrupteur avec libellé et barres dans `mobile/src/ui/pill.tsx`, re-vérification
   de l'administration (`adminCall`, `StepUpHost`) dans `apps/espace/settings/` (Clip Maker s'en sert), partie publique
   des appels d'administration (nouveautés, textes légaux, re-vérification) dans `lib/admin-public-api.ts`.
@@ -562,6 +562,11 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Briques des listes communes à Community et Content : `ui/lists.tsx` (puces, tri, menu « … », vignette, en-tête de
   section) et `lib/list-hooks.ts` (pages, tri, liens) ; `ReferencesBox`, affiché par la fiche d'une publication,
   reste à content.
+- Espace : podcasts dans `apps/espace/accounts/podcasts/` (comme sur le site), réglages IA & MCP avec l'Assistant dans
+  `apps/espace/assistant/` (ils s'importent l'un l'autre), personnes et groupes dans `apps/espace/sharing/`. Communs à
+  plusieurs apps : préférences d'ouverture des apps dans `lib/apps-prefs.ts`, comptes de la personne dans
+  `lib/own-accounts.ts`, hauteur du bandeau légal dans `lib/legal-banner-inset.ts`, en-tête des étapes d'inscription
+  dans `ui/steps.tsx`, portail des apps dans `shell/PortalScreen.tsx`.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 7) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `library`, `storage`, `ExampleWeek`, `PlanningNudge`, `StartChecklist`, écran `new` découpé dans

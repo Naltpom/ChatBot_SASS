@@ -179,7 +179,7 @@ const EN: Record<string, string> = {
     'Show “{title}” connected: submit its feed to podcast apps.',
   'Épisodes': 'Episodes',
 
-  // Chaînes Twitch de Clip Maker (features/accounts/twitch.tsx)
+  // Chaînes Twitch de Clip Maker (apps/espace/accounts/twitch.tsx)
   'Adresse de connexion Twitch inattendue.': 'Unexpected Twitch sign-in address.',
   'Déconnecter {name}': 'Disconnect {name}',
   'Déconnecter {name} ?': 'Disconnect {name}?',

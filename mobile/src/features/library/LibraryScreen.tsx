@@ -4,7 +4,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, RefreshControl, View } from 'react-native'
-import { useLegalBannerInset } from '../LegalBanner'
+import { useLegalBannerInset } from '../../lib/legal-banner-inset'
 import { t } from '../../lib/i18n'
 import { getAssetsPage, getFolders, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'

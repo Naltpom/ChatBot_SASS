@@ -14,7 +14,7 @@ import { assistantAvailable } from '../lib/assistant'
 import { useCounters } from '../lib/counters'
 import { useUnread } from '../lib/unread'
 import { Launcher } from '../shell/Launcher'
-import { rememberOpenedApp, useAppsPrefs, useOpenedApp } from '../features/apps/prefs'
+import { rememberOpenedApp, useAppsPrefs, useOpenedApp } from '../lib/apps-prefs'
 import { launcherApps, launcherCurrentApp } from '../core/socle/apps.ts'
 
 const BAR_OPTS = { comments: FEATURES.comments, assistant: assistantAvailable }

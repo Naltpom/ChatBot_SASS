@@ -1,1 +1,1 @@
-export { default } from '../../features/assistant/AssistantScreen'
+export { default } from '../../apps/espace/assistant/AssistantScreen'

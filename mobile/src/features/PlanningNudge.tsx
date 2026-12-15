@@ -3,7 +3,7 @@
 // Priorité : connecter un compte (écran vide du Planning) > stockage plein ou Drive à relier > clé d'accès > Bien démarrer.
 import { useSession } from '../lib/session'
 import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
-import { ProtectCard, useProtect } from './ProtectCard'
+import { ProtectCard, useProtect } from '../apps/espace/settings/ProtectCard'
 import { StartChecklist } from './StartChecklist'
 import { StorageBanner } from './storage/parts'
 

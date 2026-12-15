@@ -12,7 +12,7 @@ import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Card, Chip, Divider, Field, Label, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { showDialog } from '../../../ui/dialog'
 import { space, useTheme } from '../../../ui/theme'
-import { useSaved } from '../../../features/settings/parts'
+import { useSaved } from '../../espace/settings'
 import {
   STORY_PRIORITIES, STORY_PRIORITY_LABEL, STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE, historyLine,
 } from '../logic'

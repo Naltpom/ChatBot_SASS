@@ -1261,7 +1261,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/legal` : versions des CGU, de la confidentialité et des CGV (page publique `/cgv`) ; un brouillon par
   document, publication numérotée et figée, date d'effet, résumé, e-mail à tous et / ou acceptation demandée
   (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
-  fois) ; le bandeau d'acceptation (web `apps/espace/settings/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
+  fois) ; le bandeau d'acceptation (web `apps/espace/settings/LegalBanner.tsx`, app `apps/espace/settings/LegalBanner.tsx`) ne bloque
   rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
   `POST /api/cm/legal/accept`. Les routes d'administration des textes (`GET /api/cm/admin/legal`,
   `PUT|DELETE /api/cm/admin/legal/{kind}/draft`, `POST /api/cm/admin/legal/{kind}/publish`) acceptent aussi le jeton

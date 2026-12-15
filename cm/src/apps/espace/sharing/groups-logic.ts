@@ -1,5 +1,5 @@
 // Règles de la page Partage, sans React ni traduction (testées par groups-logic.test.ts ; mêmes règles dans
-// l'app : mobile/src/features/people/logic.ts). Les textes rendus sont des clés françaises, traduites par l'appelant.
+// l'app : mobile/src/apps/espace/sharing/logic.ts). Les textes rendus sont des clés françaises, traduites par l'appelant.
 //
 // - Outils de liste selon le NOMBRE d'éléments (pas la taille d'écran) : ≤ 5 rien ; ≥ 6 pastilles de filtre ;
 //   ≥ 15 recherche ; ≥ 50 regroupement en sections (par groupe) avec « tout cocher » par section.

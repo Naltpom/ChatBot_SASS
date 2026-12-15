@@ -7,7 +7,6 @@
     "cm/src/apps/clip/editor/Schedule.tsx -> cm/src/apps/content/composer/parts.tsx",
     "cm/src/apps/clip/editor/Schedule.tsx -> cm/src/apps/content/composer/platforms.ts",
     "cm/src/ui/GroupAvatar.tsx -> cm/src/lib/session.tsx",
-    "mobile/src/lib/ai-connections-i18n.test.ts -> mobile/src/features/ai-connections/logic.ts",
     "mobile/src/lib/app-icon.ts -> mobile/src/ui/dialog.tsx",
     "mobile/src/lib/app-icon.ts -> mobile/src/ui/theme.tsx",
     "mobile/src/lib/app-update.tsx -> mobile/src/ui/kit.tsx",
@@ -22,7 +21,6 @@
     "mobile/src/lib/platforms-ui.tsx -> mobile/src/ui/theme.tsx",
     "mobile/src/lib/platforms.test.ts -> mobile/src/features/planning/compose.ts",
     "mobile/src/lib/platforms.test.ts -> mobile/src/features/planning/sheet.ts",
-    "mobile/src/lib/store-update.tsx -> mobile/src/features/LegalBanner.tsx",
     "mobile/src/lib/store-update.tsx -> mobile/src/ui/kit.tsx",
     "mobile/src/lib/store-update.tsx -> mobile/src/ui/theme.tsx",
     "mobile/src/lib/threads-kinds-i18n.test.ts -> mobile/src/features/planning/compose.ts"
