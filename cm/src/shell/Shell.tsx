@@ -142,7 +142,7 @@ function AppGate() {
   return launcherHas(config.apps, app) ? <Outlet /> : <Navigate to="/" replace />
 }
 
-/** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
+/** Lancement (cm/core/launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
 export function Shell({ zone }: { zone: Zone }) {

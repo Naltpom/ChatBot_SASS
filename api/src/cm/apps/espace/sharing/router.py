@@ -5,16 +5,18 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import User
 from src.cm.apps.espace.team import router as cm_team
-from src.services import cm_access, cm_clients, cm_share, platforms
+from src.services import cm_clients, cm_share
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.services import cm_service as cm
-from src.services.platforms import PlatformName
-from src.services.cm_deps import capture_clients, get_cm_user
-from src.services.cm_tenant import tenant_of as _tenant_of
+from src.cm.platforms import PlatformName
+from src.cm.core.deps import capture_clients, get_cm_user
+from src.cm.core.tenant import tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

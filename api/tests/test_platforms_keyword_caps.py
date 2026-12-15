@@ -1,4 +1,4 @@
-"""Capacités de réponse par mot-clé déclarées par les adaptateurs du registre (src/services/platforms).
+"""Capacités de réponse par mot-clé déclarées par les adaptateurs du registre (src/cm/platforms).
 
 Déclencheurs et canaux déduits des méthodes redéfinies, réponse à un message privé reçu (fenêtre contrôlée avant tout
 appel à la plateforme), débits déclarés. Clients Instagram et Facebook simulés : aucun appel réel. Le test de
@@ -15,9 +15,10 @@ from fastapi import HTTPException
 from src.core.config import settings
 from src.core.time import utcnow
 from src.services import facebook_service as fb
-from src.services import ig_live, platforms
+from src.services import ig_live
+from src.cm import platforms
 from src.services import instagram_service as ig
-from src.services.platforms import base
+from src.cm.platforms import base
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _user

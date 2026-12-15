@@ -1,4 +1,4 @@
-"""cm.chapote.fr : déconnecter garde le compte, « Supprimer les données » l'efface (services/cm_account_data.py).
+"""cm.chapote.fr : déconnecter garde le compte, « Supprimer les données » l'efface (cm/core/account_data.py).
 
 - Déconnecter : jetons supprimés, le compte reste (statut « disconnected », dans ses groupes), son planning à venir
   passe en attente et reprend à la reconnexion dans le même tiroir.

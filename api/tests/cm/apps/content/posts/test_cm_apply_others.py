@@ -14,8 +14,8 @@ from src.models.cm import CmPost, CmTarget
 from src.models.youtube import YouTubePost
 from src.services import cm_posts
 from src.services import youtube_service as yt
-from src.services.platforms import ALL
-from src.services.platforms import get as adapter
+from src.cm.platforms import ALL
+from src.cm.platforms import get as adapter
 
 from helpers.cm import _ig_routine, _ig_target, _publish, _tt_target, _yt_target, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)

@@ -10,7 +10,8 @@ from chain_helpers import block, make_rule, make_user
 from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupAccount, InstagramAccount
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain_trial, cm_events, cm_tenant, ig_live, platforms
+from src.services import cm_bricks, cm_chain_trial, cm_events, cm_tenant, ig_live
+from src.cm import platforms
 from src.services.bricks import community_triggers
 from src.services.bricks.content_sources import account_value
 from src.services.cm_bricks_check import check

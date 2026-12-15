@@ -9,7 +9,7 @@ from src.core.database import get_db
 from src.models.user import User
 from src.services import memberships
 from src.cm.apps.admin.user_stories import service as cm_user_stories
-from src.services.cm_deps import cm_router, get_routine_user
+from src.cm.core.deps import cm_router, get_routine_user
 
 router = cm_router()
 

@@ -98,7 +98,7 @@ def google(monkeypatch, tmp_path):
     fake.launched = []
     monkeypatch.setattr(youtube_jobs, "launch", lambda post_id: fake.launched.append(post_id))
     monkeypatch.setattr(youtube_router, "PART_SIZE", 1024)
-    monkeypatch.setattr(youtube_router, "post_limiter", RateLimiter("rl:test-ytpost:", 1000, 86400))
+    monkeypatch.setattr("src.services.youtube_service.post_limiter", RateLimiter("rl:test-ytpost:", 1000, 86400))
     monkeypatch.setattr(yt, "CHUNK_RETRY_DELAYS", (0, 0, 0))
     return fake
 

@@ -1,4 +1,4 @@
-"""Registre des plateformes (src/services/platforms) : chaque plateforme branchée implémente toute l'interface.
+"""Registre des plateformes (src/cm/platforms) : chaque plateforme branchée implémente toute l'interface.
 
 Pendant la Phase 1 du refactoring, les adaptateurs sont des squelettes : `test_adapter_complete` échoue tant que
 leurs méthodes ne sont pas écrites (c'est voulu). Les autres tests vérifient ce qui ne doit jamais changer :
@@ -19,8 +19,8 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import inspect as sa_inspect
 
 from src.models.cm import KIND_PLATFORMS, PLATFORMS, POST_KINDS
-from src.services import platforms
-from src.services.platforms import base
+from src.cm import platforms
+from src.cm.platforms import base
 
 OLD_LITERAL = Literal["tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin"]
 
@@ -311,10 +311,10 @@ def test_register_fake_platform():
 # --------------------------------------------------------------------------
 
 def test_platforms_import_is_light():
-    code = ("import sys; import src.services.platforms; "
+    code = ("import sys; import src.cm.platforms; "
             "bad = [m for m in sys.modules if m.startswith('src.routers') or m.endswith('.router') or m in "
-            "('src.services.cm_service', 'src.services.cm_jobs', 'src.cm.apps.community.inbox.service', 'src.services.cm_access', "
-            "'src.services.cm_account_data', 'src.main')]; "
+            "('src.services.cm_service', 'src.services.cm_jobs', 'src.cm.apps.community.inbox.service', 'src.cm.core.access', "
+            "'src.cm.core.account_data', 'src.main')]; "
             "assert not bad, bad")
     api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     res = subprocess.run([sys.executable, "-c", code], cwd=api_dir, capture_output=True, text=True, env=os.environ)

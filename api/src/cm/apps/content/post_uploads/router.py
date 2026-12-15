@@ -17,12 +17,13 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
-from src.services import cm_storage, platforms
+from src.cm import platforms
+from src.cm.core import storage as cm_storage
 from src.cm.apps.content.posts import store as cm_post_store
 from src.cm.apps.content.post_uploads import service as cm_post_upload
 from src.cm.apps.content.posts import service as cm_posts
 from src.services import cm_service as cm
-from src.services.cm_deps import cm_router, get_cm_user, tenant_index
+from src.cm.core.deps import cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import _commit_stored, _editable_post, _get_post, _owner_only, _post_out, _preview_later, _rotation_consent, _visible_targets
 from src.cm.apps.content.posts.schemas import RotationConsent
 from src.services.video_probe import ProbeError, probe

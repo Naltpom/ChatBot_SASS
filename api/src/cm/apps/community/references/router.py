@@ -13,15 +13,15 @@ from src.models.user import User
 from src.cm.apps.content.posts.access import _ref_setter
 from src.cm.apps.content.posts.access import _editable_post
 from src.cm.apps.content.posts.service import _account_by_slug
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_clients
-from src.services import cm_paging as paging
+from src.cm.core import paging
 from src.cm.apps.community.references import service as refs
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
-from src.services.cm_deps import capture_account_scope, get_cm_user
-from src.services.cm_tenant import Tenant, tenant as _tenant
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
+from src.cm.core.deps import capture_account_scope, get_cm_user
+from src.cm.core.tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger("cm.references")
 router = APIRouter(prefix="/api/cm", tags=["cm-references"],

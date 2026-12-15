@@ -8,10 +8,10 @@ from src.services import cm_service as cm
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import linkedin_service as li
-from src.services import platforms
+from src.cm import platforms
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
-from src.services.platforms import youtube_options as yt_options
+from src.cm.platforms import youtube_options as yt_options
 
 UPLOAD_API = "api"
 UPLOAD_DIRECT = "direct"

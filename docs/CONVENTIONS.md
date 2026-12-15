@@ -219,7 +219,7 @@ marques d'historique les plus nettes.
 Le repli est déjà lisible dans `_adapter(platform, "instagram")` ; si besoin, une seule docstring sur `_adapter` dit
 que l'adaptateur par défaut sert aux plateformes inconnues.
 
-**Fonction qui n'existe plus** — `api/src/services/platforms/threads.py`
+**Fonction qui n'existe plus** — `api/src/cm/platforms/threads.py`
 
 ```python
 # avant
@@ -276,7 +276,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 // (docs/CM_FUSION_SPEC.md).
 ```
 
-**Paraphrase** — `api/src/models/cm.py`, `api/src/services/platforms/youtube.py`
+**Paraphrase** — `api/src/models/cm.py`, `api/src/cm/platforms/youtube.py`
 
 ```python
 # avant
@@ -290,7 +290,7 @@ TOUTE réponse d'erreur de l'API expose désormais un corps `{detail, code, mess
 **À garder, reformulé** — le « pourquoi » non évident, sans le mot « avant » :
 
 ```python
-# api/src/services/platforms/instagram.py
+# api/src/cm/platforms/instagram.py
 # avant
             # Limite de 100 publications par 24 h : vérifiée avant (sinon Meta télécharge la vidéo pour rien).
 # après

@@ -1161,7 +1161,7 @@ authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOK
 `CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
 (B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
 seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `cm/apps/community/inbox/router.py` (routes),
-`cm/apps/community/inbox/messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
+`cm/apps/community/inbox/messages.py` (gardes), `cm/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
 `comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/cm/apps/community/inbox/test_cm_dm_routine.py`.
 
 **Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
@@ -1464,7 +1464,7 @@ compte (mode api) et les rend par les routes ci-dessous. Même authentification 
 seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
 `cm/apps/content/calendar/router.py` (`list_videos`), `cm/apps/espace/accounts/router.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
 (`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
-`services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
+`cm/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
 
 **Sondes** : `GET /config` → `features.stats_v2: true` (A, B, C) et `features.copyright_check: true` (D). Absentes :
 cm d'avant, garder l'ancien chemin.
@@ -1631,7 +1631,7 @@ noter les prévisions). Effacée seulement avec sa publication ou sa vidéo.
 
 ## 13. Podcast : l'émission est un compte (flux RSS servi par cm)
 Sonde : `GET /config` → `podcast: true`, `post_kinds.video` contient `podcast`, `post_kinds.audio` = `["podcast"]`,
-`stats_metrics.podcast` = `["views"]`. Code : adaptateur `services/platforms/podcast.py` (registre des plateformes),
+`stats_metrics.podcast` = `["views"]`. Code : adaptateur `cm/platforms/podcast.py` (registre des plateformes),
 `models/cm_podcast.py`, `services/cm_podcast.py` (règles, son), `services/cm_podcast_feed.py` (flux),
 `services/cm_podcast_stats.py` (écoutes), `routers/cm_podcast.py` (émission, épisodes, flux public) ; tests
 `api/tests/test_cm_podcast*.py`.

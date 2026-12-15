@@ -17,8 +17,8 @@ from src.models.cm import (
 )
 from src.services import cm_media_direct
 from src.services import linkedin_service as li
-from src.services.platforms import options as opt
-from src.services.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
+from src.cm.platforms import options as opt
+from src.cm.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
 
 # Même logger que l'envoi des autres plateformes (cm_jobs) : mêmes lignes de journal, même filtrage.
 _jobs_logger = logging.getLogger("src.services.cm_jobs")

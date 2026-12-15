@@ -12,9 +12,9 @@ from src.services import youtube_jobs
 from src.services import youtube_playlists
 from src.services import youtube_service as yt
 from src.services import youtube_target
-from src.services.platforms import options as opt
-from src.services.platforms import youtube_options as yt_options
-from src.services.platforms.base import RELEASED, Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
+from src.cm.platforms import options as opt
+from src.cm.platforms import youtube_options as yt_options
+from src.cm.platforms.base import RELEASED, Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
@@ -222,7 +222,6 @@ class Adapter(PlatformAdapter):
         return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
 
     async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
-        from src.routers import youtube as youtube_router
         from src.services import cm_jobs
         if not yt.is_enabled():
             raise Fail("disabled", "Le module YouTube n'est pas disponible pour le moment.")
@@ -234,7 +233,7 @@ class Adapter(PlatformAdapter):
         tenant = cm_jobs._tenant_of_post(post)
         if await active_count(db, YouTubePost, yt_models.POST_ACTIVE, tenant) >= cm_jobs.MAX_ACTIVE_POSTS:
             raise Later()
-        if not await youtube_router.post_limiter.check(tenant.key):
+        if not await yt.post_limiter.check(tenant.key):
             raise Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
         yp = YouTubePost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,

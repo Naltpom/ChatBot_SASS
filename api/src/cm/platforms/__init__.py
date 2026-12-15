@@ -7,15 +7,15 @@ from typing import Iterator, Optional
 from pydantic import ValidationError
 from pydantic_core import PydanticKnownError
 
-from src.services.platforms import base
-from src.services.platforms import facebook as _facebook
-from src.services.platforms import instagram as _instagram
-from src.services.platforms import linkedin as _linkedin
-from src.services.platforms import podcast as _podcast
-from src.services.platforms import threads as _threads
-from src.services.platforms import tiktok as _tiktok
-from src.services.platforms import youtube as _youtube
-from src.services.platforms.base import KNOWN_KINDS, PlatformAdapter
+from src.cm.platforms import base
+from src.cm.platforms import facebook as _facebook
+from src.cm.platforms import instagram as _instagram
+from src.cm.platforms import linkedin as _linkedin
+from src.cm.platforms import podcast as _podcast
+from src.cm.platforms import threads as _threads
+from src.cm.platforms import tiktok as _tiktok
+from src.cm.platforms import youtube as _youtube
+from src.cm.platforms.base import KNOWN_KINDS, PlatformAdapter
 
 __all__ = [
     "base", "ALL", "NAMES", "INBOX", "PlatformName", "PlatformAdapter", "UnknownPlatform",

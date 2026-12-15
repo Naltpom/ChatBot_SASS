@@ -31,7 +31,7 @@ from src.services import tiktok_service as tt
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
-from src.services.platforms import linkedin as linkedin_adapter
+from src.cm.platforms import linkedin as linkedin_adapter
 
 MIB = 1024 ** 2
 MB = 1000 * 1000

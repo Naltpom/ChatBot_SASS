@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 from typing import Iterable, Mapping, Optional, TypeVar
 
-from src.services import platforms
+from src.cm import platforms
 
 MOBILE_APP = "cm-mobile"
 ORIGINAL = ("tiktok", "youtube", "instagram", "threads", "facebook")

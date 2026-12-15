@@ -15,7 +15,8 @@ from src.models.cm import (
 )
 from src.models.cm_admin import CmQuota
 from src.models.twitch import TwitchAccount
-from src.services import cm_account_data, cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
+from src.services import cm_account_data, cm_admin_users, cm_features, cm_jobs, cm_platform_access
+from src.cm import platforms
 
 from helpers.cm_chain_publish import _Space
 from helpers.cm_chain_publish import _run as _chain_run

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from src.models.cm import CmComment, CmKeywordRule
 from src.models.cm_events import CmEvent
 from src.services import cm_bricks as b
-from src.services import platforms
+from src.cm import platforms
 from src.cm.apps.community.flags import service as cm_flags
 from src.cm.apps.community.inbox import waiting
 from src.services import cm_service as cm

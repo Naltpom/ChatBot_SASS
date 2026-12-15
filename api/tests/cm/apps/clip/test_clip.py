@@ -481,7 +481,7 @@ def test_notification_texts_and_catalog():
 
 
 def test_tiktok_caps_hashtags_at_five():
-    from src.services.platforms.base import _cap_hashtags, _with_hashtags
+    from src.cm.platforms.base import _cap_hashtags, _with_hashtags
     t = _with_hashtags("Le piano #fantome joue", ["piano", "clair", "lune", "ghost", "music", "cover"])
     assert _cap_hashtags(t, 5) == "Le piano #fantome joue\n\n#piano #clair #lune #ghost"
     assert _cap_hashtags("Texte\n\n#a #b\n#c #d #e #f", 5) == "Texte\n\n#a #b\n#c #d #e"

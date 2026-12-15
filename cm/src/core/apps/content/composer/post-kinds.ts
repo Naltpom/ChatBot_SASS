@@ -1,6 +1,6 @@
 // FICHIER COPIÉ depuis shared/cm-core/apps/content/composer/post-kinds.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Référentiel des types de publication, lu par la fenêtre (i) du formulaire et par la page publique : description de
-// chaque type, plateformes qui l'acceptent et leurs limites, mêmes chiffres que l'API (services/platforms/*.py,
+// chaque type, plateformes qui l'acceptent et leurs limites, mêmes chiffres que l'API (cm/platforms/*.py,
 // *_service.py, Settings.CM_MAX_UPLOAD_MB). Les phrases sont fabriquées depuis les chiffres par un modèle par clé de
 // limite : un chiffre n'est écrit qu'une fois. Textes français = clés i18n.
 import type { Platform, PostKind } from '../../../socle/platforms.ts'

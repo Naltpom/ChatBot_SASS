@@ -1,7 +1,8 @@
 """Boucles de fond : publications programmées et suivi (cm_jobs), notifications (cm_push), modules TikTok et
 YouTube. Lancées par l'API (`settings.SCHEDULERS_IN_API`, développement et tests) ou par le worker (src/worker.py,
 production) ; chacune ne fait un passage que sur un seul process à la fois (jetons Redis, verrou Postgres)."""
-from src.services import cm_jobs, cm_push, tiktok_jobs, youtube_jobs
+from src.services import cm_jobs, tiktok_jobs, youtube_jobs
+from src.cm.core import push as cm_push
 
 
 def start() -> None:

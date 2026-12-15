@@ -18,7 +18,8 @@ from src.models.cm_chain import CmChainRun
 from src.models.cm_events import CmEvent
 from src.routers import cm_inbox as inbox_router
 from src.models.cm_admin import CmFeatureDefault
-from src.services import cm_bricks, cm_chain_engine, cm_chain_trial, cm_flags, cm_push, cm_tenant, platforms
+from src.services import cm_bricks, cm_chain_engine, cm_chain_trial, cm_flags, cm_push, cm_tenant
+from src.cm import platforms
 from src.services import cm_inbox_waiting as waiting
 from src.services.bricks.content_sources import account_value
 from src.services.cm_bricks_check import check

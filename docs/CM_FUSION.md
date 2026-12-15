@@ -34,7 +34,7 @@ Aucun chatbot chapote.fr dans ces équipes. Une seule personne a des comptes per
 1 Instagram déconnecté en perso).
 
 ## Étapes (une PR chacune, déployée et vérifiée avant la suivante)
-1. **Droits par groupe, sans équipe** (`services/cm_access.py`) : ce que je vois = mes comptes + ceux des groupes
+1. **Droits par groupe, sans équipe** (`cm/core/access.py`) : ce que je vois = mes comptes + ceux des groupes
    dont je suis membre ; rôle par compte = le plus haut de mes groupes. Lu à côté de l'ancien calcul, comparé en
    production (journal des écarts), sans encore servir.
 2. **Migration des données** (script avec simulation et rapport, sauvegarde avant) : tout ce qui appartient à une

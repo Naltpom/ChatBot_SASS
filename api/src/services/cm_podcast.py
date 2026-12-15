@@ -405,7 +405,7 @@ def episode_out(show: CmPodcastShow, ep: CmPodcastEpisode, now: Optional[datetim
 
 async def visible_shows(db: AsyncSession, tenant) -> list[CmPodcastShow]:
     """Émissions du périmètre, déconnectées comprises (leur flux reste servi), dans l'ordre de création."""
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     rows = (await db.execute(select(CmPodcastShow).where(tenant.where(CmPodcastShow))
                              .order_by(CmPodcastShow.created_at))).scalars().all()
     return [s for s in rows if cm_access.account_allowed(tenant, PLATFORM, s.id)]
@@ -808,7 +808,7 @@ def stale(ep: CmPodcastEpisode, now: datetime) -> bool:
     return ep.audio_state == AUDIO_PROCESSING and (now - (ep.updated_at or now)).total_seconds() > STALE_PROCESSING_MIN * 60
 
 
-# Épisode d'une cible de publication (plateforme « podcast » du registre : services/platforms/podcast.py)
+# Épisode d'une cible de publication (plateforme « podcast » du registre : cm/platforms/podcast.py)
 
 def _clip(text: Optional[str], maximum: int) -> str:
     return (text or "").strip()[:maximum].strip()

@@ -19,7 +19,7 @@ from src.services import cm_keywords as kw
 from src.services import facebook_service as fb
 from src.services import ig_live
 from src.services import instagram_service as ig
-from src.services import platforms
+from src.cm import platforms
 from src.services import threads_service as th
 from src.services import youtube_service as yt
 from src.services.rate_limit import RateLimiter

@@ -114,7 +114,7 @@ async def _handoff(bot: Bot, db: Optional[AsyncSession],
     if db is None or conversation_id is None:
         raise ActionError("Mise en relation indisponible dans ce contexte")
     from src.models.conversation import Conversation
-    from src.routers.widget import trigger_handoff
+    from src.services.handoff import trigger_handoff
 
     # Module Live chat / Inbox requis pour declencher un handoff (spec §3.3,
     # runtime visiteur) : check BOOLEEN AMONT de trigger_handoff (jamais

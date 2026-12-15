@@ -23,7 +23,7 @@ export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage
  *  et les chaînes Twitch que la liste contient. */
 export const getAllNetworks = () => call<(ManagedAccount | TwitchAccountRow)[]>(networksAllPath()).then(list => splitNetworks<ManagedAccount>(list))
 
-// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
+// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/cm/core/account_data.py).
 type AccRef = Pick<Account, 'platform' | 'id' | 'org_id'>
 export const erasePreview = (a: AccRef, posts: ErasePosts) => call<ErasePreview>(erasePath(a, '', posts))
 /** Code à 6 chiffres par e-mail (exigé pour supprimer aussi les fichiers du Drive). */

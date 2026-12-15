@@ -17,7 +17,7 @@ from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_media_store as store
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
-from src.services.platforms import youtube_options as yt_options
+from src.cm.platforms import youtube_options as yt_options
 
 logger = logging.getLogger(__name__)
 

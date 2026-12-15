@@ -9,7 +9,8 @@ from sqlalchemy import delete, select, update
 
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
-from src.services import cm_bricks, cm_features, cm_tenant, memberships
+from src.services import cm_bricks, cm_features, memberships
+from src.cm.core import tenant as cm_tenant
 from src.cm.apps.chain import limits as cm_chain_limits
 from src.services.bricks import chain as chain_bricks
 from src.cm.apps.chain.vars import MESSAGES, check_params, invalid, iso, variables

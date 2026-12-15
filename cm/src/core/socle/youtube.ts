@@ -2,7 +2,7 @@
 // YouTube, commun au site (cm/) et à l'app (mobile/) : options d'une cible telles que le composeur les saisit et
 // telles que l'API les attend, durée acceptée (Short, vidéo longue, chaîne non vérifiée), visibilité, avancement d'une
 // vidéo envoyée à l'avance (`options.youtube_upload`), ce qui reste modifiable après la sortie. Mêmes règles que l'API
-// (api/src/services/platforms/youtube.py). Les textes rendus sont des clés françaises, traduites par l'appelant (t()).
+// (api/src/cm/platforms/youtube.py). Les textes rendus sont des clés françaises, traduites par l'appelant (t()).
 
 export const YT_TITLE_MAX = 100
 export const YT_DESCRIPTION_MAX_BYTES = 5000

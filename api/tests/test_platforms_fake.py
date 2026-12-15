@@ -1,6 +1,6 @@
 """Registre des plateformes : une plateforme factice ajoutée au registre apparaît dans les comptes et le planning.
 
-Le code générique de Chapote CM ne connaît les plateformes que par le registre (`src.services.platforms`). Ce test
+Le code générique de Chapote CM ne connaît les plateformes que par le registre (`src.cm.platforms`). Ce test
 enregistre une plateforme « Fakeplat » (adaptateur minimal + modèle de compte propre au test, table créée dans la base
 de test puis supprimée : aucune migration), puis vérifie PAR L'API HTTP, sur la vraie base :
 
@@ -20,8 +20,8 @@ import pytest
 import pytest_asyncio
 
 from src.core.time import utcnow
-from src.services import platforms
-from src.services.platforms import base
+from src.cm import platforms
+from src.cm.platforms import base
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _user, mp4_bytes

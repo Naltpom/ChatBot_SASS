@@ -12,7 +12,7 @@ from src.models.cm import (
 )
 from src.cm.apps.content.posts import receive as cm_post_receive
 from src.cm.apps.content.posts.service import MAX_TARGETS
-from src.services.platforms import PlatformName
+from src.cm.platforms import PlatformName
 
 
 class TargetIn(BaseModel):

@@ -1,4 +1,4 @@
-"""Effacement des données d'un compte (services/cm_account_data.py) : ses événements du bus partent avec lui."""
+"""Effacement des données d'un compte (cm/core/account_data.py) : ses événements du bus partent avec lui."""
 from datetime import timedelta
 
 import pytest

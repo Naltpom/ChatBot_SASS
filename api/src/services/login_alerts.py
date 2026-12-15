@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.i18n import tr, trf
-from src.services import cm_push
+from src.cm.core import push as cm_push
 from src.services.email_service import EMAIL_SIGNATURE, email_languages, send_account_email
 
 logger = logging.getLogger(__name__)

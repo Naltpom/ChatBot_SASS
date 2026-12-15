@@ -19,8 +19,11 @@ from src.models.youtube import YouTubeAccount
 from src.services import cm_media_direct
 from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
+from src.services.rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
+
+post_limiter = RateLimiter("rl:youtubepost:", settings.YOUTUBE_DAILY_POSTS, 86400)
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 SCOPE_UPLOAD = "https://www.googleapis.com/auth/youtube.upload"

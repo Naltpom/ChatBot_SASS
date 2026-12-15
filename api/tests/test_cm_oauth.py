@@ -1,4 +1,4 @@
-"""services/cm_oauth.py : ce que les flux de connexion (TikTok, YouTube, Instagram, Threads, Facebook) partagent.
+"""cm/core/oauth.py : ce que les flux de connexion (TikTok, YouTube, Instagram, Threads, Facebook) partagent.
 
 Sans base ni réseau : les refus du state (avant tout accès à la base), les erreurs Meta, le signed_request (clé de
 l'app concernée, via l'adaptateur) et les textes de l'adaptateur. Les parcours complets sont couverts par
@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from src.core.security import _encode
 from src.services import cm_oauth
-from src.services import platforms
+from src.cm import platforms
 
 
 class _Body:

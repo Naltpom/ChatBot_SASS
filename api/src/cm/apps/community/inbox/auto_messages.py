@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm import CmComment
 from src.models.cm_events import CmEvent
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_events
 from src.cm.apps.community.flags import service as cm_flags
 from src.cm.apps.community.inbox import service as inbox
@@ -19,10 +19,10 @@ from src.cm.apps.community.inbox import actions
 from src.cm.apps.community.inbox import messages
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
-from src.services import platforms
+from src.cm import platforms
 from src.services.cm_bricks import Reason as R
-from src.services.cm_tenant import Tenant
-from src.services.platforms import instagram as ig_platform
+from src.cm.core.tenant import Tenant
+from src.cm.platforms import instagram as ig_platform
 
 AutoResult = actions.AutoResult
 logger = logging.getLogger(__name__)

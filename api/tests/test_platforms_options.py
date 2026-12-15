@@ -7,15 +7,16 @@ from fastapi import HTTPException
 
 from src.i18n import tr
 from src.models.cm import IG_MODE_API
-from src.services import cm_bricks, platforms
+from src.services import cm_bricks
+from src.cm import platforms
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_bricks_check import check
-from src.services.platforms import base
-from src.services.platforms import youtube_options as yt_options
+from src.cm.platforms import base
+from src.cm.platforms import youtube_options as yt_options
 
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)
 POST_TITLE, POST_CAPTION = "Titre de la publication", "Légende de la publication"

@@ -12,10 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings, CmGroup, CmGroupAccount
 from src.models.user import User
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_events
 from src.services import cm_service as cm
-from src.services import platforms
+from src.cm import platforms
 from src.cm.apps.community.keywords.service import fold
 
 logger = logging.getLogger("cm.flags")

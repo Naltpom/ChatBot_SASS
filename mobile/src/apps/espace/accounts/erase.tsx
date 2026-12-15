@@ -3,7 +3,7 @@
 // liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Les fichiers des publications supprimées
 // quittent le stockage de Chapote au ménage qui suit. Le Google Drive n'est jamais touché, sauf case cochée (la liste de
 // ses fichiers s'affiche) ; sa section n'apparaît que s'il y a des fichiers rangés par Chapote dans un Drive. Toujours confirmé par un code reçu par e-mail : c'est irréversible
-// (api/src/services/cm_account_data.py).
+// (api/src/cm/core/account_data.py).
 import { useEffect, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { PLATFORM_LABEL } from '../../../lib/api'

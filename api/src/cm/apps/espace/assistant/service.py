@@ -38,8 +38,8 @@ from src.models.cm import (
 )
 from src.models.cm_assistant import CmAccountAiPermission, CmAiConsent, CmAiConsentEvent, CmAssistantAudit  # noqa: F401
 from src.models.user import User
-from src.services import cm_access
-from src.services import platforms as _registry   # alias : ce module a sa propre fonction platforms()
+from src.cm.core import access as cm_access
+from src.cm import platforms as _registry   # alias : ce module a sa propre fonction platforms()
 
 TOKEN_SCOPE = "cm_assistant:read"
 TOKEN_TTL = timedelta(minutes=5)

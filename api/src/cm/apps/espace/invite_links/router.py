@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
@@ -20,9 +20,10 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_mobile import CmGroupInviteLink
 from src.models.user import User
 from src.cm.apps.espace.team import router as cm_team
-from src.services import cm_access, cm_share, memberships
+from src.services import cm_share, memberships
+from src.cm.core import access as cm_access
 from src.services.rate_limit import RateLimiter
-from src.services.cm_deps import get_cm_user
+from src.cm.core.deps import get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-invite-links"], dependencies=[Depends(cm_launch_gate)])
 

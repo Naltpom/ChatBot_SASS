@@ -1,4 +1,4 @@
-// Page de maintenance (CM_APP_MAINTENANCE=true, services/cm_launch.py) : pour tout le monde sauf le staff.
+// Page de maintenance (CM_APP_MAINTENANCE=true, cm/core/launch.py) : pour tout le monde sauf le staff.
 // Fin prévue (CM_APP_MAINTENANCE_FIN) affichée dans l'heure locale du visiteur, avec le temps restant.
 // L'état est relu toutes les minutes : la page se rouvre seule à la fin de la maintenance.
 import { useEffect, useState } from 'react'

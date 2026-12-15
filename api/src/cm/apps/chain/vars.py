@@ -6,7 +6,8 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from src.services import cm_bricks, platforms
+from src.services import cm_bricks
+from src.cm import platforms
 
 VAR_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 WHOLE_VAR_RE = re.compile(r"^\{\{\s*([\w.]+)\s*\}\}$")

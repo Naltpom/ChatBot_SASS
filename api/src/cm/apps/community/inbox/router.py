@@ -8,24 +8,24 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmGroupAccount, CmKeywordRule, CmKeywordSend, InstagramAccount
 from src.models.user import User
 from src.services.cm_account_stats import _account_filter
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_service as cm
 from src.cm.apps.community.flags import service as cm_flags
 from src.cm.apps.community.inbox import service as inbox
 from src.cm.apps.community.inbox import actions
 from src.cm.apps.community.inbox import messages as inbox_messages
 from src.cm.apps.community.keywords import service as kw
-from src.services import cm_paging as paging
-from src.services import platforms
+from src.cm.core import paging
+from src.cm import platforms
 from src.services.rate_limit import RateLimiter
-from src.services.cm_deps import bearer, capture_account_scope, get_cm_user, get_routine_user, tenant_index
-from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.deps import bearer, capture_account_scope, get_cm_user, get_routine_user, tenant_index
+from src.cm.core.tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.inbox")
 router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])

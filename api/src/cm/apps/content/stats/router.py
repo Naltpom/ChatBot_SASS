@@ -15,15 +15,15 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.services.cm_account_stats import _account_filter
-from src.services.cm_paging import _decode_cursor, _page
+from src.cm.core.paging import _decode_cursor, _page
 from src.cm.apps.content.posts.service import _account_by_slug
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.cm.apps.content.stats import predictions as pred
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
-from src.services.cm_deps import bearer, capture_account_scope, get_cm_user, tenant_index
-from src.services.cm_tenant import Tenant, tenant as _tenant
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
+from src.cm.core.deps import bearer, capture_account_scope, get_cm_user, tenant_index
+from src.cm.core.tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger("cm.predictions")
 router = APIRouter(prefix="/api/cm", tags=["cm-predictions"],

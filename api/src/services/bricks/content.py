@@ -11,7 +11,7 @@ from src.services.bricks import content_publish as publish
 from src.services.bricks import content_publish_url as by_url
 from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer, publish_kinds
 from src.services.bricks.content_sources import FILTERS, account_value, groups_of, matches
-from src.services.platforms.base import KNOWN_KINDS
+from src.cm.platforms.base import KNOWN_KINDS
 
 
 KIND_LABELS = {"video": ("vidéo", "video"), "image": ("image", "image"), "text": ("texte", "text"),

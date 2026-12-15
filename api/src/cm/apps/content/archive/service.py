@@ -206,7 +206,7 @@ async def _ensure_source(db: AsyncSession, link: CmDriveLink, user=None) -> None
             return
         _source_tries[link.id] = time.time()
     from fastapi import HTTPException
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
     from src.models.user import User
     from src.cm.apps.content.library import service as cm_library
     if user is None:
@@ -318,7 +318,7 @@ async def _account_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) 
         if (platform, account_id) in accs and compte:
             return clean_name(compte, 60)
     from src.services import cm_service as cm            # import tardif (cycles d'import)
-    from src.services import platforms
+    from src.cm import platforms
     first = min(targets, key=lambda t: t.id, default=None)
     if first is not None:
         acc = await db.get(platforms.get(first.platform).model, first.account_id)
@@ -453,7 +453,7 @@ async def _destination(db: AsyncSession, post: CmPost) -> Optional[_Dest]:
                 and s.verified), None)
     if src is not None and src.can_upload is True:
         return _Dest("robot", src.folder_id, [], robot=await gd.access_token())
-    from src.services import cm_storage                  # import tardif : cm_storage importe ce module
+    from src.cm.core import storage as cm_storage  # import tardif : cm_storage importe ce module
     link = await cm_storage.link_for_post(db, post)
     if link is None or not link.root_folder_id:
         return None
@@ -769,7 +769,7 @@ async def launch_due(db: AsyncSession) -> None:
         async with AsyncSessionLocal() as session:
             await sync_due(session)
             await probe_sources(session)
-            from src.services import cm_storage            # import tardif : cm_storage importe ce module
+            from src.cm.core import storage as cm_storage  # import tardif : cm_storage importe ce module
             await cm_storage.purge_due(session)
             await cm_storage.alerts(session)
 

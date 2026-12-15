@@ -27,7 +27,7 @@ publication), RGPD. Proto Cut s'ouvre sur le site (lien connecté au même compt
 - Démo web : `?demo=admin` (ajouter `&stepup=1` pour la fenêtre de re-vérification) ; captures dans `docs/captures/cm-mobile-admin/`.
 
 ## Notifications
-Vidéo publiée, échec, brouillon TikTok, nouveaux commentaires (`api/src/services/cm_push.py`, Expo Push).
+Vidéo publiée, échec, brouillon TikTok, nouveaux commentaires (`api/src/cm/core/push.py`, Expo Push).
 Réglables par téléphone dans Réglages. Android dans Expo Go : pas de notifications distantes (build nécessaire).
 
 ## Développer

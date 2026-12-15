@@ -14,19 +14,19 @@ from src.models.cm import (
     CmSource, CmTarget,
 )
 from src.models.user import User
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_events
 from src.services import cm_features
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.cm.apps.content.posts import create as cm_post_create
 from src.services import cm_quotas
-from src.services import cm_storage
+from src.cm.core import storage as cm_storage
 from src.cm.apps.content.post_uploads import limits
 from src.cm.apps.content.posts.service import _check_daily_posts, _check_variant, _plan_targets
 
 if TYPE_CHECKING:
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
 
 
 @dataclass

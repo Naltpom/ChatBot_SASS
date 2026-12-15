@@ -25,7 +25,9 @@ from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
-from src.services import auth_sessions, cm_clients, cm_identity, cm_notif_prefs, memberships
+from src.services import auth_sessions, cm_clients, memberships
+from src.cm.core import identity as cm_identity
+from src.cm.core import notif_prefs as cm_notif_prefs
 from src.services import login_alerts
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email

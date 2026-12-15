@@ -21,14 +21,16 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
-from src.services import cm_access, cm_events, cm_jobs, cm_platform_access, platforms, youtube_captions
+from src.services import cm_events, cm_jobs, cm_platform_access, youtube_captions
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.content.posts import service as cm_posts
 from src.cm.apps.content.posts import remove as cm_remove
 from src.services import cm_service as cm
-from src.services.cm_deps import bearer, cm_router, get_cm_user, tenant_index
+from src.cm.core.deps import bearer, cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import TIKTOK_VIDEO_RE, _editable_status, _get_target, _preview_later, _target_out, resolve_tiktok_link
 from src.cm.apps.content.posts.schemas import CANCELLABLE, PublishedIn
-from src.services.cm_tenant import Tenant
+from src.cm.core.tenant import Tenant
 
 router = cm_router()
 

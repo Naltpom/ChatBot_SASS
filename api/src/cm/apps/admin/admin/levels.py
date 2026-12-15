@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm_admin import CmNotifLevel
-from src.services import cm_notif_catalog as catalog
+from src.cm.core import notif_catalog as catalog
 
 
 async def load_levels(db) -> dict[str, str]:

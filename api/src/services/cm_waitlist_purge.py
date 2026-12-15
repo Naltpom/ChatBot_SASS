@@ -23,8 +23,9 @@ from src.models.emails import McpOAuthToken
 from src.models.music import MusicOrder, MusicSubscription
 from src.models.oauth import OAuthRedirectDomain, OAuthToken
 from src.models.user import Invitation, Membership, Organization, User, UserApp, WebAuthnCredential
-from src.services import account_deletion, account_purge, memberships, platforms
-from src.services import cm_launch as launch
+from src.services import account_deletion, account_purge, memberships
+from src.cm import platforms
+from src.cm.core import launch
 from src.services.email_service import (
     HELLO_EMAIL,
     HELLO_FROM,

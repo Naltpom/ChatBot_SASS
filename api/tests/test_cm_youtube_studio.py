@@ -22,7 +22,6 @@ from src.main import app
 from src.models.cm import CmPost, CmTarget
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubeCaption, YouTubePost
-from src.routers import youtube as youtube_router
 from src.services import cm_jobs, cm_service, youtube_captions, youtube_jobs
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
@@ -69,7 +68,7 @@ def cmyt(monkeypatch, tmp_path):
     monkeypatch.setattr(cm_service, "PART_SIZE", 1024)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(youtube_jobs, "launch", lambda post_id: None)
-    monkeypatch.setattr(youtube_router, "post_limiter", RateLimiter("rl:test-ytstudio:", 1000, 86400))
+    monkeypatch.setattr("src.services.youtube_service.post_limiter", RateLimiter("rl:test-ytstudio:", 1000, 86400))
 
 
 def _multipart(req: httpx.Request) -> tuple[dict, bytes]:

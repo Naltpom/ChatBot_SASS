@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordSend, CmVideo, InstagramAccount
 from src.services import cm_inbox as inbox
-from src.services import platforms
+from src.cm import platforms
 from src.services import cm_keywords as kw
 from src.services import cm_push
 from src.services import facebook_service as fb

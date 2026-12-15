@@ -11,8 +11,8 @@ from src.core.time import utcnow
 from src.models.cm import IG_MODE_API, CmComment, CmVideo, InstagramAccount
 from src.services import cm_events
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.platforms.base import META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW
+from src.cm import platforms
+from src.cm.platforms.base import META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)

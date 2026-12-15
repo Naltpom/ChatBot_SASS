@@ -81,7 +81,7 @@ const identity = { done: state !== 'new', first_name: state === 'new' ? null : '
   terms_ok: state !== 'new', min_age: 15, blocked_until: state === 'young' ? day(now + 2 * 365 * D) : null,
   legal: { cgu: 'https://chapote.fr/legal/cgu', cgv: 'https://chapote.fr/legal/cgv', privacy: 'https://chapote.fr/legal/confidentialite' } }
 
-// Lancement (bêta privée, maintenance) : api/src/services/cm_launch.py.
+// Lancement (bêta privée, maintenance) : api/src/cm/core/launch.py.
 const launchStatus = { available: !state.startsWith('waitlist'), maintenance: state === 'maintenance', maintenance_end: state === 'maintenance' ? iso(now + 2 * H + 15 * 60_000) : null }
 const betaEntry = state === 'waitlist-saved' ? { role: 'cm', accounts: '6-20', price: '10-20', instagram: 'contes.du.soir', tiktok: 'contesdusoir', youtube: '@contesdusoir', android: true,
   play_email: 'nathan.phone@gmail.com', notify: true, message: null, created_at: iso(now - 2 * D), invited_at: null, filled_at: iso(now - 2 * D) }

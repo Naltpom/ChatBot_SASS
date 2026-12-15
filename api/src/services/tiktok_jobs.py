@@ -146,8 +146,7 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         # PULL_FROM_URL (publications de chapote.fr seulement ; celles de cm restent en FILE_UPLOAD) :
         # TikTok télécharge la vidéo sur notre URL signée.
         if tt.pull_enabled() and cm_post_id is None:
-            from src.routers.tiktok_media import media_url
-            pull_url = media_url(post)
+            pull_url = tt.media_url(post)
         else:
             # Ouverte avant l'init : une vidéo absente ne laisse pas de publish_id ouvert chez TikTok.
             video = await _open_video(db, post)
@@ -318,7 +317,7 @@ async def purge_history(db: AsyncSession) -> None:
     """Historique conservé 12 mois."""
     await db.execute(delete(TikTokPost).where(TikTokPost.created_at < utcnow() - HISTORY_RETENTION))
     # Comptes déconnectés : gardés (liste « Déconnecté », groupes) jusqu'à « Supprimer les données »
-    # (services/cm_account_data.py) ; plus de suppression automatique ici.
+    # (cm/core/account_data.py) ; plus de suppression automatique ici.
     await db.commit()
 
 

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm_admin import CmPlatformSetting
-from src.services import platforms
+from src.cm import platforms
 
 
 class UnknownPlatform(KeyError):

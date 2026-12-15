@@ -214,7 +214,7 @@ class Settings(BaseSettings):
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
     # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,
-    # sans rebuild du site ni nouvelle version de l'app (services/cm_launch.py, docs/CM.md « Lancement »).
+    # sans rebuild du site ni nouvelle version de l'app (cm/core/launch.py, docs/CM.md « Lancement »).
     # CM_APP_AVAILABLE faux = bêta privée : inscription et connexion marchent, mais un compte qui n'a pas
     # l'accès arrive sur la liste d'attente (formulaire bêta). Vrai par défaut : rien ne change sans le .env.
     CM_APP_AVAILABLE: bool = True

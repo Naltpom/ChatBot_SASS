@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.models.cm_admin import CmQuota, CmUserFeature
 from src.models.user import User
-from src.services import cm_features, cm_quotas, memberships, platforms
-from src.services import cm_paging as paging
+from src.services import cm_features, cm_quotas, memberships
+from src.cm import platforms
+from src.cm.core import paging
 
 ACCOUNTS_PAGE = 50
 NEAR = 0.8

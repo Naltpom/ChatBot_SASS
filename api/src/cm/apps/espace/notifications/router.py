@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.i18n import lang_of
@@ -14,12 +14,15 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
-from src.services import cm_notif_catalog as catalog
-from src.services import auth_sessions, cm_clients, cm_notif_prefs, platforms, web_push
-from src.services.cm_notif_prefs import PersonPrefs, PrefsError
+from src.cm.core import notif_catalog as catalog
+from src.services import auth_sessions, cm_clients, web_push
+from src.cm import platforms
+from src.cm.core import notif_prefs as cm_notif_prefs
+from src.cm.core.notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
-from src.services import cm_access, cm_features, memberships
-from src.services.cm_deps import capture_clients, get_cm_user
+from src.services import cm_features, memberships
+from src.cm.core import access as cm_access
+from src.cm.core.deps import capture_clients, get_cm_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-notifications"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -125,7 +128,7 @@ def browser_label(user_agent: Optional[str]) -> str:
 async def _accounts(db: AsyncSession, user: User) -> list:
     """Comptes que la personne voit (tous ses espaces), sur les plateformes que le client sait afficher :
     [(plateforme, compte)]."""
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
     for adapter in platforms.ALL:

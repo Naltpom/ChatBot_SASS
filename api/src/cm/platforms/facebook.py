@@ -16,8 +16,8 @@ from src.models.cm import (
 )
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
-from src.services.platforms import options as opt
-from src.services.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, _link,
+from src.cm.platforms import options as opt
+from src.cm.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, _link,
                                         _slugify, _with_hashtags, bad, meta_fail)
 
 # Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.

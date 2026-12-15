@@ -20,19 +20,19 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm_podcast import AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, CmPodcastEpisode, CmPodcastShow
 from src.models.user import User
-from src.services import cm_access
-from src.services import cm_account_data
-from src.services import cm_oauth
+from src.cm.core import access as cm_access
+from src.cm.core import account_data as cm_account_data
+from src.cm.core import oauth as cm_oauth
 from src.services import cm_platform_access
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_feed as feed
 from src.services import cm_podcast_stats as stats
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
 from src.services.user_apps import client_ip
-from src.services.cm_deps import capture_account_scope, get_cm_user
-from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.deps import capture_account_scope, get_cm_user
+from src.cm.core.tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.podcast")
 router = APIRouter(prefix="/api/cm", tags=["cm-podcast"],
@@ -253,7 +253,7 @@ async def delete_show(show_id: int, db: AsyncSession = Depends(get_db), user: Us
     return {"ok": True}
 
 
-# Connexion du compte : déconnexion et reconnexion (comme les autres plateformes, services/cm_oauth.py)
+# Connexion du compte : déconnexion et reconnexion (comme les autres plateformes, cm/core/oauth.py)
 
 @router.delete("/podcast/accounts/{account_id}")
 async def disconnect_show(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),

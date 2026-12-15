@@ -17,8 +17,8 @@ from src.core.time import utcnow
 from src.i18n import tr
 from src.models.cm import (T_CANCELLED, T_SCHEDULED, CmAccountStat, CmComment, CmPost, CmTarget, CmVideo, FacebookPage,
                            ThreadsAccount)
-from src.services import (cm_account_data, cm_assistant_drafts, cm_discussion, facebook_service, platforms,
-                          threads_service)
+from src.services import cm_account_data, cm_assistant_drafts, cm_discussion, facebook_service, threads_service
+from src.cm import platforms
 from src.services import instagram_service as ig
 
 from helpers.cm import IG_APP_ID, SERVICE, _ig_api, _ig_routine, cmenv, meta  # noqa: F401  (fixture)

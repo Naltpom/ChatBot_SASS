@@ -13,13 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.i18n import LANG
 from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys
 from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
-from src.services import cm_temp_storage as temp
+from src.cm.core import temp_storage as temp
+from src.services import email_service
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +262,7 @@ async def claim_google(db: AsyncSession, user: User, credential: str) -> None:
 async def missing_steps(db: AsyncSession, user: User) -> list[str]:
     """Ce qui manque pour finaliser : account (adresse), identity (ou `age` : sous l'âge minimum)."""
     from src.models.cm_mobile import CmUserIdentity
-    from src.services import cm_identity
+    from src.cm.core import identity as cm_identity
 
     out = []
     if is_placeholder(user.email):
@@ -275,7 +277,7 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
 
 async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
     from src.cm.apps.content.archive import service as cm_archive
-    from src.services import platforms
+    from src.cm import platforms
 
     temp.move_to_media(post)
     stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_JOURNEY, user_id=post.user_id)
@@ -325,8 +327,7 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
         # La session provisoire (courte, limitée au parcours) est remplacée par une session normale.
         await auth_sessions.open_session(db, user, request, response, method="signup")
     if user.auth_source == "local" and not user.email_verified:
-        from src.routers.auth import _send_verify_email
-        _send_verify_email(user)
+        email_service.send_verify_email(user, user.signup_app, LANG.get())
     return True
 
 
@@ -350,7 +351,7 @@ async def _quietly(label: str, user_id: int, coro) -> None:
 
 async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
     """Jetons des comptes connectés : révoqués chez la plateforme quand elle le permet, puis effacés."""
-    from src.services import platforms
+    from src.cm import platforms
 
     for adapter in platforms.ALL:
         platform, model = adapter.name, adapter.model

@@ -18,8 +18,8 @@ from src.services import cm_events
 from src.cm.apps.community.inbox import service as inbox
 from src.cm.apps.community.references import service as refs_svc
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_tenant import Tenant
+from src.cm import platforms
+from src.cm.core.tenant import Tenant
 
 logger = logging.getLogger("cm.keywords")
 
@@ -373,7 +373,7 @@ def _pg_regex(term: str) -> str:
 
 def sql_prefilter(words: Iterable[str]):
     """Filtre SQL large (contient l'un des mots, sans accents ni casse) ; `matches` fait le tri fin (mot entier)."""
-    from src.services import cm_paging as paging
+    from src.cm.core import paging
     conds = [func.unaccent(CmComment.text).ilike(func.unaccent(paging.like(w)), escape="\\") for w in words]
     return or_(*conds) if conds else None
 

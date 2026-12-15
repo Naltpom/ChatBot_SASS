@@ -433,7 +433,7 @@ async def purge_history(db: AsyncSession) -> None:
     await db.execute(delete(YouTubePost).where(YouTubePost.created_at < utcnow() - HISTORY_RETENTION,
                                                YouTubePost.id.not_in(pending)))
     # Comptes déconnectés : gardés (liste « Déconnecté », groupes) jusqu'à « Supprimer les données »
-    # (services/cm_account_data.py) ; plus de suppression automatique ici.
+    # (cm/core/account_data.py) ; plus de suppression automatique ici.
     await db.commit()
 
 

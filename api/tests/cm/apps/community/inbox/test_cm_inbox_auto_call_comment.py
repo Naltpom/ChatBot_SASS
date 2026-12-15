@@ -24,8 +24,8 @@ from src.services import cm_inbox_auto_messages as auto
 from src.services import cm_inbox_messages as messages
 from src.services import cm_tenant
 from src.services import instagram_service as ig
-from src.services import platforms
-from src.services.platforms import instagram as ig_platform
+from src.cm import platforms
+from src.cm.platforms import instagram as ig_platform
 from src.services.rate_limit import RateLimiter
 
 from messages_helpers import IG_ID, FakeGraph, graph_error, ig_account, make_user

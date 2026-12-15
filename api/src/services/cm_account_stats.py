@@ -9,7 +9,8 @@ from src.core.time import utcnow
 from src.models.cm import (
     CmAccountStat,
 )
-from src.services import cm_clients, platforms
+from src.services import cm_clients
+from src.cm import platforms
 
 
 def _metrics() -> dict[str, list[str]]:

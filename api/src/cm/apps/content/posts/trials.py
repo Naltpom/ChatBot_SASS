@@ -6,7 +6,7 @@ from sqlalchemy import or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.cm import POST_CANCELLED, T_CANCELLED, CmPost, CmTarget, CmVideo
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_clients
 from src.services import cm_service as cm
 

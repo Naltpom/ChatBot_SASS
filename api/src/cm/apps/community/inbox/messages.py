@@ -3,11 +3,11 @@ from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.cm.apps.community.inbox import service as inbox
 from src.cm.apps.community.inbox import actions
-from src.services import platforms
-from src.services.cm_tenant import Tenant
+from src.cm import platforms
+from src.cm.core.tenant import Tenant
 
 TOO_MANY_MESSAGES = "Beaucoup de messages d'un coup : réessayez dans un moment."
 TOO_MANY_REPLIES = "Beaucoup de réponses d'un coup : réessayez dans un moment."

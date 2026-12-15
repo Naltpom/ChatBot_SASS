@@ -16,7 +16,7 @@ from src.models.cm import IG_MODE_API, InstagramAccount
 from src.services import cm_events
 from src.cm.apps.community.keywords import service as cm_keywords
 from src.cm.apps.community.inbox import service as inbox
-from src.services.platforms.instagram import own_ids
+from src.cm.platforms.instagram import own_ids
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")

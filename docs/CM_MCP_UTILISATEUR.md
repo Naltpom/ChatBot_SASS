@@ -20,7 +20,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Routes des connexions IA (Réglages → IA & MCP, onglet MCP) | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
 | Personne pontée et canal de la requête (`PRINCIPAL`, `CHANNEL`), sans dépendance | `api/src/core/request_context.py` |
-| Personne pontée lue avant la session | `get_cm_user` de `api/src/services/cm_deps.py` |
+| Personne pontée lue avant la session | `get_cm_user` de `api/src/cm/core/deps.py` |
 | Tâches de fond hors du contexte ponté (`spawn_background`) | `api/src/services/background.py` |
 | Outils en lecture, aides communes des outils | `api/src/services/cm_user_mcp_read_content.py`, `cm_user_mcp_read_community.py`, `cm_user_mcp_read.py` |
 | Socle OAuth commun avec emails.chapote.fr | `api/src/services/mcp_oauth.py` ([EMAILS_MCP.md](EMAILS_MCP.md)) |

@@ -36,7 +36,9 @@ from src.models.cm import (
 )
 from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
-from src.services import cm_access, cm_clients, cm_events, cm_quotas, platforms
+from src.services import cm_clients, cm_events, cm_quotas
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.content.archive import service as cm_archive
 from src.cm.apps.content.posts import create as cm_post_create
 from src.cm.apps.content.posts import ready as cm_post_ready
@@ -45,17 +47,17 @@ from src.cm.apps.content.posts import store as cm_post_store
 from src.cm.apps.content.posts import service as cm_posts
 from src.cm.apps.community.references import service as cm_references
 from src.cm.apps.content.posts import trials as cm_trials
-from src.services import cm_paging as paging
+from src.cm.core import paging
 from src.services import cm_service as cm
 from src.services.cm_account_stats import _account_filter
-from src.services.cm_deps import ACCOUNT_SCOPE, bearer, cm_router, get_cm_user, tenant_index
+from src.cm.core.deps import ACCOUNT_SCOPE, bearer, cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import _commit_stored, _editable_post, _get_post, _only_targets, _owner_only, _post_out, _preview_later, _ref_setter, _rotation_consent, _target_out, _targets_of, _visible_targets, _with_files, _with_refs
 from src.cm.apps.content.post_files.service import _check_carousel, _check_file, _final_path, _reject
 from src.cm.apps.content.posts.receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.cm.apps.content.posts.schemas import ArchiveIn, PostIn, Rights, TargetIn
 from src.cm.apps.content.posts.service import CAROUSEL_MIN, MAX_TARGETS, _rights_refused
-from src.services.cm_tenant import Tenant, _same
-from src.services.cm_tenant import tenant as _tenant
+from src.cm.core.tenant import Tenant, _same
+from src.cm.core.tenant import tenant as _tenant
 from src.services.safe_fetch import check_download_url
 
 router = cm_router()

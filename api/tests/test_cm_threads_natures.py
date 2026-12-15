@@ -24,7 +24,8 @@ from src.core.time import utcnow
 from src.models.cm import POST_READY, T_SCHEDULED, CmPost, CmTarget, ThreadsAccount
 from src.models.user import User
 from src.routers.cm import _post_kinds
-from src.services import cm_bricks, cm_jobs, platforms
+from src.services import cm_bricks, cm_jobs
+from src.cm import platforms
 from src.services.bricks import _platform_made
 from src.services import cm_service as cm
 from src.services import threads_service as th

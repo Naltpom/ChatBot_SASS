@@ -10,7 +10,7 @@ from src.services.bricks import _community_dm as dm
 from src.services.bricks import _community_media as media
 from src.services.bricks import _community_run as run
 from src.services.bricks._platform_made import Adapters, producer
-from src.services.platforms.base import PlatformAdapter
+from src.cm.platforms.base import PlatformAdapter
 
 MARK_STATUSES = {"ignored": ("Lu", "Read"), "contacted": ("Contacté", "Contacted")}
 FLAGS = {"type": "array", "items": {"type": "string"}, "x-source": "community.flags",

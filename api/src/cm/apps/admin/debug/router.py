@@ -13,10 +13,11 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.models.user import User
-from src.services import cm_account_data, cm_debug
+from src.services import cm_debug
+from src.cm.core import account_data as cm_account_data
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
-from src.services.cm_deps import cm_router, get_routine_user
+from src.cm.core.deps import cm_router, get_routine_user
 
 router = cm_router()
 

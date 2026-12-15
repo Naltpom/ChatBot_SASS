@@ -1,6 +1,7 @@
 import pytest
 from src.core.config import settings
 from src.routers import cm_launch as launch_router
+from src.cm.core import launch_reminders
 from src.services import cm_launch as launch_service
 
 
@@ -18,5 +19,6 @@ def beta(monkeypatch):
     sent = []
     capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
     monkeypatch.setattr(launch_router, "send_account_email", capture)
+    monkeypatch.setattr(launch_reminders, "send_account_email", capture)
     monkeypatch.setattr(launch_service, "send_account_email", capture)
     return sent

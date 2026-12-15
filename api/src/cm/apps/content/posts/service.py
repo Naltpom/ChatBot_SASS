@@ -34,7 +34,7 @@ from src.models.cm import (
     CmVideo,
 )
 from src.models.user import User
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_clients
 from src.services import cm_events
 from src.services import cm_jobs
@@ -42,12 +42,12 @@ from src.services import cm_platform_access
 from src.services import cm_quotas
 from src.cm.apps.content.post_files.service import _media_refused
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.platforms.base import RELEASED
+from src.cm import platforms
+from src.cm.platforms.base import RELEASED
 from src.services.video_probe import VideoInfo
 
 if TYPE_CHECKING:
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
 
 MAX_TARGETS = 12
 BLOCKED_MEDIA_REMOVED = "media_removed"

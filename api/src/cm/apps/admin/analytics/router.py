@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.security import get_current_user
 from src.models.user import User
-from src.services import cm_deps, memberships
+from src.services import memberships
+from src.cm.core import deps as cm_deps
 from src.cm.apps.admin.analytics import service as cm_analytics
 
 router = APIRouter(prefix="/api/cm/admin", tags=["cm-admin"])

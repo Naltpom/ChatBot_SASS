@@ -3,7 +3,7 @@ import types
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, text
 from sqlalchemy.orm import DeclarativeBase
 from src.core.time import utcnow
-from src.services.platforms import base
+from src.cm.platforms import base
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 
 
