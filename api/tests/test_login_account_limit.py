@@ -1,10 +1,11 @@
-"""Connexion par mot de passe : limite des échecs par compte et par IP, temps de réponse identique pour une adresse
-inconnue."""
+"""Connexion par mot de passe : limite des échecs par adresse que seul un navigateur déjà connecté franchit, temps
+de réponse identique pour une adresse inconnue."""
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.routers import auth as auth_router
 from src.services import auth_service, rate_limit
+from src.services.auth_sessions import DEVICE_COOKIE
 from test_twofa import _PW, _App, _seed_user
 
 
@@ -12,28 +13,41 @@ async def _any_ip(key):
     return True
 
 
-def _from(monkeypatch, ip):
-    monkeypatch.setattr(auth_router, "client_ip", lambda request: ip)
-
-
-async def _login(c, email, password):
+async def _login(c, email, password, cookies=None):
+    c.cookies.clear()
+    if cookies:
+        c.cookies.update(cookies)
     return (await c.post("/api/auth/login", json={"email": email, "password": password})).status_code
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_failures_lock_the_address_from_that_ip_only(pg_session: AsyncSession, monkeypatch):
+async def test_failures_spread_over_many_ips_lock_new_browsers(pg_session: AsyncSession, monkeypatch):
     monkeypatch.setattr(auth_router.auth_limiter, "check", _any_ip)
     await _seed_user(pg_session, email="cible@test.dev")
     await _seed_user(pg_session, email="autre@test.dev")
     async with _App(pg_session) as c:
-        _from(monkeypatch, "203.0.113.9")
         for _ in range(10):
             assert await _login(c, "Cible@test.dev", "mauvais") == 401
         assert await _login(c, "cible@test.dev", _PW) == 429
+        assert await _login(c, "cible@test.dev", "mauvais") == 429
         assert await _login(c, "autre@test.dev", _PW) == 200
-        _from(monkeypatch, "198.51.100.7")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_a_browser_already_signed_in_still_gets_through(pg_session: AsyncSession, monkeypatch):
+    monkeypatch.setattr(auth_router.auth_limiter, "check", _any_ip)
+    await _seed_user(pg_session, email="cible@test.dev")
+    async with _App(pg_session) as c:
         assert await _login(c, "cible@test.dev", _PW) == 200
+        device = {DEVICE_COOKIE: c.cookies[DEVICE_COOKIE]}
+        await c.post("/api/auth/logout")
+        for _ in range(10):
+            assert await _login(c, "cible@test.dev", "mauvais") == 401
+        assert await _login(c, "cible@test.dev", _PW) == 429
+        assert await _login(c, "cible@test.dev", _PW, device) == 200
+        assert await _login(c, "cible@test.dev", _PW, {DEVICE_COOKIE: "x" * 43}) == 429
 
 
 @pytest.mark.real_db
@@ -44,19 +58,6 @@ async def test_successful_logins_never_lock_the_account(pg_session: AsyncSession
     async with _App(pg_session) as c:
         for _ in range(12):
             assert await _login(c, "cible@test.dev", _PW) == 200
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_success_resets_the_account_counter(pg_session: AsyncSession, monkeypatch):
-    monkeypatch.setattr(auth_router.auth_limiter, "check", _any_ip)
-    await _seed_user(pg_session, email="cible@test.dev")
-    async with _App(pg_session) as c:
-        for _ in range(9):
-            await _login(c, "cible@test.dev", "mauvais")
-        assert await _login(c, "cible@test.dev", _PW) == 200
-        for _ in range(9):
-            assert await _login(c, "cible@test.dev", "mauvais") == 401
 
 
 @pytest.mark.real_db

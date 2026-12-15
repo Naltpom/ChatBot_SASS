@@ -243,6 +243,17 @@ def _device_token(request: Optional[Request], response: Optional[Response]) -> O
     return token
 
 
+async def known_device(db: AsyncSession, request: Request, user_id: int) -> bool:
+    """True si ce navigateur (cookie `chapote_device`) a déjà ouvert une session de ce compte, même déconnectée
+    depuis : l'app se déconnecte juste après chaque connexion par mot de passe."""
+    device = request.cookies.get(DEVICE_COOKIE) or ""
+    if not _DEVICE_RE.match(device):
+        return False
+    return (await db.execute(select(UserSession.id).where(
+        UserSession.user_id == user_id, UserSession.device_hash == _sha(device),
+        UserSession.created_at >= utcnow() - RECENT_WINDOW).limit(1))).first() is not None
+
+
 async def _unknown_device(db: AsyncSession, user_id: int, label: str, device_hash: Optional[str],
                           iph: Optional[str], now: datetime) -> bool:
     rows = (await db.execute(

@@ -91,6 +91,8 @@ class _MemoryWindow:
         return True
 
     def is_full(self, key: str) -> bool:
+        if key not in self._events:
+            return False
         return len(self._live(key, time.monotonic())) >= self.max_events
 
     def reset(self, key: str) -> None:
@@ -372,8 +374,8 @@ ip_limiter = RateLimiter(
 )
 # Anti-bruteforce login/register : 10 tentatives / 15 min par IP
 auth_limiter = RateLimiter("rl:auth:", 10, 900)
-# Échecs de connexion par mot de passe, par compte et par IP : une clé par compte seul laisserait n'importe qui
-# bloquer la connexion du titulaire en ratant exprès depuis d'autres adresses.
+# Échecs de connexion par mot de passe, par adresse, toutes IP confondues : freine une attaque répartie sur
+# beaucoup d'IP. Seuls les échecs comptent, et un navigateur déjà connecté au compte passe outre (routers/auth.py).
 login_account_limiter = RateLimiter("rl:loginacct:", 10, 900)
 # Boutique de partitions : devis avec code promo et commandes, par IP (anti-devinette des codes promo)
 music_limiter = RateLimiter("rl:music:", 30, 600)
