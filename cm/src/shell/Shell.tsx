@@ -10,8 +10,8 @@ import { BrandMark, Skeleton } from '../ui/ui'
 import { useSession } from '../lib/session'
 import { syncAppearance } from '../lib/palette'
 import { enLoaded, followPath, getLang, loadEn, showLang, t } from '../lib/i18n'
-import { isNewAccount } from '../onboarding'
-import { JOURNEY_PATHS, journeyOfPath, type Journey } from '../journeys'
+import { isNewAccount } from '../lib/onboarding'
+import { JOURNEY_PATHS, journeyOfPath, type Journey } from '../lib/journeys'
 import { tabTitle } from './nav'
 import { isOAuth, PLATFORM_IDS } from '../core/socle/platforms.ts'
 import { POST_KINDS_PAGE } from '../core/socle/post-kinds-page.ts'
@@ -35,11 +35,11 @@ import { appRoutes } from './routes'
 export const loadLayout = () => import('./Layout')
 const Layout = lazyPage(loadLayout)
 const HomePage = lazyPage(() => import('../pages/Home'))
-const Login = lazyPage(() => import('../pages/auth/Login'))
-const Welcome = lazyPage(() => import('../pages/Welcome'))
-const Register = lazyPage(() => import('../pages/auth/Register'))
-const Forgot = lazyPage(() => import('../pages/auth/Forgot'))
-const ConfirmEmail = lazyPage(() => import('../pages/auth/ConfirmEmail'))
+const Login = lazyPage(() => import('../apps/accueil/auth/Login'))
+const Welcome = lazyPage(() => import('../apps/accueil/auth/Welcome'))
+const Register = lazyPage(() => import('../apps/accueil/auth/Register'))
+const Forgot = lazyPage(() => import('../apps/accueil/auth/Forgot'))
+const ConfirmEmail = lazyPage(() => import('../apps/accueil/auth/ConfirmEmail'))
 const Legal = lazyPage(() => import('../pages/Legal'))
 const LegalNoticePage = lazyPage(() => import('../pages/LegalNotice'))
 const PlatformLegal = lazyPage(() => import('../pages/PlatformLegal'))
@@ -61,12 +61,12 @@ const PostTypesPage = lazyPage(() => import('../pages/PostTypes'))
 const AppsPortal = lazyPage(() => import('../pages/AppsPortalPage'))
 const AiPolicy = lazyPage(() => import('../pages/AiPolicy'))
 const Promo = lazyPage(() => import('../pages/Promo'))
-const Waitlist = lazyPage(() => import('../pages/Waitlist'))
-const Maintenance = lazyPage(() => import('../pages/Maintenance'))
-const JourneyClassic = lazyPage(() => import('../pages/journeys/Classic'))
-const JourneySchedule = lazyPage(() => import('../pages/journeys/Schedule'))
-const JourneyDiscussion = lazyPage(() => import('../pages/journeys/Discussion'))
-const JourneyCallback = lazyPage(async () => ({ default: (await import('../pages/journeys/shared')).JourneyCallback }))
+const Waitlist = lazyPage(() => import('../apps/accueil/waitlist/Waitlist'))
+const Maintenance = lazyPage(() => import('../apps/accueil/maintenance/Maintenance'))
+const JourneyClassic = lazyPage(() => import('../apps/accueil/parcours/Classic'))
+const JourneySchedule = lazyPage(() => import('../apps/accueil/parcours/Schedule'))
+const JourneyDiscussion = lazyPage(() => import('../apps/accueil/parcours/Discussion'))
+const JourneyCallback = lazyPage(async () => ({ default: (await import('../apps/accueil/parcours/shared')).JourneyCallback }))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
@@ -207,7 +207,7 @@ export function Shell({ zone }: { zone: Zone }) {
   if (sessionError && zone === 'app' && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
     return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
   }
-  // Parcours d'inscription cachés (cm/src/journeys.ts) : même page pour un visiteur, un compte provisoire ou un compte
+  // Parcours d'inscription cachés (cm/src/lib/journeys.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
   // Fenêtre d'accord et assistant : absents du HTML pré-rendu, affichés une fois la page reprise.

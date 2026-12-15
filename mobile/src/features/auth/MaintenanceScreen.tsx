@@ -1,4 +1,4 @@
-// Maintenance (même rôle que cm/src/pages/Maintenance.tsx) : CM_APP_MAINTENANCE=true côté API. Fin prévue dans
+// Maintenance (même rôle que cm/src/apps/accueil/maintenance/Maintenance.tsx) : CM_APP_MAINTENANCE=true côté API. Fin prévue dans
 // l'heure du téléphone, temps restant ; l'état est relu toutes les minutes et au retour dans l'app.
 import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'

@@ -1,4 +1,4 @@
-// Liste d'attente de la bêta privée (même rôle que cm/src/pages/Waitlist.tsx) : connecté, mais pas encore
+// Liste d'attente de la bêta privée (même rôle que cm/src/apps/accueil/waitlist/Waitlist.tsx) : connecté, mais pas encore
 // d'accès (CM_APP_AVAILABLE=false côté API). Place dans la liste, étapes, profil bêta (rôle, comptes, pseudos,
 // test Android avec l'adresse Google du téléphone). L'accès est relu au retour dans l'app.
 import { useRef, useState } from 'react'

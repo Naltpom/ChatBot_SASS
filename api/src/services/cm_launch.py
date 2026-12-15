@@ -164,7 +164,7 @@ async def waitlist_position(db: AsyncSession, e: Optional[CmWaitlist]) -> Option
 
 def first_name(user) -> str:
     """Prénom pour « Salut … » : le premier mot du nom du compte, sauf s'il vient de l'adresse e-mail (nom posé
-    par défaut à l'inscription par e-mail, même règle que cm/src/waitlist-logic.ts)."""
+    par défaut à l'inscription par e-mail, même règle que cm/src/lib/waitlist-logic.ts)."""
     name = " ".join((user.name or "").split())
     local = (user.email or "").split("@")[0].lower()
     if not name or "@" in name or name.lower() in (local, local[:60], "nouveau compte"):

@@ -1,2 +1,5 @@
+export { FacebookPagePicker, RefusedPages } from './FacebookPagePicker'
+export { TesterHelp } from './TesterHelp'
 export { TwitchLogo } from './TwitchLogo'
 export { chipPlatforms, connectChoices } from './accounts-logic'
+export { reportTesterFailure } from './api'

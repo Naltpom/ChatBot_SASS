@@ -1,4 +1,4 @@
-// Bêta et lancement (/admin/beta) : l'entonnoir de chaque parcours d'inscription caché (cm/src/journeys.ts), mesuré
+// Bêta et lancement (/admin/beta) : l'entonnoir de chaque parcours d'inscription caché (cm/src/lib/journeys.ts), mesuré
 // par l'API (cm_journey_milestones, aucun outil tiers). Un visiteur compte une fois par étape ; « Temps écoulé » :
 // comptes provisoires effacés faute de finalisation ; « Me prévenir » : intéressés par la future offre au Go (parcours
 // « discussion »).
@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react'
 import { getJourneyFunnel, type JourneyFunnel as Data } from '../api'
 import { Msg, Seg, Skeleton } from '../../../ui/ui'
 import { fmtSize } from '../../../lib/format'
-import { JOURNEY_PATHS, type Journey } from '../../../journeys'
+import { JOURNEY_PATHS, type Journey } from '../../../lib/journeys'
 import { t } from '../../../lib/i18n'
-import '../../../journeys.css'
+import '../../../ui/journeys.css'
 
 const NAME: Record<Journey, string> = { classique: 'Classique', planifier: 'Planifier d’abord', discussion: 'Discussion guidée' }
 const STEP: Record<string, string> = {
