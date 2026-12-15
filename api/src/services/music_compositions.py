@@ -54,19 +54,22 @@ class CompositionIn(BaseModel):
         return v
 
     def clean_notes(self) -> list[list[int]]:
-        """Cases valides de la grille, une par (pas, piste ou note), triées. Au piano et à la guitare, une 4e valeur
-        impose la main de la note (1 gauche, 2 droite) au lieu de la note de partage."""
+        """Cases valides de la grille, une par (pas, piste ou note), triées. Aux instruments à hauteur, une 4e valeur
+        impose la main (1 gauche, 2 droite, 0 selon la note de partage ; piano et guitare) et une 5e la durée en pas."""
         steps = self.bars * self.beats_per_bar * self.steps_per_beat
         lo, hi = lane_range(self.instrument)
+        pitched = self.instrument in PITCH_RANGES
         handed = SPLITS.get(self.instrument, 0) > 0
         cells: dict[tuple[int, int], list[int]] = {}
         for n in self.notes:
-            if len(n) not in (3, 4):
+            if len(n) not in (3, 4, 5):
                 continue
             step, lane, vel = n[:3]
-            if 0 <= step < steps and lo <= lane <= hi and 1 <= vel <= 127:
-                hand = n[3] if len(n) == 4 and handed and n[3] in HANDS else None
-                cells[(step, lane)] = [vel] if hand is None else [vel, hand]
+            if not (0 <= step < steps and lo <= lane <= hi and 1 <= vel <= 127):
+                continue
+            hand = n[3] if len(n) >= 4 and handed and n[3] in HANDS else 0
+            length = min(n[4], steps - step) if len(n) == 5 and pitched and n[4] > 0 else 0
+            cells[(step, lane)] = [vel, hand, length] if length else [vel, hand] if hand else [vel]
         return [[s, lane, *rest] for (s, lane), rest in sorted(cells.items())]
 
 
@@ -146,14 +149,15 @@ def community_out(s: MusicCompositionSubmission, votes: int, voted: bool, with_n
 
 
 def _pitched_notes(snap: dict, step: float) -> list[dict]:
-    """Une note tient jusqu'à la suivante de la même main (ou partie), une mesure au plus."""
+    """Une note tient sa durée si elle en a une, sinon jusqu'à la suivante de la même main (ou partie), une mesure au
+    plus."""
     split = SPLITS[snap["instrument"]]
     bar = snap["beats_per_bar"] * snap["steps_per_beat"]
     end = snap["bars"] * bar
     cells = sorted(snap["notes"])
 
     def main_of(cell: list[int]) -> str:
-        return HANDS[cell[3]] if len(cell) == 4 else ("D" if cell[1] >= split else "G")
+        return HANDS[cell[3]] if len(cell) >= 4 and cell[3] in HANDS else ("D" if cell[1] >= split else "G")
 
     onsets: dict[str, list[int]] = {"D": [], "G": []}
     for cell in cells:
@@ -163,7 +167,8 @@ def _pitched_notes(snap: dict, step: float) -> list[dict]:
         s, p, vel = cell[:3]
         main = main_of(cell)
         nxt = next((o for o in onsets[main] if o > s), end)
-        length = max(1, min(nxt, end, s + bar) - s)
+        held = cell[4] if len(cell) == 5 else 0
+        length = max(1, min(held, end - s) if held else min(nxt, end, s + bar) - s)
         notes.append({"t": round(s * step, 4), "d": round(length * step, 4), "p": p, "v": vel, "main": main,
                       "role": "instrument"})
     return notes
