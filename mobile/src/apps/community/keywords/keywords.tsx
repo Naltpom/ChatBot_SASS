@@ -7,20 +7,20 @@ import { Pressable, View } from 'react-native'
 import {
   createKeywordRule, deleteKeywordRule, getKeywordSends, updateKeywordRule, PLATFORM_LABEL,
   type Account, type Group, type KeywordRule, type KeywordRuleIn, type KeywordSend,
-} from '../../lib/api'
+} from '../../../lib/api'
 import {
   keywordErrorText, keywordMembers, keywordProblemText, keywordRuleProblem, keywordTextNeeds, keywordTriggers, ruleTriggers,
   selectionPlatforms, type KeywordTargets, type KeywordTrigger,
-} from '../../core/socle/keyword-targets.ts'
-import { fmtDateTime } from '../../lib/format'
-import { t } from '../../lib/i18n'
-import { useChangedOrMount } from '../../lib/hooks'
-import { showDialog } from '../../ui/dialog'
-import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
-import { radius, space, useTheme } from '../../ui/theme'
-import { Choice } from '../library/ui'
-import { errText } from '../insights/hooks'
-import { ruleName, ruleWebOnly } from '../insights/logic'
+} from '../../../core/socle/keyword-targets.ts'
+import { fmtDateTime } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
+import { useChangedOrMount } from '../../../lib/hooks'
+import { showDialog } from '../../../ui/dialog'
+import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt } from '../../../ui/kit'
+import { radius, space, useTheme } from '../../../ui/theme'
+import { Choice } from '../../../features/library/ui'
+import { errText } from '../../../lib/list-hooks'
+import { ruleName, ruleWebOnly } from './logic'
 
 type G = Group & { org_id: number | null }
 

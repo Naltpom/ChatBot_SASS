@@ -2,10 +2,10 @@
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
 import { Linking } from 'react-native'
-import type { Order, Page, Scope } from '../../lib/api'
-import { useLoad, useSession } from '../../lib/session'
-import { t } from '../../lib/i18n'
-import { useChanged } from '../../lib/hooks'
+import type { Order, Page, Scope } from './api'
+import { useLoad, useSession } from './session'
+import { t } from './i18n'
+import { useChanged } from './hooks'
 
 /** Valeur recopiée après `ms` sans changement (recherche envoyée à l'API). */
 export function useDebounced<T>(value: T, ms = 300): T {

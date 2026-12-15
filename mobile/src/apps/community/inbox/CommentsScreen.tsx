@@ -2,7 +2,7 @@
 // groupe ou compte). Comme cm/src/apps/community/inbox/CommentsPage.tsx, une vue par onglet de Community :
 // - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
 //   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
-// - Mots‑clés : réponses automatiques par mot-clé (features/keywords/keywords.tsx), et ceux qui ont écrit le mot,
+// - Mots‑clés : réponses automatiques par mot-clé (apps/community/keywords/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
 //   message reçu).
@@ -12,26 +12,26 @@ import { AppState, KeyboardAvoidingView, Platform as RNPlatform, Pressable, Refr
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   DM_DEFAULT, isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
-} from '../../lib/api'
-import { fmtAgo } from '../../lib/format'
-import { useLoad, useRole, useSession } from '../../lib/session'
-import { useLegalBannerInset } from '../LegalBanner'
+} from '../../../lib/api'
+import { fmtAgo } from '../../../lib/format'
+import { useLoad, useRole, useSession } from '../../../lib/session'
+import { useLegalBannerInset } from '../../../features/LegalBanner'
 import {
   Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
-} from '../../ui/kit'
-import { List } from '../../ui/list'
-import { radius, space, useTheme } from '../../ui/theme'
-import { useNoAccount } from '../steps'
+} from '../../../ui/kit'
+import { List } from '../../../ui/list'
+import { radius, space, useTheme } from '../../../ui/theme'
+import { useNoAccount } from '../../../features/steps'
 import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from './CommentCard'
-import { errText, openApp, useListState, usePages } from '../insights/hooks'
-import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../insights/logic'
-import { ChipRow, SortChips, Thumb } from '../insights/parts'
-import { t } from '../../lib/i18n'
-import { useChanged } from '../../lib/hooks'
-import { APP_PLATFORMS, can } from '../../lib/platforms'
-import { RuleCard, RuleSheet, useAddRule } from '../keywords/keywords'
-import { drawerChoices } from '../../core/socle/accounts.ts'
-import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../core/socle/keyword-targets.ts'
+import { errText, openApp, useListState, usePages } from '../../../lib/list-hooks'
+import { applyChanges, byVideo, dmName, type CommentGroup } from './logic'
+import { ChipRow, SortChips, Thumb } from '../../../ui/lists'
+import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
+import { APP_PLATFORMS, can } from '../../../lib/platforms'
+import { RuleCard, RuleSheet, ruleName, useAddRule } from '../keywords'
+import { drawerChoices } from '../../../core/socle/accounts.ts'
+import { keywordAccounts, keywordCapableAccounts, keywordGroups, keywordMembers, type KeywordTargets } from '../../../core/socle/keyword-targets.ts'
 
 export type CommentsView = 'todo' | 'keyword' | 'messages'
 type Tab = CommentsView
