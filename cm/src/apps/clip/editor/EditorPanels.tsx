@@ -2,7 +2,8 @@
 // carte et feuille « Monter avec l'IA »).
 import { useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Icon, Msg, Seg, Sheet } from '../../../ui/ui'
-import { Pill, errorText } from '../../../pages/admin/shared'
+import { errorText } from '../../espace/settings'
+import { Pill } from '../../../ui/pill'
 import type { Clip, Style } from '../api'
 import { SAFE_ZONES, STYLE_LABEL, fmtCount, type Platform9x16 } from '../../../core/apps/clip/jobs/clip.ts'
 import {

@@ -7,7 +7,7 @@ export function offeredTemplates(rules: readonly Rule[], catalog: Catalog): Temp
   return rules.length ? [] : catalog.templates.filter(tpl => tpl.missing.length === 0)
 }
 
-export const templateHref = (key: string) => `/chain/new?modele=${encodeURIComponent(key)}`
+export { templateHref } from '../../../lib/app-links.ts'
 export const ruleHref = (id: number) => `/chain/${id}`
 
 export const replaceRule = (rules: readonly Rule[], rule: Rule): Rule[] => rules.map(r => (r.id === rule.id ? rule : r))

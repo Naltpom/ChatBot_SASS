@@ -1,5 +1,5 @@
 // Traductions des textes de « Notre vision » passés à t() par variable (`npm run i18n:check` ne les voit pas) :
-// libellés des états (core/apps/accueil/landing/vision.ts), titres de la rubrique (pages/admin/shared.tsx, nav.ts, shell.tsx).
+// libellés des états (core/apps/accueil/landing/vision.ts), titres de la rubrique (apps/admin/shared.tsx, nav.ts, shell.tsx).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { VISION_STATUT_LABEL } from './core/apps/accueil/landing/vision.ts'

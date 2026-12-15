@@ -291,7 +291,7 @@ const EN: Record<string, string> = {
     'Download the video and its thumbnail, copy the text, post it, then “Posted in the app”.',
   'à publier depuis le {date}': 'to post since {date}',
   'Retirer cette publication à faire à la main sur {platform} du planning ?': 'Remove this by-hand post on {platform} from the schedule?',
-  // ---- User stories : tickets (pages/admin/StoryTicket.tsx) — historique en direct, commentaires, fichiers
+  // ---- User stories : tickets (apps/admin/stories/StoryTicket.tsx) — historique en direct, commentaires, fichiers
   'Les fonctionnalités imaginées, suivies comme des tickets : état, commentaires, fichiers, historique en direct. Visible des seuls administrateurs.':
     'Feature ideas, tracked as tickets: status, comments, files, live history. Visible to administrators only.',
   'Claude (jeton de service · {client})': 'Claude (service token · {client})',

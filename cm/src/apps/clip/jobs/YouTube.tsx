@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
-import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { errorText, useAdmin } from '../../espace/settings'
 import { t } from '../../../lib/i18n'
 import { useChangedOrMount, useNow } from '../../../lib/hooks'
 import { THEMES, fmtCount, fmtTime, type Lang } from '../../../core/apps/clip/jobs/clip.ts'

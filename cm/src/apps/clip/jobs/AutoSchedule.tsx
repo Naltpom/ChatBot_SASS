@@ -5,7 +5,7 @@ import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type Creat
 
 import { Avatar, Icon } from '../../../ui/ui'
 import { TIKTOK_PRIVACY } from '../../../lib/format'
-import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { errorText, useAdmin } from '../../espace/settings'
 import { t } from '../../../lib/i18n'
 import { isFreeLicense, licenseLabel, type TikTokPrivacy } from '../../../core/apps/clip/jobs/clip.ts'
 import {

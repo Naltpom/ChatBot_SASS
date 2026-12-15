@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Icon, Msg, type IconName } from '../../../ui/ui'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
-import { useAdmin } from '../../../pages/admin/shared'
+import { useAdmin } from '../../espace/settings'
 import { locale, t } from '../../../lib/i18n'
 import { APPS } from '../../../core/socle/apps.ts'
 import type { QuotaLine } from '../../../core/apps/clip/jobs/clip-access.ts'

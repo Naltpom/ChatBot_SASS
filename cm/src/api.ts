@@ -82,46 +82,6 @@ export async function getMe(): Promise<Me> {
 
 /** Envoi du questionnaire : `final` faux = brouillon d'une étape ; vrai = demande finalisée (e-mail du ticket). */
 export type BetaSave = Partial<BetaForm> & { name?: string; step?: number; final?: boolean; timing?: BetaTiming }
-export type BetaRiskLevel = 'low' | 'watch' | 'suspect'
-export type BetaRiskCode = 'guard_would_reject' | 'unprotected_client' | 'no_captcha' | 'disposable_email' | 'same_subnet'
-  | 'burst' | 'geo_mismatch' | 'automation_ua'
-/** Relevé anti-fraude d'un compte (création du compte, ou arrivée sur la liste d'attente pour un compte plus ancien),
- *  sans l'adresse IP : préfixe tronqué seulement. `suspect` : marquage d'un superadmin (`suspect_source: 'admin'`),
- *  sinon score de 4 ou plus (`'score'`). Pays et ville : base DB-IP City Lite (CC BY 4.0), null sans base. */
-export interface BetaRisk {
-  level: BetaRiskLevel; score: number; reasons: { code: BetaRiskCode; points: number }[]
-  suspect: boolean; suspect_source: 'admin' | 'score' | null
-  kind: 'signup' | 'join'; method: 'email' | 'google' | 'apple'; app: string | null
-  country: string | null; city: string | null; ip_prefix: string | null
-  ua: { browser: string | null; os: string | null; device: 'app' | 'mobile' | 'tablet' | 'desktop' | null }
-  langs: string[]; tz: string | null; origin: string | null; select_by: string | null; azp: string | null
-  captcha: 'verified' | 'failed' | 'absent' | 'unconfigured' | null; elapsed_ms: number | null
-  /** Autres comptes créés sur le même sous-réseau dans les 24 h autour de celui-ci. */
-  same_subnet_24h: number
-  created_at: string | null
-}
-export interface BetaRow extends BetaEntry {
-  user_id: number; email: string; name: string; cm_access: 'beta' | 'actif' | null
-  signup_at: string | null; lang: string | null; notified_at: string | null; active_ms?: number | null
-  auth_source?: string; email_confirmed?: boolean
-  /** null : compte sans relevé. */
-  risk?: BetaRisk | null
-}
-export interface BetaAdmin extends LaunchStatus {
-  stats: {
-    total: number; android: number; android_beta?: number; ios?: number; finished?: number; notify: number; beta: number; to_notify: number
-    /** Lignes de comptes non confirmés, hors des autres chiffres. */
-    unconfirmed?: number
-    /** Lignes marquées suspectes (superadmin ou score), confirmées ou non. */
-    suspect?: number
-    prices: Record<BetaPrice, number>; steps?: number[]
-    timing?: {
-      steps: Record<BetaScreen, { median_ms: number | null; first_ms: number | null; n: number }>
-      total_median_ms: number | null; finished: number; backs_avg: number | null
-    }
-  }
-  rows: BetaRow[]; play_test_url: string | null
-}
 export const getLaunchStatus = () => call<LaunchStatus>('/api/cm/launch/status')
 export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')
 export const saveBetaForm = (f: BetaSave) => send<LaunchMe>('PUT', '/api/cm/launch/me', { ...f, lang: getLang() })
@@ -132,23 +92,6 @@ export const sendTiming = (tm: BetaTiming, keepalive = false) =>
     headers: { 'Content-Type': 'application/json', ...appHeaders() },
   }).then(() => undefined, () => undefined)
 export const leaveWaitlist = () => send<LaunchMe>('DELETE', '/api/cm/launch/me')
-export const getBetaAdmin = (p: { q?: string; only?: 'android' | 'waiting' | 'beta' | 'suspect' } = {}) => {
-  const u = new URLSearchParams()
-  if (p.q) u.set('q', p.q)
-  if (p.only) u.set('only', p.only)
-  const s = u.toString()
-  return call<BetaAdmin>(`/api/cm/launch/admin${s ? `?${s}` : ''}`)
-}
-export const setBetaAccess = (userId: number, access: 'beta' | 'actif' | null, email = true) =>
-  send<{ user_id: number; cm_access: string | null }>('POST', `/api/cm/launch/admin/${userId}/access`, { access, email })
-/** « Suspect » / « Pas suspect » : prime sur le score. 404 `no_signals` : compte sans relevé. */
-export const setBetaSuspect = (userId: number, suspect: boolean) =>
-  send<{ user_id: number; risk: BetaRisk }>('POST', `/api/cm/launch/admin/${userId}/suspect`, { suspect })
-/** « Retirer » : ferme le compte (purgé au ménage suivant), sans e-mail. 409 `not_removable` : le compte a autre chose
- *  que la liste d'attente (équipe, compte connecté, publication, achat, accès bêta, staff). */
-export const removeBetaUser = (userId: number) =>
-  send<{ user_id: number; removed: true }>('POST', `/api/cm/launch/admin/${userId}/remove`, {})
-export const notifyOpening = () => send<{ sent: number }>('POST', '/api/cm/launch/admin/notify-open')
 /** « Donner mon avis » : texte libre, lu par l'administration. La version du site part avec (version.ts). */
 export const sendFeedback = (text: string) =>
   send<{ ok: boolean }>('POST', '/api/cm/mobile/feedback', { context: 'general', text, client: webClient() })
@@ -211,7 +154,6 @@ export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/draft
 export async function putPart(postId: number, index: number, bytes: Blob, item?: number): Promise<void> {
   await putChunk(item == null ? `/api/cm/posts/${postId}/parts/${index}` : `/api/cm/posts/${postId}/items/${item}/parts/${index}`, bytes)
 }
-
 
 // Connexion des comptes
 export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
