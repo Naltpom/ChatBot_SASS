@@ -1,1 +1,1 @@
-export { default } from '../../features/admin/DiffusionScreen'
+export { default } from '../../apps/admin/news/DiffusionScreen'

@@ -1,5 +1,5 @@
 EN = {
-    # ---- Connexion de l'application (routers/cm_mobile.py)
+    # ---- Connexion de l'application (cm/apps/espace/mobile/router.py)
     "Connexion": "Sign in",
     "Connexion…": "Signing in…",
     "Connectez-vous avec votre compte Chapote pour relier l'application.": "Sign in with your Chapote account to connect the app.",
@@ -28,7 +28,7 @@ EN = {
     "Revenez dans l'app Chapote CM et recommencez la connexion du compte.": "Go back to the Chapote CM app and connect the account again.",
     "Vérification anti-robot": "Anti-robot check",
 
-    # ---- Lien d'invitation à un groupe (routers/cm_invite_links.py)
+    # ---- Lien d'invitation à un groupe (cm/apps/espace/invite_links/router.py)
     "Invitation Chapote CM": "Chapote CM invite",
     "Ce lien d'invitation n'est plus valable. Demandez-en un nouveau à la personne qui vous l'a envoyé.":
         "This invite link is no longer valid. Ask the person who sent it for a new one.",

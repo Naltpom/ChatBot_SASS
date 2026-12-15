@@ -93,7 +93,7 @@ export function isChallenge(r: unknown): r is { twofa_required: true; challenge:
   return !!x && x.twofa_required === true && typeof x.challenge === 'string'
 }
 
-/** Sélection gardée avant la fusion du 01/12/2026 : `org:N/group:G` devient `group:G` (le groupe choisi reste),
+/** Sélection gardée au format `org:N/group:G` : elle devient `group:G` (le groupe choisi reste),
  *  `perso` et `org:N` deviennent « Tous ». */
 export function normalizeSel(v: unknown[]): string[] {
   const out: string[] = []

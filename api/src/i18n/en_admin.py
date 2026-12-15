@@ -22,7 +22,7 @@ EN = {
     # ---- Interrupteur global du MCP utilisateur (services/cm_ai_connections.py)
     "CM_URL doit être en https:// en production pour allumer le MCP.":
         "CM_URL must use https:// in production to switch the MCP on.",
-    # ---- User stories (services/cm_user_stories.py)
+    # ---- User stories (cm/apps/admin/user_stories/service.py)
     "User story introuvable.": "User story not found.",
     "Récit obligatoire.": "Story required.",
     "Récit trop long.": "Story too long.",
@@ -30,7 +30,7 @@ EN = {
     "Domaine trop long.": "Area too long.",
     "État inconnu.": "Unknown status.",
     "Priorité inconnue.": "Unknown priority.",
-    # ---- Tickets des user stories : commentaires, fichiers, historique (services/cm_user_stories.py)
+    # ---- Tickets des user stories : commentaires, fichiers, historique (cm/apps/admin/user_stories/service.py)
     "Commentaire obligatoire.": "Comment required.",
     "Commentaire trop long.": "Comment too long.",
     "Commentaire introuvable.": "Comment not found.",
@@ -46,12 +46,12 @@ EN = {
     "Claude (jeton de service · {})": "Claude (service token · {})",
     "Personne supprimée": "Deleted user",
 
-    # ---- Textes légaux (services/cm_legal.py)
+    # ---- Textes légaux (cm/apps/admin/legal/service.py)
     "Conditions d’utilisation": "Terms of use",
     "Politique de confidentialité": "Privacy policy",
     "Conditions de vente": "Terms of sale",
 
-    # ---- E-mail d'une nouvelle version (services/cm_legal.py)
+    # ---- E-mail d'une nouvelle version (cm/apps/admin/legal/service.py)
     "Nos conditions d’utilisation évoluent": "Our terms of use are changing",
     "Notre politique de confidentialité évolue": "Our privacy policy is changing",
     "Nos conditions de vente évoluent": "Our terms of sale are changing",
@@ -64,7 +64,7 @@ EN = {
     "Vous n’avez rien à faire.": "You don't need to do anything.",
     "Lire la nouvelle version": "Read the new version",
 
-    # ---- « Notre vision » : feuille de route des réseaux (services/cm_vision.py)
+    # ---- « Notre vision » : feuille de route des réseaux (cm/apps/admin/vision/service.py)
     "Réseau introuvable dans la feuille de route.": "Network not found in the roadmap.",
     "Ordre invalide : donnez chaque ligne de la feuille de route une seule fois.":
         "Invalid order: give each roadmap row exactly once.",

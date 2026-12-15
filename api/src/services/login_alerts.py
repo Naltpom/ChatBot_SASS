@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.i18n import tr, trf
-from src.services import cm_push
+from src.cm.core import push as cm_push
 from src.services.email_service import EMAIL_SIGNATURE, email_languages, send_account_email
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ def _t(text: str, lang) -> str:
 
 
 def when_text(when: datetime, lang) -> str:
-    """Heure de Paris, lisible : « 29/11/2026 à 14:05 » ; en anglais « 11/29/2026 at 14:05 »."""
+    """Heure de Paris, lisible : « JJ/MM/AAAA à HH:MM » ; en anglais « MM/DD/YYYY at HH:MM »."""
     local = when.replace(tzinfo=timezone.utc).astimezone(_PARIS)
     if lang == "en":
         return local.strftime("%m/%d/%Y at %H:%M") + " (Paris time)"

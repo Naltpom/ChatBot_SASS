@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm_plans import CmPlan, CmUserPlan
 from src.models.user import User
-from src.services import cm_bricks, cm_features
+from src.services import cm_bricks
+from src.cm.core import features as cm_features
 
 LIMITS = ("chain_rules", "chain_runs_month", "clip_jobs_month")
 CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")

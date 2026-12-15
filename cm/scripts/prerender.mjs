@@ -6,7 +6,7 @@
 //   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts)
 //   dist/en/…                  → versions anglaises (src/public-pages.ts), dont /en (accueil)
 //   dist/guides/…, dist/alternatives/…, dist/en/… → guides, pages « alternative » et leurs index, en français et en
-//     anglais (registre src/guides/guides.ts)
+//     anglais (registre src/apps/accueil/guides/guides.ts)
 //   dist/sitemap.xml           → plan du site : exactement ces pages, avec leurs versions (hreflang) et leur date
 //   dist/app.html              → la coquille vide d'origine, en noindex : repli de nginx pour toutes les autres adresses
 // Chaque page : <html lang>, <title>, description, lien canonique, hreflang, Open Graph, JSON-LD, CSS de la page

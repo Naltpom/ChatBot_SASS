@@ -1,1 +1,1 @@
-export { default } from '../../features/onboarding/SetupDoneScreen'
+export { default } from '../../apps/content/setup/SetupDoneScreen'

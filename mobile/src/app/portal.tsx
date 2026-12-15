@@ -1,1 +1,1 @@
-export { default } from '../features/apps/PortalScreen'
+export { default } from '../shell/PortalScreen'

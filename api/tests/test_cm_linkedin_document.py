@@ -23,11 +23,16 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import KIND_PLATFORMS, POST_KINDS, CmTarget, LinkedInAccount
 from src.models.user import User
-from src.services import cm_archive, cm_features, cm_jobs, cm_library, cm_post_files, platforms
+from src.services import cm_jobs
+from src.cm.apps.content.archive import service as cm_archive
+from src.cm.core import features as cm_features
+from src.cm.apps.content.library import service as cm_library
+from src.cm.apps.content.post_files import service as cm_post_files
+from src.cm import platforms
 from src.services import cm_service as cm
 from src.services import linkedin_service as li
 from src.services.crypto import encrypt_secret
-from src.services.platforms import base
+from src.cm.platforms import base
 
 ACCESS = "acc-tok-SECRET-1"
 AUTHOR = "urn:li:person:abc123"

@@ -1,0 +1,83 @@
+// Pièces communes des pages d'administration : la navigation entre rubriques, l'en-tête, les préférences d'affichage
+// et le raccourci d'enregistrement. L'accès (superadmin, re-vérification) et les pastilles d'état viennent d'espace et
+// de ui/, redonnés ici aux pages.
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, NavLink } from 'react-router-dom'
+import { Icon, type IconName } from '../../ui/ui'
+import { t } from '../../lib/i18n'
+import { APPS } from '../../core/socle/apps.ts'
+import '../../ui/admin.css'
+
+export { AdminGate, errorText, needsSetup, useAdmin } from '../espace/settings'
+export { Pill, Progress, toneColor, type Tone } from '../../ui/pill'
+
+/** Rubriques de l'administration, dans l'ordre des onglets et du tableau de bord. */
+export const SECTIONS: { to: string; label: string; short: string; icon: IconName; tone: string }[] = [
+  { to: '/admin/diffusion', label: 'Diffusion par plateforme', short: 'Diffusion par plateforme', icon: 'calendar', tone: 'var(--g-blue)' },
+  { to: '/admin/notifications', label: 'Niveaux des notifications', short: 'Notifications', icon: 'bell', tone: 'var(--g-orange)' },
+  { to: '/admin/legal', label: 'Textes légaux', short: 'Textes légaux', icon: 'shield', tone: 'var(--g-indigo)' },
+  { to: '/admin/nouveautes', label: 'Nouveautés', short: 'Nouveautés', icon: 'star', tone: 'var(--g-amber)' },
+  { to: '/admin/utilisateurs', label: 'Utilisateurs', short: 'Utilisateurs', icon: 'users', tone: 'var(--g-teal)' },
+  { to: '/admin/user-stories', label: 'User stories', short: 'User stories', icon: 'list', tone: 'var(--g-purple)' },
+  { to: '/admin/fonctionnalites', label: 'Fonctionnalités par plateforme', short: 'Fonctionnalités', icon: 'grid', tone: 'var(--g-teal)' },
+  { to: '/admin/vision', label: 'Notre vision : réseaux à venir', short: 'Vision', icon: 'trend', tone: 'var(--g-blue)' },
+  { to: '/admin/rgpd', label: 'RGPD : effacer un compte', short: 'RGPD', icon: 'shield', tone: 'var(--g-red, var(--danger))' },
+  { to: APPS.clip.siteHome, label: 'Clip Maker', short: 'Clip Maker', icon: 'video', tone: 'var(--g-pink, var(--g-purple))' },
+  { to: '/admin/automates', label: 'Catalogue des automates', short: 'Automates', icon: 'bolt', tone: 'var(--g-amber)' },
+  { to: '/admin/chain', label: 'Chain Maker : briques et plans', short: 'Chain Maker', icon: 'layers', tone: 'var(--g-indigo)' },
+]
+
+/** Onglets des rubriques, en haut de chaque page de l'administration (défilent sur téléphone). */
+export function AdminTabs() {
+  return (
+    <nav className="adm-tabs" aria-label={t('Rubriques de l’administration')}>
+      <NavLink to="/admin" end className="adm-tab"><Icon name="grid" size={16} />{t('Vue d’ensemble')}</NavLink>
+      {SECTIONS.map(s => <NavLink key={s.to} to={s.to} className="adm-tab"><Icon name={s.icon} size={16} />{t(s.short)}</NavLink>)}
+    </nav>
+  )
+}
+
+/** Carré d'icône coloré d'une rubrique. */
+export function SectionIcon({ icon, tone, size = 40 }: { icon: IconName; tone: string; size?: number }) {
+  return <span className="adm-ico" style={{ '--tone': tone, width: size, height: size } as CSSProperties}><Icon name={icon} size={Math.round(size * 0.48)} /></span>
+}
+
+/** En-tête d'une page d'administration (sur téléphone, le titre est déjà dans la barre du haut). */
+export function AdminHead({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="page-head adm-head">
+      <div className="adm-head-text"><h1>{title}</h1>{children && <p>{children}</p>}</div>
+      {action && <div className="adm-head-action">{action}</div>}
+    </div>
+  )
+}
+
+/** Lien de retour d'un éditeur vers sa liste (fil d'Ariane) ; sur téléphone, la flèche de la barre du haut fait de même. */
+export function BackTo({ to, label }: { to: string; label: string }) {
+  return (
+    <nav className="adm-crumbs only-desktop" aria-label={t('Fil d’Ariane')}>
+      <Link to="/admin">{t('Administration')}</Link><Icon name="right" size={14} /><Link to={to}>{label}</Link>
+    </nav>
+  )
+}
+
+/** Préférence d'affichage gardée dans ce navigateur (vue tableau ou liste…) ; sans stockage, la valeur par défaut. */
+export function useLocalPref<T extends string>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try { return (localStorage.getItem(key) as T) || initial } catch { return initial }
+  })
+  return [v, (next: T) => { setV(next); try { localStorage.setItem(key, next) } catch { /* navigation privée */ } }]
+}
+
+/** Ctrl+S / ⌘+S dans un éditeur : enregistre au lieu d'ouvrir « Enregistrer la page ». */
+export function useSaveShortcut(fn: () => void, enabled = true) {
+  useEffect(() => {
+    if (!enabled) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); fn() }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [fn, enabled])
+}
+

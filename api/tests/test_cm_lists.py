@@ -10,8 +10,8 @@ import pytest
 from src.core.time import utcnow
 from src.models.cm import CmAccountStat, CmVideo
 
-from test_cm import _ig_routine, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
+from helpers.cm import _ig_routine, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)
 
 
 async def _all_pages(h, url, limit=7):
@@ -97,8 +97,8 @@ async def test_accounts_and_stats_search_and_sort(pg_session, cmenv, tiktok):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_posts_search_status_order_pages(pg_session, cmenv, tiktok):
-    from test_cm import _tt_target
-    from test_cm_team import _plan
+    from helpers.cm import _tt_target
+    from helpers.cm_team import _plan
     me = await _user(pg_session, "plan@t.dev")
     acc = await _account(pg_session, owner=me, open_id="p1")
     await pg_session.commit()
@@ -122,8 +122,8 @@ async def test_posts_status_inbox_and_action(pg_session, cmenv, tiktok):
     """Centre d'activité : filtre côté serveur des brouillons TikTok (inbox) et de ce qui attend l'utilisateur (action)."""
     from sqlalchemy import update as _update
     from src.models.cm import CmTarget
-    from test_cm import _tt_target
-    from test_cm_team import _plan
+    from helpers.cm import _tt_target
+    from helpers.cm_team import _plan
     me = await _user(pg_session, "activite@t.dev")
     acc = await _account(pg_session, owner=me, open_id="a1")
     await pg_session.commit()
@@ -151,8 +151,8 @@ async def test_posts_status_inbox_and_action(pg_session, cmenv, tiktok):
 async def test_video_sheet_groups_platforms_and_filters_comments(pg_session, cmenv, tiktok):
     from sqlalchemy import select as _select
     from src.models.cm import CmComment, CmTarget
-    from test_cm import _ig_routine, _tt_target
-    from test_cm_team import _plan
+    from helpers.cm import _ig_routine, _tt_target
+    from helpers.cm_team import _plan
     me = await _user(pg_session, "fiche@t.dev")
     acc = await _account(pg_session, owner=me, open_id="f1")
     ig_acc = await _ig_routine(pg_session, owner=me)
@@ -190,7 +190,7 @@ async def test_video_sheet_groups_platforms_and_filters_comments(pg_session, cme
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_accounts_have_readable_slugs_usable_as_targets(pg_session, cmenv, tiktok):
-    from test_cm import _ig_routine
+    from helpers.cm import _ig_routine
     me = await _user(pg_session, "slug@t.dev")
     tk = await _account(pg_session, owner=me, open_id="s9", display_name="Ghost Hands Music", username="ghosthands.music")
     ig_acc = await _ig_routine(pg_session, owner=me, username="GhostHands.Music")
@@ -222,8 +222,8 @@ async def test_tiktok_falls_back_to_draft_when_visibility_refused(pg_session, cm
     from src.models.cm import CmTarget
     from src.models.tiktok import TikTokPost
     from src.services import cm_jobs
-    from test_cm import _tt_target
-    from test_cm_team import _plan
+    from helpers.cm import _tt_target
+    from helpers.cm_team import _plan
     me = await _user(pg_session, "repli@t.dev")
     acc = await _account(pg_session, owner=me, open_id="r9")
     await pg_session.commit()
@@ -249,7 +249,7 @@ async def test_instagram_all_reels_get_views_in_rounds(pg_session, cmenv, monkey
     from sqlalchemy import func as _func, select as _select
     from src.services import cm_service as cm
     from src.services import instagram_service as ig
-    from test_cm import _ig_api
+    from helpers.cm import _ig_api
     me = await _user(pg_session, "reels@t.dev")
     acc = await _ig_api(pg_session, me)
     await pg_session.commit()
@@ -282,7 +282,7 @@ async def test_instagram_all_reels_get_views_in_rounds(pg_session, cmenv, monkey
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_calendar_groups_same_video_across_platforms(pg_session, cmenv, tiktok):
-    from test_cm import _ig_routine
+    from helpers.cm import _ig_routine
     me = await _user(pg_session, "cal@t.dev")
     tk = await _account(pg_session, owner=me, open_id="cg1")
     ig_acc = await _ig_routine(pg_session, owner=me)

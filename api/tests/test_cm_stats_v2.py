@@ -8,11 +8,11 @@ import pytest
 
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget, CmVideo
-from src.routers import cm_accounts as cm_accounts_router
+from src.cm.apps.espace.accounts import router as cm_accounts_router
 from src.services import instagram_service as ig
 
-from test_cm import IG_ID, _ig_api, _ig_routine, _service, cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import IG_ID, _ig_api, _ig_routine, _service, cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 
 def _ts(days_ago=1):

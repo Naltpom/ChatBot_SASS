@@ -9,18 +9,11 @@ from fastapi import HTTPException
 from src.core.config import settings
 from src.core.security import create_dashboard_token, require_superadmin
 
-from test_auth_sessions import (  # noqa: F401  (fixtures)
+from helpers.auth_sessions import (  # noqa: F401  (fixtures)
     _browser, _claims, _login, _login_2fa, _request_with, _totp_user, db_app, mails,
 )
-from test_twofa import _twofa_local_limits  # noqa: F401  (fixture)
-
-
-async def _trusted_only(client, email: str, secret: str) -> None:
-    """Connexion avec le second facteur et « C'est mon appareil », déconnexion, puis mot de passe seul."""
-    await _login_2fa(client, email, secret, remember=True)
-    await client.post("/api/auth/logout")
-    await _login(client, email)
-    assert _claims(client).get("trusted") is True and not _claims(client).get("mfa")
+from helpers.twofa import _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.auth_stepup_guards import _trusted_only
 
 
 def _prod(monkeypatch):
@@ -82,7 +75,7 @@ async def test_trusted_session_cannot_enrol_from_app_routes(db_app, mails, path)
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_enrolment_still_works_for_first_factor_and_mfa_session(db_app, mails):
-    from test_twofa import _seed_user
+    from helpers.twofa import _seed_user
 
     db = db_app
     await _seed_user(db, email="new@test.dev")
@@ -104,7 +97,7 @@ async def test_biometric_key_counts_as_a_factor_for_enrolment(db_app, mails):
     obtenir de session de confiance sans TOTP/clé, on vérifie donc la règle directement)."""
     from src.core.security import user_has_any_factor
     from src.models.cm_mobile import CmBiometricKey
-    from test_twofa import _seed_user
+    from helpers.twofa import _seed_user
 
     db = db_app
     user = await _seed_user(db, email="bio@test.dev")

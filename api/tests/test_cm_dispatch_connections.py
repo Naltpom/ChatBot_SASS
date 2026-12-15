@@ -26,16 +26,17 @@ from src.models.cm import (
     CmPost,
     CmTarget,
 )
-from src.services import cm_jobs, cm_library
+from src.services import cm_jobs
+from src.cm.apps.content.library import service as cm_library
 from src.services import gdrive_service as gd
 from src.services import meta_graph
 from src.services.rate_limit import Reservation
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_linkedin_posts import UPLOAD, _account, linkedin  # noqa: F401  (fixture)
-from test_cm_media_files import _mp4
-from test_cm_meta import PAGE_A, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
-from test_tiktok import _user
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_linkedin_posts import UPLOAD, _account, linkedin  # noqa: F401  (fixture)
+from helpers.cm_media_files import _mp4
+from helpers.cm_meta import PAGE_A, _page, _threads_acc, metaenv  # noqa: F401  (fixture)
+from helpers.tiktok import _user
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

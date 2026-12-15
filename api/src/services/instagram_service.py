@@ -31,7 +31,7 @@ EXTRA_KNOWN = (SCOPE_COMMENTS, SCOPE_MESSAGES)
 REPLY_FIELDS = "id,text,username,from{id,username},timestamp,like_count"
 COMMENT_FIELDS = f"id,text,username,from{{id,username}},timestamp,like_count,replies{{{REPLY_FIELDS}}}"
 # Boîte de réception : plafonds par vidéo et par passage (pages de 50 ; le passage suivant reprend la vidéo si son
-# nombre de commentaires reste au-dessus de celui de cm, services/cm_inbox.py).
+# nombre de commentaires reste au-dessus de celui de cm, cm/apps/community/inbox/service.py).
 COMMENTS_MAX = 1000
 REPLIES_MAX = 200
 # Réponses incluses dans un commentaire : Instagram en donne une page ; au-delà (lien `paging.next`, ou page pleine),
@@ -70,7 +70,7 @@ HASHTAGS_MAX = 30
 IMAGE_MIME = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 # Carrousel : 2 à 10 éléments (photos et vidéos mélangées ; les Reels n'en sont pas). La documentation récente de
-# Meta parle de 20 : on garde 10, la limite sûre retenue pour cm (user story 48).
+# Meta parle de 20 : on garde 10, la limite sûre retenue pour cm.
 CAROUSEL_MIN, CAROUSEL_MAX = 2, 10
 # Story vidéo : 3 à 60 s, 100 Mo au plus.
 STORY_MIN_SEC = 3

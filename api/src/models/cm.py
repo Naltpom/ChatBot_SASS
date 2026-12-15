@@ -19,7 +19,7 @@ from sqlalchemy import (
 from src.core.database import Base
 from src.core.time import utcnow
 
-# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
+# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.cm.platforms
 # (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
 PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin")
 
@@ -72,7 +72,7 @@ KIND_PLATFORMS = {
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
 # (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
-# coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
+# coupée dans Administration → Diffusion, cm/apps/admin/changelog/diffusion.py ; la personne est prévenue à l'heure et publie
 # elle-même), PAUSED (en pause : le propriétaire du compte a perdu le réseau ou la nature de la publication,
 # services/cm_platform_access.py ; jamais envoyée, reprise au retour du droit). Fins : PUBLISHED, INBOX (brouillon
 # TikTok envoyé dans l'app), FAILED, CANCELLED.
@@ -335,7 +335,7 @@ class CmVideo(Base):
     # STATS_EXPORT : chiffres venus d'un export TikTok Studio (le prochain relevé de l'API les remplace).
     # NULL : chiffres de l'API (jamais écrasés par un export).
     stats_source = Column(String(10), nullable=True)
-    # Boîte de réception (services/cm_inbox.py) : dernière relecture complète des commentaires de cette vidéo, et son
+    # Boîte de réception (cm/apps/community/inbox/service.py) : dernière relecture complète des commentaires de cette vidéo, et son
     # nombre de commentaires (`comments`) à ce moment-là. Une vidéo dont `comments` dépasse les commentaires gardés
     # par cm est relue, quel que soit son âge, tant que ce nombre a changé depuis (NULL : jamais relue entièrement).
     inbox_synced_count = Column(BigInteger, nullable=True)
@@ -550,7 +550,7 @@ class CmComment(Base):
     la routine (comptes Instagram gérés par la routine). `pending_action` : réponse / masquage / réponse
     privée demandés dans cm et exécutés par la routine pour ses comptes.
     status : new | replied | hidden | ignored | contacted.
-    classified_at / classified_by : classé (étiquettes ou « rien à signaler », services/cm_flags.py) ; classified_by =
+    classified_at / classified_by : classé (étiquettes ou « rien à signaler », cm/apps/community/flags/service.py) ; classified_by =
     human | ai:<client>. NULL = encore « À classer »."""
     __tablename__ = "cm_comments"
     __table_args__ = (
@@ -734,7 +734,7 @@ class CmKeywordSend(Base):
 
 class CmRefKey(Base):
     """Référence d'un tiroir (« url_music », « lien_produit »…) : une valeur par publication, citée dans les messages des
-    mots-clés ({url_music}) et lue par les routines (services/cm_references.py). key : [a-z][a-z0-9_]{1,39}, jamais
+    mots-clés ({url_music}) et lue par les routines (cm/apps/community/references/service.py). key : [a-z][a-z0-9_]{1,39}, jamais
     « pseudo », immuable (les modèles de messages restent valides) ; kind : url | text."""
     __tablename__ = "cm_ref_keys"
     __table_args__ = (
@@ -802,8 +802,8 @@ CM_ROLES = ("admin", "editor", "viewer")
 
 
 class CmMemberRole(Base):
-    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Plus lu ni écrit depuis la fusion « une personne = un
-    seul tiroir » (01/12/2026, docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
+    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Ni lu ni écrit (« une personne = un seul tiroir »,
+    docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
     table, vide après la migration, est gardée (sa suppression est une migration à décider)."""
     __tablename__ = "cm_member_roles"
     __table_args__ = (
@@ -923,7 +923,7 @@ class CmProfile(Base):
     theme = Column(String(10), nullable=True)            # system (défaut) | light | dark
     language = Column(String(10), nullable=True)         # system (défaut : langue de l'appareil) | fr | en
     prefs_rev = Column(Integer, nullable=False, default=0, server_default=text("0"))
-    # Notifications, les mêmes sur tous les appareils (services/cm_notif_prefs.py) : réglages qui diffèrent du
+    # Notifications, les mêmes sur tous les appareils (cm/core/notif_prefs.py) : réglages qui diffèrent du
     # défaut {type: {phone|web|email: bool}}, exceptions par compte {"instagram:9": {mode, off}}, langue signalée
     # en dernier par un appareil (langue « Automatique ») et dernière activité sur le site (anti-doublon).
     notif_prefs = Column(JSON, nullable=True)

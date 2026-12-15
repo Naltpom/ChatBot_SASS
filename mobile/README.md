@@ -9,25 +9,25 @@ App Android / iOS (téléphones et tablettes) de cm.chapote.fr. Elle appelle la 
 - **E-mail / mot de passe** (+ code de double authentification) : `/api/auth/login`, puis `/api/cm/mobile/devices`.
 - L'appareil garde un jeton longue durée dans le coffre du téléphone (expo-secure-store) ; il obtient des sessions
   d'une heure (`/api/cm/mobile/refresh`) envoyées dans l'en-tête `Cookie` (`src/lib/http.ts`). Déconnexion et liste
-  des appareils dans Réglages. Côté serveur : `api/src/routers/cm_mobile.py`.
+  des appareils dans Réglages. Côté serveur : `api/src/cm/apps/espace/mobile/router.py`.
 - Comptes TikTok / Google / Instagram : connexions du site, ouvertes dans le navigateur (aucun changement sur les
   portails des plateformes).
 
 ## Administration (admins de CM)
 Réglages → **Administration** (ligne visible seulement pour un admin de CM ; l'API refuse les autres) : les mêmes
 rubriques que cm.chapote.fr/admin, mêmes routes `/api/cm/admin/…` (`src/lib/api-admin.ts`, écrans `src/app/admin/`,
-règles testées `src/features/admin/logic.ts`) : tableau de bord, user stories (liste, fiche, état et priorité,
+règles testées `src/apps/admin/logic.ts`) : tableau de bord, user stories (liste, fiche, état et priorité,
 commentaires, historique, création), nouveautés de « Quoi de neuf », utilisateurs (accès, rôle d'admin, exceptions et
 réglage global des fonctionnalités), diffusion par plateforme, niveaux des notifications, textes légaux (brouillon,
 publication), RGPD. Proto Cut s'ouvre sur le site (lien connecté au même compte).
 - **Re-vérification** : la session du téléphone n'a pas la marque « second facteur » ; à la première réponse 403
-  `twofa_session_required`, la fenêtre « Confirmez que c'est vous » (`src/features/admin/stepup.tsx`) demande le code de
+  `twofa_session_required`, la fenêtre « Confirmez que c'est vous » (`src/apps/espace/settings/stepup.tsx`) demande le code de
   l'application, un code de secours ou l'empreinte de ce téléphone, puis `POST /api/cm/mobile/step-up` rend une session
   vérifiée d'une heure (le renouvellement suivant la retire) et l'appel est relancé.
 - Démo web : `?demo=admin` (ajouter `&stepup=1` pour la fenêtre de re-vérification) ; captures dans `docs/captures/cm-mobile-admin/`.
 
 ## Notifications
-Vidéo publiée, échec, brouillon TikTok, nouveaux commentaires (`api/src/services/cm_push.py`, Expo Push).
+Vidéo publiée, échec, brouillon TikTok, nouveaux commentaires (`api/src/cm/core/push.py`, Expo Push).
 Réglables par téléphone dans Réglages. Android dans Expo Go : pas de notifications distantes (build nécessaire).
 
 ## Développer
@@ -70,7 +70,7 @@ Différences de la préversion : schéma `chapotecmpreview`, aucun lien https (p
 Firebase par `GOOGLE_SERVICES_JSON_PREVIEW` (sans lui, pas de notifications Android). Les deux apps s'enregistrent comme
 deux appareils : couper « Recevoir ici » sur l'une pour ne pas recevoir chaque notification en double.
 La connexion par le navigateur revient dans l'app qui l'a demandée (`chapotecmpreview://auth`, accepté par
-`api/src/routers/cm_mobile.py`). Restent partagés avec la production : les invitations (`chapotecm://join`) et les liens
+`api/src/cm/apps/espace/mobile/router.py`). Restent partagés avec la production : les invitations (`chapotecm://join`) et les liens
 vérifiés `/…/callback`, `/reset-password` et `/api/cm/join`, qu'Android ouvre dans la production. Les connexions de
 plateformes (TikTok, YouTube, Instagram, Drive) lancées depuis la préversion ne sont pas prises en charge.
 
@@ -84,7 +84,7 @@ plateformes (TikTok, YouTube, Instagram, Drive) lancées depuis la préversion n
   `GOOGLE_SERVICES_JSON_PREVIEW` de l'environnement EAS `preview`.
 - Google Cloud (client `55021064822`) : client OAuth **Android** `fr.chapote.cm.preview` avec le SHA-1 de la clé de
   signature Play (sans lui, la connexion Google échoue).
-- Passkeys : l'API n'accepte que les empreintes de `CM_ANDROID_CERT_SHA256` (`api/src/routers/cm_passkey.py` ; sans
+- Passkeys : l'API n'accepte que les empreintes de `CM_ANDROID_CERT_SHA256` (`api/src/cm/apps/espace/passkey/router.py` ; sans
   la variable, sa liste par défaut, celle de `fr.chapote.cm`) et `app/public/.well-known/assetlinks.json` ne déclare
   que `fr.chapote.cm`. Pour la connexion par passkey dans la préversion : `CM_ANDROID_CERT_SHA256` avec les SHA-256 de
   la production et de la préversion (la variable remplace la liste par défaut), et une entrée `fr.chapote.cm.preview`
@@ -117,9 +117,9 @@ d'événements que le site, pour le bilan quotidien de la routine.
   **non partagée**, finalité « Analyse ».
 
 ## Structure
-- `src/app/` : écrans (expo-router). Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
+- `src/app/` : routes minces (expo-router) qui réexportent les écrans. Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
 - `src/lib/` : API (copie des appels du site), session, connexion, envoi en morceaux, notifications.
 - `src/ui/` : thème clair / sombre (couleurs du site, réglage dans l'app), composants communs, dont `List`
   (`src/ui/list.tsx`) pour les listes longues, sur `@shopify/flash-list` v2, paquet en JavaScript seul (aucun code
   natif) : passe par une mise à jour OTA, sans build pour les stores.
-- `src/features/` : composants et logique propres à chaque partie, avec leurs tests.
+- `src/apps/<app>/<feature>/` : écrans, composants et logique de chaque app (et des zones espace, admin, accueil), avec leurs tests ; `src/shell/` : coque (barre d’onglets, lanceur).

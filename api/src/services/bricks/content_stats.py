@@ -8,12 +8,13 @@ from sqlalchemy import DateTime, Integer, and_, bindparam, func, or_, select, tr
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from src.models.cm import T_CANCELLED, T_DRAFT, CmPost, CmTarget, CmVideo, CmVideoSnapshot
-from src.services import cm_access, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks.content import TARGET_OUTPUTS, target_vars
 from src.services.bricks.content_sources import FILTERS, account_value, count_param, matches
-from src.services.cm_predictions import snapshot_step
+from src.cm.apps.content.stats.predictions import snapshot_step
 
 AGES = (1, 2, 3, 6, 12, 24, 48, 72, 96, 120, 144, 168)
 METRICS = ("views", "likes", "comments", "shares", "saves")

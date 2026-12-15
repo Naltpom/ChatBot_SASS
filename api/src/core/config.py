@@ -159,7 +159,7 @@ class Settings(BaseSettings):
     YOUTUBE_TMP_DIR: str = "/tmp/chapote_youtube"
     # Envois par espace et par 24 h. Google compte les envois à part (« Video
     # uploads per day » : 100 / jour pour tout le projet) ; le quota de 10 000
-    # unités ne sert presque qu'aux lectures (constaté dans la console, 24/11/2026).
+    # unités ne sert presque qu'aux lectures (constaté dans la console Google).
     YOUTUBE_DAILY_POSTS: int = 50
     # Réponses par mot-clé aux commentaires YouTube, par 24 h pour toute l'instance : une réponse coûte 50 unités
     # du quota de 10 000 par jour, partagé par tout le projet Google.
@@ -193,7 +193,7 @@ class Settings(BaseSettings):
     # Nom du client noté sur ce que le jeton de service écrit (étiquettes des commentaires : source « ai »).
     CM_SERVICE_CLIENT: str = "routine"
 
-    # --- Suivi d'audience de cm (GET /api/cm/admin/analytics, services/cm_analytics.py, docs/ANALYTICS.md) ---
+    # --- Suivi d'audience de cm (GET /api/cm/admin/analytics, cm/apps/admin/analytics/service.py, docs/ANALYTICS.md) ---
     # Toutes optionnelles : une source sans sa variable répond « indisponible : non configuré ».
     # PostHog : hôte de l'API (région UE par défaut).
     POSTHOG_HOST: str = "https://eu.posthog.com"
@@ -216,7 +216,7 @@ class Settings(BaseSettings):
     # Clé partagée nginx de cm <-> API : vraie IP du visiteur (X-Cm-Client-IP).
     CM_PROXY_KEY: str | None = None
     # Lancement de cm (site et app mobile), lu à chaque requête : changer le .env + redémarrer l'API suffit,
-    # sans rebuild du site ni nouvelle version de l'app (services/cm_launch.py, docs/CM.md « Lancement »).
+    # sans rebuild du site ni nouvelle version de l'app (cm/core/launch.py, docs/CM.md « Lancement »).
     # CM_APP_AVAILABLE faux = bêta privée : inscription et connexion marchent, mais un compte qui n'a pas
     # l'accès arrive sur la liste d'attente (formulaire bêta). Vrai par défaut : rien ne change sans le .env.
     CM_APP_AVAILABLE: bool = True
@@ -499,9 +499,8 @@ class Settings(BaseSettings):
     SMTP_FROM: str | None = None
 
     # --- Stripe / facturation modulaire (spec §6.1) ---
-    # billing_enabled() = bool(SECRET && WEBHOOK) : sortie du « tout-ou-rien
-    # 5 vars ». Les price IDs vivent désormais dans la table `billing_products`
-    # (catalogue seedé), plus en .env. Clés absentes => billing désactivé =>
+    # billing_enabled() = bool(SECRET && WEBHOOK). Les price IDs vivent dans la
+    # table `billing_products` (catalogue seedé), pas en .env. Clés absentes => billing désactivé =>
     # resolver ALL_UNLOCKED (invariant D0 : app 100 % gratuite, 0 gating).
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None

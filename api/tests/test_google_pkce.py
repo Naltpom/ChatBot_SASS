@@ -6,7 +6,8 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from src.core.config import settings
-from src.services import cm_archive, google_pkce
+from src.services import google_pkce
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import youtube_service as yt
 
 

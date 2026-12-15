@@ -1,6 +1,6 @@
 # Ce que cm peut publier, plateforme par plateforme
 
-Relevé du 04/12/2026 : consoles Meta, TikTok et Google (lecture seule), code de cm (`api/src/services/platforms/*.py`,
+Relevé du 04/12/2026 : consoles Meta, TikTok et Google (lecture seule), code de cm (`api/src/cm/platforms/*.py`,
 `GET /config`) et documentation officielle des API. À tenir à jour à chaque changement de droits ou de fonction.
 La version lue par les routines est `comptes/plateformes.json` du dépôt claude-cloud ; `GET /config` (`post_kinds`)
 la corrige chaque jour. Ticket de la page admin et de la page publique : user story 51.
@@ -74,8 +74,8 @@ une vidéo déjà envoyée exige `youtube.force-ssl` (ligne « Dates de revue »
   l'API, à régler dans YouTube Studio ; traductions du titre et de la description (`localizations`) : pas prises par
   cm.
 
-Réponses par mot-clé : aucune plateforme n'est nommée dans le moteur (`api/src/services/cm_keywords.py`) ; tout vient
-de l'adaptateur du registre (`api/src/services/platforms/`), et une plateforme qui gagne la capacité gagne les
+Réponses par mot-clé : aucune plateforme n'est nommée dans le moteur (`api/src/cm/apps/community/keywords/service.py`) ; tout vient
+de l'adaptateur du registre (`api/src/cm/platforms/`), et une plateforme qui gagne la capacité gagne les
 mots-clés sans autre code. Contrat des routes : docs/CM_ROUTINES.md.
 - **Déclencheurs** (`keyword_triggers`, déduits des méthodes redéfinies) : `comment` si la plateforme a une boîte de
   réception et redéfinit `reply_comment` ou `private_reply` ; `dm` si elle redéfinit `dm_reply` et prévient de chaque

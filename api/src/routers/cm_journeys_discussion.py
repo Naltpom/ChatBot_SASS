@@ -11,9 +11,9 @@ from src.models.user import User
 from src.routers.cm_journeys import _prov, _state
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
-from src.services.cm_deps import capture_clients, get_cm_user
+from src.cm.core.deps import capture_clients, get_cm_user
 
 router = APIRouter(prefix="/api/cm/journeys/discussion", tags=["cm-journeys"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

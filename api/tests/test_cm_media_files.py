@@ -7,7 +7,6 @@ couverture PNG convertie en un nouvel objet ; publication au chemin local inchan
 jusqu'à l'archivage et la fin des cibles. Vraie base jetable ; Meta et Drive simulés, aucun réseau."""
 import hashlib
 import io
-import struct
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
@@ -34,20 +33,21 @@ from src.models.cm_mobile import CmUserIdentity
 from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_jobs
-from src.services import cm_library
+from src.cm.apps.content.library import service as cm_library
 from src.services import cm_media_direct
 from src.services import cm_media_store as store
-from src.services import cm_post_create as pc
-from src.services import cm_post_ready as ready
+from src.cm.apps.content.posts import create as pc
+from src.cm.apps.content.posts import ready
 from src.services import cm_provisional
-from src.services import cm_temp_storage as temp
-from src.services import cm_post_receive as receive
-from src.services import cm_post_store
+from src.cm.core import temp_storage as temp
+from src.cm.apps.content.posts import receive
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services import instagram_service as ig
-from src.services.cm_tenant import Tenant
+from src.cm.core.tenant import Tenant
 from src.services.crypto import encrypt_secret
+from helpers.cm_media_files import _mp4
 
 ENDPOINT = "https://s3.gra.io.cloud.ovh.net"
 BUCKET = "bucket-de-test"
@@ -152,13 +152,6 @@ def drive(monkeypatch):
     monkeypatch.setattr(gd, "is_enabled", lambda: True)
     monkeypatch.setattr(gd, "download", download)
     return files
-
-
-def _mp4(duration_ms: int = 20_000) -> bytes:
-    def box(kind: bytes, payload: bytes) -> bytes:
-        return struct.pack(">I", 8 + len(payload)) + kind + payload
-    mvhd = bytes(4) + struct.pack(">IIII", 0, 0, 1000, duration_ms) + bytes(80)
-    return box(b"ftyp", b"isom" + bytes(4) + b"isom") + box(b"moov", box(b"mvhd", mvhd)) + box(b"mdat", bytes(3000))
 
 
 def _image(fmt: str, color=(200, 30, 90)) -> bytes:

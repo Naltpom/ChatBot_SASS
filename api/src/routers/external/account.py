@@ -33,7 +33,7 @@ from src.services.bot_service import (
     billing_status_for_bots,
 )
 from src.services.entitlement_service import resolve, resolve_many
-# DETTE PR-20 (documentée) : délégation à des ENDPOINTS PUBLICS du router billing
+# Dette documentée : délégation à des ENDPOINTS PUBLICS du router billing
 # (checkout/abonnement) + leurs schémas de requête, et à l'endpoint public de
 # création de bot. À remplacer par des services dédiés au split de billing.py.
 from src.routers.billing import (

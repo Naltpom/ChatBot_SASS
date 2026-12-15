@@ -1,1 +1,1 @@
-export { default } from '../../features/apps/AppsSettingsScreen'
+export { default } from '../../apps/espace/settings/AppsSettingsScreen'

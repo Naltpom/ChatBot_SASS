@@ -2,7 +2,7 @@
 // Lu par les compteurs de l'en-tête (lib/counters.tsx) ; remis à zéro quand l'écran whats-new s'ouvre.
 import { useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { getNewsUnseen } from './api-admin'
+import { getNewsUnseen } from './admin-public-api'
 import { FEATURES } from './features'
 
 let unseen = 0

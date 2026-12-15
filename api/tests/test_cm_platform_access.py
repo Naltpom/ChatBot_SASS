@@ -15,17 +15,21 @@ from src.models.cm import (
 )
 from src.models.cm_admin import CmQuota
 from src.models.twitch import TwitchAccount
-from src.services import cm_account_data, cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
+from src.services import cm_jobs, cm_platform_access
+from src.cm.core import account_data as cm_account_data
+from src.cm.apps.admin.admin import users as cm_admin_users
+from src.cm.core import features as cm_features
+from src.cm import platforms
 
-from test_cm_chain_publish import _Space
-from test_cm_chain_publish import _run as _chain_run
-from test_cm_chain_publish import env  # noqa: F401  (fixture)
-from test_cm_admin import _client as _admin_client
-from test_cm_admin import _user as _cm_user
-from test_cm_admin import db_app  # noqa: F401  (fixture)
-from test_cm import _ig_api, _ig_target, _service, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
-from test_tiktok import Client, _shared_group, _user, tiktok  # noqa: F401  (fixture)
-from test_tiktok import _account as _tt_account
+from helpers.cm_chain_publish import _Space
+from helpers.cm_chain_publish import _run as _chain_run
+from helpers.cm_chain_publish import env  # noqa: F401  (fixture)
+from helpers.cm_admin import _client as _admin_client
+from helpers.cm_admin import _user as _cm_user
+from helpers.cm_admin import db_app  # noqa: F401  (fixture)
+from helpers.cm import _ig_api, _ig_target, _service, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
+from helpers.tiktok import Client, _shared_group, _user, tiktok  # noqa: F401  (fixture)
+from helpers.tiktok import _account as _tt_account
 
 OFF = {"code": "platform_off", "platform": "tiktok", "message": "Ce réseau n'est pas ouvert pour votre compte."}
 

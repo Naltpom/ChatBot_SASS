@@ -1,4 +1,4 @@
-"""Effacement des données d'un compte (services/cm_account_data.py) : ses événements du bus partent avec lui."""
+"""Effacement des données d'un compte (cm/core/account_data.py) : ses événements du bus partent avec lui."""
 from datetime import timedelta
 
 import pytest
@@ -8,7 +8,7 @@ from src.core.time import utcnow
 from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
-from src.services import cm_account_data
+from src.cm.core import account_data as cm_account_data
 from src.services import tiktok_service as tt
 from src.services.crypto import encrypt_secret
 

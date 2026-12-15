@@ -23,7 +23,8 @@ from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification
 from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
 from src.models.user import User, UserApp
-from src.services import cm_clients, cm_jobs, cm_push
+from src.services import cm_clients, cm_jobs
+from src.cm.core import push as cm_push
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
 

@@ -34,8 +34,9 @@ from src.models.emails import McpAuditLog
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.services import cm_ai_connections, cm_features, cm_jobs, cm_media_quota, cm_user_mcp, mcp_oauth, rate_limit
-from src.services import cm_post_receive as receive
+from src.services import cm_ai_connections, cm_jobs, cm_media_quota, cm_user_mcp, mcp_oauth, rate_limit
+from src.cm.core import features as cm_features
+from src.cm.apps.content.posts import receive
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import tiktok_service as tt

@@ -19,16 +19,16 @@ from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
 from src.services import cm_provisional as provisional
 from src.services import cm_service as cm
-from src.services import cm_temp_storage as temp
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
-from src.services.platforms import PlatformName
-from src.services.cm_post_schemas import TargetIn
-from src.services.cm_posts import _plan_targets
+from src.cm.core import temp_storage as temp
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
+from src.cm.platforms import PlatformName
+from src.cm.apps.content.posts.schemas import TargetIn
+from src.cm.apps.content.posts.service import _plan_targets
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
-from src.services.cm_deps import capture_clients, get_cm_user
-from src.services.cm_tenant import tenant as _tenant
+from src.cm.core.deps import capture_clients, get_cm_user
+from src.cm.core.tenant import tenant as _tenant
 
 router = APIRouter(prefix="/api/cm/journeys", tags=["cm-journeys"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
@@ -227,7 +227,7 @@ class ScheduleIn(BaseModel):
 async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Comptes choisis et heure : mêmes règles que toute publication (services/cm_posts._plan_targets, puis la vérification
     du format de submit), plus l'heure minimale du parcours. Lance le temps laissé pour finaliser."""
-    from src.routers import cm_posts as cm_posts_router
+    from src.cm.apps.content.posts import router as cm_posts_router
 
     # Ligne verrouillée jusqu'au premier commit : deux « Planifier » simultanés passent l'un après l'autre (au
     # parcours « discussion », le second trouve la publication de test déjà posée : une seule).

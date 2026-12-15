@@ -1,1 +1,1 @@
-export { default } from '../../features/admin/RgpdScreen'
+export { default } from '../../apps/admin/users/RgpdScreen'

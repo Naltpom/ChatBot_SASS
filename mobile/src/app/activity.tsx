@@ -1,1 +1,1 @@
-export { default } from '../features/notifications/ActivityScreen'
+export { default } from '../apps/espace/notifications/ActivityScreen'

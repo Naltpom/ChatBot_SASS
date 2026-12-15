@@ -1,1 +1,1 @@
-export { default } from '../features/storage/StorageScreen'
+export { default } from '../apps/espace/settings/StorageScreen'

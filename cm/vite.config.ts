@@ -1,9 +1,9 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync } from 'node:fs'
-import { headingLine } from './src/guides/heading-line.ts'
+import { headingLine } from './src/apps/accueil/guides/heading-line.ts'
 
-/** `article.md?h1` : la ligne du titre H1 seulement (src/guides/guide-texts.ts), pas tout le texte. */
+/** `article.md?h1` : la ligne du titre H1 seulement (src/apps/accueil/guides/guide-texts.ts), pas tout le texte. */
 const guideHeadings: Plugin = {
   name: 'cm-guide-h1',
   enforce: 'pre',

@@ -11,13 +11,14 @@ from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
-from src.services import auth_sessions, cm_push
+from src.services import auth_sessions
+from src.cm.core import push as cm_push
 
-from test_auth_sessions import (  # noqa: F401  (fixtures)
+from helpers.auth_sessions import (  # noqa: F401  (fixtures)
     CHROME_WIN, EDGE_WIN, FIREFOX_MAC, SAFARI_IPHONE, _browser, _login, db_app, mails,
 )
-from test_cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
-from test_twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
+from helpers.cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
+from helpers.twofa import _PW, _seed_user, _twofa_local_limits  # noqa: F401  (fixture)
 
 
 def _old_session(user_id: int, days: int, ua: str = SAFARI_IPHONE, **kw) -> UserSession:

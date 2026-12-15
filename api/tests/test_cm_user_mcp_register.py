@@ -13,8 +13,8 @@ from src.core.time import utcnow
 from src.models.emails import McpOAuthClient, McpOAuthCode
 from src.services import cm_ai_connections, cm_jobs
 
-from test_cm_user_mcp_oauth import env  # noqa: F401  (fixture)
-from test_cm_user_mcp_oauth import ALL_SCOPES, BASE, CLAUDE, P, _authorize, _pkce, _register, _user, as_, http
+from helpers.cm_user_mcp_oauth import env  # noqa: F401  (fixture)
+from helpers.cm_user_mcp_oauth import ALL_SCOPES, BASE, CLAUDE, P, _authorize, _pkce, _register, _user, as_, http
 
 
 @pytest.mark.real_db

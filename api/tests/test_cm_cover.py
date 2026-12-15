@@ -9,8 +9,8 @@ from src.models.cm import CmTarget
 from src.services import cm_jobs
 from src.services import instagram_service as ig
 
-from test_cm import _ig_api, _ig_routine, _ig_target, _send, _service, cmenv, meta  # noqa: F401  (fixtures)
-from test_tiktok import Client, _user, mp4_bytes
+from helpers.cm import _ig_api, _ig_routine, _ig_target, _send, _service, cmenv, meta  # noqa: F401  (fixtures)
+from helpers.tiktok import Client, _user, mp4_bytes
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 200
 

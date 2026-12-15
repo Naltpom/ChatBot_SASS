@@ -36,34 +36,35 @@ from src.models.cm import (
 from src.models.cm_media import CmMediaObject
 from src.services import account_purge
 from src.services import cm_ai_connections
-from src.services import cm_archive
-from src.services import cm_chain_engine
-from src.services import cm_diffusion
+from src.cm.apps.content.archive import service as cm_archive
+from src.cm.apps import registry as cm_registry
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_events
-from src.services import cm_inbox
-from src.services import cm_keywords
-from src.services import cm_launch as launch_service
-from src.services import cm_legal
-from src.services import cm_library
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.keywords import service as cm_keywords
+from src.cm.core import launch as launch_service
+from src.cm.core import launch_reminders
+from src.cm.apps.admin.legal import service as cm_legal
+from src.cm.apps.content.library import service as cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
-from src.services import cm_push
-from src.services import cm_post_receive
-from src.services import cm_post_store
+from src.cm.core import push as cm_push
+from src.cm.apps.content.posts import receive as cm_post_receive
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
-from src.services import cm_target_state
-from src.services import cm_temp_storage
+from src.cm.apps.content.targets import state as cm_target_state
+from src.cm.core import temp_storage as cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import signup_signals
 from src.services import db_backups
-from src.services import platforms
+from src.cm import platforms
 from src.services import twitch_service
 from src.services import youtube_captions
-from src.services.platforms import base as _platform_base
+from src.cm.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
-from src.services.platforms.tiktok import DRAFT_FALLBACK_NOTICE, DRAFT_FALLBACK_REASONS  # noqa: F401
+from src.cm.platforms.tiktok import DRAFT_FALLBACK_NOTICE, DRAFT_FALLBACK_REASONS  # noqa: F401
 from src.services.background import spawn_background
 from src.services.rate_limit import SingleUseTokens
 
@@ -111,7 +112,7 @@ _meta_fail = _platform_base.meta_fail
 
 
 def _tenant_of_post(post: CmPost):
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
     return Tenant(post.organization_id, post.owner_user_id, None)
 
 
@@ -443,7 +444,7 @@ async def cleanup(db: AsyncSession) -> None:
     await db.execute(delete(CmPost).where(CmPost.created_at < now - HISTORY_RETENTION,
                                           CmPost.media_path.is_(None)))
     # Assistant Chapote CM : conversations « mes données » au-delà de la durée de conservation.
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     await cm_assistant.purge_expired(db)
     await db.commit()
 
@@ -478,14 +479,15 @@ async def housekeeping(db: AsyncSession) -> None:
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
     _housekeeping_at = time.time()
-    from src.services import auth_sessions, cm_push
+    from src.services import auth_sessions
+    from src.cm.core import push as cm_push
     await auth_sessions.purge_expired(db)
     await cm_push.purge(db)
     # « Supprimer les données » : copies masquées arrivées au bout de la durée légale.
-    from src.services import cm_account_data
+    from src.cm.core import account_data as cm_account_data
     await cm_account_data.purge_expired(db)
-    # Relevés datés des vidéos (prévisions, services/cm_predictions.py) au-delà de leur durée de conservation.
-    from src.services import cm_predictions
+    # Relevés datés des vidéos (prévisions, cm/apps/content/stats/predictions.py) au-delà de leur durée de conservation.
+    from src.cm.apps.content.stats import predictions as cm_predictions
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await signup_signals.purge(db)
@@ -510,9 +512,8 @@ async def housekeeping(db: AsyncSession) -> None:
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:
-    from src.routers import cm_launch as launch_router
-    for step in (launch_router.remind_due, launch_service.send_tickets_due, cm_waitlist_purge.confirm_reminders_due,
-                 launch_router.notify_admins_due):
+    for step in (launch_reminders.remind_due, launch_service.send_tickets_due, cm_waitlist_purge.confirm_reminders_due,
+                 launch_reminders.notify_admins_due):
         try:
             await step(db)
         except Exception:
@@ -540,7 +541,7 @@ async def tick(db: AsyncSession) -> None:
                  direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
                  cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
-                 cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
+                 *cm_registry.jobs(), twitch_service.validate_due, housekeeping):
         started = time.monotonic()
         try:
             await step(db)

@@ -1,1 +1,1 @@
-export { default } from '../../features/notifications/NotificationSettingsScreen'
+export { default } from '../../apps/espace/notifications/NotificationSettingsScreen'

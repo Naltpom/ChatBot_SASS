@@ -11,7 +11,7 @@ NETWORKS = ("instagram", "tiktok", "youtube", "threads", "facebook")
 # Réseaux qui ont aussi leur colonne (premier compte de chacun) : export, recherche, champs fixes de l'app mobile.
 COLUMN_NETWORKS = ("instagram", "tiktok", "youtube")
 MAX_NETWORKS = 30
-# Questionnaire de la liste d'attente (cm/src/pages/Waitlist.tsx), une étape par écran. `step` = dernière étape
+# Questionnaire de la liste d'attente (cm/src/apps/accueil/waitlist/Waitlist.tsx), une étape par écran. `step` = dernière étape
 # franchie : 0 compte créé, 1 bienvenue (prénom), 2 profil, 3 comptes, 4 réseaux, 5 budget, 6 tests des apps,
 # 7 demande finalisée (= `filled_at` posé).
 STEP_DONE = 7

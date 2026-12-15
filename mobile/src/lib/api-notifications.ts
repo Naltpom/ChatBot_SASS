@@ -1,11 +1,11 @@
 // Réglages des notifications d'une personne (les mêmes sur tous ses appareils) : page Réglages → Notifications.
-// Contrats : api/src/routers/cm_notifications.py (GET / PATCH /api/cm/notifications/settings). Ce téléphone est
+// Contrats : api/src/cm/apps/espace/notifications/router.py (GET / PATCH /api/cm/notifications/settings). Ce téléphone est
 // reconnu par son `device_id` (rendu par GET /api/cm/mobile/push) dans l'en-tête X-Chapote-Device, jamais par
 // son jeton.
 import { call } from './http'
-import type { AccountMode, Channel, NotifAccount, NotifBrowser, NotifPhone, NotifSettingsPatch } from '../core/types-notifications.ts'
-import type { NotifType } from '../core/types-notifications.ts'
-import type { NotifSettings } from '../core/types-notifications.ts'
+import type { AccountMode, Channel, NotifAccount, NotifBrowser, NotifPhone, NotifSettingsPatch } from '../core/socle/types-notifications.ts'
+import type { NotifType } from '../core/socle/types-notifications.ts'
+import type { NotifSettings } from '../core/socle/types-notifications.ts'
 export type { NotifSettings }
 export type { NotifType }
 export type { AccountMode, Channel, NotifAccount, NotifBrowser, NotifPhone, NotifSettingsPatch }

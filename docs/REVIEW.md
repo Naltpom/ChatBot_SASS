@@ -2,7 +2,7 @@
 
 À donner à `/code-review` en plus de `CLAUDE.md`. Seulement ce qu'une relecture générale ne sait pas.
 
-- **Accès** : chaque route cm a `Depends(cm_launch_gate)` (`src/services/cm_launch.py: gate`) au niveau du routeur, ou
+- **Accès** : chaque route cm a `Depends(cm_launch_gate)` (`src/cm/core/launch.py: gate`) au niveau du routeur, ou
   `memberships.require_admin("cm")` pour l'admin, plus la porte propre au module quand il en a une
   (ex. `cm_flags.require_feature`). Le filtrage du front ne compte pas.
 - **Contrat d'erreur** de l'API : `{detail, code, message}`.

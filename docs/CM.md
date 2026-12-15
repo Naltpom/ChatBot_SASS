@@ -18,7 +18,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   traduit pour toujours en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0). Plus aucune
   donnée cm n'est rangée dans une équipe (migration appliquée le 01/12/2026, ménage fait : docs/CM_FUSION.md).
   Le code commun ne connaît aucune plateforme par son nom : il passe par le registre des plateformes (ci-dessous).
-- **Registre des plateformes (API)** `api/src/services/platforms/` :
+- **Registre des plateformes (API)** `api/src/cm/platforms/` :
   - `__init__.py` : le registre. `platforms.get(nom)` (lève `UnknownPlatform`, à la fois `KeyError` et `ValueError`),
     `platforms.find(nom)` (`None` si inconnu), `platforms.ALL` / `platforms.NAMES` (ordre fixe : tiktok, youtube,
     instagram, threads, facebook ; c'est l'ordre des comptes, des relevés, des clés JSON et des messages 422, à ne pas
@@ -50,7 +50,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   - `models/cm.py` garde `PLATFORMS` et `KIND_PLATFORMS` en littéraux (le registre importe les modèles) ; un test
     vérifie qu'ils sont égaux au registre.
 - **Connexion OAuth** : les routes restent dans leur routeur (`routers/tiktok.py`, `youtube.py`, `cm.py` pour
-  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
+  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `cm/core/oauth.py` :
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
   - `revoke_local` / `disconnect` : déconnexion (jetons effacés, publications à venir annulées, journal) ;
@@ -58,11 +58,11 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     correspond pas, 400 sans user_id.
   Les jetons sont chiffrés en base et jamais journalisés.
 - **Registre des plateformes (front)** :
-  - `shared/cm-core/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
+  - `shared/cm-core/socle/platforms.ts` : ce qui est identique au site et à l'app (ordre, nom, drapeau de `/config`, famille
     OAuth, routes de déconnexion, natures par défaut, capacités, lien du profil et du contenu publié). Source unique :
     `node shared/sync.mjs` le recopie dans `cm/src/core/` et `mobile/src/core/` (la CI lance `--check`).
   - Site : `cm/src/platforms.ts` (couleur, logo, lien publié à la main, textes de connexion et de mise à niveau,
-    fiche du compte, messages) et `cm/src/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
+    fiche du compte, messages) et `cm/src/apps/content/composer/platforms.ts` + `cm/src/composer/<id>.tsx` (panneau d'options du
     Composer, à part pour ne charger les panneaux qu'avec les pages qui publient). Couleurs : `--<id>` et `.dot-<id>`
     dans `cm/src/styles.css`.
   - App : `mobile/src/lib/platforms.ts` (fichier pur, testé sous Node : couleurs, logo, textes, réglages du Composer)
@@ -96,8 +96,8 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     plus de 30 jours), relit YouTube Studio et passe la main à `youtube_captions.py` (sous-titres) et
     `youtube_playlists.py` (playlists, premier commentaire). Ces tâches écrivent les options de la cible par
     `services/youtube_target.py` (une modification faite pendant leurs appels à YouTube est gardée) et la terminent
-    par `services/cm_target_state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
-    sont contrôlées par `services/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
+    par `cm/apps/content/targets/state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
+    sont contrôlées par `cm/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
   - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
     bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
     `media_publish` ;
@@ -112,7 +112,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Il renvoie aussi `groups` : une ligne par groupe visible ayant au moins un compte dans le périmètre, chiffres de ses
   comptes additionnés (un compte de deux groupes compte dans les deux), `platforms`, mêmes `q` / `sort` / `order` que
   le tableau par compte.
-- **Écran Stats, commun au site et à l'app** : calculs et ordre du contenu dans `shared/cm-core/stats.ts` (recopié
+- **Écran Stats, commun au site et à l'app** : calculs et ordre du contenu dans `shared/cm-core/socle/stats.ts` (recopié
   dans `cm/src/core/` et `mobile/src/core/`, testé par `stats.test.ts`) : périodes (`overviewDays`, `splitPeriods`,
   `trend`), gains par plateforme, carte des créneaux (`slotGrid`), phrase de résumé (`periodText`), « À retenir »
   (`insights`, textes passés par le `t` du projet, morceaux en gras), choix groupes / comptes (`breakdownMode`) et lignes
@@ -129,13 +129,13 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   repliées, une ligne choisit ce groupe / ce compte dans la barre « Afficher ». Vidéos qui marchent (6), puis replis :
   exports TikTok Studio (provisoire) et sources des chiffres.
   `GET /api/cm/config` les donne aussi (`stats_metrics`) pour les cartes de plateforme du planning (site et app) ;
-  le repli du registre commun (`shared/cm-core/platforms.ts` → `metrics`) est vérifié égal par
+  le repli du registre commun (`shared/cm-core/socle/platforms.ts` → `metrics`) est vérifié égal par
   `api/tests/test_cm_planning_menu.py`.
 - **Menu des cartes du planning** (appui long dans l'app, « ⋯ » / clic droit / clavier sur le site ; logique commune
-  `shared/cm-core/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
+  `shared/cm-core/socle/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
   (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
   action. « Supprimer » (sur toute carte, passée ou à venir) annule chaque cible confirmée pas encore partie, retire
-  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `services/cm_remove.py` :
+  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `cm/apps/content/posts/remove.py` :
   rien n'est supprimé chez les plateformes, la publication reste en ligne), puis, si la carte montre toute la publication et qu'il n'en reste rien,
   `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
   confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). Fait par une personne, c'est
@@ -144,7 +144,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   en ligne sur chaque plateforme. `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
 - **Fichiers d'une publication et miniature en base** (fiche Publication et fiche Brouillon, site et app ; logique
-  d'affichage commune `shared/cm-core/post-preview.ts`). Champs ajoutés à chaque publication rendue
+  d'affichage commune `shared/cm-core/socle/post-preview.ts`). Champs ajoutés à chaque publication rendue
   (`GET /posts/{id}`, `GET /posts`, `GET /drafts`), tous additifs :
   - `mime_type` : type du fichier principal (vidéo, image, son), null s'il n'y en a pas ;
   - `media_available` : fichier principal lisible sur le serveur, dans la bibliothèque ou dans l'archive du Drive
@@ -171,7 +171,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     `/api/cm/dl/{id}/{kind}/{exp}/{sig}` (`kind` = `video`, `thumbnail` ou `item-<i>` : l'index est signé) ;
     `kind=item` sans `index` : 400, hors bornes : 404. `GET /posts/{id}/thumbnail` ne change pas.
 
-  Miniature en base (`services/cm_post_preview.py`, table `cm_post_previews` : une ligne par publication, octets à
+  Miniature en base (`cm/apps/content/posts/preview.py`, table `cm_post_previews` : une ligne par publication, octets à
   part pour que les listes ne les chargent jamais) : WebP inscrit dans 480×854, qualité 70 baissée jusqu'à 40 puis
   image réduite pour tenir dans 60 Ko, largeur et hauteur gardées. Source : vidéo et story en vidéo, la couverture
   (serveur, archive du Drive, image du dossier de la bibliothèque) sinon l'image de la vidéo du serveur à l'instant
@@ -191,7 +191,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   fichier sans miniature ; résumé « faites / déjà là / sans source » ; relancé, il ne refait rien de ce qui est en
   base).
 - **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
-  `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
+  `cm/apps/content/exports/service.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
   « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
   toujours** : l'import ne complète que les chiffres que l'API n'a pas donnés (`source` / `stats_source` = `export`), et
@@ -212,16 +212,16 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
    `2026_12_07_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
    nom en texte : rien à migrer.
-4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
+4. **Adaptateur** `api/src/cm/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
    d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
    `error_name`, `oauth_state_scope`…) et toutes les méthodes abstraites (`account_name`, `slug_handle`, `avatar`,
    `stats_available`, `can_publish`, `view_extras`, `normalize_options`, `check_video`, `dispatch`, `follow`,
    `sync_stats`, `valid_token`, `inbox_capabilities`). Les autres méthodes ont un défaut documenté dans `base.py`
    (pas de boîte de réception, pas de messages privés, pas de `signed_request`…) : ne surcharger que ce qui change.
-5. **Registre** : ajouter le module à `_MODULES` dans `api/src/services/platforms/__init__.py` (à la fin : l'ordre est
+5. **Registre** : ajouter le module à `_MODULES` dans `api/src/cm/platforms/__init__.py` (à la fin : l'ordre est
    celui de l'affichage).
-6. **Routes de connexion** : dans un routeur (`routers/cm_meta.py` pour une app Meta, sinon un routeur
-   `routers/mastodon.py` monté dans `main.py`), en passant par `services/cm_oauth.py` (`start`, `verify_state`,
+6. **Routes de connexion** : dans un routeur (`cm/apps/community/meta/router.py` pour une app Meta, sinon un routeur
+   `routers/mastodon.py` monté dans `main.py`), en passant par `cm/core/oauth.py` (`start`, `verify_state`,
    `finish_connect`, `disconnect`) pour garder le state signé à usage unique et la déconnexion à l'identique. Si les
    routes ne sont pas sous `/api/cm/`, ajouter leur préfixe au `location ~ ^/api/(cm|tiktok|youtube)/` de
    `cm/nginx.conf`.
@@ -229,22 +229,22 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
    suit le registre ; ajouter `tests/test_mastodon*.py` pour le client et l'OAuth.
 
 **Front commun** (`shared/cm-core/`)
-8. Une entrée dans `DEFS` de `shared/cm-core/platforms.ts` (nom, `signupHint`, `configFlag` et le type `ConfigFlag`,
+8. Une entrée dans `DEFS` de `shared/cm-core/socle/platforms.ts` (nom, `signupHint`, `configFlag` et le type `ConfigFlag`,
    `oauth`, routes de déconnexion, natures, capacités, lien du profil, motif du lien publié), puis
    `node shared/sync.mjs`.
 
 **Site** (`cm/`)
 9. Une entrée dans `CM_PLATFORMS` de `cm/src/platforms.ts` (couleur, logo, textes de connexion et de mise à niveau,
-   fiche, messages) ; le logo dans `cm/src/components/platform-parts.tsx`.
+   fiche, messages) ; le logo dans `cm/src/platform-parts.tsx`.
 10. Le panneau du Composer : `cm/src/composer/mastodon.tsx` (sur le modèle de `threads.tsx`) et son entrée dans
-    `cm/src/composer/platforms.ts`.
+    `cm/src/apps/content/composer/platforms.ts`.
 11. La couleur : `--mastodon` (thèmes clair et sombre) et `.dot-mastodon` dans `cm/src/styles.css`.
-12. Les traductions anglaises des nouveaux textes dans `cm/src/i18n/en/*.ts` (`npm run i18n:check`).
+12. Les traductions anglaises des nouveaux textes dans `cm/src/lib/i18n/en/*.ts` (`npm run i18n:check`).
 
 **App** (`mobile/`)
 13. Une entrée dans `APP_PLATFORMS` de `mobile/src/lib/platforms.ts` (TypeScript refuse une plateforme oubliée) et
     une dans `PLATFORM_UI` de `mobile/src/lib/platforms-ui.tsx` (panneau d'options, carte de la fiche).
-14. Les traductions anglaises dans `mobile/src/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
+14. Les traductions anglaises dans `mobile/src/lib/i18n/en/*.ts` (`node scripts/i18n-check.mjs`).
 
 **Vérifier** : `cd api && python -m pytest -q` ; `cd cm && npx tsc --noEmit -p . && npm test && npm run i18n:check &&
 npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n-check.mjs` ;
@@ -252,7 +252,7 @@ npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n
 
 ## États d'un compte, déconnexion et « Supprimer les données »
 
-`services/cm_account_data.py`, tests `api/tests/test_cm_account_lifecycle.py`.
+`cm/core/account_data.py`, tests `api/tests/test_cm_account_lifecycle.py`.
 - **`status`** de chaque compte (`GET /api/cm/accounts`) : `connected`, `update_permissions` (permission nouvelle à
   donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
 - **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
@@ -353,9 +353,9 @@ du compte sont annulées, puis reprises s'il est reconnecté). Pages légales : 
 
 ## Threads et Pages Facebook (app Meta « Chapote Publisher »)
 
-`routers/cm_meta.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
+`cm/apps/community/meta/router.py`, `services/threads_service.py`, `services/facebook_service.py`, `services/meta_graph.py` (appels,
 erreurs, `signed_request`, signature des webhooks), modèles `ThreadsAccount` / `FacebookPage` (migration
-`c1a0de5e5521`), tests `api/tests/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
+`c1a0de5e5521`), tests `api/tests/cm/apps/community/meta/test_cm_meta.py`. Mêmes règles que la connexion Instagram : state signé à usage
 unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnexion, jetons chiffrés, jamais loggés.
 
 - **Threads** : `POST /api/cm/threads/oauth/start` → `https://threads.com/oauth/authorize` (client_id = `THREADS_APP_ID`,
@@ -393,7 +393,7 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
   (et les testeurs Threads ayant accepté l'invitation) peuvent se connecter. `THREADS_APP_REVIEWED` /
   `FACEBOOK_APP_REVIEWED` changent seulement le message d'erreur affiché.
 - **Connexion Instagram et Threads en phase de test** (`api/src/services/cm_meta_testers.py`,
-  `shared/cm-core/meta-testers.ts`) : un refus de Meta à l'échange du code (Instagram `no_access`, Threads
+  `shared/cm-core/apps/espace/accounts/meta-testers.ts`) : un refus de Meta à l'échange du code (Instagram `no_access`, Threads
   `not_tester` = erreur 1349245 « invitation pas acceptée », ou `no_access`) prévient les admins de cm (notification
   `meta_tester`, réservée à l'administration, sans e-mail) : plateforme, pseudo s'il est connu, nom et e-mail de la
   personne, code et message de Meta, et le rappel de vérifier dans l'App Dashboard (Rôles de l'app) que le compte est
@@ -415,7 +415,7 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 ## Accès par réseau
 
 `services/cm_platform_access.py`, tests `api/tests/test_cm_platform_access.py`. Chaque réseau s'ouvre personne par
-personne : une fonctionnalité par réseau dans `services/cm_features.py` (`platform_tiktok`, `platform_youtube`,
+personne : une fonctionnalité par réseau dans `cm/core/features.py` (`platform_tiktok`, `platform_youtube`,
 `platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_linkedin`,
 `platform_twitch`), avec son réglage global et ses exceptions par personne (Administration → Utilisateurs, routes des
 fonctionnalités). Règle automatique : tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins
@@ -461,7 +461,7 @@ compris) tant qu'on ne l'ouvre pas à la main.
 ## Twitch (connexion d'une chaîne pour Clip Maker)
 
 `routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
-`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `services/platforms/`,
+`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `cm/platforms/`,
 du planning, des groupes, des cibles et des statistiques. Les chaînes se connectent, se reconnectent et se
 déconnectent dans Mes réseaux (`/comptes`), dans la même liste que les autres comptes : `GET /api/cm/accounts?twitch=1`
 (mon tiroir, sans groupe) ajoute mes chaînes aux clés des autres comptes (`platform: "twitch"`, `slug`
@@ -507,7 +507,7 @@ Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est conn
 
 Réglages du `.env` de l'API, relus à chaque requête : on change le `.env`, on redémarre l'API
 (`docker compose -f docker-compose.prod.yml up -d api`), et le site comme l'app Android suivent aussitôt.
-Pas de rebuild du site, pas de nouvelle version de l'app. Code : `services/cm_launch.py` (règles et garde),
+Pas de rebuild du site, pas de nouvelle version de l'app. Code : `cm/core/launch.py` (règles et garde),
 `routers/cm_launch.py` (routes), `models/cm_launch.py` + `users.cm_access` (migration `a2c4e6f8b1d3`).
 
 | Variable | Défaut | Effet |
@@ -601,7 +601,7 @@ connexions suivantes. Contenu : méthode, en-tête
 user-agent, langues (`context.langs` et `Accept-Language`), fuseau, page d'origine (`register` | `login` | `mobile`),
 `select_by` de Google Identity Services (site), `azp` du jeton Google, état Turnstile (`verified`, `failed`, `absent`,
 `unconfigured`), refus qu'aurait fait la garde, `elapsed_ms`, score et raisons. Jamais l'adresse IP en clair, aucune
-empreinte de l'appareil. Contexte envoyé par les clients (`signupContext` de `shared/cm-core/sso.ts`) :
+empreinte de l'appareil. Contexte envoyé par les clients (`signupContext` de `shared/cm-core/socle/sso.ts`) :
 `{tz?, langs?, origin, select_by?}`, fuseau de 64 caractères au plus, 5 langues de 35 caractères au plus, `select_by`
 de 32 au plus. Le relevé est supprimé avec le compte (ON DELETE CASCADE) et au ménage horaire au bout de
 `SIGNUP_SIGNALS_RETENTION_DAYS` jours (180).
@@ -660,7 +660,7 @@ que X % des inscrits » ; l'administration montre le temps médian et l'hésitat
 (`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
 ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
 (l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
-Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/features/launch/WaitlistScreen.tsx`, `maintenance.tsx`
+Site : `cm/src/apps/accueil/waitlist/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/apps/accueil/waitlist/WaitlistScreen.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
@@ -743,7 +743,7 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   Option « Ranger dans Publié » (robot Éditeur) : vidéo déplacée dans un sous-dossier `Publié` du Drive.
 - Un compte de service n'a pas d'espace de stockage : il peut lire et déplacer, mais pas créer de fichier dans
   « Mon Drive » (seulement dans un Drive partagé Workspace).
-- Routes : `routers/cm_library.py` ; services `gdrive_service.py`, `cm_library.py` ; tests `test_cm_library.py`.
+- Routes : `cm/apps/content/library/router.py` ; services `gdrive_service.py`, `cm_library.py` ; tests `test_cm_library.py`.
 
 ## Navigation et Réglages (web et app, mêmes libellés)
 
@@ -754,8 +754,8 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **App ouverte** : celle de l'adresse (site) ou de la route (app) ; une page partagée (Assistant, Bibliothèque,
   Réglages…) garde l'app d'où l'on vient : sur le site, l'app affichée juste avant, sinon la dernière app choisie au
   lanceur ; dans l'app, la dernière app ouverte pendant la session. À défaut, l'app d'accueil : Content (Community en
-  Community seul) : `launcherCurrentApp` de `shared/cm-core/apps.ts`.
-- **Ordinateur** (`cm/src/components/Layout.tsx`, menus `cm/src/home-nav.ts`) : barre latérale = lanceur (le logo
+  Community seul) : `launcherCurrentApp` de `shared/cm-core/socle/apps.ts`.
+- **Ordinateur** (`cm/src/shell/Layout.tsx`, menus `cm/src/shell/home-nav.ts`) : barre latérale = lanceur (le logo
   avec une seule app), menu de l'app ouverte, puis « Gérer » : Mes réseaux (● si un de mes comptes est à reconnecter)
   · Partage (nombre d'invitations) · Bibliothèque (si Content est disponible) · Podcasts. Menus : Content
   [+ Nouvelle publication] Planning · Stats · Brouillons (pastille : vidéos à valider et propositions du Drive) ;
@@ -766,12 +766,12 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **Téléphone, site** : en-tête = tuile de l'app ouverte ▾ (le logo avec une seule app ; flèche retour sur un détail,
   dont `/clip-maker/<id>` vers la liste des projets ; son libellé accessible nomme la page où elle mène, « Retour aux
   automatisations », « Retour aux commentaires », « Retour aux projets »…, ou dit « Retour » seul pour une destination
-  sans nom : `backLabel` de `cm/src/nav.ts`) · titre · cloche · avatar ; barre du bas = menu de l'app
+  sans nom : `backLabel` de `cm/src/shell/nav.ts`) · titre · cloche · avatar ; barre du bas = menu de l'app
   ouverte (Content : Planning · Stats · + · Brouillons). L'avatar ouvre la feuille « Moi » : Mes réseaux · Partage ·
   Bibliothèque (si Content) · Podcasts · Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin ;
   jamais Brouillons, qui est dans le menu de Content.
 - **App** (`mobile/src/app/(tabs)/_layout.tsx`, barres dans `mobile/src/lib/nav-logic.ts`, en-tête et feuille « Moi »
-  dans `mobile/src/ui/ScopeBar.tsx`) : en-tête = tuile ▾ · titre · cloche · avatar. Une barre du bas par app :
+  dans `mobile/src/shell/ScopeBar.tsx`) : en-tête = tuile ▾ · titre · cloche · avatar. Une barre du bas par app :
   - Content : Planning · Stats · + (Nouvelle publication) · Brouillons (pastille : vidéos à valider et propositions du
     Drive) · Assistant ;
   - Community : Boîte (pastille : non lus) · Mots-clés · Messages · Assistant ;
@@ -804,8 +804,8 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **Puce « Afficher : … »** sous le titre : Planning, Stats, Brouillons, Boîte, Mots-clés et Messages ; jamais sur
   l'Assistant, Clip ni Chain. Site : barre de filtres sur ordinateur, puce sur téléphone, sur ces pages plus Vidéos et
   Étiquettes. « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée
-  (`cm/src/features.ts`, `FEATURES.whatsNew` dans l'app).
-- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
+  (`cm/src/lib/features.ts`, `FEATURES.whatsNew` dans l'app).
+- **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/ui/confirm.tsx`)
   ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
 - **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|apps|notifications|
   securite|stockage|ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
@@ -816,7 +816,7 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   de rubrique. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
   `?passkey=1`, `/reglages/assistant-ia`, `/reglages/connexions-ia`) mènent à la bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
-  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `shared/cm-core/appearance.ts`).
+  thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `shared/cm-core/apps/espace/settings/appearance.ts`).
   App Android : interrupteur « Icône assortie à la couleur » (module natif).
 
 ## Apps et lanceur
@@ -824,10 +824,10 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 Content Manager et Community Manager forment la **maison** (même espace de comptes, même puce « Afficher ») ; Clip
 Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md). Chaque app a son menu et sa barre
 (voir « Navigation et Réglages »). Registre, préférences et règles communes au site et à l'app :
-`shared/cm-core/apps.ts` (`node shared/sync.mjs`).
+`shared/cm-core/socle/apps.ts` (`node shared/sync.mjs`).
 
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
-  de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
+  de `features`). Fonctionnalités de `cm/core/features.py`, réglables par personne dans Administration →
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
   suit `app_clip`, donnée à qui l'on veut (Clip Maker sur invitation) ; `chain` n'est vrai que pour un admin de CM qui
   a `app_chain`. `clip_relay` (« Clip Maker : recherche et liens », admins de CM) ouvre en plus la recherche YouTube,
@@ -839,33 +839,33 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   la maison seule, sans lanceur.
 - **Lanceur** (dès deux apps, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone (site) et
   app, la tuile de l'app ouverte et sa flèche, à gauche du titre, ouvrent la feuille « Tes apps »
-  (`cm/src/components/Launcher.tsx`, `mobile/src/features/apps/Launcher.tsx`). Commentaires non lus : un point sur la
+  (`cm/src/shell/Launcher.tsx`, `mobile/src/shell/Launcher.tsx`). Commentaires non lus : un point sur la
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
   `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : onglet `/chain`). Dans l'app,
   changer d'app remplace l'app affichée sans rien empiler. Site : une seule garde pour les quatre apps
-  (`cm/src/shell.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/apps.ts`) : une
+  (`cm/src/shell/Shell.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/socle/apps.ts`) : une
   adresse d'une app indisponible (Content ou Community retirée, `/chain` sans `apps.chain`, `/clip-maker` sans
   `apps.clip`) mène à l'accueil du site sans rester dans l'historique, qui ouvre une app disponible ; pages partagées
   (Mes réseaux, Partage, Bibliothèque, Réglages, Quoi de neuf, Administration) jamais gardées ; config pas encore lue :
   chargement, jamais de redirection. App : retour en arrière sans `apps.chain` ou `apps.clip`.
   `/admin/proto-cut[/<id>]` (avec `?onglet=`) redirige vers `/clip-maker[/<id>]` ; l'app ouvre `/clip-maker[/<id>]`
   et `/admin/proto-cut[/<id>]` sur `/clip[/<id>]`.
-- **Config illisible** (site, `cm/src/session.tsx`, même règle que l'app) : seul un 401 de `/api/auth/me`,
+- **Config illisible** (site, `cm/src/lib/session.tsx`, même règle que l'app) : seul un 401 de `/api/auth/me`,
   `/api/cm/config` ou `/api/cm/spaces` mène à la connexion. Une autre erreur de `/config` (réseau, 5xx, 403) garde la
   dernière config lue ; sans config connue, la coque affiche « Chargement impossible » et « Réessayer » à la place de la
   page. `/spaces` en erreur garde les espaces connus. `/api/auth/me` en erreur autre que 401 sur une page protégée, ou
   avec une session connue de ce navigateur : le même message en plein écran, jamais la connexion ; visiteur sur une
   page publique : la page.
-- **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/chain.ts`) :
-  sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
+- **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/apps/chain/rules/chain.ts`) :
+  sur le site, `/chain` liste les automatisations (`cm/src/apps/chain/rules/`) : bloquées, arrêtées, actives puis
   inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première
   condition et première étape, les autres en « +N »), l'état (Active, Inactive, Bloquée, Arrêtée) et sa raison, le
   nombre de déclenchements ignorés parce qu'une brique est coupée, le dernier essai sur 7 jours et sa version,
   l'interrupteur (grisé pour une automatisation bloquée, ou inactive avec un paramètre à compléter) et « Réactiver »
   pour une automatisation bloquée dont les briques sont revenues. Liste vide : les modèles utilisables (aucune brique
   manquante), « Pré-remplir » ouvre `/chain/new?modele=<clé>`. Dans l'app, `/chain` donne la même liste
-  (`mobile/src/features/chain/`).
+  (`mobile/src/apps/chain/`).
   `/chain/<id>` (ouvert par les notifications « chain ») reprend la carte et son interrupteur, la définition complète,
   « Modifier » (`/chain/<id>/edit`) et « Supprimer » ; puis le journal, de la plus récente exécution à la plus
   ancienne (« Plus anciennes » : page suivante, `?before=<dernier id>`) : statut et raison (« ignorée : déjà
@@ -875,7 +875,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   leur phrase.
   L'éditeur (`/chain/new`, `?modele=<clé>` pré-rempli, `/chain/<id>/edit`) dessine « Quand », « Et si » (groupes
   « toutes » / « l'une », « non ») et « Alors faire » (sous-étapes des blocs de contrôle) avec un champ par paramètre
-  du schéma de chaque brique (`shared/cm-core/chain-form.ts`, type inconnu : champ JSON), variables compatibles au
+  du schéma de chaque brique (`shared/cm-core/apps/chain/rules/chain-form.ts`, type inconnu : champ JSON), variables compatibles au
   choix, brique coupée visible mais jamais ajoutable, erreur 422 affichée à son champ ; « Tester sur 7 jours » essaie
   la version enregistrée.
 - **Adresses** : elles ne dépendent pas des barres. `/comments` ouvre la Boîte, comme `/inbox` ; `/keyword`,
@@ -930,7 +930,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   (connecter, Drive, 1re vidéo, notifications).
 - **États vides** : chaque page principale dit en une phrase à quoi elle sert et propose l'étape suivante.
   Planning, Stats, Nouvelle publication et Boîte sans compte → « Connecter un compte » (composant web
-  `components/NoAccount.tsx`, hook `useNoAccount` côté app) ; Boîte avec seulement TikTok → explique que TikTok
+  `apps/espace/accounts/NoAccount.tsx`, hook `useNoAccount` côté app) ; Boîte avec seulement TikTok → explique que TikTok
   n'a pas d'API de commentaires ; Brouillons → explique « Enregistrer en brouillon » et « Mettre en brouillon » et
   propose une nouvelle publication (l'app ajoute que les brouillons préparés depuis les dossiers Drive y arrivent).
 - Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
@@ -940,12 +940,12 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
 
 Trois parcours cachés pour comparer des façons de s'inscrire avec des personnes invitées par le product owner. Il
 envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `noindex`. Les adresses sont dans
-**une seule constante**, `cm/src/journeys.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
+**une seule constante**, `cm/src/lib/journeys.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
 `/parcours/discussion`. Une personne déjà connectée qui ouvre un de ces liens va sur `/planning`.
 Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
 `cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
 `models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
-`cm/src/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
+`cm/src/apps/accueil/parcours/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/apps/admin/journeys/JourneyFunnel.tsx` ; tests
 `api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
 
 | Variable | Défaut | Effet |
@@ -1020,13 +1020,13 @@ l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_pos
 **Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/journeys/Discussion.tsx`), qui
 fait publier une vraie vidéo de test avant de créer le compte. Serveur : `services/cm_discussion.py`, routes
 `/api/cm/journeys/discussion/…` (`routers/cm_journeys_discussion.py`, ouvertes à la session provisoire comme tout
-`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/journey-estimate.test.ts`,
-`cm/src/journey-discussion.test.ts`.
+`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/apps/accueil/parcours/journey-estimate.test.ts`,
+`cm/src/apps/accueil/parcours/journey-discussion.test.ts`.
 1. Pour qui (ses comptes, ceux d'autres personnes), combien de comptes, quelles plateformes (TikTok, YouTube,
    Instagram : Facebook n'est pas branché). Le compte provisoire est créé à la première réponse.
 2. Place dans Google Drive : « 0 » ou « Je ne sais pas » montre l'offre au Go « bientôt » avec « Me prévenir »
    (`PUT /discussion/plan-notify`, `users.cm_plan_notify_at`, étape `plan_notify` comptée dans Bêta et lancement ;
-   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/journey-estimate.ts` (logique pure, testée)
+   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/apps/accueil/parcours/journey-estimate.ts` (logique pure, testée)
    lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
    `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
    (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
@@ -1066,7 +1066,7 @@ fait publier une vraie vidéo de test avant de créer le compte. Serveur : `serv
 8. Finalisation de « planifier » (compte, identité, Drive) avec le bandeau des minutes restantes ; la vidéo de test
    part dans le Drive.
 La conversation se déduit des réponses (`PUT /discussion/chat`, `cm_provisional_users.chat`, aussi gardées dans
-l'onglet) et de l'état du serveur (`cm/src/journey-discussion.ts`) : elle reprend au même endroit après la connexion
+l'onglet) et de l'état du serveur (`cm/src/apps/accueil/parcours/journey-discussion.ts`) : elle reprend au même endroit après la connexion
 chez la plateforme ou un rechargement. Temps écoulé : 410 `journey_expired`, puis l'écran « Le temps est écoulé ».
 Entonnoir : parcours ouvert, compte connecté, publication programmée, publication de test envoyée, commentaire vu,
 compte créé, Drive connecté.
@@ -1092,7 +1092,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   les groupes (plus rien sur Comptes ni dans la feuille « Afficher », qui renvoie vers Partage pour les invitations).
 - **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
   ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
-  `services/cm_access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
+  `cm/core/access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
   avec soi, et on n'en est jamais administrateur de tout (rôle plafonné à « Peut publier »).
 - **Qui peut quoi** :
   - *Propriétaire du tiroir* : tout, dont créer, renommer et supprimer les groupes (`CmGroup` n'a pas de
@@ -1108,7 +1108,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   (`kind="invitation"`, `data.link=/partage?invitation=<id>`) ; renvoi limité (3 par heure). Personne sans compte :
   le lien passe par `/inscription?suite=…`. Lien d'invitation (`POST /groups/{id}/invite-link`) : `web_url`
   (site, bouton « Continuer sur le site ») et `url` (`/api/cm/join?t=`, ouvre l'app).
-- **API de la page Partage** (`routers/cm_sharing.py`) : `GET /api/cm/sharing/people`, `PATCH|DELETE
+- **API de la page Partage** (`cm/apps/espace/sharing/router.py`) : `GET /api/cm/sharing/people`, `PATCH|DELETE
   /sharing/people/{email}`, `POST /sharing/people/{email}/resend`, `GET /sharing/shared-with-me`, `POST
   /sharing/leave`, `POST /sharing/give`. Un membre restreint ne voit pas les personnes hors de ses groupes.
 - **Anciennes routes** (apps Android déjà installées, jamais cassées) : `POST /shares` crée désormais une
@@ -1125,14 +1125,14 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   « Ajouter à un groupe » = `POST /api/cm/groups/add-accounts?org_id=` `{group_id | group_name, accounts}` (une
   transaction, résultat par compte `added | already | not_yours | not_found | full`, mêmes droits que
   `PATCH /groups/{id}` ; les comptes d'un autre propriétaire que le groupe sont écartés avant l'envoi et signalés) ;
-  « Reconnecter » = file guidée (`shared/cm-core/reconnect.ts`)
+  « Reconnecter » = file guidée (`shared/cm-core/apps/espace/accounts/reconnect.ts`)
   gardée en sessionStorage / AsyncStorage : une page d'autorisation par compte (chaque plateforme ne rend qu'un
   compte par connexion), « Compte 3 sur 12 — Passer / Arrêter », comptes que seul leur propriétaire peut
   reconnecter écartés et expliqués. Limite des démarrages OAuth : 20 par heure et par plateforme.
 
 ## Notifications : réglages par personne
 
-- **Un catalogue** (`services/cm_notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
+- **Un catalogue** (`cm/core/notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
   (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
   publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
   *published*, *tiktok_inbox* (« À terminer dans TikTok »), *manual_due* (« À publier à la main »), *drafts_ready*,
@@ -1162,7 +1162,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   cloche avec `X-Chapote-App: cm` dans les 2 dernières minutes) ; la cloche et le navigateur la reçoivent. Sauf
   les types marqués `quiet_when_on_site=False` : *new_login* (la personne « sur le site » pourrait être l'intrus),
   *manual_due*, *beta_signup* et *protocut*.
-- **Groupes et fermeture** (`services/cm_push.py`) : un envoi peut porter une clé de groupe `group_key` (une par
+- **Groupes et fermeture** (`cm/core/push.py`) : un envoi peut porter une clé de groupe `group_key` (une par
   vidéo et par cause, 120 caractères au plus). Une personne n'a qu'une ligne ouverte par clé : tant qu'elle est
   ouverte, un nouvel envoi de la même clé ne lui envoie rien (ni cloche, ni téléphone, ni navigateur, ni e-mail).
   Deux envois simultanés de la même clé ne créent qu'une ligne : verrou Postgres par clé
@@ -1171,7 +1171,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   `closed_state` de `cm_notifications`) ; une ligne déjà fermée garde sa date ; la session n'est pas validée
   (à l'appelant). Après la fermeture, un nouvel envoi de la clé crée une nouvelle ligne.
 - **Liens d'action** (`data.links`) : liste de `{label, url}`, filtrée par `notifLinks` de
-  `shared/cm-core/notifications.ts` : libellé non vide, `url` en `https://…` (lien externe) ou `/chemin` (page du
+  `shared/cm-core/socle/notifications.ts` : libellé non vide, `url` en `https://…` (lien externe) ou `/chemin` (page du
   site ; `//…`, `/\…` et les espaces sont refusés), les 2 premiers liens valides gardés. Cloche du site : boutons
   sous la ligne, lien externe dans un nouvel onglet. Activité de l'app : un chemin qui a son écran l'ouvre, le
   reste part dans le navigateur. Une ligne fermée est grisée, avec la pastille « Résolue » ou « Expirée », sans
@@ -1185,7 +1185,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   la cloche, le navigateur et l'e-mail (l'e-mail le colle derrière l'adresse de cm), prioritaire sur `data.link` ;
   sans l'un ni l'autre, page par défaut du type. Il part aussi dans les données du push du téléphone, où un
   `data.link` reste prioritaire.
-- **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
+- **E-mails** (`cm/core/notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
   fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min, message
   de mot-clé non envoyé 3 h, automatisation de Chain Maker 3 h). Langue : celle de la personne ; en
   « Automatique », celle que le client envoie (`X-Chapote-Lang`).
@@ -1248,7 +1248,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 - **Web push et déconnexion** : un abonnement du navigateur est lié à sa session ; déconnecter cette session
   (Sécurité, « tous les autres », mot de passe) le supprime. Purge horaire (`cm_jobs.housekeeping`) des sessions et
   appareils de confiance terminés, de la cloche de plus de 30 jours et des réservations d'envoi.
-- **Re-vérification** (web) : `cm/src/components/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
+- **Re-vérification** (web) : `cm/src/apps/espace/settings/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
   facteur sur un 403 `twofa_session_required`, puis rejoue l'appel ; l'administration s'en sert pour toutes ses
   lectures et écritures (une seule fenêtre même si plusieurs appels la demandent).
 
@@ -1256,14 +1256,14 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 Réservée au superadmin (`require_superadmin` : session mfa exigée en production ; sur une session « de confiance »,
 la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible depuis l'avatar → « Administration »
-(web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/features.ts`) :
+(web `/admin`, `cm/src/apps/admin/`, drapeau `ADMIN_ENABLED` dans `cm/src/lib/features.ts`) :
 - `/admin/notifications` : niveau de chaque type (critique / important / info), qui fixe ses réglages par défaut ;
   « Rétablir » revient au niveau du catalogue (`PUT|DELETE /api/cm/admin/notifications/{key}`, branché sur
-  `cm_notif_catalog.set_level_loader` par `services/cm_admin_levels.py`).
+  `cm_notif_catalog.set_level_loader` par `cm/apps/admin/admin/levels.py`).
 - `/admin/legal` : versions des CGU, de la confidentialité et des CGV (page publique `/cgv`) ; un brouillon par
   document, publication numérotée et figée, date d'effet, résumé, e-mail à tous et / ou acceptation demandée
-  (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
-  fois) ; le bandeau d'acceptation (web `components/LegalBanner.tsx`, app `features/LegalBanner.tsx`) ne bloque
+  (`cm/apps/admin/legal/service.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
+  fois) ; le bandeau d'acceptation (web `apps/espace/settings/LegalBanner.tsx`, app `apps/espace/settings/LegalBanner.tsx`) ne bloque
   rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
   `POST /api/cm/legal/accept`. Les routes d'administration des textes (`GET /api/cm/admin/legal`,
   `PUT|DELETE /api/cm/admin/legal/{kind}/draft`, `POST /api/cm/admin/legal/{kind}/publish`) acceptent aussi le jeton
@@ -1273,7 +1273,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
   `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
 - `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
   « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
-  abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`services/cm_user_stories.py`, table
+  abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`cm/apps/admin/user_stories/service.py`, table
   `cm_user_stories`). Depuis le 02/12/2026, c'est un tableau de **tickets** que la routine Claude fait avancer avec
   le jeton de service pendant le développement (compte du jeton superadmin ; routes `/api/cm/routine/user-stories/…`,
   docs/CM_ROUTINES.md « User stories (routine) ») :
@@ -1294,7 +1294,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
     `comment_id?`), `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}` (superadmin seulement ; SVG en
     pièce jointe sous CSP `sandbox`, `nosniff` partout).
   - `GET /api/cm/admin/user-stories/{id}` : la story avec ses commentaires, fichiers et historique (frise du détail).
-  - **Page web** (`cm/src/pages/admin/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/stories-live.ts`) :
+  - **Page web** (`cm/src/apps/admin/stories/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/apps/admin/stories/stories-live.ts`) :
     vues tableau, liste et **Historique** (fil de toutes les stories, auteur et changement, lien vers la story ;
     bouton « Voir les changements plus anciens » par `before_id`) ; au-dessus du tableau, le dernier changement en
     une ligne. Suivi **en direct** : `history?after_id=<dernier − 20>` toutes les 5 s tant que l'onglet est visible (et
@@ -1308,8 +1308,8 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
     n'est jamais ouvert dans un onglet, seulement téléchargé), PDF ouvert dans un onglet ou téléchargé, source
     Mermaid affichée en code (pas de bibliothèque Mermaid dans cm).
 
-Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
-`api/tests/test_cm_admin.py` et `api/tests/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
+Routes `api/src/cm/apps/admin/admin/router.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
+`api/tests/cm/apps/admin/admin/test_cm_admin.py` et `api/tests/cm/apps/admin/user_stories/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md
 
@@ -1333,9 +1333,9 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   « prévu ≈ N ») ; un horizon pas encore atteint dit « dans 2 j » ; pastille de bilan en haut (vues au dernier horizon
   connu, sinon « Pas encore sortie » / « Chiffres à venir ») ; avant la sortie, une phrase (« On attend environ … ») ;
   j'aime et nouveaux abonnés en « réel / prévu » ; légende sous le bloc ; pied « Prévu le … d'après N vidéos du compte »
-  (`pages/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
+  (`apps/content/planning/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
   du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
-  horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/forecast.ts`
+  horizon (`mobile/src/apps/content/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/socle/forecast.ts`
   (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).
   **Toutes les publications** en ont une (04/12/2026) : à venir, la prévision « pre » (routine de 20 h, publications
   ajoutées à la main et Proto Cut comprises) ; passées, une prévision « après coup » faite comme juste avant la sortie,
@@ -1349,7 +1349,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - `cm_comments` : commentaires de toutes les vidéos (filtrés par la barre de comptes), statut new / replied / hidden /
   ignored / contacted ; recherche, tri, pages keyset. Onglets : À traiter, Mot-clé (ex. SHEET : une ligne par personne,
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
-- **Relevé des commentaires** (`services/cm_inbox.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
+- **Relevé des commentaires** (`cm/apps/community/inbox/service.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
   quelques-uns sur YouTube manquaient, dont un « SHEET ») : chaque passage de la tâche planifiée (`sync_due`, 15 min ;
   5 min pour un compte visé par une règle de mot-clé Auto ; YouTube 5 min) relit les 15 vidéos des 30 derniers jours
   comme avant (**première page seulement**, 1 appel par vidéo, comme le webhook Instagram `ig_live.sync_comments`),
@@ -1385,7 +1385,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   tant que `remaining` > 0. `POST /inbox/sync` (bouton « Relire ») relit les récentes et les vidéos en retard (40 s
   au plus pour celles-ci, tous comptes ; le reste à la tâche planifiée) ; l'échec d'un compte (rollback) n'arrête plus
   les autres ni ne fait de 500 (les comptes sont relus par leur id, `errors` : « plateforme:id » en échec). Tests
-  `api/tests/test_cm_inbox_backfill.py`.
+  `api/tests/cm/apps/community/inbox/test_cm_inbox_backfill.py`.
 - « Lu » (statut `ignored`, affiché « Lu ») : bouton visible sur chaque carte à traiter ; c'est la seule façon de sortir
   un commentaire de « À traiter » sans y répondre, le compteur de l'onglet (`GET /inbox/unread`, `status = new`) ne
   baisse que comme ça. En lot : `POST /api/cm/inbox/comments/read` `{ids?, media?, before?}` sur le périmètre demandé
@@ -1415,14 +1415,14 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
     Une règle de mot-clé ne prend jamais un commentaire qu'un agent a masqué ou auquel il a répondu (`replied_at`,
     `agent_action`), même s'il est resté « new ». Migration : les commentaires déjà traités avant le changement (statut
     autre que « new ») sont notés « Traité MCP » (`by = migration`, action déduite du statut).
-- Vues de « À traiter » (components/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
+- Vues de « À traiter » (apps/community/inbox/InboxViews.tsx, choix gardé sur l'appareil) : **Fil** (+ « Tout marquer comme lu »),
   **Par vidéo** (`GET /api/cm/inbox/videos` : vidéos du périmètre ayant des commentaires à traiter, groupées par
   plateforme / compte / média, la plus récemment commentée d'abord, 50 au plus ; `media` = « plateforme:compte:média »,
   filtre de `GET /inbox/comments?media=` et du « Lu » en lot), **Un par un** (tri rapide : vidéo par vidéo dans le même
   ordre, les plus récents d'abord ; Répondre, « Lu → suivant », Passer ; clavier L ou →, S, R, ← ; glisser à gauche = lu,
   à droite = passer), **Trier** (étiquettes, seulement si la fonction est ouverte : voir ci-dessous).
 - **Étiquettes des commentaires** (lot 1 ; contrat complet, règles et lots suivants : docs/CM_FLAGS.md ; routes pour les
-  routines : docs/CM_ROUTINES.md §5 ter). Code : `services/cm_flags.py` (règles), `routers/cm_flags.py` (inclus avant
+  routines : docs/CM_ROUTINES.md §5 ter). Code : `cm/apps/community/flags/service.py` (règles), `cm/apps/community/flags/router.py` (inclus avant
   `cm_inbox` dans `main.py` : `POST /comments/{id}/{action}` capturerait sinon les chemins), tables `cm_flags`,
   `cm_comment_flags`, `cm_flag_settings` + `cm_comments.classified_at` / `classified_by` (migration `c1a0de5e5529`).
   - Un commentaire porte une ou plusieurs étiquettes, chacune avec une valeur facultative (« Vivaldi – Les Quatre
@@ -1441,30 +1441,30 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - Filtre de la liste (gardé dans l'adresse, `?cetiq=`) : Toutes · À classer · À confirmer · une étiquette · sans
     étiquette (`GET /inbox/comments?flags=&no_flags=&unclassified=1&unconfirmed=1`, mêmes filtres pour « Tout marquer
     comme lu » et la vue Par vidéo). Chaque commentaire porte `flags`, `reply_mode`, `classified_at`, `own`.
-  - Vue **Trier** (components/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
+  - Vue **Trier** (apps/community/inbox/InboxSort.tsx) : la file « À classer » (`unclassified=1` : pas classé, publié après la date
     « Classer à partir du »), du plus récent au plus ancien, toutes vidéos confondues, avec un compteur ; un commentaire
     à la fois avec sa vidéo et son fil. Touches **1-9** = les 9 premières étiquettes du compte (une étiquette avec
     valeur ouvre un champ, Entrée valide), **0** = « Rien à signaler », **Entrée** = classer et suivant, **S** = passer,
     **←** = précédent, **R** = répondre. Boutons et clavier seulement, pas de glissement. Lecture seule : consultable
     sans boutons. Liste vide : « Tout est classé ».
-  - Page **`/commentaires/etiquettes`** (pages/Flags.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
+  - Page **`/commentaires/etiquettes`** (apps/community/flags/EtiquettesPage.tsx) : Système (lecture seule), Tous mes comptes, Comptes et
     groupes (création, modification, ordre, archivage) ; Proposées (Valider, Refuser) ; « Classer à partir du » par
     défaut et par compte (tout l'historique, ou une date : `PUT /api/cm/flags/settings`).
   - Droits : voir une étiquette = voir le commentaire ; poser, retirer, confirmer = « Peut publier » ou Admin sur le
     compte ; catalogue et réglages = administrateur du tiroir, site seulement (sauf la proposition par une routine).
     Pas de nouvelle case de partage au lot 1. Un périmètre combiné (`?scope=`) reste en lecture seule.
   - **Porte** : fonctionnalité « flags » du **propriétaire** du tiroir, réglée dans Administration → Utilisateurs
-    (`services/cm_features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
+    (`cm/core/features.py` : exception de la personne, sinon réglage global, sinon équipe Chapote
     `cm_launch.is_staff`) ; jamais jugée sur la personne du jeton de service. Plus aucune variable du serveur. Fermée : `403 feature_off` sur les routes
     d'étiquettes, champs ajoutés aux commentaires présents mais vides, vue Trier et lien Étiquettes cachés
-    (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/flags.ts` (`node shared/sync.mjs`).
+    (`GET /api/cm/config` → `features.flags`). Logique pure partagée : `shared/cm-core/socle/flags.ts` (`node shared/sync.mjs`).
     App mobile : rien au lot 1 (champ `flags` ignoré).
 - Sources : Instagram officiel (`instagram_business_manage_comments` / `_messages`, demandées seulement si
   `INSTAGRAM_EXTRA_SCOPES` les liste, après la revue Meta) ; Instagram « routine » : la routine remonte les commentaires
   (`POST /routine/comments`) et exécute les réponses demandées dans cm (`GET /routine/actions`, `POST …/done`) ;
   YouTube : lecture si `YOUTUBE_COMMENTS_ENABLED` (après la vérification Google), réponse/masquage avec
   `youtube.force-ssl` (`YOUTUBE_EXTRA_SCOPES`) ; TikTok : pas d'API de commentaires.
-- Réponses automatiques par mot-clé (onglet Mot-clé, `cm_keyword_rules` / `cm_keyword_sends`, services/cm_keywords.py) :
+- Réponses automatiques par mot-clé (onglet Mot-clé, `cm_keyword_rules` / `cm_keyword_sends`, cm/apps/community/keywords/service.py) :
   une règle par espace = des mots (mot entier, majuscules et accents ignorés : BETA trouve « bêta »), des variantes du
   message privé et de la réponse publique (une tirée au hasard, `{pseudo}` = la personne), les comptes Instagram et/ou
   groupes de comptes visés (toujours choisis, jamais « tous les comptes » : un « beta » sous la vidéo d'un autre compte ne
@@ -1525,7 +1525,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   - `GET /inbox/comments` : chaque commentaire porte `keyword: {rule_id, state} | null` (state : `will_send` (règle
     Auto) | `manual` (règle sans Auto) | `missing_reference:<clé>` | `reply_never` | `already_sent` | `queued` | `sent`
     | `failed:<erreur>`) et `video_refs: {clé: valeur}`.
-- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, services/cm_references.py, routers/cm_references.py) :
+- **Références des publications** (`cm_ref_keys`, `cm_ref_values`, cm/apps/community/references/service.py, cm/apps/community/references/router.py) :
   une clé par tiroir (`url_music`, `[a-z][a-z0-9_]{1,39}`, jamais `pseudo`, immuable ; `kind` url | text) et une valeur
   par publication cm (une version d'essai hérite de sa publication principale) ou par média en ligne sans publication
   cm (anciens Reels : plateforme, compte, id du média). Un commentaire retrouve sa valeur par son média
@@ -1558,7 +1558,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 
 - Par dossier : **Bibliothèque → ☰ → Brouillons automatiques**. Analyse du rangement : Gemini 2.5 Flash
   (`GEMINI_API_KEY`) reçoit seulement les chemins et noms de fichiers (jamais les vidéos) + la liste des comptes et
-  groupes, et choisit dans des listes fermées (`services/cm_recipe.py`, jamais de regex venue de l'IA) ; sans clé ou
+  groupes, et choisit dans des listes fermées (`cm/apps/content/recipe/service.py`, jamais de regex venue de l'IA) ; sans clé ou
   en erreur : règles déterministes. L'admin vérifie sur 4 vidéos réelles, corrige, active.
 - Recette (`cm_sources.recipe`) : comptes (groupe par défaut du dossier, ou sous-dossier de niveau N → compte/groupe),
   date/heure lues dans les noms (formats `2026-11-24 18h30`, `2026-11-24`, `24-11-2026 18h30`, `24-11-2026`,
@@ -1576,7 +1576,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - Recherche et tri **toujours côté API** (jamais en mémoire dans le navigateur) : `q`, `sort`, `order=asc|desc`,
   `limit`, `cursor` sur `/videos`, `/assets`, `/posts` (+ `status`), `/accounts`, `/stats` (tableau par compte),
   `/people`. État dans l'URL de la page (`?q=&tri=&ordre=`).
-- Pages « keyset » (`services/cm_paging.py`) : le curseur contient la dernière valeur triée + l'id ; pas d'OFFSET.
+- Pages « keyset » (`cm/core/paging.py`) : le curseur contient la dernière valeur triée + l'id ; pas d'OFFSET.
   NULL toujours en fin (COALESCE à constantes écrites en dur, mêmes expressions que les index de la migration
   `b5e1a7c9d0f2`). Ancien curseur `o:<offset>` encore lu.
 - Index : pg_trgm (ILIKE « contient ») sur titres / noms / légendes / dossiers ; index d'expression par tri.
@@ -1591,5 +1591,5 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 
 `cd cm && npm install && npm run dev` (port 3003, proxy `/api` vers `localhost:8001`). Tests : `api/tests/test_cm*.py`, `cm`
 `npm test` (logique pure : `*.test.ts`), app `npm test`. Comptes d'essai : `api/scripts/seed_test_accounts.py` (voir
-`api/scripts/README.md`). Traductions : tout texte passé à `t('…')` a son anglais dans `src/i18n/en/*.ts`
+`api/scripts/README.md`). Traductions : tout texte passé à `t('…')` a son anglais dans `src/lib/i18n/en/*.ts`
 (`npm run i18n:check` dans `cm/` et `mobile/`).

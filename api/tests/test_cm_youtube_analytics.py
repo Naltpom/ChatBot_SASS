@@ -7,12 +7,12 @@ import pytest
 
 from src.core.config import settings
 from src.models.cm import CmVideo
-from src.routers import cm_stats as cm_stats_router
+from src.cm.apps.content.calendar import router as cm_stats_router
 from src.services import youtube_service as yt
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
-from test_youtube import _account
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
+from helpers.youtube import _account
 
 
 @pytest.mark.real_db

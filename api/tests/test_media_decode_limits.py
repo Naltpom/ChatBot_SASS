@@ -5,7 +5,10 @@ import zipfile
 import pytest
 from PIL import Image
 
-from src.services import cm_exports, cm_podcast, cm_post_preview, cm_post_store
+from src.services import cm_podcast
+from src.cm.apps.content.exports import service as cm_exports
+from src.cm.apps.content.posts import preview as cm_post_preview
+from src.cm.apps.content.posts import store as cm_post_store
 
 
 def _png(w: int, h: int) -> bytes:

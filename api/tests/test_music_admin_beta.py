@@ -3,7 +3,7 @@ import pytest
 
 from src.models.music import BETA_INVITED, MusicBetaSignup
 
-from test_music import Client, _user
+from helpers.music import Client, _user
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

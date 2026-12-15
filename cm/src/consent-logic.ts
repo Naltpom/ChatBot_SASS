@@ -1,4 +1,4 @@
-// Où s'ouvre la fenêtre d'accord des cookies de mesure (components/ConsentBanner.tsx, docs/ANALYTICS.md).
+// Où s'ouvre la fenêtre d'accord des cookies de mesure (ui/ConsentBanner.tsx, docs/ANALYTICS.md).
 // Pas sur les pages légales : elles doivent rester lisibles avant de choisir, et /privacy#cookies porte le même choix.
 // Pas sur un retour de connexion (la page repart aussitôt) ni en maintenance.
 import { isLegalPath, LEGAL_ROOT } from './legal/platform-legal.ts'

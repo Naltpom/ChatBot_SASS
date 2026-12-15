@@ -117,7 +117,7 @@ async def apply_tree_update(bot: Bot, tree_json: dict, db: AsyncSession) -> tupl
 async def apply_appearance_update(bot: Bot, design_json: dict, db: AsyncSession, ent) -> dict:
     # Import paresseux : widget_helpers vit dans le package routers (cf. invariant
     # « ce service n'importe jamais un router au chargement »).
-    from src.routers.widget_helpers import sanitize_design
+    from src.services.widget_helpers import sanitize_design
 
     data = {"design_json": sanitize_design(design_json)}
     strip_notnull_nulls(data)                   # parité (no-op si dict non-null)

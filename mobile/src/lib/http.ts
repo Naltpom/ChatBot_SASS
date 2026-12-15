@@ -1,5 +1,5 @@
 // Transport HTTP de l'app : URL de l'API, session mobile (cookie `chapote_session` d'une heure obtenu
-// avec le jeton de l'appareil, voir api/src/routers/cm_mobile.py), nouvel essai après un 401,
+// avec le jeton de l'appareil, voir api/src/cm/apps/espace/mobile/router.py), nouvel essai après un 401,
 // erreurs lisibles en français.
 import { getLang, t } from './i18n'
 import Constants from 'expo-constants'
@@ -7,8 +7,8 @@ import * as SecureStore from 'expo-secure-store'
 import { errorMessage, sessionIsFresh } from './session-logic'
 import { erreurApi } from './analytics'
 import { sessionStore } from './session-events'
-import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
-import { STATUSES_HEADER, STATUSES_HEADER_VALUE } from '../core/networks.ts'
+import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/socle/platforms.ts'
+import { STATUSES_HEADER, STATUSES_HEADER_VALUE } from '../core/socle/networks.ts'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de
@@ -39,7 +39,7 @@ export const onSignedOut = (fn: () => void) => { signedOutListeners.add(fn); ret
 export const onSessionChange = (fn: () => void) => session.onChange(fn)
 /** Fin de la session courante (ms depuis l'epoch), null sans session. */
 export const sessionExpiresAt = (): number | null => session.expiresAt()
-// Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/services/cm_launch.py) : la session relit l'état.
+// Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/cm/core/launch.py) : la session relit l'état.
 const accessListeners = new Set<(access: string) => void>()
 export const onAccessChange = (fn: (access: string) => void) => { accessListeners.add(fn); return () => { accessListeners.delete(fn) } }
 

@@ -20,15 +20,15 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Routes des connexions IA (Réglages → IA & MCP, onglet MCP) | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
 | Personne pontée et canal de la requête (`PRINCIPAL`, `CHANNEL`), sans dépendance | `api/src/core/request_context.py` |
-| Personne pontée lue avant la session | `get_cm_user` de `api/src/services/cm_deps.py` |
+| Personne pontée lue avant la session | `get_cm_user` de `api/src/cm/core/deps.py` |
 | Tâches de fond hors du contexte ponté (`spawn_background`) | `api/src/services/background.py` |
 | Outils en lecture, aides communes des outils | `api/src/services/cm_user_mcp_read_content.py`, `cm_user_mcp_read_community.py`, `cm_user_mcp_read.py` |
 | Socle OAuth commun avec emails.chapote.fr | `api/src/services/mcp_oauth.py` ([EMAILS_MCP.md](EMAILS_MCP.md)) |
-| Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
+| Canal mcp des fonctionnalités, « MCP disponible » | `api/src/cm/core/features.py` |
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
-| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/mcp-tools.ts`, traductions `cm/src/i18n/en/mcp-connector.ts` |
-| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/i18n/en/ai-connections.ts`, `mobile/src/i18n/en/ai-connections.ts` |
+| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/apps/accueil/landing/mcp-tools.ts`, traductions `cm/src/lib/i18n/en/mcp-connector.ts` |
+| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/socle/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/lib/i18n/en/ai-connections.ts`, `mobile/src/lib/i18n/en/ai-connections.ts` |
 | Relais | `cm/nginx.conf` |
 
 ## Adresses
@@ -162,7 +162,7 @@ Deux sortes de tâches lancées par une route pontée :
   pontée ;
 - tâches de réponse de Starlette (`BackgroundTasks`) : elles tournent dans l'appel ponté, donc attendues par l'outil,
   au nom de la personne et au canal mcp. Une route appelable par le pont n'y met rien qui doive tourner pour le
-  serveur : la miniature d'une publication (`_preview_later` de `services/cm_post_access.py`) passe par `spawn_background` quand
+  serveur : la miniature d'une publication (`_preview_later` de `cm/apps/content/posts/access.py`) passe par `spawn_background` quand
   une personne pontée est posée.
 
 ## Journal
@@ -201,9 +201,9 @@ async def content_cancel_target(target_id: Annotated[int, Field(ge=1, descriptio
 - `bridge(method, path, allow=…)` : la route doit figurer dans la liste blanche de l'outil ; erreur de la route →
   message de l'outil. `caller()` : personne, consentement (`grants()`), langue. `note("<type>:<id>")` : objet écrit.
 - Nom de l'outil : 40 caractères au plus, préfixé `content_` ou `community_`.
-- Page publique : chaque outil a sa ligne dans l'instantané `shared/cm-core/mcp-tools.ts` (nom, app, niveau, libellé
+- Page publique : chaque outil a sa ligne dans l'instantané `shared/cm-core/apps/accueil/landing/mcp-tools.ts` (nom, app, niveau, libellé
   court en français), puis `node shared/sync.mjs`, et la traduction du libellé dans
-  `cm/src/i18n/en/mcp-connector.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
+  `cm/src/lib/i18n/en/mcp-connector.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
   échoue sur un outil absent, disparu ou d'une autre app ou d'un autre niveau (la CI lance pytest aussi quand seul
   l'instantané change).
 
@@ -527,7 +527,7 @@ Session cm seulement (ni jeton de service, ni appel ponté : 403) ; servie même
 
 ## API d'administration (canal mcp)
 
-Routes de `api/src/routers/cm_admin.py`, admins de cm seulement (sinon 403) :
+Routes de `api/src/cm/apps/admin/admin/router.py`, admins de cm seulement (sinon 403) :
 
 - `GET /api/cm/admin/mcp` → `{"enabled": bool, "note": str | null, "set_by_id": int | null, "updated_at": ISO | null}`
   : interrupteur global (jamais réglé : `{"enabled": false, "note": null, "set_by_id": null, "updated_at": null}`).

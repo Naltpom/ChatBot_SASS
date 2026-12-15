@@ -5,7 +5,10 @@ from sqlalchemy import select
 from app_admins import make_admin
 from src.models.cm_chain import CmChainRun, CmChainStep
 from src.models.user import User, UserApp
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_tenant
+from src.services import cm_bricks, cm_events
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import tenant as cm_tenant
 
 NOTES: list = []
 LEVEL = {"level": {"type": "integer", "minimum": 0}}

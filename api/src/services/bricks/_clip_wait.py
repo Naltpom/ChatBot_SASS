@@ -6,11 +6,11 @@ from typing import Optional
 from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_chain import CmChainRule
-from src.clip import jobs, store
+from src.cm.apps.clip import jobs, store
 from src.services import cm_bricks as b
-from src.services import cm_push
+from src.cm.core import push as cm_push
 from src.services.bricks.chain import NOTIFY_TITLE
-from src.services.cm_chain_vars import iso, parse_iso
+from src.cm.apps.chain.vars import iso, parse_iso
 
 R = b.Reason
 POLL = timedelta(seconds=60)

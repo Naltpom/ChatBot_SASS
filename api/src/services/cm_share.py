@@ -9,8 +9,9 @@ from src.core.config import settings
 from src.i18n import LANG, tr, trf
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
 from src.models.user import User
-from src.services import cm_access, cm_notif_prefs
-from src.services.cm_tenant import Tenant
+from src.cm.core import access as cm_access
+from src.cm.core import notif_prefs as cm_notif_prefs
+from src.cm.core.tenant import Tenant
 from src.services.email_service import EMAIL_SIGNATURE, HELLO_EMAIL, HELLO_FROM, email_languages, send_account_email
 
 MAX_GROUPS = 50
@@ -99,12 +100,12 @@ async def notify_invitation(db: AsyncSession, s: CmGroupShare, g: CmGroup, by: U
              tr(EMAIL_SIGNATURE, lang)]
     title = trf("{} vous invite sur « {} »", lang, who, g.name)
     # Personne inscrite : ses réglages de notifications décident de l'e-mail (type « invitation ») ; cloche, téléphone
-    # et navigateur passent par le moteur commun (services/cm_push.py), qui valide la session au passage.
+    # et navigateur passent par le moteur commun (cm/core/push.py), qui valide la session au passage.
     if email and (target is None or (await cm_notif_prefs.prefs_of(db, target.id)).wants("invitation", "email")):
         send_account_email([s.email], title, "\n".join(lines), kind="cm_invite", from_addr=HELLO_FROM,
                            reply_to=HELLO_EMAIL, lang=lang, error_label="cm invitation")
     if target is not None:
-        from src.services import cm_push
+        from src.cm.core import push as cm_push
         await cm_push.notify_person(
             db, target.id, "invitation",
             title=lambda lg: trf("{} vous invite sur « {} »", lg, who, g.name),

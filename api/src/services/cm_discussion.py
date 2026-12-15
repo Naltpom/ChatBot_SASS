@@ -97,7 +97,7 @@ async def test_view(db: AsyncSession, prov: CmProvisional) -> Optional[dict]:
 def platform_limits() -> dict:
     """Taille et durée maximales par plateforme, telles que le code les applique (cm_service.check_video_for)."""
     from src.services import cm_service as cm
-    from src.services import platforms
+    from src.cm import platforms
 
     upload = cm.max_upload_bytes()
     out: dict = {"upload_max_bytes": upload}
@@ -228,7 +228,7 @@ def _mock(mode: str, prompt: str) -> str:
 async def ai_available(db: AsyncSession) -> Optional[str]:
     """Prestataire de l'assistant de cm s'il peut répondre (nom affiché), sinon None."""
     from src.services import ai_service
-    from src.services import cm_assistant as ca
+    from src.cm.apps.espace.assistant import service as ca
 
     if settings.MOCK_AI:
         return "Chapote"
@@ -244,7 +244,7 @@ async def _llm(db: AsyncSession, mode: str, system: str, prompt: str) -> str:
     import httpx
 
     from src.services import ai_service
-    from src.services import cm_assistant as ca
+    from src.cm.apps.espace.assistant import service as ca
 
     if settings.MOCK_AI:
         return _mock(mode, prompt)
@@ -299,7 +299,7 @@ def _own_ids(platform: str, acc) -> tuple[set[str], set[str]]:
     """Identifiants et pseudos du compte lui-même (« c'est vous ! »)."""
     if acc is None:
         return set(), set()
-    from src.services import platforms
+    from src.cm import platforms
     # Plateforme inconnue : ancienne branche « sinon » (ig_user_id / username), défaut de PlatformAdapter.own_ids.
     return (platforms.find(platform) or platforms.get("instagram")).own_ids(acc)
 
@@ -308,7 +308,7 @@ async def test_comments(db: AsyncSession, user: User, prov: CmProvisional, *, fe
     """Commentaires reçus sous la publication de test. `state` : none (pas d'essai), waiting (pas encore en ligne),
     unsupported (la plateforme ne les donne pas à Chapote), ready. Relit la vidéo par l'API pendant 10 minutes après
     la mise en ligne (`fetch`, limité par la route)."""
-    from src.services import cm_inbox as inbox
+    from src.cm.apps.community.inbox import service as inbox
 
     t = await test_target(db, prov)
     if t is None:

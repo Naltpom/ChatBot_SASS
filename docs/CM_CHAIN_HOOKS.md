@@ -1,15 +1,15 @@
 # Chain : webhooks entrants, appels sortants et secrets du tiroir
 
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, API des automatisations). Code :
-`api/src/services/cm_chain_hooks.py` (webhooks entrants), `api/src/services/bricks/webhook.py` (appels sortants),
-`api/src/services/cm_chain_secrets.py` (secrets), routeur `api/src/routers/cm_chain_hooks.py`.
+`api/src/cm/apps/chain/hooks/service.py` (webhooks entrants), `api/src/services/bricks/webhook.py` (appels sortants),
+`api/src/cm/apps/chain/secrets.py` (secrets), routeur `api/src/cm/apps/chain/hooks/router.py`.
 
 ## 1. Webhooks entrants
 
 Une automatisation dont le déclencheur est `chain.hook.received` peut avoir un webhook (un au plus) : une adresse
 secrète qu'une autre application appelle en POST (bouton de Stream Deck, outil d'automatisation…). Code :
-`api/src/services/cm_chain_hooks.py`, routeur `api/src/routers/cm_chain_hooks.py` ; tables `cm_chain_hooks` et
-`cm_chain_hook_calls`. Types : `shared/cm-core/chain-hooks.ts` (`Hook`, `HookSecrets`, `HookCall`).
+`api/src/cm/apps/chain/hooks/service.py`, routeur `api/src/cm/apps/chain/hooks/router.py` ; tables `cm_chain_hooks` et
+`cm_chain_hook_calls`. Types : `shared/cm-core/apps/chain/rules/chain-hooks.ts` (`Hook`, `HookSecrets`, `HookCall`).
 
 ### Gestion
 
@@ -186,7 +186,7 @@ ou à l'essai sans réseau. Code des deux : `api/src/services/safe_fetch/`.
 Valeurs que les étapes désignent par leur nom (`sign_secret`, `auth_secret`). Table `cm_chain_secrets` : nom unique
 par tiroir, valeur chiffrée (`crypto.encrypt_secret`). La valeur n'est jamais rendue par l'API, ni écrite dans un
 journal, une entrée d'étape ou un essai ; seule l'exécution d'une étape la déchiffre. Types :
-`shared/cm-core/chain-hooks.ts` (`ChainSecret`).
+`shared/cm-core/apps/chain/rules/chain-hooks.ts` (`ChainSecret`).
 
 Mêmes gardes que les routes du catalogue (CM_CHAIN.md §6 : admin de CM et droit `app_chain`, tiroir entier de la
 personne, écriture réservée au rôle admin) ; jamais avec le jeton de service : 403 `chain_forbidden`, y compris en

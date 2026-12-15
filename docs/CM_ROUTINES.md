@@ -520,7 +520,7 @@ Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagr
 [Threads, texte long](https://developers.facebook.com/docs/threads/create-posts/text-attachments) (TT),
 [Threads, réponses](https://developers.facebook.com/docs/threads/reply-management) (TR). Constantes de cm :
 `api/src/services/instagram_service.py`, `api/src/services/facebook_service.py`, `api/src/services/threads_service.py`,
-`api/src/services/cm_posts.py` (`CAROUSEL_MIN`).
+`api/src/cm/apps/content/posts/service.py` (`CAROUSEL_MIN`).
 
 | plateforme | nature | limite appliquée par cm | source |
 |---|---|---|---|
@@ -1160,9 +1160,9 @@ passe par la connexion officielle du compte dans cm (mode api, permissions `inst
 authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` au nom de
 `CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
 (B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
-seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
-`services/cm_inbox_messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
-`comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `cm/apps/community/inbox/router.py` (routes),
+`cm/apps/community/inbox/messages.py` (gardes), `cm/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
+`comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/cm/apps/community/inbox/test_cm_dm_routine.py`.
 
 **Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
 version d'avant, ne pas appeler les routes ci-dessous).
@@ -1462,9 +1462,9 @@ Pour les bilans de claude-cloud (`instagram.py insights / bilan / media / boutiq
 compte (mode api) et les rend par les routes ci-dessous. Même authentification que le reste (cookie, ou
 `Authorization: Bearer <CM_SERVICE_TOKEN>`) ; `org_id` facultatif (section 0). Lecture seule : le rôle « Lecture
 seule » suffit ; compte inconnu, déconnecté ou hors de mon périmètre : `404` (rien n'est demandé à Instagram). Code :
-`routers/cm_stats.py` (`list_videos`), `routers/cm_accounts.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
+`cm/apps/content/calendar/router.py` (`list_videos`), `cm/apps/espace/accounts/router.py` (`instagram_audience`, `instagram_copyright`), `services/instagram_service.py`
 (`media_insights`, `_extra_insights`, `online_followers`, `copyright_recent`, `copyright_view`),
-`services/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
+`cm/platforms/instagram.py` (`sync_stats`) ; tests `api/tests/test_cm_stats_v2.py`.
 
 **Sondes** : `GET /config` → `features.stats_v2: true` (A, B, C) et `features.copyright_check: true` (D). Absentes :
 cm d'avant, garder l'ancien chemin.
@@ -1547,8 +1547,8 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 
 **E. Versions d'essai d'un Reel côte à côte** : `GET /posts/{id}/variants/stats`, `id` étant la publication
 principale ou l'une de ses versions d'essai (`variant_of`) : même réponse dans les deux cas. Pas d'autre paramètre
-(l'espace est celui de la publication, `org_id` inutile). Code : `routers/cm_posts.py` (`post_variants_stats`),
-`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/trial-compare.ts` ;
+(l'espace est celui de la publication, `org_id` inutile). Code : `cm/apps/content/posts/router.py` (`post_variants_stats`),
+`cm/apps/content/posts/trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/apps/content/composer/trial-compare.ts` ;
 tests `api/tests/test_cm_trials.py`. La fiche de publication du site et de l'app lit la même route.
 ```json
 {"main_id": 812, "versions": [
@@ -1594,8 +1594,8 @@ curl -s -H "Authorization: Bearer $CM_SERVICE_TOKEN" https://cm.chapote.fr/api/c
 ```
 
 ## 12. KPI prédictifs des publications (04/12/2026, user story 55)
-Sonde : `GET /config` → `features.predictions`. Code : `services/cm_predictions.py`, `routers/cm_predictions.py` ;
-tests `api/tests/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
+Sonde : `GET /config` → `features.predictions`. Code : `cm/apps/content/stats/predictions.py`, `cm/apps/content/stats/router.py` ;
+tests `api/tests/cm/apps/content/stats/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
 `saves`, `reach`, `followers` = abonnés gagnés par le COMPTE) à un horizon (`24`, `72`, `168` h) en fourchette `low ≤
 mid ≤ high`. Écrite **seulement** par le jeton de service (ici) ou l'assistant MCP (actions `predictions` /
 `add_prediction`, docs/CM_MCP.md) ; jamais par une page du site ou de l'appli (session → `403 read_only`). Jamais
@@ -1631,7 +1631,7 @@ noter les prévisions). Effacée seulement avec sa publication ou sa vidéo.
 
 ## 13. Podcast : l'émission est un compte (flux RSS servi par cm)
 Sonde : `GET /config` → `podcast: true`, `post_kinds.video` contient `podcast`, `post_kinds.audio` = `["podcast"]`,
-`stats_metrics.podcast` = `["views"]`. Code : adaptateur `services/platforms/podcast.py` (registre des plateformes),
+`stats_metrics.podcast` = `["views"]`. Code : adaptateur `cm/platforms/podcast.py` (registre des plateformes),
 `models/cm_podcast.py`, `services/cm_podcast.py` (règles, son), `services/cm_podcast_feed.py` (flux),
 `services/cm_podcast_stats.py` (écoutes), `routers/cm_podcast.py` (émission, épisodes, flux public) ; tests
 `api/tests/test_cm_podcast*.py`.
@@ -1640,7 +1640,7 @@ Sonde : `GET /config` → `podcast: true`, `post_kinds.video` contient `podcast`
 `https://cm.chapote.fr/podcast/<slug>.xml` (RSS 2.0 + `itunes` + `podcast` (Podcasting 2.0) + `content`). Pas d'OAuth
 ni de jeton : la « connexion » est la création de l'émission. On inscrit le flux **une fois, à la main**, sur Spotify
 for Creators, Apple Podcasts Connect, Deezer for Podcasters, Amazon Music for Podcasters, YouTube Studio (Créer →
-Nouveau podcast → flux RSS) et Podcast Index (liens et étapes dans `shared/cm-core/podcast.ts`) ; elles relèvent
+Nouveau podcast → flux RSS) et Podcast Index (liens et étapes dans `shared/cm-core/apps/content/composer/podcast.ts`) ; elles relèvent
 ensuite d'elles-mêmes chaque épisode qui entre dans le flux. Un épisode naît d'une **cible podcast** d'une
 publication, comme un Reel naît d'une cible Instagram.
 
@@ -1729,7 +1729,7 @@ publication, comme un Reel naît d'une cible Instagram.
 
 Les automatisations de Chain Maker (docs/CM_CHAIN.md, « API ») avec `Authorization: Bearer <CM_SERVICE_TOKEN>` : 401
 sans jeton ou s'il est faux ; 403 `chain_forbidden` si le compte du jeton (`CM_SERVICE_USER_EMAIL`) n'est pas admin de
-CM avec le droit `app_chain`. Mêmes réponses que le site (`Rule`, `Run`, `Catalog` de `shared/cm-core/chain.ts`),
+CM avec le droit `app_chain`. Mêmes réponses que le site (`Rule`, `Run`, `Catalog` de `shared/cm-core/apps/chain/rules/chain.ts`),
 dans le tiroir du compte du jeton seulement : un `org_id` qui désigne un autre tiroir rend 403 `chain_forbidden`
 (liste, catalogue, création) ou 404 `rule_not_found`.
 

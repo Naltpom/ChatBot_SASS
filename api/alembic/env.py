@@ -33,6 +33,13 @@ import src.models.billing  # noqa: F401   # BotEntitlement, BillingSubscription,
 import src.models.demo  # noqa: F401   # DemoGeneration (cache demo publique)
 import src.models.cm_assistant  # noqa: F401   # Assistant Chapote CM : accord IA, permissions par compte, audit
 import src.models.emails  # noqa: F401   # emails.chapote.fr : boîtes, clients / codes / jetons OAuth MCP, audit
+import importlib  # noqa: E402
+
+import src.models  # noqa: E402,F401
+from src.cm.apps import registry as cm_registry  # noqa: E402
+
+for _module in cm_registry.model_modules():
+    importlib.import_module(_module)
 
 config = context.config
 

@@ -2,7 +2,7 @@
 
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événements). Code :
 `api/src/models/cm_plans.py` (tables), `api/src/services/cm_plans.py` (plans, attribution, limites),
-`api/src/services/cm_features.py` (droit d'une brique).
+`api/src/cm/core/features.py` (droit d'une brique).
 
 ## 1. Plans
 
@@ -60,7 +60,7 @@ L'exception d'une personne se pose par `cm_features.set_user(db, user_id, "brick
 
 ## 3. Limites
 
-Code : `api/src/services/cm_chain_limits.py`. Les comptes se font en SQL à chaque décision, sans cache ni Redis ; une
+Code : `api/src/cm/apps/chain/limits.py`. Les comptes se font en SQL à chaque décision, sans cache ni Redis ; une
 personne sans plan, ou dont le plan laisse la limite vide, n'a aucun compte ni verrou.
 
 | limite | compte | au-delà |
@@ -90,7 +90,7 @@ civil précédent (elles ne servent qu'au compte du mois), leurs étapes avec el
 
 ## 4. API d'administration
 
-Code : `api/src/routers/cm_admin_chain.py` et `api/src/services/cm_chain_admin.py`. Routes réservées aux admins de cm
+Code : `api/src/cm/apps/admin/chain/router.py` et `api/src/cm/apps/admin/chain/service.py`. Routes réservées aux admins de cm
 (`memberships.require_admin("cm")`, 2FA comprise) : 403 « Réservé aux administrateurs » sinon, comme le reste de
 `/api/cm/admin`.
 

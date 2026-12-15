@@ -3,7 +3,6 @@ import logging
 import random
 from datetime import timedelta
 from typing import Any, Optional
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
@@ -32,23 +31,7 @@ from src.core.time import utcnow
 from src.models.bot import Bot
 from src.models.conversation import Conversation, Message
 from src.models.lead import Lead
-from src.routers.widget_helpers import (
-    _active_tree,
-    _assert_message_len,
-    _bot_collects_leads,
-    _bot_has_handoff,
-    _check_ip_flood,
-    _check_origin,
-    _client_ip,
-    _get_active_bot,
-    _maybe_refresh,
-    _record_tree_event,
-    _sanitize_audience,
-    _sanitize_journey,
-    _sanitize_triggers,
-    _session_active_bot,
-    sanitize_design,
-)
+from src.services.widget_helpers import _active_tree, _assert_message_len, _bot_collects_leads, _bot_has_handoff, _check_ip_flood, _check_origin, _client_ip, _get_active_bot, _maybe_refresh, _record_tree_event, _sanitize_audience, _sanitize_journey, _sanitize_triggers, _session_active_bot, sanitize_design
 from src.services import tree_engine
 from src.services.ai_service import AIServiceError, generate_reply
 from src.services.mcp_client import user_token as mcp_user_token
@@ -69,9 +52,7 @@ from src.services.quota_service import (
     widget_daily_precheck,
 )
 from src.services.email_service import (
-    SUPPORT_EMAIL,
     bot_owner_email,
-    build_handoff_email,
     build_lead_email,
     build_overage_cap_email,
     lead_notification_recipients,
@@ -89,9 +70,10 @@ from src.services.rate_limit import (
     poll_limiter,
     session_limiter,
 )
-from src.services.safe_fetch import FetchError, safe_post_json
+from src.services.handoff import HANDOFF_TIMEOUT_MESSAGE, HANDOFF_TIMEOUT_MINUTES, HANDOFF_WAIT_MESSAGE, trigger_handoff
 
 logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/widget", tags=["widget"])
 
 # --- Aperçu propriétaire (onboarding plugin WP) ---
@@ -118,23 +100,6 @@ async def _resolve_preview_bot(db: AsyncSession, preview_token: Optional[str],
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Widget inconnu ou désactivé")
     return bot
 
-# --- Live chat (handoff conseiller) ---
-# Messages serveur (role=assistant, source=system) : exclus de l'historique IA
-# et des stats par convention de source (source != ai/tree).
-HANDOFF_WAIT_MESSAGE = (
-    "Votre demande a été transmise. Un conseiller va vous répondre ici dès que possible."
-)
-HANDOFF_TIMEOUT_MESSAGE = (
-    "Aucun conseiller n'est disponible pour le moment, veuillez nous excuser. "
-    "Je reste à votre disposition pour continuer."
-)
-HANDOFF_CLOSED_MESSAGE = (
-    "Le conseiller a clôturé la conversation. "
-    "Je reste disponible si vous avez d'autres questions."
-)
-# human_requested sans prise en charge staff au-dela de ce delai -> retour ai
-# (evalue paresseusement au prochain /poll ou /message, jamais de cron)
-HANDOFF_TIMEOUT_MINUTES = 15
 
 # --- Facturation modulaire : quota IA epuise (spec §3.3 / F2) ---
 # Mode `block`, quota mensuel atteint : message DEDIE distinct (configurable
@@ -202,13 +167,6 @@ DAILY_CAP_MESSAGE = (
 )
 
 
-# Restent ICI (et pas dans widget_helpers) : trigger_handoff, _lazy_timeout,
-# _post_handoff_webhook et les
-# messages de live chat (HANDOFF_*) — couples a la transition handoff et
-# importes par inbox.py (HANDOFF_CLOSED_MESSAGE) / action_executor.py
-# (trigger_handoff, import paresseux). Ne PAS les deplacer (eviterait un cycle).
-
-
 # --- Schemas ---
 
 class SessionRequest(BaseModel):
@@ -249,7 +207,7 @@ def _assistant_token(body: "MessageRequest", bot: Bot, conversation: Conversatio
     raw = (body.user_token or "").strip()
     if not raw:
         return None
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     if not cm_assistant.enabled() or bot.public_key != settings.CM_ASSISTANT_BOT_KEY:
         return None
     try:
@@ -416,55 +374,6 @@ async def _lazy_timeout(conversation: Conversation, db: AsyncSession) -> bool:
     await db.commit()
     await db.refresh(conversation)
     return True
-
-
-async def _post_handoff_webhook(url: str, payload: dict) -> None:
-    """Webhook de notification (tache de fond) : echec logge, jamais bloquant.
-    On ne logge JAMAIS l'URL complete (un webhook entrant Slack/Teams embarque
-    son token secret dans le chemin) : hostname seul, comme action_executor."""
-    try:
-        await safe_post_json(url, payload)
-    except FetchError as exc:
-        logger.warning("Webhook handoff en échec (%s) : %s", urlparse(url).hostname, exc)
-
-
-async def trigger_handoff(bot: Bot, conversation: Conversation, db: AsyncSession) -> Optional[int]:
-    now = utcnow()
-    result = await db.execute(
-        update(Conversation)
-        .where(Conversation.id == conversation.id,
-               Conversation.status.notin_(("human_requested", "human")))
-        .values(status="human_requested", human_requested_at=now,
-                closed_at=None,  # re-demande apres cloture autorisee
-                last_activity_at=now)
-    )
-    if result.rowcount != 1:
-        await db.rollback()
-        await db.refresh(conversation)
-        return None
-    db.add(Message(conversation_id=conversation.id, bot_id=bot.id,
-                   role="user", source="system", content="[handoff]"))
-    wait_msg = Message(conversation_id=conversation.id, bot_id=bot.id,
-                       role="assistant", source="system", content=HANDOFF_WAIT_MESSAGE)
-    db.add(wait_msg)
-    await db.commit()
-    # expire_on_commit=False : resynchronise l'objet (status relu par /message)
-    await db.refresh(conversation)
-
-    # Notifications NON bloquantes : donnees collectees AVANT les create_task
-    # (les taches de fond ne touchent jamais la session db). SMTP absent ->
-    # fallback log (contrat email_service).
-    recipients = await lead_notification_recipients(db, bot)
-    subject, mail_body = build_handoff_email(bot, conversation)
-    asyncio.create_task(send_email(recipients, subject, mail_body, reply_to=SUPPORT_EMAIL))
-    if bot.handoff_webhook_url:
-        payload = {"text": (
-            f"Un visiteur demande un conseiller sur « {bot.name} » "
-            f"(conversation {conversation.id}). "
-            f"Page : {conversation.page_url or conversation.domain}"
-        )}
-        asyncio.create_task(_post_handoff_webhook(bot.handoff_webhook_url, payload))
-    return wait_msg.id
 
 
 @router.post("/lead")

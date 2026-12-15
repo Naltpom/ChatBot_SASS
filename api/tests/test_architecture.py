@@ -30,7 +30,10 @@ def _targets(node: ast.AST, module: str, is_package: bool) -> list[str]:
         prefix = node.module or ""
     if node.module is None or prefix in ("src.routers", "src.services"):
         return [f"{prefix}.{alias.name}" for alias in node.names]
-    return [prefix]
+    # « from src.cm.apps.x.feature import router » importe le module router, pas le paquet.
+    base = SRC.parent.joinpath(*prefix.split("."))
+    return sorted({f"{prefix}.{a.name}" if (base / f"{a.name}.py").exists() or (base / a.name).is_dir() else prefix
+                   for a in node.names})
 
 
 def _is_router(module: str) -> bool:
@@ -41,9 +44,13 @@ def _router_name(module: str) -> str:
     return module.split(".")[2] if module.startswith("src.routers.") else module
 
 
+_REGISTRY_MODULES = ("define", "registry")
+
+
 def _app_of(module: str) -> str | None:
     parts = module.split(".")
-    return parts[3] if len(parts) > 3 and parts[1:3] == ["cm", "apps"] else None
+    in_apps = len(parts) > 3 and parts[1:3] == ["cm", "apps"] and parts[3] not in _REGISTRY_MODULES
+    return parts[3] if in_apps else None
 
 
 def _function_imports(tree: ast.AST):
@@ -121,3 +128,18 @@ def test_pas_d_import_entre_deux_apps():
 
 def test_pas_d_import_dans_une_fonction():
     _check("imports_in_function", "import dans une fonction")
+
+
+def test_pas_d_import_entre_fichiers_de_test():
+    tests = Path(__file__).resolve().parent
+    found = []
+    for path in sorted(tests.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            found += [f"{path.relative_to(tests)} -> {n}" for n in names if n.split(".")[-1].startswith("test_")]
+    assert not found, "aide partagée à mettre dans tests/helpers/ :\n" + "\n".join(found)

@@ -1,1 +1,1 @@
-export { default } from '../features/auth/MaintenanceScreen'
+export { default } from '../apps/accueil/maintenance/MaintenanceScreen'

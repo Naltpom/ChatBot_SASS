@@ -24,7 +24,7 @@ from conftest import FakeSession, Obj
 from src.core.constants import MODULE_AI, MODULE_RAG
 from src.core.time import utcnow
 from src.models.billing import BotEntitlement, BotStatusHistory
-from src.routers import widget_helpers as wh
+from src.services import widget_helpers as wh
 from src.services import entitlement_service as es
 
 

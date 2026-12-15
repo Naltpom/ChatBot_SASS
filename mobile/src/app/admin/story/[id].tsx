@@ -1,1 +1,1 @@
-export { default } from '../../../features/admin/StoryScreen'
+export { default } from '../../../apps/admin/stories/StoryScreen'

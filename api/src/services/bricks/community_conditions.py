@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Optional
 
 from src.services import cm_bricks as b
-from src.services import cm_flags, cm_keywords
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services.bricks.community import FLAGS
 from src.services.bricks.community_triggers import comment_of
 

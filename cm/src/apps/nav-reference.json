@@ -1,0 +1,712 @@
+{
+"/|true": [
+null,
+null,
+null
+],
+"/|false": [
+null,
+null,
+null
+],
+"/inconnue|true": [
+null,
+null,
+null
+],
+"/inconnue|false": [
+null,
+null,
+null
+],
+"/apps|true": [
+"Tes apps",
+null,
+null
+],
+"/apps|false": [
+"Tes apps",
+null,
+null
+],
+"/bienvenue|true": [
+null,
+null,
+null
+],
+"/bienvenue|false": [
+null,
+null,
+null
+],
+"/promo|true": [
+null,
+null,
+null
+],
+"/promo|false": [
+null,
+null,
+null
+],
+"/planning|true": [
+"Planning",
+null,
+null
+],
+"/planning|false": [
+"Planning",
+null,
+null
+],
+"/nouvelle|true": [
+"Nouvelle publication",
+"/planning",
+"Retour au planning"
+],
+"/nouvelle|false": [
+"Nouvelle publication",
+"/planning",
+"Retour au planning"
+],
+"/brouillon/5|true": [
+"Programmation",
+null,
+null
+],
+"/brouillon/5|false": [
+"Programmation",
+null,
+null
+],
+"/brouillon/5/lancer|true": [
+"Programmation",
+null,
+null
+],
+"/brouillon/5/lancer|false": [
+"Programmation",
+null,
+null
+],
+"/stats|true": [
+"Stats",
+null,
+null
+],
+"/stats|false": [
+"Stats",
+null,
+null
+],
+"/videos|true": [
+"Stats",
+null,
+null
+],
+"/videos|false": [
+"Stats",
+null,
+null
+],
+"/videos/12|true": [
+"Stats",
+null,
+null
+],
+"/videos/12|false": [
+"Stats",
+null,
+null
+],
+"/brouillons|true": [
+"Brouillons",
+null,
+null
+],
+"/brouillons|false": [
+"Brouillons",
+null,
+null
+],
+"/a-valider|true": [
+"Brouillons",
+null,
+null
+],
+"/a-valider|false": [
+"Brouillons",
+null,
+null
+],
+"/commentaires|true": [
+"Commentaires",
+null,
+null
+],
+"/commentaires|false": [
+"Commentaires",
+null,
+null
+],
+"/commentaires/etiquettes|true": [
+"Étiquettes",
+"/commentaires",
+"Retour aux commentaires"
+],
+"/commentaires/etiquettes|false": [
+"Étiquettes",
+"/commentaires",
+"Retour aux commentaires"
+],
+"/chain|true": [
+"Chain Maker",
+null,
+null
+],
+"/chain|false": [
+"Chain Maker",
+null,
+null
+],
+"/chain/12|true": [
+"Automatisation",
+"/chain",
+"Retour aux automatisations"
+],
+"/chain/12|false": [
+"Automatisation",
+"/chain",
+"Retour aux automatisations"
+],
+"/chain/new|true": [
+"Nouvelle automatisation",
+"/chain",
+"Retour aux automatisations"
+],
+"/chain/new|false": [
+"Nouvelle automatisation",
+"/chain",
+"Retour aux automatisations"
+],
+"/chain/12/edit|true": [
+"Modifier l’automatisation",
+"/chain/12",
+"Retour à l’automatisation"
+],
+"/chain/12/edit|false": [
+"Modifier l’automatisation",
+"/chain/12",
+"Retour à l’automatisation"
+],
+"/clip-maker|true": [
+"Clip Maker",
+null,
+null
+],
+"/clip-maker|false": [
+"Clip Maker",
+null,
+null
+],
+"/clip-maker/abc|true": [
+"Clip Maker",
+"/clip-maker?onglet=projets",
+"Retour aux projets"
+],
+"/clip-maker/abc|false": [
+"Clip Maker",
+"/clip-maker?onglet=projets",
+"Retour aux projets"
+],
+"/reglages|true": [
+"Réglages",
+null,
+null
+],
+"/reglages|false": [
+"Réglages",
+null,
+null
+],
+"/reglages/compte|true": [
+"Mon compte",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/compte|false": [
+"Mon compte",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/preferences|true": [
+"Préférences",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/preferences|false": [
+"Préférences",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/apps|true": [
+"Apps",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/apps|false": [
+"Apps",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/notifications|true": [
+"Notifications",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/notifications|false": [
+"Notifications",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/securite|true": [
+"Sécurité",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/securite|false": [
+"Sécurité",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/stockage|true": [
+"Stockage",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/stockage|false": [
+"Stockage",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/ia|true": [
+"IA & MCP",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/ia|false": [
+"IA & MCP",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/aide|true": [
+"Aide et avis",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/aide|false": [
+"Aide et avis",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/assistant-ia|true": [
+"Réglages",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/assistant-ia|false": [
+"Réglages",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/xyz|true": [
+"Réglages",
+"/reglages",
+"Retour aux réglages"
+],
+"/reglages/xyz|false": [
+"Réglages",
+"/reglages",
+"Retour aux réglages"
+],
+"/comptes|true": [
+"Mes réseaux",
+null,
+null
+],
+"/comptes|false": [
+"Mes réseaux",
+null,
+null
+],
+"/accounts|true": [
+null,
+null,
+null
+],
+"/accounts|false": [
+null,
+null,
+null
+],
+"/bibliotheque|true": [
+"Bibliothèque",
+null,
+null
+],
+"/bibliotheque|false": [
+"Bibliothèque",
+null,
+null
+],
+"/partage|true": [
+"Partage",
+null,
+null
+],
+"/partage|false": [
+"Partage",
+null,
+null
+],
+"/invitations|true": [
+null,
+null,
+null
+],
+"/invitations|false": [
+null,
+null,
+null
+],
+"/personnes|true": [
+null,
+null,
+null
+],
+"/personnes|false": [
+null,
+null,
+null
+],
+"/podcasts|true": [
+null,
+null,
+null
+],
+"/podcasts|false": [
+null,
+null,
+null
+],
+"/podcasts/3|true": [
+null,
+null,
+null
+],
+"/podcasts/3|false": [
+null,
+null,
+null
+],
+"/stats/podcasts|true": [
+"Stats",
+null,
+null
+],
+"/stats/podcasts|false": [
+"Stats",
+null,
+null
+],
+"/quoi-de-neuf|true": [
+"Quoi de neuf",
+null,
+null
+],
+"/quoi-de-neuf|false": [
+"Quoi de neuf",
+null,
+null
+],
+"/admin/proto-cut|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/proto-cut|false": [
+null,
+null,
+null
+],
+"/admin/proto-cut/abc|true": [
+"Administration",
+"/admin/proto-cut",
+"Retour"
+],
+"/admin/proto-cut/abc|false": [
+null,
+null,
+null
+],
+"/admin|true": [
+"Administration",
+null,
+null
+],
+"/admin|false": [
+null,
+null,
+null
+],
+"/admin/diffusion|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/diffusion|false": [
+null,
+null,
+null
+],
+"/admin/notifications|true": [
+"Niveaux des notifications",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/notifications|false": [
+null,
+null,
+null
+],
+"/admin/legal|true": [
+"Textes légaux",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/legal|false": [
+null,
+null,
+null
+],
+"/admin/legal/privacy|true": [
+"Textes légaux",
+"/admin/legal",
+"Retour aux textes légaux"
+],
+"/admin/legal/privacy|false": [
+null,
+null,
+null
+],
+"/admin/nouveautes|true": [
+"Nouveautés",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/nouveautes|false": [
+null,
+null,
+null
+],
+"/admin/nouveautes/5|true": [
+"Nouveautés",
+"/admin/nouveautes",
+"Retour aux nouveautés"
+],
+"/admin/nouveautes/5|false": [
+null,
+null,
+null
+],
+"/admin/utilisateurs|true": [
+"Utilisateurs",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/utilisateurs|false": [
+null,
+null,
+null
+],
+"/admin/utilisateurs/attente|true": [
+"Utilisateurs",
+"/admin/utilisateurs",
+"Retour aux utilisateurs"
+],
+"/admin/utilisateurs/attente|false": [
+null,
+null,
+null
+],
+"/admin/utilisateurs/7|true": [
+"Utilisateurs",
+"/admin/utilisateurs",
+"Retour aux utilisateurs"
+],
+"/admin/utilisateurs/7|false": [
+null,
+null,
+null
+],
+"/admin/quotas|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/quotas|false": [
+null,
+null,
+null
+],
+"/admin/beta|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/beta|false": [
+null,
+null,
+null
+],
+"/admin/user-stories|true": [
+"User stories",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/user-stories|false": [
+null,
+null,
+null
+],
+"/admin/user-stories/12|true": [
+"User stories",
+"/admin/user-stories",
+"Retour aux user stories"
+],
+"/admin/user-stories/12|false": [
+null,
+null,
+null
+],
+"/admin/rgpd|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/rgpd|false": [
+null,
+null,
+null
+],
+"/admin/fonctionnalites|true": [
+"Fonctionnalités",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/fonctionnalites|false": [
+null,
+null,
+null
+],
+"/admin/vision|true": [
+"Notre vision",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/vision|false": [
+null,
+null,
+null
+],
+"/admin/automates|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/automates|false": [
+null,
+null,
+null
+],
+"/admin/chain|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/chain|false": [
+null,
+null,
+null
+],
+"/admin/chain/plans|true": [
+"Administration",
+"/admin/chain",
+"Retour"
+],
+"/admin/chain/plans|false": [
+null,
+null,
+null
+],
+"/admin/xyz|true": [
+"Administration",
+"/admin",
+"Retour à l’administration"
+],
+"/admin/xyz|false": [
+null,
+null,
+null
+],
+"/equipe|true": [
+null,
+null,
+null
+],
+"/equipe|false": [
+null,
+null,
+null
+],
+"/register|true": [
+null,
+null,
+null
+],
+"/register|false": [
+null,
+null,
+null
+],
+"/tiktok/callback|true": [
+null,
+null,
+null
+],
+"/tiktok/callback|false": [
+null,
+null,
+null
+],
+"/drive/callback|true": [
+null,
+null,
+null
+],
+"/drive/callback|false": [
+null,
+null,
+null
+],
+"/twitch/callback|true": [
+null,
+null,
+null
+],
+"/twitch/callback|false": [
+null,
+null,
+null
+]
+}

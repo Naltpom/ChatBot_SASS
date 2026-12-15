@@ -10,13 +10,17 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_KIND_TEXT, POST_KIND_VIDEO, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced, CmChainStep
-from src.services import cm_access, cm_post_preview, cm_post_ready, cm_posts, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.apps.content.posts import preview as cm_post_preview
+from src.cm.apps.content.posts import ready as cm_post_ready
+from src.cm.apps.content.posts import service as cm_posts
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import options_from_params
 from src.services.bricks.content_sources import account_value, parse_account
-from src.services.cm_chain_vars import VAR_RE, is_to_fill, parse_iso
-from src.services.cm_post_create import CAPTION_MAX, TITLE_MAX, TargetSpec
+from src.cm.apps.chain.vars import VAR_RE, is_to_fill, parse_iso
+from src.cm.apps.content.posts.create import CAPTION_MAX, TITLE_MAX, TargetSpec
 
 R = b.Reason
 KEY = "content.post.publish"

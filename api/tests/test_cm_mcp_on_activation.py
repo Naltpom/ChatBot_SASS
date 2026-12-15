@@ -1,4 +1,4 @@
-"""« MCP disponible » allumé à l'activation d'un compte cm (services/memberships.py, services/cm_features.py
+"""« MCP disponible » allumé à l'activation d'un compte cm (services/memberships.py, cm/core/features.py
 `enable_mcp_on_activation`) : accès donné depuis /admin/beta, adhésion réglée dans Administration → Utilisateurs ou
 dans la console des comptes, parcours, connexion d'une personne invitée ; un interrupteur éteint par un admin le reste
 après une réactivation ; la liste d'attente ne l'allume pas. Migration 714c5358d7eb (comptes déjà actifs, ni fermés
@@ -20,8 +20,8 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_admin import CmMcpAccess
 from src.models.user import UserApp
 from src.services import cm_journeys, memberships
-from test_cm_launch import beta  # noqa: F401
-from test_tiktok import Client, _user
+from helpers.cm_launch import beta  # noqa: F401
+from helpers.tiktok import Client, _user
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

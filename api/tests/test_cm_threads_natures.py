@@ -24,15 +24,16 @@ from src.core.time import utcnow
 from src.models.cm import POST_READY, T_SCHEDULED, CmPost, CmTarget, ThreadsAccount
 from src.models.user import User
 from src.routers.cm import _post_kinds
-from src.services import cm_bricks, cm_jobs, platforms
+from src.services import cm_bricks, cm_jobs
+from src.cm import platforms
 from src.services.bricks import _platform_made
 from src.services import cm_service as cm
 from src.services import threads_service as th
 from src.services.crypto import encrypt_secret
 
-from test_cm import cmenv  # noqa: F401  (fixture)
-from test_cm_meta import TH_USER, _follow_until_done, _threads_acc, metaenv  # noqa: F401  (fixture)
-from test_tiktok import Client, _user
+from helpers.cm import cmenv  # noqa: F401  (fixture)
+from helpers.cm_meta import TH_USER, _follow_until_done, _threads_acc, metaenv  # noqa: F401  (fixture)
+from helpers.tiktok import Client, _user
 
 TH = platforms.get("threads")
 ACC = SimpleNamespace()

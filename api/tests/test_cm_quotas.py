@@ -17,16 +17,17 @@ from src.models.cm import (
 )
 from src.models.cm_admin import CmQuota
 from src.routers import cm as cm_router
-from src.services import cm_features, cm_quotas
+from src.services import cm_quotas
+from src.cm.core import features as cm_features
 from src.services import instagram_service as ig
 
 from src.services.cm_bricks import Reason as R
-from test_cm_chain_publish import _Space
-from test_cm_chain_publish import _run as _chain_run
-from test_cm_chain_publish import env  # noqa: F401  (fixture)
-from test_cm import _ig_api, _ig_target, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
-from test_tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
-from test_tiktok import _account as _tt_account
+from helpers.cm_chain_publish import _Space
+from helpers.cm_chain_publish import _run as _chain_run
+from helpers.cm_chain_publish import env  # noqa: F401  (fixture)
+from helpers.cm import _ig_api, _ig_target, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
+from helpers.tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
+from helpers.tiktok import _account as _tt_account
 
 
 def _rule(platform: str, kind: str, n: int, user_id=None) -> CmQuota:

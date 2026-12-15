@@ -9,10 +9,10 @@ import {
 } from './platforms.ts'
 import {
   YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
-} from '../core/youtube.ts'
+} from '../core/socle/youtube.ts'
 import type { Config } from './api'
-import { kindAllows } from '../features/planning/compose.ts'
-import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
+import { kindAllows } from '../apps/content/planning/compose.ts'
+import { LINK_EXAMPLE } from '../apps/content/planning/sheet.ts'
 
 test('une entrée par plateforme du registre partagé, avec lien publié et logo', () => {
   assert.deepEqual(Object.keys(APP_PLATFORMS).sort(), [...PLATFORM_IDS].sort())
@@ -93,7 +93,7 @@ test('brouillons à terminer dans l’app : libellé de TikTok (capacité inboxD
 })
 
 test('clés i18n du registre : toutes traduites (i18n-check ne voit que les t(\'…\') littéraux)', () => {
-  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  const dir = new URL('./i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     const src = readFileSync(new URL(f, dir), 'utf8')
     for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
@@ -219,7 +219,7 @@ test('YouTube : plus de 15 min refusées sur une chaîne non vérifiée, accept�
 })
 
 test('YouTube : libellés et messages du code commun traduits en anglais', () => {
-  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  const dir = new URL('./i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     const src = readFileSync(new URL(f, dir), 'utf8')
     for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))

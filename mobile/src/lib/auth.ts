@@ -1,6 +1,6 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
 // authentification…), par Google ou Apple natifs, ou par le formulaire e-mail / mot de passe. Toutes finissent
-// par un jeton d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
+// par un jeton d'appareil gardé dans le coffre du téléphone (voir api/src/cm/apps/espace/mobile/router.py).
 import { errorInfo, isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
@@ -14,7 +14,7 @@ import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './
 import { appReturnUrl, base64url, normalizePair, pairCodeAsked, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 import { appleSignIn, type AppleModule } from './apple'
-import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/sso.ts'
+import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/socle/sso.ts'
 import { t } from './i18n'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'

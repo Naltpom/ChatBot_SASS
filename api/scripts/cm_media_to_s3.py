@@ -32,7 +32,7 @@ from src.core.database import AsyncSessionLocal
 from src.models.cm import POST_RECEIVING, CmPost
 from src.models.cm_media import KIND_MIGRATE, CmMediaObject
 from src.services import cm_media_store as store
-from src.services import cm_post_store
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
 
 logger = logging.getLogger(__name__)

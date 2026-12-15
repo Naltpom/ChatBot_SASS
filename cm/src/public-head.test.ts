@@ -1,16 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
-import { FAQ } from './landing/faq.ts'
-import { DESCRIPTION_MAX, TITLE_MAX } from './guides/guides.ts'
+import { FAQ } from './apps/accueil/landing/faq.ts'
+import { DESCRIPTION_MAX, TITLE_MAX } from './apps/accueil/guides/guides.ts'
 import { PLATFORM_LEGAL } from './legal/platform-legal.ts'
 import { HOME_CATEGORY, HOME_FEATURES, homeJsonLd, OG_IMAGE_ALT, PAGE_HEADS, SITE } from './public-head.ts'
 import { FR_ONLY_PAGES, PAGE_PAIRS } from './public-pages.ts'
+import { dictionaryFiles } from './lib/i18n/english-keys.mjs'
 
 // Textes passés à t() par variable : `npm run i18n:check` ne les voit pas. Dictionnaire réuni comme au chargement.
-const dir = new URL('./i18n/en/', import.meta.url)
-const files = readdirSync(dir).filter(f => f.endsWith('.ts')).sort()
-const EN: Record<string, string> = Object.assign({}, ...await Promise.all(files.map(async f => (await import(new URL(f, dir).href)).default)))
+const EN: Record<string, string> = Object.assign({}, ...await Promise.all(dictionaryFiles().map(async f => (await import(f)).default)))
 
 const frOnly = new Set(FR_ONLY_PAGES.map(p => p.path))
 const legal = new Set(PLATFORM_LEGAL.map(p => `/legal/${p.slug}`))

@@ -13,40 +13,14 @@ from src.core.database import AsyncSessionLocal
 from src.core.errors import install_error_handlers
 import src.models  # noqa: F401 — enregistre les tables sur Base.metadata
 from src.routers import emails, emails_oauth
-from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, music_app, music_beta, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
-from src.routers.widget_helpers import _HEX_COLOR_RE
+from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, embed, inbox, kb, music, music_app, music_beta, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
+from src.services.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding
 from src.services import cm_bricks, schedulers
-from src.routers import cm_mobile
-from src.routers import cm_accounts, cm_debug, cm_drafts, cm_groups, cm_instagram, cm_post_files, cm_post_uploads
-from src.routers import cm_posts, cm_routine, cm_routine_stories, cm_stats, cm_targets
-from src.routers import cm_flags as cm_flags_router
-from src.routers import cm_journeys as cm_journeys_router
-from src.routers import cm_journeys_discussion as cm_journeys_discussion_router
-from src.routers import cm_notifications
-from src.routers import cm_assistant as cm_assistant_router
-from src.routers import cm_invite_links
-from src.routers import cm_sharing
-from src.routers import cm_account_requests
-from src.routers import cm_passkey
-from src.routers import cm_biometric
-from src.routers import cm_manual
-from src.routers import cm_references as cm_references_router
-from src.routers import cm_predictions as cm_predictions_router
-from src.routers import cm_exports as cm_exports_router
-from src.routers import cm_admin, cm_admin_chain, cm_admin_public, cm_admin_storage
-from src.routers import cm_analytics as cm_analytics_router
-from src.routers import cm_vision as cm_vision_router
-from src.routers import cm_podcast as cm_podcast_router
 from src.routers import cm_launch as cm_launch_router
-from src.routers import cm_chain as cm_chain_router
-from src.routers import cm_chain_hooks as cm_chain_hooks_router
-# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/clip/).
-from src.clip.router import router as clip_router
-from src.routers import cm_twitch
-from src.routers import cm_linkedin
+from src.cm.apps import registry as cm_registry
 from src.routers import cm_ai_connections as cm_ai_connections_router
 from src.routers import cm_user_mcp_oauth
 from src.services import cm_mcp, emails_mcp
@@ -125,7 +99,7 @@ _docs_kwargs = {} if not settings.is_production else dict(
 app = FastAPI(title="ChatBot SaaS API", lifespan=lifespan, **_docs_kwargs)
 cm_user_mcp_bridge.bind(app)
 
-# Contrat d'erreur unifié (PR-09) : normalise TOUTES les réponses d'erreur en
+# Contrat d'erreur unifié : normalise TOUTES les réponses d'erreur en
 # {detail, code, message}. `detail` reste inchangé (rétrocompat). Voir core/errors.py.
 install_error_handlers(app)
 
@@ -366,53 +340,9 @@ app.include_router(tiktok_webhook.router)
 app.include_router(admin_tiktok.router)
 app.include_router(youtube.router)
 app.include_router(cm.router)
-app.include_router(cm_accounts.router)
-app.include_router(cm_stats.router)
-app.include_router(cm_groups.router)
-app.include_router(cm_instagram.router)
-app.include_router(cm_debug.router)
-app.include_router(cm_posts.router)
-app.include_router(cm_post_uploads.router)
-app.include_router(cm_post_files.router)
-app.include_router(cm_drafts.router)
-app.include_router(cm_targets.router)
-app.include_router(cm_routine.router)
-app.include_router(cm_routine_stories.router)
-app.include_router(cm_library.router)
-# Avant cm_inbox : POST /api/cm/comments/{id}/{action} y capturerait des chemins d'étiquettes (docs/CM_FLAGS.md).
-app.include_router(cm_flags_router.router)
-app.include_router(cm_inbox.router)
-app.include_router(cm_references_router.router)
-app.include_router(cm_predictions_router.router)
-app.include_router(cm_meta.router)
-app.include_router(cm_meta.public_router)
-app.include_router(cm_team.router)
-app.include_router(cm_mobile.router)
-app.include_router(cm_notifications.router)
-app.include_router(cm_assistant_router.router)
-app.include_router(cm_invite_links.router)
-app.include_router(cm_sharing.router)
-app.include_router(cm_account_requests.router)
-app.include_router(cm_passkey.router)
-app.include_router(cm_biometric.router)
-app.include_router(cm_manual.router)
-app.include_router(cm_exports_router.router)
-app.include_router(cm_admin.router)
-app.include_router(cm_admin_chain.router)
-app.include_router(cm_admin_public.router)
-app.include_router(cm_admin_storage.router)
-app.include_router(cm_analytics_router.router)
-app.include_router(cm_vision_router.router)
-app.include_router(cm_podcast_router.router)
-app.include_router(cm_podcast_router.public_router)
-app.include_router(clip_router)
-app.include_router(cm_twitch.router)
-app.include_router(cm_linkedin.router)
 app.include_router(cm_launch_router.router)
-app.include_router(cm_journeys_router.router)
-app.include_router(cm_journeys_discussion_router.router)
-app.include_router(cm_chain_router.router)
-app.include_router(cm_chain_hooks_router.router)
+for _router in cm_registry.routers():
+    app.include_router(_router)
 app.include_router(music.router)
 app.include_router(music_app.router)
 app.include_router(music_beta.router)

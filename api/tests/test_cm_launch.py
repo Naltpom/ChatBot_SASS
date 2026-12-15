@@ -1,4 +1,4 @@
-"""cm.chapote.fr : lancement (bêta privée, liste d'attente, maintenance) — services/cm_launch.py,
+"""cm.chapote.fr : lancement (bêta privée, liste d'attente, maintenance) — cm/core/launch.py,
 routers/cm_launch.py. Vraie base jetable."""
 from datetime import timedelta
 
@@ -14,28 +14,11 @@ from src.models.cm_notifications import CmNotification
 from src.models.signup_signal import SignupSignal
 from src.models.user import Membership, Organization, User
 from src.routers import cm_launch as launch_router
+from src.cm.core import launch_reminders
 from src.services import account_purge
-from src.services import cm_launch as launch_service
 
-from test_tiktok import Client, _user
-
-
-@pytest.fixture
-def beta(monkeypatch):
-    """Bêta privée, sans maintenance ; e-mails capturés."""
-    monkeypatch.setattr(settings, "CM_APP_AVAILABLE", False)
-    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", False)
-    monkeypatch.setattr(settings, "CM_APP_MAINTENANCE_FIN", "")
-    monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "")
-    monkeypatch.setattr(settings, "CM_WAITLIST_START", 478)
-    monkeypatch.setattr(settings, "CM_WAITLIST_SHOW_MIN", 2)
-    monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "")
-    monkeypatch.setattr(settings, "CM_PLAY_TEST_URL", "https://play.google.com/apps/testing/fr.chapote.cm")
-    sent = []
-    capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
-    monkeypatch.setattr(launch_router, "send_account_email", capture)
-    monkeypatch.setattr(launch_service, "send_account_email", capture)
-    return sent
+from helpers.tiktok import Client, _user
+from helpers.cm_launch import beta  # noqa: F401  (fixture)
 
 
 @pytest.mark.real_db
@@ -365,16 +348,16 @@ async def test_reminder_one_week_after_signup_once(pg_session, beta, monkeypatch
         if e is not None:
             e.created_at = week_ago
     await pg_session.commit()
-    assert await launch_router.remind_unfinished(pg_session) == 1
+    assert await launch_reminders.remind_unfinished(pg_session) == 1
     sent = [m for m in beta if m["error_label"] == "cm waitlist reminder"]
     assert [m["to"] for m in sent] == [["old.one@t.dev"]] and sent[0]["kind"] == "cm_waitlist_reminder"
     assert sent[0]["text"].startswith("Salut,") and "finalisée" in sent[0]["text"]       # nom tiré de l'adresse : pas de prénom
-    assert await launch_router.remind_unfinished(pg_session) == 0                        # une seule fois
+    assert await launch_reminders.remind_unfinished(pg_session) == 0                        # une seule fois
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
     e = await pg_session.get(CmWaitlist, old.id)
     e.reminded_at = None
     await pg_session.commit()
-    assert await launch_router.remind_unfinished(pg_session) == 0                        # ouvert à tous : plus de relance
+    assert await launch_reminders.remind_unfinished(pg_session) == 0                        # ouvert à tous : plus de relance
 
 
 @pytest.mark.real_db
@@ -460,10 +443,10 @@ async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session,
         await c.as_(fast).put("/api/cm/launch/me", json={"role": "agence", "accounts": "6-20", "price": "10-20",
                                                          "networks": [{"p": "tiktok", "h": "leo"}], "timing": {"active_ms": 48_000}})
     bells = lambda: pg_session.execute(select(CmNotification).order_by(CmNotification.id))  # noqa: E731
-    assert await launch_router.notify_admins_due(pg_session) == 0                # encore actifs : on attend
+    assert await launch_reminders.notify_admins_due(pg_session) == 0                # encore actifs : on attend
     later = utcnow() + timedelta(minutes=6)
-    assert await launch_router.notify_admins_due(pg_session, now=later) == 4      # 2 personnes × 2 superadmins
-    assert await launch_router.notify_admins_due(pg_session, now=later) == 0      # une seule fois
+    assert await launch_reminders.notify_admins_due(pg_session, now=later) == 4      # 2 personnes × 2 superadmins
+    assert await launch_reminders.notify_admins_due(pg_session, now=later) == 0      # une seule fois
     rows = (await bells()).scalars().all()
     mine = {(r.title, r.body) for r in rows if r.user_id == root.id}
     # Relevé `join` à l'arrivée sur la liste, pris avec le client HTTP des tests (user-agent d'automatisation).
@@ -477,8 +460,8 @@ async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session,
     # Manon revient finir : une seconde notification, 5 minutes après.
     async with Client(pg_session) as c:
         await c.as_(manon).put("/api/cm/launch/me", json={"role": "cm", "accounts": "2-5", "price": "nsp"})
-    assert await launch_router.notify_admins_due(pg_session) == 0                # vient de finir : on attend
-    assert await launch_router.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 2
+    assert await launch_reminders.notify_admins_due(pg_session) == 0                # vient de finir : on attend
+    assert await launch_reminders.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 2
     titles = [r.title for r in (await bells()).scalars().all() if r.user_id == root.id]
     assert titles[-1] == "Manon est de retour : questionnaire terminé à 100 %, chouette !"
     assert (await pg_session.get(CmWaitlist, manon.id)).admin_notice == "done"
@@ -606,18 +589,18 @@ async def test_join_notice_starts_with_method_country_and_risk(pg_session, beta)
                                {"code": "automation_ua", "points": 3}])
     await pg_session.commit()
 
-    _, title, body = launch_router.admin_notice(entries[gina.id], gina, g)
+    _, title, body = launch_reminders.admin_notice(entries[gina.id], gina, g)
     assert body("fr") == "Google · France · risque faible · A quitté la page sans commencer le questionnaire."
     assert body("en") == "Google · France · low risk · Left the page without starting the questions."
-    _, _, body = launch_router.admin_notice(entries[sus.id], sus, s)
+    _, _, body = launch_reminders.admin_notice(entries[sus.id], sus, s)
     assert body("fr") == ("E-mail · Allemagne · suspect : adresse jetable, même réseau · "
                           "A quitté la page sans commencer le questionnaire.")
     assert body("en") == ("Email · Germany · suspect: disposable address, same network · "
                           "Left the page without starting the questions.")
-    _, _, body = launch_router.admin_notice(entries[nosig.id], nosig, None)
+    _, _, body = launch_reminders.admin_notice(entries[nosig.id], nosig, None)
     assert body("fr") == "Apple · pays inconnu · A quitté la page sans commencer le questionnaire."
 
-    assert await launch_router.notify_admins_due(pg_session) == 3
+    assert await launch_reminders.notify_admins_due(pg_session) == 3
     bells = (await pg_session.execute(select(CmNotification).where(CmNotification.user_id == root.id))).scalars().all()
     first = "Google · France · risque faible · A quitté la page sans commencer le questionnaire."
     assert first in {b.body for b in bells}
@@ -691,7 +674,7 @@ async def test_admin_removes_a_waiting_only_account(pg_session, beta):
         assert [r["user_id"] for r in data["rows"]] == [tester_id]
         assert (data["stats"]["total"], data["stats"]["suspect"]) == (1, 0)
         assert (await h.get("/api/cm/launch/admin?only=suspect")).json()["rows"] == []
-    assert await launch_router.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 1
+    assert await launch_reminders.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 1
     bells = (await pg_session.execute(select(CmNotification.data))).scalars().all()
     assert [(b["user_id"], b["stage"]) for b in bells] == [(tester_id, "first")]
     assert len(beta) == n

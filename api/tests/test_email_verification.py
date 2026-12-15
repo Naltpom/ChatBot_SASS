@@ -234,7 +234,7 @@ def test_fingerprint_changes_with_value():
 async def test_register_email_in_request_language(pg_session, monkeypatch, headers, lang, subject, phrase):
     """E-mail d'inscription dans la langue de la requête : anglais avec X-Chapote-Lang: en (site et app cm),
     français sans (chapote.fr)."""
-    from test_tiktok import Client
+    from helpers.tiktok import Client
     sent = []
     monkeypatch.setattr("src.routers.auth.send_account_email",
                         lambda to, subject, text, **kw: sent.append((to, subject, text, kw)))
