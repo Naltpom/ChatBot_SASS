@@ -164,6 +164,9 @@ class Settings(BaseSettings):
     # Réponses par mot-clé aux commentaires YouTube, par 24 h pour toute l'instance : une réponse coûte 50 unités
     # du quota de 10 000 par jour, partagé par tout le projet Google.
     YOUTUBE_KEYWORD_DAILY_REPLIES: int = 50
+    # Pistes de sous-titres envoyées par jour du quota (minuit, heure du Pacifique) pour toute l'instance : un envoi
+    # coûte 400 à 450 unités, 15 en prennent 6 000 sur les 10 000.
+    YOUTUBE_CAPTIONS_DAILY_MAX: int = 15
     # cm : publications créées par espace et par 24 h glissantes (garde-fou ; comptées en base).
     CM_DAILY_POSTS: int = 150
     # cm : versions d'un Reel d'essai Instagram (montré d'abord aux non-abonnés), la principale comprise.

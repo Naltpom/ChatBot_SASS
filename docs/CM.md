@@ -1351,7 +1351,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   réponse privée si possible, sinon message prêt à copier + lien profil / ig.me), Messages (Instagram, fenêtre 24 h).
 - **Relevé des commentaires** (`cm/apps/community/inbox/service.py`, 02/12/2026 : 374 commentaires de ghost-hands, 34 de kiwi et
   quelques-uns sur YouTube manquaient, dont un « SHEET ») : chaque passage de la tâche planifiée (`sync_due`, 15 min ;
-  5 min pour un compte visé par une règle de mot-clé Auto ; YouTube 5 min) relit les 15 vidéos des 30 derniers jours
+  5 min pour un compte visé par une règle de mot-clé Auto) relit les 15 vidéos des 30 derniers jours
   comme avant (**première page seulement**, 1 appel par vidéo, comme le webhook Instagram `ig_live.sync_comments`),
   **plus les vidéos « en retard »** quel que soit leur âge, relues entièrement : jamais relues entièrement et dont le
   nombre de commentaires de la plateforme (`cm_videos.comments`, relevé des chiffres) dépasse les commentaires gardés

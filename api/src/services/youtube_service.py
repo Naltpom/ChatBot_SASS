@@ -2,8 +2,9 @@ import asyncio
 import json
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
+from zoneinfo import ZoneInfo
 from typing import Any, Optional
 from urllib.parse import urlencode
 
@@ -19,7 +20,7 @@ from src.models.youtube import YouTubeAccount
 from src.services import cm_media_direct
 from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
-from src.services.rate_limit import RateLimiter
+from src.services.rate_limit import RateLimiter, SingleUseTokens
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +161,25 @@ class YouTubeError(Exception):
             if self.message:
                 txt += f" : {self.message}"
         return txt
+
+
+QUOTA_TZ = ZoneInfo("America/Los_Angeles")
+_quota_spent = SingleUseTokens("rl:ytquota:", 26 * 3600)
+
+
+def quota_day(now: Optional[datetime] = None) -> str:
+    """Jour du quota de 10 000 unités du projet Google, remis à zéro à minuit, heure du Pacifique ; `now` en UTC sans
+    fuseau, comme `utcnow`."""
+    return (now or utcnow()).replace(tzinfo=timezone.utc).astimezone(QUOTA_TZ).date().isoformat()
+
+
+async def quota_exhausted() -> bool:
+    return await _quota_spent.is_used(quota_day())
+
+
+async def note_quota_exhausted() -> None:
+    """Quota du jour épuisé (réponse quotaExceeded) : les envois coûteux attendent le jour suivant."""
+    await _quota_spent.claim(quota_day())
 
 
 class ReconnectRequired(Exception):
@@ -856,13 +876,15 @@ async def comment_replies(access_token: str, parent_id: str, max_items: int = RE
         "part": "snippet", "parentId": parent_id, "maxResults": "100", "textFormat": "plainText"}, max_items)
 
 
-async def comment_counts(access_token: str, video_ids: list[str]) -> dict[str, int]:
-    """Nombre de commentaires de chaque vidéo (1 unité de quota pour 50 vidéos)."""
+async def comment_counts(access_token: str, video_ids: list[str]) -> dict[str, Optional[int]]:
+    """Nombre de commentaires de chaque vidéo qui existe encore (1 unité de quota pour 50 vidéos) ; None : commentaires
+    fermés (YouTube omet alors commentCount, et commentThreads.list répondrait 403 commentsDisabled)."""
     if not video_ids:
         return {}
     body = await _api("GET", "/youtube/v3/videos", access_token,
                       params={"part": "statistics", "id": ",".join(video_ids[:50])})
-    return {v.get("id"): int((v.get("statistics") or {}).get("commentCount") or 0) for v in (body.get("items") or []) if v.get("id")}
+    return {v["id"]: _int((v.get("statistics") or {}).get("commentCount"))
+            for v in (body.get("items") or []) if v.get("id")}
 
 
 async def reply_comment(access_token: str, parent_id: str, text: str) -> str:

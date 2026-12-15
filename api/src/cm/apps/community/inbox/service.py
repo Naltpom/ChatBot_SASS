@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 
 SYNC_EVERY = timedelta(minutes=15)
 # Fréquence de relecture par plateforme (`inbox_sync_every` de l'adaptateur) : YouTube n'a pas de webhook pour les
-# commentaires (Instagram, si) : relu plus souvent, mais seulement les vidéos dont le nombre de commentaires a changé
-# (1 unité de quota pour toutes, au lieu d'une par vidéo). Construits depuis le registre (ordre de la boîte :
+# commentaires (Instagram, si) : seules les vidéos dont le nombre de commentaires a changé sont relues (1 unité de
+# quota pour toutes, au lieu d'une par vidéo), toutes les 15 min pour ménager le quota partagé par les chaînes. Construits depuis le registre (ordre de la boîte :
 # instagram, youtube, threads, facebook), gardés pour les appelants qui les lisent encore.
 SYNC_EVERY_BY = {a.name: a.inbox_sync_every for a in platforms.INBOX}
 # Comptes dont la boîte de réception se lit par l'API.

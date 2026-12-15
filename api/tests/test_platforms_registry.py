@@ -85,7 +85,7 @@ def test_compat_mappings():
         "facebook": ("name", "username", "page_id"), "podcast": ("title", "slug"),
         "linkedin": ("name", "author_urn", "member_sub")}
     assert {a.name: a.inbox_sync_every for a in platforms.INBOX} == {
-        "instagram": timedelta(minutes=15), "youtube": timedelta(minutes=5), "threads": timedelta(minutes=10),
+        "instagram": timedelta(minutes=15), "youtube": timedelta(minutes=15), "threads": timedelta(minutes=10),
         "facebook": timedelta(minutes=15)}
     assert {a.name: (a.health_key or a.name) for a in platforms.ALL} == {
         "tiktok": "tiktok", "youtube": "youtube", "instagram": "instagram_api", "threads": "threads",

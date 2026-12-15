@@ -14,7 +14,7 @@ quota épuisé, jeton de service.
 """
 import json
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -558,3 +558,51 @@ async def test_video_analytics_reports(monkeypatch):
     with pytest.raises(yt.YouTubeError) as e:
         await yt.video_analytics("tok", "vid1", "2026-11-01", "2026-12-02")
     assert e.value.code == "insufficientPermissions"
+
+
+def test_quota_day_turns_at_midnight_pacific_time():
+    assert yt.quota_day(datetime(2026, 12, 15, 7, 59)) == "2026-12-14"
+    assert yt.quota_day(datetime(2026, 12, 15, 8, 0)) == "2026-12-15"
+
+
+@pytest.mark.asyncio
+async def test_comment_counts_tell_closed_comments_apart(monkeypatch):
+    def handler(req):
+        assert req.url.path == "/youtube/v3/videos" and req.url.params["part"] == "statistics"
+        return httpx.Response(200, json={"items": [{"id": "open", "statistics": {"commentCount": "3"}},
+                                                   {"id": "none", "statistics": {"commentCount": "0"}},
+                                                   {"id": "closed", "statistics": {"viewCount": "9"}}]})
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
+    assert await yt.comment_counts("tok", ["open", "none", "closed", "gone"]) == {"open": 3, "none": 0, "closed": None}
+
+
+@pytest.mark.asyncio
+async def test_inbox_skips_closed_comments_and_goes_on_after_a_gone_video(monkeypatch):
+    """Commentaires fermés ou vidéo supprimée : commentThreads.list n'est pas appelé, ou son refus n'arrête pas la
+    lecture des autres vidéos, et la vidéo n'est plus relue tant que son nombre ne change pas."""
+    from types import SimpleNamespace
+
+    from src.cm.apps.community.inbox import service as cm_inbox
+    from src.cm.platforms import youtube as yt_platform
+
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+    cm_inbox._yt_counts.clear()
+
+    async def counts(token, ids):
+        return {"closed": None, "refused": 2, "open": 1}
+    read = []
+
+    async def sync_video_comments(self, db, acc, v, token, as_platform=None, deep=False):
+        read.append(v.external_id)
+        if v.external_id == "refused":
+            raise yt.YouTubeError("commentsDisabled", "off", 403)
+        return 1
+    monkeypatch.setattr(yt, "comment_counts", counts)
+    monkeypatch.setattr(yt_platform.Adapter, "sync_video_comments", sync_video_comments)
+    adapter = yt_platform.Adapter()
+    videos = [SimpleNamespace(external_id=i) for i in ("closed", "gone", "refused", "open")]
+    acc = SimpleNamespace(id=1)
+    assert await adapter.sync_inbox_videos(None, acc, videos, "tok") == 1
+    assert read == ["refused", "open"]
+    assert await adapter.sync_inbox_videos(None, acc, videos, "tok") == 0
+    assert read == ["refused", "open"]
