@@ -39,7 +39,7 @@ export default function LegalPage() {
   const { t, lang } = useI18n()
   const d = (DOCS[lang] as Record<string, { title: string; body: string }>)[doc]
   useEffect(() => { if (d) document.title = `${d.title} · Ghost Hands Sheets` }, [d])
-  if (!d) return <Center><p>{t.notFound}</p><Link to="/">{t.backHome}</Link></Center>
+  if (!d) return <Center><p>{t.notFound}</p><Link to="/shop">{t.backHome}</Link></Center>
   const labels: Record<DocKey, string> = { terms: t.terms, use: t.use, privacy: t.privacy, notice: t.notice }
   return (
     <main className="legal">

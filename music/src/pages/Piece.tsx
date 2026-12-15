@@ -73,14 +73,14 @@ export default function PiecePage() {
     <Center>
       <p>{t.adminLocked}</p>
       <button type="button" className="btn" onClick={() => setVerifying(true)}>{t.stepUpTitle}</button>
-      <Link to="/">{t.backHome}</Link>
+      <Link to="/shop">{t.backHome}</Link>
       {stepUpDialog}
     </Center>
   )
   if (error === 'setup') return (
-    <Center><p>{t.setup2faText}</p><a href={setupUrl}>{t.setup2faLink}</a><Link to="/">{t.backHome}</Link></Center>
+    <Center><p>{t.setup2faText}</p><a href={setupUrl}>{t.setup2faLink}</a><Link to="/shop">{t.backHome}</Link></Center>
   )
-  if (error) return <Center><p>{error === 'gone' ? t.pieceGone : t.errNetwork}</p><Link to="/">{t.backHome}</Link></Center>
+  if (error) return <Center><p>{error === 'gone' ? t.pieceGone : t.errNetwork}</p><Link to="/shop">{t.backHome}</Link></Center>
   if (!piece || !shown) return <Center>{t.loading}</Center>
 
   const canBuy = (s: Piece['sheets'][number]) => s.published !== false && !s.owned
@@ -120,7 +120,7 @@ export default function PiecePage() {
         <div className="private-banner" role="status">{Icon.lock}<span>{t.setup2faText}{' '}
           <a href={securityUrl(piece)}>{t.setup2faLink}</a></span></div>
       )}
-      <nav className="crumbs" aria-label="Breadcrumb"><Link to="/">{t.allSheetsLink}</Link> › <span>{piece.title}</span></nav>
+      <nav className="crumbs" aria-label="Breadcrumb"><Link to="/shop">{t.allSheetsLink}</Link> › <span>{piece.title}</span></nav>
       <div className="piece">
         <section className="piece-gallery" aria-label={full ? t.fullSheet : t.freePreview}>
           {shown.has_notes && <PlayBar player={player} title={`${piece.title} — ${shown.instrument_label}`} />}

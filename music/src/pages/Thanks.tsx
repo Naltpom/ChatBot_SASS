@@ -37,10 +37,10 @@ export default function ThanksPage() {
     return () => { alive = false; clearTimeout(timer) }
   }, [order, k, sessionId])
 
-  if (error) return <Center><p>{t.notFound}</p><Link to="/">{t.backHome}</Link></Center>
+  if (error) return <Center><p>{t.notFound}</p><Link to="/shop">{t.backHome}</Link></Center>
   if (!data) return <Center><div className="spinner" />{t.loading}</Center>
   if (data.status === 'pending') return <Center><div className="spinner" /><h1 style={{ color: 'var(--ink)', fontSize: 24 }}>{t.waitingTitle}</h1><p>{t.waitingText}</p></Center>
-  if (data.status !== 'paid') return <Center><h1 style={{ color: 'var(--ink)', fontSize: 24 }}>{t.failedTitle}</h1><p>{t.failedText}</p><Link to="/">{t.backHome}</Link></Center>
+  if (data.status !== 'paid') return <Center><h1 style={{ color: 'var(--ink)', fontSize: 24 }}>{t.failedTitle}</h1><p>{t.failedText}</p><Link to="/shop">{t.backHome}</Link></Center>
 
   return (
     <main className="thanks">
@@ -67,7 +67,7 @@ export default function ThanksPage() {
       <p style={{ fontSize: 14, color: 'var(--mut)' }}>{t.thanksKeep}</p>
       {!me && <p style={{ fontSize: 14 }}><Link to="/account">{t.signUp}</Link> — {t.thanksAccount}</p>}
       <p style={{ fontSize: 14, color: 'var(--mut)' }}>{t.help} <a href="mailto:music@chapote.fr">music@chapote.fr</a>.</p>
-      <Link to="/" className="link-more" style={{ fontSize: 17 }}>{t.more}</Link>
+      <Link to="/shop" className="link-more" style={{ fontSize: 17 }}>{t.more}</Link>
     </main>
   )
 }
