@@ -28,6 +28,18 @@ def test_production_notes_times_lanes_and_limbs():
     assert out["notes"][2]["element"] == "charleston_pied" and out["notes"][2]["main"] == "G"
 
 
+def test_pitched_grids_keep_notes_in_range_and_hold_until_the_next_one():
+    body = mc.CompositionIn(**{**SONG, "instrument": "piano", "notes": [[0, 60, 90], [0, 8, 90], [4, 64, 90], [8, 48, 80], [1, 120, 90]]})
+    assert body.clean_notes() == [[0, 60, 90], [4, 64, 90], [8, 48, 80]]
+    with pytest.raises(ValueError):
+        mc.CompositionIn(**{**SONG, "instrument": "ukulele"})
+    out = mc.production_notes({**SONG, "title": "P", "instrument": "piano", "notes": body.clean_notes()})
+    assert [(n["p"], n["main"], n["d"]) for n in out["notes"]] == [(60, "D", 0.625), (64, "D", 2.5), (48, "G", 2.5)]
+    assert out["notes"][0]["role"] == "instrument"
+    guitar = mc.production_notes({**SONG, "title": "G", "instrument": "guitare", "notes": [[0, 45, 90], [0, 64, 90]]})
+    assert [n["main"] for n in guitar["notes"]] == ["G", "D"]
+
+
 async def _pro(c, tokens):
     r = await c.http.post("/api/music/app/billing/google", headers=_bearer(tokens),
                           json={"purchase_token": f"mock-{tokens['access_token'][-12:]}", "product_id": "pro_monthly"})

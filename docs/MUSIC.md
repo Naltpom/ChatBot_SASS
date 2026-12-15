@@ -58,6 +58,10 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   position, archet ±1]`. En plus : `hands` (piano `{RH, LH: [[t, lo, hi]]}` en touches blanches ; guitare et violon
   `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
   Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
+- **Compositions de l'app** (`/api/music/app/compositions`) : `instrument` = `batterie`, `piano`, `guitare` ou `violon` ;
+  case `[pas, piste, vélocité]`, la piste étant l'élément de batterie (0-8) ou la note MIDI dans la tessiture de
+  l'instrument (piano 21-108, guitare 40-88, violon 55-103). Main droite (ou mélodie) à partir du do 60 au piano, du mi 52
+  à la guitare ; une note tient jusqu'à la suivante de la même main, une mesure au plus (export `notes.json` et app).
 - **Pseudo Instagram** facultatif à la commande : `GET /api/music/ingest/instagram-pending` +
   `POST /api/music/ingest/instagram-done`, traités par la production (message privé si la fenêtre de 24 h est ouverte).
 - **IP réelle** : le nginx de music transmet la vraie IP (`X-Music-Client-IP`) signée par la clé partagée `X-Music-Proxy-Key` (= `MUSIC_INGEST_TOKEN`), utilisée par les limiteurs de connexion.
