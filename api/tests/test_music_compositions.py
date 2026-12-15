@@ -187,3 +187,14 @@ def test_pitched_cells_keep_a_forced_hand():
     assert drums.clean_notes() == [[0, 1, 90]]
     out = mc.production_notes({**SONG, "title": "P", "instrument": "piano", "notes": body.clean_notes()})
     assert [(n["p"], n["main"]) for n in out["notes"]] == [(48, "D"), (72, "G"), (50, "G"), (64, "D")]
+
+
+def test_pitched_cells_keep_a_held_length():
+    body = mc.CompositionIn(**{**SONG, "instrument": "violon", "notes": [[0, 72, 90, 0, 40], [2, 70, 90, 2, 3], [4, 70, 90, 0, 0]]})
+    end = SONG["bars"] * SONG["beats_per_bar"] * 4
+    assert body.clean_notes() == [[0, 72, 90, 0, min(40, end)], [2, 70, 90, 0, 3], [4, 70, 90]]
+    drums = mc.CompositionIn(**{**SONG, "notes": [[0, 1, 90, 0, 8]]})
+    assert drums.clean_notes() == [[0, 1, 90]]
+    out = mc.production_notes({**SONG, "title": "V", "instrument": "violon", "notes": body.clean_notes()})
+    step = 60.0 / SONG["bpm"] / 4
+    assert [round(n["d"] / step) for n in out["notes"]] == [min(40, end), 3, 16]
