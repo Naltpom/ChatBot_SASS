@@ -160,7 +160,7 @@ export async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
-export const getConfig = () => call<{ google_client_id: string | null }>('/api/music/config')
+export const getConfig = () => call<{ google_client_id: string | null; apple_web_client_id?: string | null }>('/api/music/config')
 
 export type BetaPlatform = 'android' | 'ios'
 export interface BetaSignup { platform: BetaPlatform; play_email: string | null; status: 'pending' | 'invited'; created_at: string }
@@ -238,6 +238,8 @@ export const login = (email: string, password: string) => post<Me | StepUpChalle
 export const register = (name: string, email: string, password: string) =>
   post<Me>('/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
 export const googleLogin = (credential: string) => post<Me | StepUpChallenge>('/api/auth/google', { credential })
+export const appleLogin = (body: { id_token: string; nonce: string; name: string | null; authorization_code: string | null }) =>
+  post<Me | StepUpChallenge>('/api/auth/apple', body)
 export const logout = () => post<{ ok: boolean }>('/api/auth/logout', {})
 /** Ferme la session de ce site et celles de ce navigateur sur les autres sites Chapote (chapote.fr, cm). */
 export const logoutAll = () => post<{ ok: boolean; closed: number }>('/api/auth/logout-all', {})

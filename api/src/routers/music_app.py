@@ -40,11 +40,11 @@ from src.models.music import (
 from src.models.user import User
 from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
-from src.services import auth_sessions, google_play
+from src.services import apple_oauth, auth_sessions, google_play
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services import music_compositions as mc
 from src.services import music_service as ms
-from src.services.music_app_connect import CONNECT_JS, GSI, page
+from src.services.music_app_connect import APPLE_JS, APPLE_LOGO, CONNECT_JS, GSI, page
 from src.services.background import spawn_background
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.user_apps import client_ip
@@ -124,19 +124,28 @@ async def connect_page(request: Request, redirect_uri: str = "", challenge: str 
     if user is None:
         site = html.escape(settings.MUSIC_URL.rstrip("/") + "/account")
         client = settings.GOOGLE_CLIENT_ID
-        google = (f'<div id="g" data-client="{html.escape(client)}" style="display:flex;justify-content:center;min-height:44px"></div>'
-                  '<form id="f" hidden><p>Two-factor code</p>'
-                  '<input name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="Code" '
-                  'style="font:inherit;width:100%;box-sizing:border-box;min-height:48px;border-radius:12px;border:1px solid var(--line);padding:0 12px;margin:8px 0">'
-                  '<button class="btn" type="submit">Confirm</button></form>'
-                  '<p id="m" role="status"></p>'
-                  f'<script src="{GSI}client" async></script><script src="connect.js"></script>') if client else ""
+        apple_id = apple_oauth.public_config()["apple_web_client_id"]
+        sso = (f'<div id="g" data-client="{html.escape(client)}" style="display:flex;justify-content:center;min-height:44px"></div>'
+               if client else "")
+        if apple_id:
+            back = html.escape(settings.MUSIC_URL.rstrip("/") + apple_oauth.MUSIC_REDIRECT_PATH)
+            sso += (f'<button id="a" class="btn" type="button" data-client="{html.escape(apple_id)}" data-redirect="{back}" '
+                    'style="background:#000;color:#fff;gap:8px">' + APPLE_LOGO + 'Continue with Apple</button>')
+        if sso:
+            sso += ('<form id="f" hidden><p>Two-factor code</p>'
+                    '<input name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="Code" '
+                    'style="font:inherit;width:100%;box-sizing:border-box;min-height:48px;border-radius:12px;border:1px solid var(--line);padding:0 12px;margin:8px 0">'
+                    '<button class="btn" type="submit">Confirm</button></form>'
+                    '<p id="m" role="status"></p>'
+                    + (f'<script src="{GSI}client" async></script>' if client else "")
+                    + (f'<script src="{APPLE_JS}" async></script>' if apple_id else "")
+                    + '<script src="connect.js"></script>')
         return page(
             "<h1>Sign in</h1><p>Sign in with your Chapote account (the one of music.chapote.fr) to link the app.</p>"
-            + google
+            + sso
             + f'<a class="btn sec" href="{site}">Email and password on music.chapote.fr</a>'
             + f'<a class="btn sec" href="{here}">I am signed in, continue</a>',
-            google=bool(client))
+            google=bool(client), apple=bool(apple_id))
     fields = "".join(f'<input type="hidden" name="{k}" value="{html.escape(v)}">'
                      for k, v in (("redirect_uri", redirect_uri), ("challenge", challenge), ("state", state)))
     return page(

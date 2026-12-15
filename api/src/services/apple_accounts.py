@@ -144,6 +144,6 @@ async def apple_account(db: AsyncSession, request: Request, body: AppleAuthPaylo
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, APPLE_CONFLICT)
     if exchange:
-        await keep_refresh_token(db, ident.id, body.authorization_code, claims["aud"])
+        await keep_refresh_token(db, ident.id, body.authorization_code, claims["aud"], request.headers.get("origin"))
     await db.refresh(user)
     return user, created
