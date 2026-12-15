@@ -1,4 +1,4 @@
-"""cm.chapote.fr — Administration → Diffusion : publication programmée par plateforme (services/cm_diffusion.py).
+"""cm.chapote.fr — Administration → Diffusion : publication programmée par plateforme (cm/apps/admin/changelog/diffusion.py).
 
 Plateforme décochée : à l'heure prévue rien n'est envoyé, la cible passe « à publier à la main » (MANUAL), la
 notification « C'est l'heure pour … » part, et « Publié dans l'app » la termine.

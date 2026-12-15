@@ -556,7 +556,7 @@ THEMES: dict[str, EmailTheme] = {
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir Chapote CM",
         layout="epure", product="cm"),
-    # Nouvelle version des conditions de Chapote CM (services/cm_legal.py).
+    # Nouvelle version des conditions de Chapote CM (cm/apps/admin/legal/service.py).
     "cm_legal": EmailTheme(
         accent="#2C6CA8", wash="#E7F0F8", eyebrow="INFORMATION",
         eyebrow_color="#235A8E", cta="Lire la nouvelle version",

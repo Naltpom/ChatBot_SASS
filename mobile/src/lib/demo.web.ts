@@ -91,7 +91,7 @@ const launchMe = () => ({ ...launchStatus, access: state.startsWith('waitlist') 
   entry: state.startsWith('waitlist') ? betaEntry : null, position: state === 'waitlist-saved' ? 512 : 619, total: 142, play_test_url: null })
 
 
-// Administration (?demo=admin) : api/src/routers/cm_admin.py.
+// Administration (?demo=admin) : api/src/cm/apps/admin/admin/router.py.
 const actor = (label: string, kind: 'human' | 'service' = 'human') => ({ kind, client: kind === 'service' ? 'routine' : null, user_id: kind === 'human' ? 1 : null, name: label, label })
 const stories = [
   { id: 41, title: 'Administration dans l’app mobile', story: 'En tant qu’admin de CM, je veux gérer la plateforme depuis mon téléphone, afin de ne pas attendre d’être devant un ordinateur.', details: '- Tableau de bord\n- User stories, nouveautés, utilisateurs\n- Re-vérification par le second facteur', area: 'app', status: 'in_progress', priority: 'high' },

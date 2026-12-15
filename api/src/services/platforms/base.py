@@ -233,7 +233,7 @@ class PlatformAdapter(ABC):
     # le compte d'une cible que pour ces plateformes.
     has_rights_policy: ClassVar[bool] = False
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
-    # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
+    # cm/apps/admin/changelog/diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
     manual_switch: ClassVar[bool] = True
     # Une publication en ligne se modifie encore chez la plateforme : PATCH /targets/{id} accepté sur une cible
     # PUBLISHED, sauf refus de `online_edit_refused`.

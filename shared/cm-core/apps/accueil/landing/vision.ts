@@ -1,6 +1,6 @@
 // « Notre vision » (user story 62) : la feuille de route des réseaux que Chapote CM va ajouter, par ordre de priorité.
 // Ne modifiez que shared/cm-core/ : `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et mobile/src/core/.
-// Les données vivent en base (API : GET /api/cm/vision, administration /api/cm/admin/vision, api/src/services/cm_vision.py).
+// Les données vivent en base (API : GET /api/cm/vision, administration /api/cm/admin/vision, api/src/cm/apps/admin/vision/service.py).
 // Ce module donne leurs types, les libellés des états, le déplacement d'une ligne (administration) et le CONTENU DE
 // REPLI de la page publique /vision : les lignes publiques de départ, affichées au pré-rendu du build (qui ne peut
 // pas appeler l'API) et tant que l'API n'a pas répondu. Elles doivent rester identiques aux lignes publiques laissées

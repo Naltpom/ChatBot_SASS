@@ -2,7 +2,7 @@
 // (accès Activer / Refuser), puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur état effectif, leur
 // source et la note d'une exception. « MCP disponible » allumé : une colonne MCP de plus, réglée à part (McpCell).
 // Les natures et les réseaux se règlent dans l'onglet Réseaux.
-// API : PUT /api/cm/admin/users/{id}/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
+// API : PUT /api/cm/admin/users/{id}/features/{key}[?channel=mcp] (api/src/cm/apps/admin/admin/router.py).
 import { useState } from 'react'
 import { type ProfileApp, type ProfileFeature } from '../../../lib/admin-public-api'
 import { setUserFeature, setUserMcpFeature } from '../api'

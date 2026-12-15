@@ -72,7 +72,7 @@ KIND_PLATFORMS = {
 # DISPATCHING (envoi en préparation), PUBLISHING (chez la plateforme),
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
 # (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
-# coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
+# coupée dans Administration → Diffusion, cm/apps/admin/changelog/diffusion.py ; la personne est prévenue à l'heure et publie
 # elle-même), PAUSED (en pause : le propriétaire du compte a perdu le réseau ou la nature de la publication,
 # services/cm_platform_access.py ; jamais envoyée, reprise au retour du droit). Fins : PUBLISHED, INBOX (brouillon
 # TikTok envoyé dans l'app), FAILED, CANCELLED.

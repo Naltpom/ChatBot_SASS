@@ -2,7 +2,7 @@
 // qu'elle paraît sur la page publique /vision. Édition en place : ajouter (au rang voulu), modifier (textes publics en
 // français et en anglais, champs internes : effort, user story, note), réordonner (boutons monter/descendre, ou glisser
 // une ligne sur une autre), afficher ou masquer au public, supprimer après confirmation. Chaque changement est
-// enregistré tout de suite. API : /api/cm/admin/vision (api/src/routers/cm_vision.py).
+// enregistré tout de suite. API : /api/cm/admin/vision (api/src/cm/apps/admin/vision/router.py).
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { createAdminVision, deleteAdminVision, getAdminVision, orderAdminVision, updateAdminVision, type VisionFields } from '../api'

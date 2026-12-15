@@ -1,5 +1,5 @@
 // Ce que l'administration de la plateforme publie pour tout le monde, côté app : « Quoi de neuf » (nouveautés de
-// l'app) et les nouvelles versions des textes légaux à accepter. Contrats : api/src/routers/cm_admin_public.py.
+// l'app) et les nouvelles versions des textes légaux à accepter. Contrats : api/src/cm/apps/admin/admin_public/router.py.
 import { call } from '../../lib/http'
 import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/socle/types.ts'
 import { adminUserPlatformsPath, type AdminNetwork } from '../../core/socle/network-admin.ts'
@@ -105,7 +105,7 @@ export function getAdminQuotas(p: { platform?: string | null; near?: boolean; pe
 }
 export const setGlobalQuotas = (rules: QuotaRuleInput[]) => send<AdminQuotas>('PUT', '/api/cm/admin/quotas', { rules })
 
-// Stockage des médias : quota par défaut, exceptions par personne, espace occupé par jour (api/src/routers/cm_admin_storage.py)
+// Stockage des médias : quota par défaut, exceptions par personne, espace occupé par jour (api/src/cm/apps/admin/storage/router.py)
 export const getStorageOverview = () => call<AdminStorageOverview>('/api/cm/admin/storage')
 /** `quota_bytes` null : sans limite. Rend l'état global. */
 export const setStorageDefault = (quota_bytes: number | null) =>

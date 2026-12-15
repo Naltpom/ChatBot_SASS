@@ -191,7 +191,7 @@ class Settings(BaseSettings):
     # Nom du client noté sur ce que le jeton de service écrit (étiquettes des commentaires : source « ai »).
     CM_SERVICE_CLIENT: str = "routine"
 
-    # --- Suivi d'audience de cm (GET /api/cm/admin/analytics, services/cm_analytics.py, docs/ANALYTICS.md) ---
+    # --- Suivi d'audience de cm (GET /api/cm/admin/analytics, cm/apps/admin/analytics/service.py, docs/ANALYTICS.md) ---
     # Toutes optionnelles : une source sans sa variable répond « indisponible : non configuré ».
     # PostHog : hôte de l'API (région UE par défaut).
     POSTHOG_HOST: str = "https://eu.posthog.com"

@@ -38,7 +38,7 @@ def _label(platform: str) -> str:
     a = platforms.find(platform)
     return a.label if a is not None else platform
 # Statut de la cible → type du catalogue.
-# MANUAL : publication programmée coupée pour la plateforme (services/cm_diffusion.py) : « C'est l'heure pour … ».
+# MANUAL : publication programmée coupée pour la plateforme (cm/apps/admin/changelog/diffusion.py) : « C'est l'heure pour … ».
 KIND_OF_STATUS = {T_PUBLISHED: "published", T_FAILED: "failed", T_INBOX: "tiktok_inbox", T_MANUAL: "manual_due"}
 
 _tick_lock = SingleUseTokens("rl:cmpushtick:", TICK_SECONDS - 5)

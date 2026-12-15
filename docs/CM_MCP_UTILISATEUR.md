@@ -527,7 +527,7 @@ Session cm seulement (ni jeton de service, ni appel ponté : 403) ; servie même
 
 ## API d'administration (canal mcp)
 
-Routes de `api/src/routers/cm_admin.py`, admins de cm seulement (sinon 403) :
+Routes de `api/src/cm/apps/admin/admin/router.py`, admins de cm seulement (sinon 403) :
 
 - `GET /api/cm/admin/mcp` → `{"enabled": bool, "note": str | null, "set_by_id": int | null, "updated_at": ISO | null}`
   : interrupteur global (jamais réglé : `{"enabled": false, "note": null, "set_by_id": null, "updated_at": null}`).

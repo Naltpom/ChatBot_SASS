@@ -1,5 +1,5 @@
-// Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…). Contrats : api/src/routers/cm_admin.py ;
-// « Notre vision » : api/src/routers/cm_vision.py ; stockage des médias : api/src/routers/cm_admin_storage.py ;
+// Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…). Contrats : api/src/cm/apps/admin/admin/router.py ;
+// « Notre vision » : api/src/cm/apps/admin/vision/router.py ; stockage des médias : api/src/cm/apps/admin/storage/router.py ;
 // liste d'attente de la bêta : api/src/routers/cm_launch.py.
 import { ApiError, call, send } from '../../lib/http'
 import type { LigneVisionAdmin } from '../../core/apps/accueil/landing/vision.ts'
@@ -65,7 +65,7 @@ export async function fetchStoryMedia(url: string): Promise<Blob> {
   }
   return res.blob()
 }
-// RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau (api/src/routers/cm_admin.py).
+// RGPD (rgpd@chapote.fr) : effacer tout ce que Chapote garde sur un compte réseau (api/src/cm/apps/admin/admin/router.py).
 export const rgpdSearch = (q: string) => call<RgpdSearch>(`/api/cm/admin/rgpd?q=${encodeURIComponent(q)}`)
 export const rgpdEraseAccount = (a: Pick<RgpdAccount, 'platform' | 'id'>) =>
   send<{ ok: boolean; targets_deleted: number; posts_deleted: number; archives_deleted: number }>('POST', `/api/cm/admin/rgpd/accounts/${a.platform}/${a.id}/erase`, { confirm: 'EFFACER' })

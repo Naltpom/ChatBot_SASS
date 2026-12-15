@@ -2,7 +2,7 @@
 // utilisateurs). Cochée : cm publie à l'heure prévue. Décochée : à l'heure prévue rien n'est envoyé, la publication
 // passe « À publier à la main » et la personne reçoit « C'est l'heure pour … » (fiche : vidéo, miniature, textes à
 // copier, « Publié dans l'app »). Chaque ligne montre la notification reçue dans son cas. Enregistré dès le choix.
-// API : GET/PUT /api/cm/admin/diffusion (api/src/services/cm_diffusion.py).
+// API : GET/PUT /api/cm/admin/diffusion (api/src/cm/apps/admin/changelog/diffusion.py).
 import { useEffect, useState } from 'react'
 import { type AdminDiffusion } from '../../../lib/admin-public-api'
 import { getAdminDiffusion, setAdminDiffusion } from '../api'

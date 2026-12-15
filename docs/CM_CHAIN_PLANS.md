@@ -90,7 +90,7 @@ civil précédent (elles ne servent qu'au compte du mois), leurs étapes avec el
 
 ## 4. API d'administration
 
-Code : `api/src/routers/cm_admin_chain.py` et `api/src/services/cm_chain_admin.py`. Routes réservées aux admins de cm
+Code : `api/src/cm/apps/admin/chain/router.py` et `api/src/cm/apps/admin/chain/service.py`. Routes réservées aux admins de cm
 (`memberships.require_admin("cm")`, 2FA comprise) : 403 « Réservé aux administrateurs » sinon, comme le reste de
 `/api/cm/admin`.
 

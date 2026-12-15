@@ -2,7 +2,7 @@
 // conditions de vente. Pour chaque texte : version en vigueur, prochaine, suivi (accords, e-mails) et brouillon.
 // Rédaction dans une feuille : un brouillon par texte, prérempli avec la version en vigueur, puis « Publier » (numéro
 // suivant, plus modifiable ; e-mail à chaque inscrit si coché ; bandeau d'acceptation si demandé).
-// Règles : api/src/services/cm_legal.py.
+// Règles : api/src/cm/apps/admin/legal/service.py.
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import {

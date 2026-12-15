@@ -4,7 +4,7 @@
 // et tri sont dans l'adresse : le retour du profil (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Les réseaux (fonctionnalités platform_*) ont leur carte :
 // ouverts ou fermés pour tous, exceptions par personne dans son profil. Onglets : liste d'attente (/admin/utilisateurs/attente,
 // BetaAdmin.tsx) et quotas des comptes (/admin/quotas, Quotas.tsx). Le registre des fonctionnalités vient de l'API.
-// API : GET/PUT /api/cm/admin/features[?channel=mcp], GET /api/cm/admin/users (api/src/routers/cm_admin.py).
+// API : GET/PUT /api/cm/admin/features[?channel=mcp], GET /api/cm/admin/users (api/src/cm/apps/admin/admin/router.py).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort } from '../../../lib/admin-public-api'

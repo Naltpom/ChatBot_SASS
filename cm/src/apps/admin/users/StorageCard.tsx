@@ -1,5 +1,5 @@
 // Administration → Quotas, section « Stockage des médias » : quota par défaut, espace occupé face au plafond, courbe
-// par jour, dépôts moyens par mois et exceptions par personne (api/src/routers/cm_admin_storage.py). La courbe et la
+// par jour, dépôts moyens par mois et exceptions par personne (api/src/cm/apps/admin/storage/router.py). La courbe et la
 // taille lisible servent aussi au profil d'une personne.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'

@@ -2,7 +2,7 @@
 // par compte et par 24 h ; vide = ce qui s'applique sans elle), un seul Enregistrer pour les cases changées, et
 // l'utilisation sur 24 h de chaque compte connecté, en lecture seule. Le brouillon vit ici : il survit au changement
 // d'onglet et au rechargement des réseaux.
-// API : PUT /api/cm/admin/users/{id}/quotas (api/src/routers/cm_admin.py).
+// API : PUT /api/cm/admin/users/{id}/quotas (api/src/cm/apps/admin/admin/router.py).
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type PostKind } from '../../../lib/api'

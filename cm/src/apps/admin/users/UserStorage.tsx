@@ -1,7 +1,7 @@
 // Administration → profil d'une personne, onglet « Stockage » : espace occupé, quota effectif et sa source, exception
 // au quota par défaut, courbe par jour. Données chargées par la page (useUserStorage) : la bande de chiffres et le
 // libellé de l'onglet les montrent aussi.
-// API : api/src/routers/cm_admin_storage.py.
+// API : api/src/cm/apps/admin/storage/router.py.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { deleteStorageQuota, getStorageOverview, getStorageQuotas, setStorageQuota } from '../api'

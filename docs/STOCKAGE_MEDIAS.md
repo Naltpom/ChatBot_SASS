@@ -235,7 +235,7 @@ Suppression d'un compte (`cm_media_store.forget_person`, dans la transaction de 
 ## Administration
 
 Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second facteur en production) :
-`api/src/routers/cm_admin_storage.py`, règles dans `api/src/services/cm_media_admin.py`, types de réponse
+`api/src/cm/apps/admin/storage/router.py`, règles dans `api/src/cm/apps/admin/storage/service.py`, types de réponse
 `AdminStorage…` dans `shared/cm-core/socle/types.ts`. Octets partout.
 
 | Route | Rôle |

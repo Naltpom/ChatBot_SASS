@@ -10,7 +10,7 @@ from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import POST_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import youtube_ahead
 from src.services import youtube_captions
 from src.services import youtube_playlists

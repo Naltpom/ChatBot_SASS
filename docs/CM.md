@@ -1257,10 +1257,10 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 (web `/admin`, `cm/src/apps/admin/`, drapeau `ADMIN_ENABLED` dans `cm/src/lib/features.ts`) :
 - `/admin/notifications` : niveau de chaque type (critique / important / info), qui fixe ses réglages par défaut ;
   « Rétablir » revient au niveau du catalogue (`PUT|DELETE /api/cm/admin/notifications/{key}`, branché sur
-  `cm_notif_catalog.set_level_loader` par `services/cm_admin_levels.py`).
+  `cm_notif_catalog.set_level_loader` par `cm/apps/admin/admin/levels.py`).
 - `/admin/legal` : versions des CGU, de la confidentialité et des CGV (page publique `/cgv`) ; un brouillon par
   document, publication numérotée et figée, date d'effet, résumé, e-mail à tous et / ou acceptation demandée
-  (`services/cm_legal.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
+  (`cm/apps/admin/legal/service.py`). Les e-mails partent en arrière-plan (tâche planifiée de cm, 50 par minute, jamais deux
   fois) ; le bandeau d'acceptation (web `apps/espace/settings/LegalBanner.tsx`, app `apps/espace/settings/LegalBanner.tsx`) ne bloque
   rien. Lecture publique : `GET /api/cm/legal/{terms|privacy|sales}[?version=N]` ; `GET /api/cm/legal/pending`,
   `POST /api/cm/legal/accept`. Les routes d'administration des textes (`GET /api/cm/admin/legal`,
@@ -1271,7 +1271,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
   `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
 - `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
   « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
-  abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`services/cm_user_stories.py`, table
+  abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`cm/apps/admin/user_stories/service.py`, table
   `cm_user_stories`). Depuis le 02/12/2026, c'est un tableau de **tickets** que la routine Claude fait avancer avec
   le jeton de service pendant le développement (compte du jeton superadmin ; routes `/api/cm/routine/user-stories/…`,
   docs/CM_ROUTINES.md « User stories (routine) ») :
@@ -1306,7 +1306,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
     n'est jamais ouvert dans un onglet, seulement téléchargé), PDF ouvert dans un onglet ou téléchargé, source
     Mermaid affichée en code (pas de bibliothèque Mermaid dans cm).
 
-Routes `api/src/routers/cm_admin.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
+Routes `api/src/cm/apps/admin/admin/router.py` (superadmin) et `cm_admin_public.py`, modèles `models/cm_admin.py`, tests
 `api/tests/test_cm_admin.py` et `api/tests/test_cm_user_stories_v2.py` (tickets). `/promo` n'en fait pas partie : c'est un outil personnel.
 
 ## Routines (claude-cloud) : voir docs/CM_ROUTINES.md

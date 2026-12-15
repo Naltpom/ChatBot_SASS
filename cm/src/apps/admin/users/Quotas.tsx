@@ -2,7 +2,7 @@
 // d'abord, avec une pastille par nature (utilisé / quota sur 24 h glissantes) et un lien vers le profil du
 // propriétaire, où se règlent ses quotas personnels. Recherche et filtres dans l'adresse. « Règles globales » ouvre
 // les réglages : limites connues des plateformes, puis une règle par nature × plateforme (tableau sur ordinateur,
-// sections dépliables sur téléphone). API : GET et PUT /api/cm/admin/quotas (api/src/routers/cm_admin.py).
+// sections dépliables sur téléphone). API : GET et PUT /api/cm/admin/quotas (api/src/cm/apps/admin/admin/router.py).
 // Sous les comptes, le stockage des médias (StorageCard.tsx).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'

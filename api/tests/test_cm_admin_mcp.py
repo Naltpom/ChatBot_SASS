@@ -1,5 +1,5 @@
 """Administration → canal mcp des fonctionnalités, « MCP disponible » et interrupteur global du MCP utilisateur
-(routers/cm_admin.py, services/cm_admin_users.py, services/cm_ai_connections.py) : accès réservé aux admins de cm,
+(cm/apps/admin/admin/router.py, cm/apps/admin/admin/users.py, services/cm_ai_connections.py) : accès réservé aux admins de cm,
 réglages mcp sans effet sur l'app ni pause des publications, forme des réponses, cache et écritures simultanées de
 l'interrupteur global ;
 migrations 5b8e1f0c3a72 et 04299ed8924a montées, descendues et remontées sur une base jetable. Vraie base jetable."""

@@ -2,7 +2,7 @@
 // Liste : pour chaque texte, la version en vigueur, la prochaine, le suivi (accords, e-mails) et le brouillon.
 // Rédaction en pleine page (/admin/legal/terms) : un brouillon par texte, prérempli avec la version en vigueur (ou le texte d'origine
 // du site), puis « Publier » : numéro suivant, plus modifiable ensuite ; e-mail à chaque utilisateur inscrit
-// (envoi progressif) et, si demandé, bandeau d'acceptation sur le site et l'app. Règles : api/src/services/cm_legal.py.
+// (envoi progressif) et, si demandé, bandeau d'acceptation sur le site et l'app. Règles : api/src/cm/apps/admin/legal/service.py.
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
