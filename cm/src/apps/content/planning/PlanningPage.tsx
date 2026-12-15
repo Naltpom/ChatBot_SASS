@@ -26,7 +26,7 @@ import { t, locale } from '../../../lib/i18n'
 type View = 'agenda' | 'day' | 'week' | 'month'
 /** Filtre d'état, à choix multiple (aucun coché = tout) : failed = échec ; app = brouillon TikTok ou publication à
  *  finir à la main (dans l'app de la plateforme) ; done = publiée ; planned = non publiée (programmée ou en cours
- *  d'envoi, rien à faire). Mêmes règles que mobile/src/features/planning/calendar.ts. */
+ *  d'envoi, rien à faire). Mêmes règles que mobile/src/apps/content/planning/calendar.ts. */
 type Kind = 'failed' | 'app' | 'done' | 'planned'
 const KINDS: Kind[] = ['failed', 'app', 'done', 'planned']
 const KIND_LABEL: Record<Kind, string> = { failed: 'Échec', app: 'À finir dans l’app', done: 'Publié', planned: 'Non publié' }

@@ -15,7 +15,7 @@
 // Différences propres à l'app : textes en clés (traduits à l'écran ; ceux du site sont des fonctions qui appellent t()),
 // logo en données et réglages du Composer ici, composants dans lib/platforms-ui.tsx (ce fichier tourne sous Node).
 //
-// Fichier PUR (testé avec Node, importé par features/*/logic.ts, planning/compose.ts et planning/sheet.ts) :
+// Fichier PUR (testé avec Node, importé par apps/*/*/logic.ts, apps/content/planning/compose.ts et sheet.ts) :
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
 import type { Account, Config, CreatorInfo } from './api'
 import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/socle/platforms.ts'

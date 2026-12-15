@@ -9,7 +9,7 @@ import { ApiError, createPost, deletePost, PLATFORM_LABEL, submitPost, type Acco
 import { appComposer, type Opts } from '../../../../lib/platforms'
 import { t } from '../../../../lib/i18n'
 import { isRotationCancelled } from '../../../../core/socle/storage.ts'
-import { askRotation } from '../../../../features/storage/parts'
+import { askRotation } from '../../../espace/settings'
 import { uploadParts } from '../../../../lib/upload'
 import { clipScheduled } from '../../api'
 import { downloadClipFile } from '../parts/files'

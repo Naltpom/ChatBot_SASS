@@ -13,14 +13,7 @@ import { Icon, Row, Sheet, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { APPS, launcherApps, type AppId } from '../core/socle/apps.ts'
 import { rememberOpenedApp, useAppsPrefs } from '../lib/apps-prefs'
-
-/** Ce que fait chaque app, sous son nom. */
-export const APP_HINT: Record<AppId, string> = {
-  content: 'Planning, publication et statistiques',
-  community: 'Commentaires, messages et mots-clés',
-  clip: 'Montage de vidéos courtes',
-  chain: 'Automatisations',
-}
+import { APP_HINT, AppTile } from '../ui/AppTile'
 
 type AppRouter = ReturnType<typeof useRouter>
 
@@ -37,16 +30,6 @@ export function openApp(router: AppRouter, id: AppId, fromScreen = false) {
   rememberOpenedApp(id)
   if (fromScreen) router.dismissTo(target.tab as never)
   else router.navigate(target.tab as never)
-}
-
-/** Carré de couleur de l'app avec son icône. */
-export function AppTile({ id, size = 36 }: { id: AppId; size?: number }) {
-  const app = APPS[id]
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: app.color, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={app.icon} size={Math.round(size * 0.55)} color="#fff" />
-    </View>
-  )
 }
 
 export function Launcher({ current }: { current: AppId }) {

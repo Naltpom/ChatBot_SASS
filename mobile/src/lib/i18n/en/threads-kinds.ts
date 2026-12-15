@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Sondage, texte long et fil de posts Threads : textes de saisie, problèmes de core/apps/content/composer/threads-kinds.ts
-// (passés à t() par variable, contrôlés par lib/threads-kinds-i18n.test.ts), fiche du planning (lib/platforms.ts).
+// (passés à t() par variable, contrôlés par apps/content/planning/threads-kinds-i18n.test.ts), fiche du planning (lib/platforms.ts).
 const EN: Record<string, string> = {
   'Question du sondage': 'Poll question',
   'Choix {n}': 'Choice {n}',

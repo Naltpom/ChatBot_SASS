@@ -18,7 +18,7 @@ import { useChangedOrMount } from '../../../lib/hooks'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Card, Chip, Field, Icon, Label, Msg, Row, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { Choice } from '../../../features/library/ui'
+import { Choice } from '../../../ui/choices'
 import { errText } from '../../../lib/list-hooks'
 import { ruleName, ruleWebOnly } from './logic'
 

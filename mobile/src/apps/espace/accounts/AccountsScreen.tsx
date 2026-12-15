@@ -40,7 +40,7 @@ import {
 } from './logic'
 import { ShowSheet } from './podcasts/ShowSheet'
 import { reconnectShow } from './podcasts/api'
-import { useDebounced } from '../../../features/library/hooks'
+import { useDebounced } from '../../../lib/list-hooks'
 import { t } from '../../../lib/i18n'
 import { APP_PLATFORMS, isOAuth } from '../../../lib/platforms'
 

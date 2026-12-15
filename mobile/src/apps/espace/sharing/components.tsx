@@ -25,7 +25,7 @@ import { useChangedOrMount } from '../../../lib/hooks'
 import { showDialog } from '../../../ui/dialog'
 import { Avatar, Button, Chip, Field, GroupDot, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Seg, Skeleton, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { Choice, Fold, Select } from '../../../features/library/ui'
+import { Choice, Fold, Select } from '../../../ui/choices'
 import {
   accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,

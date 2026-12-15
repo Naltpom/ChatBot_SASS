@@ -1,5 +1,5 @@
 // Jour et heure en 5 cases sur une ligne, dans l'ordre de la langue, avec la date en toutes lettres au-dessus
-// (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
+// (même composant que l'app : mobile/src/apps/content/planning/DateParts.tsx).
 import { useState } from 'react'
 import { dateLocale, dateOrder, fromParts, longDate } from '../lib/dates'
 import { partsOf, type DatePart } from '../core/socle/dates.ts'

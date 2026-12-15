@@ -863,7 +863,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   l'interrupteur (grisé pour une automatisation bloquée, ou inactive avec un paramètre à compléter) et « Réactiver »
   pour une automatisation bloquée dont les briques sont revenues. Liste vide : les modèles utilisables (aucune brique
   manquante), « Pré-remplir » ouvre `/chain/new?modele=<clé>`. Dans l'app, `/chain` donne la même liste
-  (`mobile/src/features/chain/`).
+  (`mobile/src/apps/chain/`).
   `/chain/<id>` (ouvert par les notifications « chain ») reprend la carte et son interrupteur, la définition complète,
   « Modifier » (`/chain/<id>/edit`) et « Supprimer » ; puis le journal, de la plus récente exécution à la plus
   ancienne (« Plus anciennes » : page suivante, `?before=<dernier id>`) : statut et raison (« ignorée : déjà
@@ -1333,7 +1333,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   j'aime et nouveaux abonnés en « réel / prévu » ; légende sous le bloc ; pied « Prévu le … d'après N vidéos du compte »
   (`apps/content/planning/PlanningForecast.tsx`, `forecast-logic.ts`). **Appli mobile** : même bouton « Prévisions » dans la vue du jour
   du Planning (et les résultats de recherche), retenu sur le téléphone (AsyncStorage, même clé), même carte, une ligne par
-  horizon (`mobile/src/features/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/socle/forecast.ts`
+  horizon (`mobile/src/apps/content/planning/Forecast.tsx`). Règles communes au site et à l'app : `shared/cm-core/socle/forecast.ts`
   (types, tableau, verdict, ton, bilan, échelle des barres, temps restant, valeur du bouton).
   **Toutes les publications** en ont une (04/12/2026) : à venir, la prévision « pre » (routine de 20 h, publications
   ajoutées à la main et Proto Cut comprises) ; passées, une prévision « après coup » faite comme juste avant la sortie,

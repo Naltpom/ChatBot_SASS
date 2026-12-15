@@ -7,7 +7,7 @@ import { useEffect } from 'react'
 import { ecran, screenName, setStaff } from '../lib/analytics'
 import { useSession } from '../lib/session'
 import { autoEnablePush, usePushRouting } from '../lib/push'
-import { laterAt, storageHref } from '../features/storage/parts'
+import { laterAt, storageHref } from '../apps/espace/settings/storage-parts'
 import { drivePromptHere, tabBackTitle } from '../lib/nav-logic'
 import { useIdentity } from '../lib/identity'
 import { useSharedVideo } from '../lib/share'
@@ -24,6 +24,7 @@ import { LegalBanner } from '../apps/espace/settings/LegalBanner'
 import { useLaunchWatch } from '../lib/apps-prefs'
 import { t } from '../lib/i18n'
 import { APPS } from '../apps/index.ts'
+import '../apps/parts'
 
 // L'écran de démarrage reste affiché le temps de vérifier une nouvelle version (4 s au plus).
 const hideSplash = () => { launchUpdateChecked.then(launchDone).catch(launchDone) }

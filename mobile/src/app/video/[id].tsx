@@ -1,1 +1,1 @@
-export { default } from '../../features/library/VideoScreen'
+export { default } from '../../apps/content/insights/VideoScreen'
