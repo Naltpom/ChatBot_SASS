@@ -74,7 +74,7 @@ export function StepUpHost() {
 
   // Empreinte de ce téléphone pour ce compte (pas sur la version web).
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- sans effet sur le chargement : app/_layout importe déjà lib/passkey au démarrage ; un import statique ferait de même
-  const { challengeUser, passkeyAvailable, passkeyDone } = require('../../lib/passkey') as typeof import('../../../lib/passkey')
+  const { challengeUser, passkeyAvailable, passkeyDone } = require('../../../lib/passkey') as typeof import('../../../lib/passkey')
   const bioUser = p && Platform.OS !== 'web' && passkeyAvailable ? challengeUser(p.challenge.challenge) : null
   const challengeChanged = useChanged(p?.challenge.challenge)
   if (challengeChanged && !bioUser) setBio(false)
@@ -100,7 +100,7 @@ export function StepUpHost() {
     if (!p) return
     setErr('')
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- même cas que plus haut : lib/passkey est déjà chargé au démarrage par app/_layout
-    const { challengeUser, readPasskey, passkeyError } = require('../../lib/passkey') as typeof import('../../../lib/passkey')
+    const { challengeUser, readPasskey, passkeyError } = require('../../../lib/passkey') as typeof import('../../../lib/passkey')
     try {
       const uid = challengeUser(p.challenge.challenge)
       if (!uid) throw new Error('NoKey')

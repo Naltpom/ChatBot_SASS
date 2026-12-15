@@ -341,7 +341,7 @@ Props à ne pas poser (FlatList ou FlashList v1) : `estimatedItemSize`, `columnW
 recycle ses cellules : `recyclingKey` sur l'`Image` d'expo-image, sinon l'image de la ligne précédente reste affichée
 pendant le chargement ; état local d'une cellule en `useRecyclingState(…, [id])` de `@shopify/flash-list`, ou remonté
 dans l'écran et rangé par id s'il doit survivre à la sortie de la cellule (réponse en cours : `useCommentDrafts` de
-`mobile/src/features/inbox/CommentCard.tsx`) ; jamais de `key` posée dans `renderItem`, qui démonte la cellule au
+`mobile/src/apps/community/inbox/CommentCard.tsx`) ; jamais de `key` posée dans `renderItem`, qui démonte la cellule au
 lieu de la recycler. `gap` du conteneur ignoré : espacement par marge ou padding de la cellule (grille à deux colonnes :
 padding du côté intérieur de chaque colonne), ou par `ItemSeparatorComponent`. Trait d'un pixel entre les lignes :
 `CellDivider` dans la cellule (même hauteur sur la dernière ligne), jamais en `ItemSeparatorComponent` : FlashList garde

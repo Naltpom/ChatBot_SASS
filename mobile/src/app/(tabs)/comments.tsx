@@ -1,1 +1,1 @@
-export { default } from '../../features/inbox/CommentsScreen'
+export { default } from '../../apps/community/inbox/CommentsScreen'
