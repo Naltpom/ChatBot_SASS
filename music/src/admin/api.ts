@@ -121,3 +121,14 @@ export const getBeta = (o: { platform?: BetaPlatform; status?: BetaStatus; q?: s
   call<Page<BetaSignup> & { counts: Record<string, number> }>(`${A}/beta?${qs({ ...o, limit: 50 })}`)
 export const getPlayEmails = () => call<{ emails: string[] }>(`${A}/beta/play-emails`).then(d => d.emails)
 export const patchBeta = (id: number, status: BetaStatus) => send<BetaSignup>('PATCH', `${A}/beta/${id}`, { status })
+
+export type SubmissionStatus = 'pending' | 'selected' | 'declined'
+export interface Submission {
+  id: number; status: SubmissionStatus; title: string; instrument: string; bpm: number; beats_per_bar: number
+  steps_per_beat: number; bars: number; notes: number[][]; credit_name: string; user_id: number; email: string
+  name: string; consent_terms: string; consent_at: string; created_at: string; reviewed_at: string | null
+}
+export const getSubmissions = (o: { status?: SubmissionStatus; offset: number }) =>
+  call<Page<Submission> & { counts: Record<string, number> }>(`${A}/submissions?${qs({ ...o, limit: 20 })}`)
+export const patchSubmission = (id: number, status: SubmissionStatus) => send<Submission>('PATCH', `${A}/submissions/${id}`, { status })
+export const getSubmissionNotes = (id: number) => call<Record<string, unknown>>(`${A}/submissions/${id}/notes.json`)
