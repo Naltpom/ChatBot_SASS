@@ -24,10 +24,6 @@ export interface JourneyState {
   platforms: Record<Platform, boolean>; video: JourneyVideo | null; accounts: Account[]
 }
 export interface JourneyStart { journey?: Journey; redirect?: string; next?: string; state?: JourneyState }
-export interface JourneyFunnel {
-  journeys: { journey: Journey; steps: { step: string; count: number }[]; expired: number; plan_notify?: number; accounts: number; in_progress: number }[]
-  temp: { used_bytes: number; pool_bytes: number }
-}
 
 const send = <T>(path: string, body?: unknown, method = 'POST') =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -42,7 +38,6 @@ export const scheduleJourney = (b: { targets: { platform: Platform; account_id: 
 export const claimJourneyAccount = (email: string, password: string) => send<JourneyState>('/api/cm/journeys/account', { email, password })
 export const claimJourneyGoogle = (credential: string) => send<JourneyState>('/api/cm/journeys/account/google', { credential })
 export const finaliseJourney = () => send<{ finalised: boolean; missing?: MissingStep[] }>('/api/cm/journeys/finalise')
-export const getJourneyFunnel = (days?: number) => call<JourneyFunnel>(`/api/cm/journeys/admin${days ? `?days=${days}` : ''}`)
 export const updateJourneyVideo = (b: { title?: string; caption?: string }) => send<JourneyState>('/api/cm/journeys/video', b, 'PATCH')
 
 // ---- Parcours « discussion » (api/src/routers/cm_journeys_discussion.py)

@@ -1,4 +1,4 @@
-// Administration → profil d'une personne, onglet « Réseaux » (comme cm/src/pages/admin/UserNetworks.tsx) : accès à
+// Administration → profil d'une personne, onglet « Réseaux » (comme cm/src/apps/admin/users/UserNetworks.tsx) : accès à
 // chaque réseau en liste dense (Défaut / Activé / Désactivé, exception de la fonctionnalité platform_<réseau>), puis
 // les natures permises (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux). Les natures
 // viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas. Règles :

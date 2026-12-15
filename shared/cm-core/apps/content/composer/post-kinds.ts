@@ -186,6 +186,9 @@ export function kindLabel(kind: string): string {
   return KINDS_BY_ID.get(kind)?.label ?? kind
 }
 
+/** Libellé français de chaque type du référentiel, dans son ordre. */
+export const KIND_LABEL = Object.fromEntries(POST_KIND_ORDER.map(k => [k, kindLabel(k)])) as Record<PostKind, string>
+
 /** Description française d'un type (clé i18n) ; '' pour un type inconnu. */
 export function kindDescription(kind: string): string {
   return KINDS_BY_ID.get(kind)?.description ?? ''

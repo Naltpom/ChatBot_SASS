@@ -2,7 +2,7 @@
 // et disque du serveur.
 import { useState } from 'react'
 import { Msg } from '../../../ui/ui'
-import { Pill } from '../../../pages/admin/shared'
+import { Pill } from '../../../ui/pill'
 import { t } from '../../../lib/i18n'
 import { TOOL_LABEL } from '../../../core/apps/clip/jobs/clip-jobs.ts'
 import { GUEST_LIMITS, guestLimitValue } from '../../../core/apps/clip/jobs/clip-access.ts'

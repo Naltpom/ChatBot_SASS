@@ -5,7 +5,7 @@
 //   fenêtre d'affichage et effets.
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Icon, Msg, Seg } from '../../../ui/ui'
-import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { errorText, useAdmin } from '../../espace/settings'
 import * as api from '../api'
 import type { Box, Clip, Composition, Layer, Shape, Template } from '../api'
 import { fmtTime } from '../../../core/apps/clip/jobs/clip.ts'

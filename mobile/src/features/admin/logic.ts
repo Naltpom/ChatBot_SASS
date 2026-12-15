@@ -1,5 +1,5 @@
 // Règles d'affichage de l'administration dans l'app (sans React, testées : logic.test.ts). Mêmes règles que le site
-// (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
+// (cm/src/apps/admin/users/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
 import { APPS, APP_IDS } from '../../core/socle/apps.ts'
 import type { AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureState, MemberRole, MemberStatus, QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort } from '../../lib/api-admin'
 
@@ -61,7 +61,7 @@ export const NEWS_STATE_LABEL: Record<NewsState, string> = { draft: 'Brouillon',
 export const NEWS_STATE_TONE: Record<NewsState, Tone> = { draft: 'muted', scheduled: 'info', published: 'ok' }
 export const NEWS_PLATFORM_LABEL: Record<AdminNews['platform'], string> = { all: 'Site et app', web: 'Site', app: 'App' }
 
-// ---------- Utilisateurs (comme cm/src/pages/admin/users-logic.ts) ----------
+// ---------- Utilisateurs (comme cm/src/apps/admin/users/users-logic.ts) ----------
 export type Choice = 'default' | 'on' | 'off'
 export type GlobalChoice = 'auto' | 'on' | 'off'
 export const choiceOf = (s: Pick<FeatureState, 'override'> | undefined): Choice =>

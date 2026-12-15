@@ -3,7 +3,8 @@
 // dérush au lancement d'un projet et dans les réglages.
 import { useState } from 'react'
 import { Msg, Seg } from '../../../ui/ui'
-import { Pill, errorText, useAdmin } from '../../../pages/admin/shared'
+import { errorText, useAdmin } from '../../espace/settings'
+import { Pill } from '../../../ui/pill'
 import { t } from '../../../lib/i18n'
 import * as api from '../api'
 import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from '../api'

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Icon, Msg, Skeleton, type IconName } from '../../../ui/ui'
-import { errorText, useAdmin } from '../../../pages/admin/shared'
+import { errorText, useAdmin } from '../../espace/settings'
 import { t } from '../../../lib/i18n'
 import { useDesktop } from '../../../lib/hooks'
 import { isAdminSettings } from '../../../core/apps/clip/jobs/clip-access.ts'

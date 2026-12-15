@@ -943,7 +943,7 @@ envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `
 Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
 `cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
 `models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
-`cm/src/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/pages/JourneyFunnel.tsx` ; tests
+`cm/src/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/apps/admin/journeys/JourneyFunnel.tsx` ; tests
 `api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
 
 | Variable | Défaut | Effet |
@@ -1254,7 +1254,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 Réservée au superadmin (`require_superadmin` : session mfa exigée en production ; sur une session « de confiance »,
 la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible depuis l'avatar → « Administration »
-(web `/admin`, `cm/src/pages/admin/*`, drapeau `ADMIN_ENABLED` dans `cm/src/lib/features.ts`) :
+(web `/admin`, `cm/src/apps/admin/`, drapeau `ADMIN_ENABLED` dans `cm/src/lib/features.ts`) :
 - `/admin/notifications` : niveau de chaque type (critique / important / info), qui fixe ses réglages par défaut ;
   « Rétablir » revient au niveau du catalogue (`PUT|DELETE /api/cm/admin/notifications/{key}`, branché sur
   `cm_notif_catalog.set_level_loader` par `services/cm_admin_levels.py`).
@@ -1292,7 +1292,7 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
     `comment_id?`), `GET|DELETE /api/cm/admin/user-stories/{id}/media/{media_id}` (superadmin seulement ; SVG en
     pièce jointe sous CSP `sandbox`, `nosniff` partout).
   - `GET /api/cm/admin/user-stories/{id}` : la story avec ses commentaires, fichiers et historique (frise du détail).
-  - **Page web** (`cm/src/pages/admin/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/stories-live.ts`) :
+  - **Page web** (`cm/src/apps/admin/stories/Stories.tsx`, `StoryTicket.tsx`, règles sans React dans `cm/src/apps/admin/stories/stories-live.ts`) :
     vues tableau, liste et **Historique** (fil de toutes les stories, auteur et changement, lien vers la story ;
     bouton « Voir les changements plus anciens » par `before_id`) ; au-dessus du tableau, le dernier changement en
     une ligne. Suivi **en direct** : `history?after_id=<dernier − 20>` toutes les 5 s tant que l'onglet est visible (et
