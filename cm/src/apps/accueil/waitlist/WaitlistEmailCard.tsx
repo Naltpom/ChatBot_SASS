@@ -1,7 +1,7 @@
 // Carte de la liste d'attente pour une adresse e-mail pas encore confirmée : renvoi du lien du mail et relecture de
 // l'état après confirmation dans un autre onglet.
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, getLaunchMe, requestEmailVerification } from '../../../api'
+import { ApiError, getLaunchMe, requestEmailVerification } from '../../../lib/api'
 import { Msg } from '../../../ui/ui'
 import { t } from '../../../lib/i18n'
 import { confirmCheckFailure } from '../../../lib/waitlist-logic'

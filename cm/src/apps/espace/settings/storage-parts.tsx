@@ -10,10 +10,8 @@ import {
 } from '../../../core/socle/storage.ts'
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  addStorage, ApiError, getAccounts, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage,
-  type StorageItem, type Storages,
-} from '../../../api'
+import { ApiError, getAccounts, type Account, type Group, type Retention, type Storage } from '../../../lib/api'
+import { addStorage, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type StorageItem, type Storages } from '../api'
 import { useLoad, useSession } from '../../../lib/session'
 import { Icon, Msg } from '../../../ui/ui'
 import { routerPath } from '../../../lib/app-base'

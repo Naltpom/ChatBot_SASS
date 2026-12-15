@@ -5,7 +5,7 @@
 // Règles pures (mode le plus strict, repli, puces, touches 1-9) : ../../core/socle/flags.ts.
 import { call, callPage, scopeQuery, send } from '../../lib/http'
 import { track } from '../../lib/analytics'
-import type { RefKey } from '../../api'
+import { UNREAD_EVENT, type RefKey } from '../../lib/api'
 import type { KeywordTargets } from '../../core/socle/keyword-targets.ts'
 import type { RefKind } from '../../core/socle/references.ts'
 import type { Order, ScopeArg } from '../../core/socle/types-accounts.ts'
@@ -141,3 +141,5 @@ export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string
   /** '1' : seulement les comptes aux étiquettes ouvertes ; '0' : seulement les autres. */
   flags_open?: '1' | '0' } & FlagFilter) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
+
+export const refreshUnread = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(UNREAD_EVENT)) }

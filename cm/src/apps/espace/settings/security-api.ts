@@ -1,8 +1,8 @@
 // Appels de l'API pour la sécurité et la connexion : appareils connectés et de confiance, vérification en deux
 // étapes (application d'authentification, clés d'accès, codes de secours), re-vérification (step-up), connexion
 // par clé d'accès sans mot de passe. Contrats : api/src/routers/auth.py et twofa.py.
-import { call, type Me, type TwoFAChallenge } from '../../../api.ts'
-export { get2fa, type Passkey, type TwoFAStatus } from '../../../api.ts'
+import { call, type Me, type TwoFAChallenge } from '../../../lib/api.ts'
+export { get2fa, type Passkey, type TwoFAStatus } from '../../../lib/api.ts'
 import { createPasskey, signWithPasskey } from '../../../lib/webauthn'
 import type { SessionRow, TrustedRow } from '../../../core/socle/types-security.ts'
 export type { SessionRow, TrustedRow }

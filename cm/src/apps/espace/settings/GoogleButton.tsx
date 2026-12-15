@@ -9,7 +9,7 @@
 // `context` et `turnstileToken` partent avec l'ID token (relevé anti-fraude si le compte est créé) ; `select_by` de
 // Google (bouton, One Tap, reconnexion automatique…) est ajouté au contexte.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { googleLogin } from '../../../api'
+import { googleLogin } from '../api'
 import { signupContext, type SignupContext, type SsoExtras } from '../../../core/socle/sso.ts'
 import { Msg } from '../../../ui/ui'
 import { getLang, t } from '../../../lib/i18n'

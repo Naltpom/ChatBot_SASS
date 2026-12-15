@@ -3,7 +3,7 @@
 // et celle du serveur (GET /api/version).
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getApiVersion } from '../../../api'
+import { getApiVersion } from '../api'
 import FeedbackSheet from './FeedbackSheet'
 import { WEB_VERSION } from '../../../lib/version'
 import { Icon, type IconName } from '../../../ui/ui'

@@ -6,10 +6,8 @@
 // Partager = ajouter quelqu'un à un groupe : plus de partage d'un compte seul (fusion du 01/12/2026).
 // Règles : ./groups-logic.ts et ../core/groups.ts (communes avec l'app).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import {
-  addGroupShare, createGroup, deleteGroup, getGroupShares, GROUP_COLORS, PLATFORM_LABEL, removeGroupShare, updateGroup, uploadGroupAvatar,
-  type Account, type CmRole, type GroupColor, type GroupShare, type Platform,
-} from '../../../api'
+import { PLATFORM_LABEL, type Account, type CmRole, type GroupColor, type Platform } from '../../../lib/api'
+import { addGroupShare, createGroup, deleteGroup, getGroupShares, GROUP_COLORS, removeGroupShare, updateGroup, uploadGroupAvatar, type GroupShare } from './api'
 import {
   createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
 } from './api'

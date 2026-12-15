@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ALL, ApiError, PLATFORM_LABEL, createPost, creatorInfo, getAccounts, getPosts, putPart, submitPost, type Account,
-} from '../../../api.ts'
+} from '../../../lib/api.ts'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../../../ui/ui'
 import { COMPOSER, type Opts } from '../../content/composer/platforms'
 import type { CreatorState } from '../../content/composer/parts'

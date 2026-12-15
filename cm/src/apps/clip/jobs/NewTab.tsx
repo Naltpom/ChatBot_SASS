@@ -2,7 +2,7 @@
 // l'appareil, puis la source choisie ; sur ordinateur, panneau de gauche et résultats à droite. Invité à sa limite :
 // les gestes qui lancent un projet sont désactivés et la raison est affichée en tête.
 import { useEffect, useRef, useState } from 'react'
-import { getTwitchAccounts } from '../../../api.ts'
+import { getTwitchAccounts } from '../../../lib/api.ts'
 import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
 import { t } from '../../../lib/i18n'
 import { looksLikeUrl } from '../../../core/apps/clip/jobs/clip.ts'

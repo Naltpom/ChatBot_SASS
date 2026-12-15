@@ -12,7 +12,7 @@
 // à envoyer aux admins (TesterHelp) ; une erreur rendue par Meta au retour leur est signalée.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../../api'
+import { ApiError, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../../lib/api'
 import { FacebookPagePicker, RefusedPages, type FacebookConnected } from './FacebookPagePicker'
 import { returnedAccount } from './facebook-logic'
 import { reportTesterFailure, requestAccount } from './api'

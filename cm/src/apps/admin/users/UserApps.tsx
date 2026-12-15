@@ -4,7 +4,7 @@
 // Les natures et les réseaux se règlent dans l'onglet Réseaux.
 // API : PUT /api/cm/admin/users/{id}/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState } from 'react'
-import { type ProfileApp, type ProfileFeature } from '../../../api/admin'
+import { type ProfileApp, type ProfileFeature } from '../../../lib/admin-public-api'
 import { setUserFeature, setUserMcpFeature } from '../api'
 import { Msg } from '../../../ui/ui'
 import { getLang, t } from '../../../lib/i18n'

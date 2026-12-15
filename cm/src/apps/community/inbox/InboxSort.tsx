@@ -9,7 +9,8 @@
 // seulement. En lecture seule, la vue se consulte sans boutons.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, PLATFORM_LABEL, refreshUnread, type Comment } from '../../../api'
+import { ApiError, PLATFORM_LABEL, type Comment } from '../../../lib/api'
+import { refreshUnread } from '../api'
 import { getCommentsPage } from '../api'
 import { getInboxAccounts } from '../api'
 import { getFlagSummary, type Flag } from '../api'

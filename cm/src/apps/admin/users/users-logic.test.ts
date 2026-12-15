@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AdminFeature, AdminUser } from '../../../api/admin'
+import type { AdminFeature, AdminUser } from '../../../lib/admin-public-api'
 import {
   accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
   mcpNoteValue, mcpPickValue, memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,

@@ -15,12 +15,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Navigate } from 'react-router-dom'
 import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startOAuth, type CreatorInfo, type Platform,
-} from '../../../api.ts'
+} from '../../../lib/api.ts'
 import {
   abandonJourney, captionHelp, createJourneyVideo, finaliseJourney, getDiscussion, getTestComments, saveDiscussionChat,
   scheduleJourney, startJourney, updateJourneyVideo, type DiscussionState, type JourneyState, type TestComments,
 } from './api'
-import { getNotifSettings, patchNotifSettings } from '../../../api/notifications'
+import { getNotifSettings, patchNotifSettings } from '../../../lib/notifications-api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Loading, Msg } from '../../../ui/ui'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

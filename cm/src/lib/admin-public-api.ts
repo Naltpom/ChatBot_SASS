@@ -1,6 +1,6 @@
 // Ce que l'administration publie pour tout le monde : textes légaux versionnés (lecture publique, acceptation),
 // « Quoi de neuf » et « Notre vision ». Contrats : api/src/routers/cm_admin_public.py, cm_vision.py.
-import { call } from '../api'
+import { call } from './api'
 import type { VisionPublique } from '../core/apps/accueil/landing/vision.ts'
 import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/socle/types-admin.ts'
 import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind } from '../core/socle/types-admin.ts'

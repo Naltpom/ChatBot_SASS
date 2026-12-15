@@ -5,9 +5,9 @@
 // de 12 à 32 px ; PlatformLogo.tsx pose la taille, la classe et l'accessibilité (`svg`), et l'identifiant du dégradé
 // d'Instagram (`gid`, un par logo).
 import type { SVGProps } from 'react'
-import { setYoutubeAccount } from '../api'
-import type { ManagedAccount } from '../apps/espace/accounts/api'
-import { t } from '../lib/i18n'
+import { setYoutubeAccount } from './lib/api'
+import type { ManagedAccount } from './apps/espace/accounts/api'
+import { t } from './lib/i18n'
 
 export type LogoSvg = SVGProps<SVGSVGElement>
 export type DrawLogo = (svg: LogoSvg, gid: string) => JSX.Element

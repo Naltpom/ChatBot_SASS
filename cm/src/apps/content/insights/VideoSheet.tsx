@@ -4,7 +4,7 @@
 // du stockage : mention « Média supprimé » (chiffres et liens restent).
 import { Suspense, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ALL, PLATFORM_LABEL, type Platform } from '../../../api'
+import { ALL, PLATFORM_LABEL, type Platform } from '../../../lib/api'
 import { getPost, getVideoSheet } from '../api'
 import { appPart } from '../../../lib/app-parts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

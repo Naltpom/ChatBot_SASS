@@ -3,9 +3,9 @@
 // son historique), et les copies masquées laissées par « Supprimer les données » (gardées la durée légale sinon).
 // Rien n'est touché hors de Chapote : ni le Google Drive, ni le compte chez la plateforme. Confirmation « EFFACER ».
 import { useState, type FormEvent } from 'react'
-import { type RgpdSearch } from '../../../api/admin'
+import { type RgpdSearch } from '../../../lib/admin-public-api'
 import { rgpdEraseAccount, rgpdEraseArchive, rgpdSearch } from '../api'
-import { PLATFORM_LABEL } from '../../../api'
+import { PLATFORM_LABEL } from '../../../lib/api'
 import { Msg } from '../../../ui/ui'
 import { fmtDateTime } from '../../../lib/format'
 import { t } from '../../../lib/i18n'

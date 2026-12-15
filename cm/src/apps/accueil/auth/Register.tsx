@@ -7,7 +7,8 @@
 // jamais attendu ni bloquant. Chaque création de compte joint le contexte de la page (fuseau, langues).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, getAiPublic, publicConfig, putAiConsent, register, type AiPublic } from '../../../api'
+import { ApiError, getAiPublic, publicConfig, putAiConsent, type AiPublic } from '../../../lib/api'
+import { register } from '../api'
 import { AppleButton } from '../../espace/settings'
 import { GoogleButton } from '../../espace/settings'
 import { Msg } from '../../../ui/ui'

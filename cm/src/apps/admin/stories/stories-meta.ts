@@ -1,6 +1,6 @@
 // Libellés (en français, traduits avec t() à l'affichage) et couleurs des états et priorités des user stories :
 // communs au carnet (Stories.tsx) et au tableau de bord (Admin.tsx).
-import type { StoryPriority, StoryStatus } from '../../../api/admin'
+import type { StoryPriority, StoryStatus } from '../../../lib/admin-public-api'
 import type { Tone } from '../shared'
 
 export const STORY_STATUSES: StoryStatus[] = ['idea', 'planned', 'in_progress', 'done', 'dropped']

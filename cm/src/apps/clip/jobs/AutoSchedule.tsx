@@ -1,7 +1,7 @@
 // Clip Maker : « Programmer automatiquement » au lancement d'un découpage : comptes d'un même espace, rythme, options
 // TikTok choisies à la main ; préférences gardées sur l'appareil (`pc.auto`).
 import { useEffect, useRef, useState } from 'react'
-import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../../../api.ts'
+import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../../../lib/api.ts'
 
 import { Avatar, Icon } from '../../../ui/ui'
 import { TIKTOK_PRIVACY } from '../../../lib/format'

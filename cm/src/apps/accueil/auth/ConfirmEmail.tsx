@@ -2,7 +2,8 @@
 // et pendant la liste d'attente.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { confirmEmail, requestEmailVerification } from '../../../api'
+import { requestEmailVerification } from '../../../lib/api'
+import { confirmEmail } from '../api'
 import { Msg } from '../../../ui/ui'
 import { useSession } from '../../../lib/session'
 import AuthLayout from './AuthLayout'

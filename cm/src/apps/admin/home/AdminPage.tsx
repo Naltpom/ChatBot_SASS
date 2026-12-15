@@ -9,8 +9,8 @@
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { PLATFORM_LABEL, type Platform } from '../../../api'
-import { type AdminDashboard, type StoryStatus } from '../../../api/admin'
+import { PLATFORM_LABEL, type Platform } from '../../../lib/api'
+import { type AdminDashboard, type StoryStatus } from '../../../lib/admin-public-api'
 import { getAdminDashboard, getAdminMcp, setAdminMcp } from '../api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Msg, Skeleton } from '../../../ui/ui'

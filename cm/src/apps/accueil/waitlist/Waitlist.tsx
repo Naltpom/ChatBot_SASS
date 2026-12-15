@@ -8,7 +8,8 @@
 // caché et repris là où l'API l'avait gardé ; à la fin, des petites phrases selon la façon de répondre.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, leaveWaitlist, saveBetaForm, sendTiming, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole, type BetaSave } from '../../../api'
+import { ApiError, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole } from '../../../lib/api'
+import { leaveWaitlist, saveBetaForm, sendTiming, type BetaSave } from '../api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { Brand, Msg } from '../../../ui/ui'
 import { confirmDialog } from '../../../ui/confirm'

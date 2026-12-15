@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CalendarItem, Target } from '../../../api'
+import type { CalendarItem, Target } from '../../../lib/api'
 import { MEDIA_REMOVED_TEXTS } from '../../../core/socle/post-preview.ts'
 import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, sheetPostId, slideView, videoPosterSources } from './post-preview-logic.ts'
 import { englishKeys } from '../../../lib/i18n/english-keys.mjs'

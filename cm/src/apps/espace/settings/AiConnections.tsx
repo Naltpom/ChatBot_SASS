@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from './ai-connections-api'
-import { ApiError } from '../../../api'
+import { ApiError } from '../../../lib/api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Msg, Skeleton } from '../../../ui/ui'
 import {

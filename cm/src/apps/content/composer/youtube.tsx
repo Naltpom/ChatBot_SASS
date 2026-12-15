@@ -2,7 +2,7 @@
 // Shorts, imposée au-delà ; miniature choisie). Titre,
 // visibilité, description, mots-clés, public enfant (obligatoire), options de YouTube Studio, sous-titres envoyés une
 // fois la publication créée. Règles et conversions : youtube-options.ts et core/youtube.ts.
-import { type Account } from '../../../api'
+import { type Account } from '../../../lib/api'
 import { getPost, putCaptions } from '../api'
 import {
   categoryLabel, formatAsked, formatChoices, licenseLabel, visibilityLabel, YT_DESCRIPTION_MAX_BYTES, YT_FORMAT_HINT, YT_FORMATS, YT_TITLE_MAX,

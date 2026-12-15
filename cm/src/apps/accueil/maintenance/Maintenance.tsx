@@ -3,7 +3,7 @@
 // L'état est relu toutes les minutes : la page se rouvre seule à la fin de la maintenance.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getLaunchStatus } from '../../../api'
+import { getLaunchStatus } from '../../../lib/api'
 import { Brand } from '../../../ui/ui'
 import { useSession } from '../../../lib/session'
 import { useChanged } from '../../../lib/hooks'

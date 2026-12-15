@@ -10,7 +10,7 @@
 // d'une personne ou de Claude par le jeton de service (routine), recharge le tableau et la story ouverte.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { type StoryEvent, type StoryFields, type StoryPriority, type StoryStatus, type UserStory } from '../../../api/admin'
+import { type StoryEvent, type StoryFields, type StoryPriority, type StoryStatus, type UserStory } from '../../../lib/admin-public-api'
 import { createUserStory, deleteUserStory, getUserStories, updateUserStory } from '../api'
 import { changedFields, followForm, touchedStories } from './stories-live'
 import { SearchBox } from '../../../ui/list'

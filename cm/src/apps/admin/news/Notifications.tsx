@@ -3,7 +3,7 @@
 // propres réglages (seuls ses écarts au défaut sont enregistrés, ils ne bougent pas). Enregistré dès le choix.
 // La liste vient du catalogue de l'API (api/src/services/cm_notif_catalog.py), rangée par catégorie.
 import { useEffect, useState } from 'react'
-import { type AdminLevels, type AdminNotifType } from '../../../api/admin'
+import { type AdminLevels, type AdminNotifType } from '../../../lib/admin-public-api'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type Level } from '../api'
 import { Msg, Seg, Skeleton } from '../../../ui/ui'
 import type { CSSProperties } from 'react'

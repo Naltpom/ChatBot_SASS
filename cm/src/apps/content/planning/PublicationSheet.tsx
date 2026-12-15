@@ -7,7 +7,7 @@
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, type Asset, type CalendarItem, type Group, type Post } from '../../../api'
+import { PLATFORM_LABEL, type Asset, type CalendarItem, type Group, type Post } from '../../../lib/api'
 import { getAsset, getPost, reuploadVideo } from '../api'
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../../../core/socle/post-preview.ts'
 import { showTrialCompare, shownVersion, versionLabel } from '../../../core/apps/content/composer/trial-compare.ts'

@@ -7,7 +7,7 @@
 // avec une seule app ne fasse aucune requête de plus.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getAppsPrefs, patchAppsPrefs } from '../api'
+import { getAppsPrefs, patchAppsPrefs } from '../lib/api'
 import {
   APPS, homeCount, launcherApps, launcherHas, launcherPrunedSeen, launcherRecheckSeen, showLauncher,
   type AppId, type AppsPrefs,

@@ -12,9 +12,9 @@ migration crée un dossier cible.
 
 | sujet | emplacement actuel |
 |---|---|
-| écrans et composants | `cm/src/apps/<app>/<feature>/` pour les apps et zones rangées (chain, community, content, clip, espace, admin, accueil), sinon `cm/src/components/` ; `mobile/src/app/`, `mobile/src/features/` ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
+| écrans et composants | `cm/src/apps/<app>/<feature>/` (apps et zones) ; coque : `cm/src/shell/` ; `mobile/src/app/`, `mobile/src/features/` ; composants sans métier : `cm/src/ui/`, `mobile/src/ui/` |
 | socle technique du site | `cm/src/lib/` (http, session, hooks, format, analytics…) |
-| appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/apps/<app>/api.ts` (apps rangées), `cm/src/api.ts`, `cm/src/api/*.ts`, `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
+| appels HTTP | `cm/src/lib/http.ts` (fetch, erreurs), `cm/src/apps/<app>/api.ts` (appels d'une app), `cm/src/lib/api.ts` (appels communs à plusieurs apps), `mobile/src/lib/api.ts`, `mobile/src/lib/http.ts` |
 | textes anglais | `i18n.en.ts` d'une feature de `cm/src/apps/`, `cm/src/lib/i18n/en/<thème>.ts`, `mobile/src/lib/i18n/en/<thème>.ts`, `i18n.en.ts` d'une feature de `shared/cm-core/` (+ import dans `mobile/src/lib/i18n/index.ts`) |
 | logique commune | `shared/cm-core/socle/` (lu par plusieurs apps), `shared/cm-core/apps/<app>/<feature>/` (une seule app) |
 | API | `api/src/routers/cm_*.py`, `api/src/services/cm_*.py` ; registre des apps : `api/src/cm/apps/` ; fonctionnalités : `api/src/cm/core/features.py` |
@@ -111,7 +111,7 @@ Tant qu'un module n'est pas migré, `api/src/routers/cm_<x>.py` tient le rôle d
 - Une erreur d'une plateforme externe devient une erreur métier nommée (409 à reconnecter, 502 plateforme injoignable),
   jamais une 500.
 - On n'avale pas d'exception : on la traite, on la journalise avec son contexte, ou on la laisse remonter.
-- Front : `ApiError` (`cm/src/api.ts`, `mobile/src/lib/http.ts`) porte `status`, `message` et `data` ; l'écran affiche
+- Front : `ApiError` (`cm/src/lib/http.ts`, `mobile/src/lib/http.ts`) porte `status`, `message` et `data` ; l'écran affiche
   `message` et décide selon `status` et `data?.code`, jamais selon le texte.
 - Une valeur inconnue venue de l'API a un repli explicite et neutre (logo générique, adaptateur par défaut).
 
@@ -232,7 +232,7 @@ que l'adaptateur par défaut sert aux plateformes inconnues.
         Carrousel : conteneurs des éléments d'abord, le CAROUSEL est créé par le suivi."""
 ```
 
-**Date, décideur, changement de cap** — `cm/src/components/ConsentBanner.tsx`
+**Date, décideur, changement de cap** — `cm/src/ui/ConsentBanner.tsx`
 
 ```tsx
 // avant

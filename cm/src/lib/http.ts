@@ -18,7 +18,7 @@ let sessionLost: (() => void) | null = null
 export const onSessionLost = (fn: (() => void) | null) => { sessionLost = fn }
 
 /** Identité du site pour l'API : langue affichée (messages des réponses ; les routes qui enregistrent la langue
- *  reçoivent celle du réglage, api/notifications.ts), et plateformes que le site sait afficher. */
+ *  reçoivent celle du réglage, notifications-api.ts), et plateformes que le site sait afficher. */
 export const appHeaders = () => ({ 'X-Chapote-App': 'cm', 'X-Chapote-Lang': getLang(), [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE })
 
 export async function call<T>(path: string, init?: RequestInit): Promise<T> {

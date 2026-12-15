@@ -4,7 +4,10 @@
 // ni de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la
 // personne N). Les anciennes routes (/shares, PATCH /people, /people/remove) restent sur le serveur pour les
 // anciennes versions de l'app ; le site ne les appelle plus.
-import { call, type CmRole, type Platform } from '../../../api.ts'
+import { call, type CmRole, type Platform } from '../../../lib/api.ts'
+import { scopeQuery as q } from '../../../lib/http'
+import type { Group, GroupBody } from '../../../core/socle/types-accounts.ts'
+import type { GroupColor } from '../../../core/socle/types.ts'
 import { oauthPath, platformDef } from '../../../core/socle/platforms.ts'
 import { track } from '../../../lib/analytics'
 import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../../../core/socle/types-sharing.ts'
@@ -50,3 +53,22 @@ export const startOAuthInGroup = (platform: Platform, org: number | null, group_
 
 export const accountAccess = (platform: Platform, id: number, org: number | null) =>
   call<AccountAccessPerson[]>(`/api/cm/shares/${platform}/${id}${org != null ? `?org_id=${org}` : ''}`)
+
+export const GROUP_COLORS: GroupColor[] = ['blue', 'sky', 'cyan', 'teal', 'emerald', 'green', 'lime', 'amber', 'orange', 'brown', 'red', 'rose', 'pink', 'purple', 'indigo', 'slate']
+export const createGroup = (org: number | null, body: GroupBody) => send<Group>('POST', '/api/cm/groups', { org_id: org, ...body })
+export const updateGroup = (org: number | null, id: number, body: GroupBody) => send<Group>('PATCH', `/api/cm/groups/${id}${q(org)}`, body)
+export const deleteGroup = (org: number | null, id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}${q(org)}`)
+/** Envoie la photo d'un groupe (corps = l'image : PNG, JPEG ou WebP, 2 Mo au plus) ; le groupe revient avec sa
+ *  nouvelle `avatar_url` (GET /api/cm/groups/{id}/avatar, même contrôle d'accès que le groupe). */
+export const uploadGroupAvatar = (id: number, file: File) =>
+  call<Group>(`/api/cm/groups/${id}/avatar`, { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } })
+// Partage par groupe et invitations reçues (docs/CM_ROUTINES.md §10)
+export interface GroupShare { id: number; email: string; name?: string | null; role: CmRole; role_label?: string; status: 'pending' | 'accepted' | 'declined'; created_at?: string
+  /** « Peut modifier les mots-clés » (toujours vrai en Admin) */
+  keywords?: boolean }
+export const getGroupShares = (id: number) => call<GroupShare[]>(`/api/cm/groups/${id}/shares`)
+export const addGroupShare = (id: number, email: string, role: CmRole, keywords?: boolean) =>
+  send<GroupShare>('POST', `/api/cm/groups/${id}/shares`, keywords === undefined ? { email, role } : { email, role, keywords })
+export const removeGroupShare = (id: number, shareId: number) => send<{ ok: boolean }>('DELETE', `/api/cm/groups/${id}/shares/${shareId}`)
+export const acceptInvitation = (id: number) => send<{ org_id?: number | null }>('POST', `/api/cm/invitations/${id}/accept`)
+export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)

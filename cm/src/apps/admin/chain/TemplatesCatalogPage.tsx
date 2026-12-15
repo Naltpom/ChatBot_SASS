@@ -1,7 +1,7 @@
 // Administration → Catalogue des automates (/admin/automates) : les modèles de Chain Maker rangés par métier, avec
 // l'état de chacun pour la personne qui regarde (le catalogue de l'API est le sien).
 import { Link } from 'react-router-dom'
-import { ApiError } from '../../../api'
+import { ApiError } from '../../../lib/api'
 import { getChainCatalog } from './api'
 import { APPS } from '../../../core/socle/apps.ts'
 import type { Catalog, Template } from '../../../core/apps/chain/rules/chain.ts'

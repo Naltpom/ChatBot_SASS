@@ -5,8 +5,8 @@
 // la bonne rubrique. Comptes, Partage et À valider ne sont pas ici : ils sont dans la navigation.
 import { Suspense, useEffect, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom'
-import { get2fa, getAiPublic } from '../../../api'
-import { getNotifSettings } from '../../../api/notifications'
+import { get2fa, getAiPublic } from '../../../lib/api'
+import { getNotifSettings } from '../../../lib/notifications-api'
 import { getAiConnections } from './ai-connections-api'
 import { Avatar, Icon } from '../../../ui/ui'
 import { useDesktop } from '../../../lib/hooks'

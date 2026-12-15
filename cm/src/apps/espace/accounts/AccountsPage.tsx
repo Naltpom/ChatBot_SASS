@@ -9,10 +9,8 @@
 // compte » ne propose que les réseaux ouverts à la personne.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import {
-  acceptTransfer, cancelTransfer, declineTransfer, getTransfers, startOAuth, syncAccount,
-  PLATFORM_LABEL, type Platform, type Transfer,
-} from '../../../api'
+import { startOAuth, syncAccount, PLATFORM_LABEL, type Platform, type Transfer } from '../../../lib/api'
+import { acceptTransfer, cancelTransfer, declineTransfer, getTransfers } from './api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
   type AccountRequest, type ManagedAccount, getAllNetworks,
@@ -30,7 +28,7 @@ import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,
 } from './accounts-logic'
-import { patchNotifSettings } from '../../../api/notifications'
+import { patchNotifSettings } from '../../../lib/notifications-api'
 import { GiveAccessSheet } from '../sharing'
 import type { ManagedGroup } from '../sharing'
 import { AccountSheet } from './AccountSheet'

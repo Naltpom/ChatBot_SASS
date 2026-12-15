@@ -9,7 +9,8 @@
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { getInvitations, removeGroupShare } from '../../../api'
+import { getInvitations } from '../../../lib/api'
+import { removeGroupShare } from './api'
 import { Invitations } from './Invitations'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,

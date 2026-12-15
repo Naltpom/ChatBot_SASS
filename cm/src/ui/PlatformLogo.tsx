@@ -1,9 +1,9 @@
-// Logo d'une plateforme : le dessin vient du registre du site (platforms.ts → components/platform-parts.tsx).
+// Logo d'une plateforme : le dessin vient du registre du site (platforms.ts → platform-parts.tsx).
 // Dégradé d'Instagram : un identifiant par logo. Avec un identifiant commun, tous les logos de la page
 // renvoient au premier ; s'il est dans un bloc masqué (display: none), le dégradé disparaît partout.
 import { useId } from 'react'
-import type { Platform } from '../api'
-import { PLATFORM_LABEL } from '../api'
+import type { Platform } from '../lib/api'
+import { PLATFORM_LABEL } from '../lib/api'
 import { cmPlatform } from '../platforms'
 
 export function PlatformLogo({ platform, size = 16, title }: { platform: Platform; size?: number; title?: boolean }) {

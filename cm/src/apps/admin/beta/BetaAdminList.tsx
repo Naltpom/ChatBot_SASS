@@ -2,7 +2,7 @@
 // large, chaque personne dépliable pour son détail (message, pseudos, apps, relevé anti-fraude, « Marquer suspect »,
 // « Retirer »). Le détail n'est rendu que déplié : la liste peut compter des centaines de lignes, relues à chaque frappe.
 import type { CSSProperties } from 'react'
-import { PLATFORM_LABEL, type BetaNet } from '../../../api'
+import { PLATFORM_LABEL, type BetaNet } from '../../../lib/api'
 import { type BetaRisk, type BetaRow } from '../api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { waitlistFirstName } from '../../../lib/waitlist-logic'

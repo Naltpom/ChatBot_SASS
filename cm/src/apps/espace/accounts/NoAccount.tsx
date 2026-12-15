@@ -3,9 +3,9 @@
 // `useNoAccount` ne vaut vrai qu'une fois la liste des comptes lue (sinon la page clignoterait à l'ouverture).
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Empty, Icon, Msg, type IconName } from '../ui/ui'
-import { useSession } from '../lib/session'
-import { t } from '../lib/i18n'
+import { Empty, Icon, Msg, type IconName } from '../../../ui/ui'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 
 export function useNoAccount(): boolean {
   const { accounts, accountsReady } = useSession()

@@ -7,7 +7,7 @@
 // routes existantes ; DELETE /posts n'annule que les cibles confirmées) → message (resultMessage) → planning relu. Droits : canEdit (useRole) et rôle du compte (roleOf) ; une action non
 // permise n'apparaît pas, le serveur revérifie (un 403 s'affiche comme erreur).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { type Post } from '../../../api'
+import { type Post } from '../../../lib/api'
 import { cancelTarget, deletePost, getPost, holdPost, publishNow, publishedByHand, removePublished, removeVideo } from '../api'
 import { ActionMenu, type MenuCloseReason, type MenuPlace } from '../../../ui/ActionMenu'
 import { confirmDialog } from '../../../ui/confirm'

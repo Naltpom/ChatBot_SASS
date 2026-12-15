@@ -2,7 +2,7 @@
 // mêmes réglages que les autres sources ; les clips refusés par une limite restent affichés.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError } from '../../../api.ts'
+import { ApiError } from '../../../lib/api.ts'
 import { Msg, Sheet, Skeleton } from '../../../ui/ui'
 import { useAdmin } from '../../espace/settings'
 import { t } from '../../../lib/i18n'

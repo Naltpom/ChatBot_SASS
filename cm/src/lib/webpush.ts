@@ -2,8 +2,8 @@
 // et ouvre la bonne page au clic. Abonnement : clé publique du serveur (null = désactivé sur Chapote). Ce qui
 // prévient (par type, par compte) se règle pour la personne, page Réglages → Notifications ; ici, seulement
 // l'abonnement de ce navigateur (« Recevoir ici »). La langue du réglage (« Automatique » comprise) part avec
-// l'enregistrement (api/notifications.ts) : notifications et e-mails la reprennent.
-import { deleteWebPush, getWebPushKey, putWebPush } from '../api/notifications'
+// l'enregistrement (notifications-api.ts) : notifications et e-mails la reprennent.
+import { deleteWebPush, getWebPushKey, putWebPush } from './notifications-api'
 import { t } from './i18n'
 import { APP_BASE } from './app-base'
 

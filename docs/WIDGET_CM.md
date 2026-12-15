@@ -67,7 +67,7 @@ changent, mettre à jour ces fichiers puis relancer le script.**
 
 ### Toutes les pages de cm (React)
 
-Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell/Shell.tsx`
+Composant : `cm/src/shell/ChapoteAssistant.tsx`, placé une seule fois dans `cm/src/shell/Shell.tsx`
 (`Shell`), à côté des routes :
 
 ```tsx
@@ -77,7 +77,7 @@ Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans
 `signedIn` donne l'audience du widget : `data-audience="member"` si vrai, `guest` sinon (une personne en
 liste d'attente a donc le menu visiteur). Elle est posée sur le `<script>` au chargement, puis transmise par
 `setAudience` à chaque connexion ou déconnexion sans rechargement (§4). Attributs posés et audience :
-`cm/src/components/assistant-logic.ts`.
+`cm/src/shell/assistant-logic.ts`.
 
 Règles d'affichage (`cm/src/styles.css`) :
 - mobile, app connectée : la bulle et le panneau montent au-dessus de la barre d'onglets

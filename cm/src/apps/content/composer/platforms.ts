@@ -4,7 +4,7 @@
 // conditions à accepter et sa place dans les parcours. Le reste du site est dans src/platforms.ts ; celui-ci n'est
 // chargé qu'avec les pages qui publient (ses panneaux pèsent).
 // Ajouter une plateforme : son module (composer/<id>.tsx, sur le modèle des autres) et une entrée ici.
-import type { Config } from '../../../api'
+import type { Config } from '../../../lib/api'
 import type { MediaLimits } from './compose-kinds'
 import { PLATFORM_IDS, type Platform } from '../../../core/socle/platforms.ts'
 import type { ComposerDef } from './parts'

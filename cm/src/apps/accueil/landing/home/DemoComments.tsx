@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { PLATFORM_LABEL } from '../../../../api.ts'
+import { PLATFORM_LABEL } from '../../../../lib/api.ts'
 import { PlatformLogo } from '../../../../ui/PlatformLogo'
 import type { Platform } from '../../../../core/socle/platforms.ts'
 import { t } from '../../../../lib/i18n'

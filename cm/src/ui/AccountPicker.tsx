@@ -4,12 +4,12 @@
 // - `multi`  : les comptes d'une publication (cases à cocher, groupes cochés d'un coup).
 // Clavier : flèches pour se déplacer, Entrée pour choisir, Échap pour fermer (géré par le conteneur).
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../api'
+import { PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../lib/api'
 import { useChanged, useDesktop } from '../lib/hooks'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Avatar, Icon } from '../ui/ui'
+import { PlatformLogo } from './PlatformLogo'
+import { Avatar, Icon } from './ui'
 import { t } from '../lib/i18n'
-import { GroupAvatar } from '../ui/GroupAvatar'
+import { GroupAvatar } from './GroupAvatar'
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
 const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replaceAll(/[̀-ͯ]/g, '').replace(/^@/, '')

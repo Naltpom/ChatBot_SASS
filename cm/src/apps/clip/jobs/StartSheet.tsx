@@ -2,7 +2,7 @@
 // courbe, ce que fait l'IA, validation, consigne et idées, sections repliables, puis lancement.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError } from '../../../api.ts'
+import { ApiError } from '../../../lib/api.ts'
 import { Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
 import { errorText, useAdmin } from '../../espace/settings'
 import { Pill, Progress } from '../../../ui/pill'

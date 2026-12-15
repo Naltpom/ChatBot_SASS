@@ -1,7 +1,7 @@
 // Fenêtre (i) d'un type de publication : description, réseaux ouverts et leurs règles, puis mes comptes, grisés quand ils
 // ne peuvent pas recevoir ce type.
 import { useId } from 'react'
-import { PLATFORM_LABEL, type Account, type PostKind } from '../../../api'
+import { PLATFORM_LABEL, type Account, type PostKind } from '../../../lib/api'
 import { BY_ACCOUNT, formatRule, type RuleFormat } from '../../../core/apps/content/composer/post-kinds.ts'
 import { isPlatform } from '../../../core/socle/platforms.ts'
 import { PlatformLogo } from '../../../ui/PlatformLogo'

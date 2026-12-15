@@ -5,7 +5,7 @@
 // Contrats : api/src/routers/cm_admin.py et api/src/services/cm_user_stories.py ; règles sans React : stories-live.ts.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { type StoryActor, type StoryEvent, type StoryMedia, type StoryPriority, type StoryStatus, type UserStoryDetail } from '../../../api/admin'
+import { type StoryActor, type StoryEvent, type StoryMedia, type StoryPriority, type StoryStatus, type UserStoryDetail } from '../../../lib/admin-public-api'
 import { addStoryComment, deleteStoryMedia, fetchStoryMedia, getStoryHistory, getUserStory, uploadStoryMedia } from '../api'
 import { confirmDialog } from '../../../ui/confirm'
 import { Icon, Msg, Seg, Skeleton } from '../../../ui/ui'

@@ -2,7 +2,7 @@
 // « Alors faire », chaque bloc dessiné par le schéma de sa brique venu du catalogue.
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ApiError } from '../../../api'
+import { ApiError } from '../../../lib/api'
 import { createRule, getChainCatalog, getRule, updateRule } from '../api'
 import type { Catalog, Rule } from '../../../core/apps/chain/rules/chain.ts'
 import { definitionToSend } from '../../../core/apps/chain/rules/chain-form.ts'

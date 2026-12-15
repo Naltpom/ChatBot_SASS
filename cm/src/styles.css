@@ -1426,7 +1426,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .prow-side:empty { display: none; }
 .section-title { font-size: 15px; margin: 4px 0 0; }
 
-/* Fenêtre d'accord (components/ConsentBanner.tsx) : feuille gardée sans poignée ; son message « opération en cours »
+/* Fenêtre d'accord (ui/ConsentBanner.tsx) : feuille gardée sans poignée ; son message « opération en cours »
    ne la concerne pas. */
 .consent {
   gap: 14px; padding-block-start: 20px;

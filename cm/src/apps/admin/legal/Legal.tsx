@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { type AdminLegal, type DraftFields, type LegalKind, type LegalVersionRow } from '../../../api/admin'
+import { type AdminLegal, type DraftFields, type LegalKind, type LegalVersionRow } from '../../../lib/admin-public-api'
 import { deleteLegalDraft, getAdminLegal, publishLegal, saveLegalDraft } from '../api'
 import { Icon, Msg, Seg, Skeleton } from '../../../ui/ui'
 import { confirmDialog } from '../../../ui/confirm'

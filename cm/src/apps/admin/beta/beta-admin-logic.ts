@@ -1,7 +1,7 @@
 // Liste d'attente (/admin/utilisateurs/attente) : pastilles d'une ligne (méthode d'inscription, adresse e-mail
 // confirmée ou non, risque du relevé anti-fraude), libellés des réponses, filtres et leurs nombres, vue choisie, étape,
 // durées, dates, réseaux, lignes dépliées. Libellés en français, traduits à l'affichage.
-import type { BetaNet } from '../../../api'
+import type { BetaNet } from '../../../lib/api'
 import type { BetaAdmin, BetaRisk, BetaRow } from '../api'
 
 export const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }

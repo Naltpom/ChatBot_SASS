@@ -4,7 +4,7 @@
 // l'aperçu tel que le lira l'utilisateur. Pastilles d'état à partir de 2 nouveautés, recherche à partir de 8.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { type AdminNews, type NewsFields } from '../../../api/admin'
+import { type AdminNews, type NewsFields } from '../../../lib/admin-public-api'
 import { createAdminNews, deleteAdminNews, getAdminNews, updateAdminNews } from '../api'
 import { SearchBox } from '../../../ui/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../../../ui/ui'

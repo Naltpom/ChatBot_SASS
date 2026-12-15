@@ -1,6 +1,6 @@
 // Questionnaire de la liste d'attente (pages/Waitlist.tsx) : la logique sans React, testée (waitlist-wizard.test.ts).
 // Un écran par question ; `step` côté API = dernière étape franchie (api/src/models/cm_launch.py, STEP_DONE = 7).
-import type { BetaAccounts, BetaNetwork } from '../../../api'
+import type { BetaAccounts, BetaNetwork } from '../../../lib/api'
 
 export type Screen = 'intro' | 'role' | 'accounts' | 'networks' | 'price' | 'tests' | 'message'
 /** Ordre du questionnaire. Finir l'écran i = étape i + 1 franchie ; finir « message » = demande finalisée (7). */

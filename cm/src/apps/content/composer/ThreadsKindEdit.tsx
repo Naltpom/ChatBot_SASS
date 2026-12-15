@@ -1,7 +1,7 @@
 // Planning, « Modifier » sur une cible Threads sondage, texte long ou fil pas encore partie : heure, texte, et les
 // choix, le texte long ou les suites, revérifiés par l'API (PATCH /targets/{id}).
 import { useState } from 'react'
-import type { CalendarItem, Target } from '../../../api'
+import type { CalendarItem, Target } from '../../../lib/api'
 import { threadsKindLimits, type ThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
 import { Msg } from '../../../ui/ui'
 import { num, toLocalInput } from '../../../lib/format'

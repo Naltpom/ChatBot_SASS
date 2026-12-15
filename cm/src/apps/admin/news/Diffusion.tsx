@@ -4,14 +4,14 @@
 // copier, « Publié dans l'app »). Chaque ligne montre la notification reçue dans son cas. Enregistré dès le choix.
 // API : GET/PUT /api/cm/admin/diffusion (api/src/services/cm_diffusion.py).
 import { useEffect, useState } from 'react'
-import { type AdminDiffusion } from '../../../api/admin'
+import { type AdminDiffusion } from '../../../lib/admin-public-api'
 import { getAdminDiffusion, setAdminDiffusion } from '../api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { confirmDialog } from '../../../ui/confirm'
 import { BrandMark, Msg, Skeleton } from '../../../ui/ui'
 import { fmtDateTime } from '../../../lib/format'
 import { t } from '../../../lib/i18n'
-import type { Platform } from '../../../api'
+import type { Platform } from '../../../lib/api'
 import { useSaved } from '../../espace/settings'
 import '../../../ui/notifications.css'
 import { AdminHead, Pill, errorText, useAdmin } from '../shared'

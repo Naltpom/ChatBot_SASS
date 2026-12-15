@@ -1,7 +1,7 @@
 // Notifications : la cloche (centre de notifications), les notifications du navigateur (Web Push) et les réglages
 // d'une personne (les mêmes sur tous ses appareils). Contrats : api/src/routers/cm_notifications.py.
-import { call } from '../api'
-import { settingLang } from '../lib/i18n'
+import { call } from './api'
+import { settingLang } from './i18n'
 import type { AccountMode, Channel, Level, NotifAccount, NotifBrowser, NotifKind, NotifPhone, NotifSettingsPatch } from '../core/socle/types-notifications.ts'
 import type { Notif, NotifType } from '../core/socle/types-notifications.ts'
 import type { NotifSettings } from '../core/socle/types-notifications.ts'
