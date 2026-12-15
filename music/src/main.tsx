@@ -21,6 +21,7 @@ const AccountPage = lazy(() => import('./pages/Account'))
 const DeleteAccountPage = lazy(() => import('./pages/DeleteAccount'))
 const StudioPage = lazy(() => import('./studio/Studio'))
 const AdminPage = lazy(() => import('./admin/Admin'))
+const GroovePage = lazy(() => import('./pages/Groove'))
 
 function NotFound() {
   const { t } = useI18n()
@@ -46,6 +47,7 @@ function Shell() {
         <Route path="/shop" element={<CataloguePage />} />
         <Route path="/beta" element={<BetaPage />} />
         <Route path="/s/:slug" element={<PiecePage />} />
+        <Route path="/g/:token" element={<GroovePage />} />
         <Route path="/thanks" element={<ThanksPage />} />
         <Route path="/legal/:doc" element={<LegalPage />} />
         <Route path="/account" element={<AccountPage />} />

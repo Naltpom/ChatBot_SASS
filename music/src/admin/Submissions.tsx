@@ -1,39 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { getSubmissionNotes, getSubmissions, patchSubmission, type Submission, type SubmissionStatus } from './api'
-import { playGrid } from './drumSynth'
+import { GrooveGrid } from '../components/Groove'
+import { playGrid } from '../drumSynth'
 import { Chips, errText, ListState, useAdmin, usePaged } from './shared'
-
-// Ordre d'affichage des pistes (haut en bas), comme l'éditeur de l'app ; les valeurs sont les numéros de piste.
-const ROWS = [2, 7, 1, 4, 5, 3, 6, 8, 0]
-
-function Pattern({ s, label }: { s: Submission; label: string }) {
-  const steps = s.bars * s.beats_per_bar * s.steps_per_beat
-  const perBar = s.beats_per_bar * s.steps_per_beat
-  return (
-    <div className="adm-pattern">
-      <svg viewBox={`0 0 ${steps * 4} ${ROWS.length * 4}`} width={Math.max(steps * 4, 160)} height={ROWS.length * 4 * 2.5}
-        preserveAspectRatio="none" role="img" aria-label={label}>
-        {Array.from({ length: s.bars }, (_, b) => (
-          <rect key={b} x={b * perBar * 4} y={0} width={0.4} height={ROWS.length * 4} className="bar" />
-        ))}
-        {s.notes.map(([step, lane, vel]) => (
-          <rect key={`${step}-${lane}`} x={step * 4 + 0.5} y={ROWS.indexOf(lane) * 4 + 0.5} width={3} height={3} rx={0.8}
-            className={lane === 8 || lane === 0 ? 'foot' : 'hand'} opacity={0.35 + (vel / 127) * 0.65} />
-        ))}
-      </svg>
-    </div>
-  )
-}
 
 export default function Submissions() {
   const { t, run, day } = useAdmin()
   const [status, setStatus] = useState<'all' | SubmissionStatus>('pending')
+  const [sort, setSort] = useState<'new' | 'votes'>('new')
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [msg, setMsg] = useState('')
   const [playing, setPlaying] = useState<number | null>(null)
   const stopRef = useRef<(() => void) | null>(null)
-  const list = usePaged(offset => getSubmissions({ status: status === 'all' ? undefined : status, offset })
-    .then(d => { setCounts(d.counts); return d }), status)
+  const list = usePaged(offset => getSubmissions({ status: status === 'all' ? undefined : status, sort, offset })
+    .then(d => { setCounts(d.counts); return d }), `${status}|${sort}`)
   const n = (k: string) => counts[k] || 0
 
   useEffect(() => () => stopRef.current?.(), [])
@@ -71,6 +51,7 @@ export default function Submissions() {
       <div className="adm-tools">
         <Chips value={status} onChange={setStatus} options={[['pending', `${t.subPending} ${n('pending')}`],
           ['selected', `${t.subSelected} ${n('selected')}`], ['declined', `${t.subDeclined} ${n('declined')}`], ['all', `${t.all} ${n('all')}`]]} />
+        <Chips value={sort} onChange={setSort} options={[['new', t.subSortNew], ['votes', t.subSortVotes]]} />
       </div>
       {msg && <div className="msg err" role="alert">{msg}</div>}
       <ListState list={list} empty={t.noSubmissions}>{items => (
@@ -87,7 +68,7 @@ export default function Submissions() {
                 </span>
               </div>
               <div className="adm-facts">
-                <span>{s.bpm} BPM · {s.beats_per_bar}/4 · {t.subBars(s.bars)} · {t.subNotes(s.notes.length)}</span>
+                <span>{s.bpm} BPM · {s.beats_per_bar}/4 · {t.subBars(s.bars)} · {t.subNotes(s.notes.length)} · {t.subVotes(s.votes)}</span>
                 <span className="muted">{t.subConsent(day(s.consent_at), s.consent_terms)}</span>
               </div>
               <div className="adm-actions">
@@ -99,7 +80,7 @@ export default function Submissions() {
                 {s.status === 'pending' && <button type="button" className="btn ghost small" onClick={() => decide(s, 'declined')}>{t.subDecline}</button>}
                 {s.status !== 'pending' && <button type="button" className="btn ghost small" onClick={() => decide(s, 'pending')}>{t.subReset}</button>}
               </div>
-              <Pattern s={s} label={t.subPattern(s.title)} />
+              <GrooveGrid g={s} label={t.subPattern(s.title)} />
             </li>
           ))}
         </ul>

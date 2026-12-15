@@ -309,6 +309,9 @@ class MusicComposition(Base):
     bars = Column(Integer, nullable=False)
     notes = Column(JSON, nullable=False, default=list)
     version = Column(Integer, nullable=False, default=1)
+    # Lien de partage (lecture pour tous, remix pour un Pro) ; NULL = non partagée.
+    share_token = Column(String(32), nullable=True, unique=True)
+    remix_of_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -330,3 +333,15 @@ class MusicCompositionSubmission(Base):
     reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class MusicCompositionVote(Base):
+    """Vote d'un compte pour une proposition de la communauté (un par compte et par proposition)."""
+    __tablename__ = "music_composition_votes"
+    __table_args__ = (UniqueConstraint("submission_id", "user_id", name="uq_music_composition_vote"),)
+
+    id = Column(Integer, primary_key=True)
+    submission_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), nullable=False,
+                           index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)

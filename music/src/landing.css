@@ -76,3 +76,7 @@ main p a:not(.btn):not(.link-more) { text-decoration: underline; }
 .gsi-slot { height: 44px; display: flex; justify-content: center; }
 .gsi-facade { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 320px; max-width: 100%; height: 40px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #3c4043; font: 500 14px Roboto, var(--sans); cursor: pointer; }
 .gsi-facade:hover { background: #f8faff; border-color: #d2e3fc; }
+.groove-page { max-width: 640px; margin: 0 auto; padding: 40px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+.groove-page h1 { font-size: 32px; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.groove-page .muted { margin: 0; }
+.groove-actions { display: flex; flex-wrap: wrap; gap: 10px; }
