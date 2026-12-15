@@ -8,7 +8,7 @@ import pytest
 @pytest.fixture
 def pc(tmp_path, monkeypatch):
     """Proto Cut pointé sur un dossier jetable (réglages vides)."""
-    from src.clip import config
+    from src.cm.apps.clip import config
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
@@ -39,7 +39,7 @@ def _walk(schema, path="$"):
 
 def test_schemas_fit_structured_outputs():
     """Objets fermés, tous les champs requis, pas de contrainte numérique (refusée par les sorties structurées)."""
-    from src.clip import analyze, montage
+    from src.cm.apps.clip import analyze, montage
     for schema in (analyze.CLIP_SCHEMA, montage.SCHEMA):
         for path, node in _walk(schema):
             assert not {"minimum", "maximum", "minLength", "maxLength"} & set(node), path
@@ -56,7 +56,7 @@ def test_schemas_fit_structured_outputs():
 
 
 def test_score_is_weighted_and_hook_gated():
-    from src.clip.analyze import WEIGHTS, score_from
+    from src.cm.apps.clip.analyze import WEIGHTS, score_from
     assert abs(sum(WEIGHTS.values()) - 1) < 1e-9
     assert score_from({k: 50 for k in WEIGHTS}) == 50
     assert score_from(GRID) == round(.25 * 80 + .2 * 70 + .2 * 75 + .15 * 60 + .15 * 50 + .05 * 50)   # 68
@@ -68,7 +68,7 @@ def test_score_is_weighted_and_hook_gated():
 
 def test_finalize_recomputes_score_from_grid():
     """Une note globale donnée par le modèle n'est jamais recopiée ; grille, conseils et plateformes nettoyés."""
-    from src.clip.analyze import finalize
+    from src.cm.apps.clip.analyze import finalize
     segs = _segments()
     raw = {"clips": [
         {"start": 10, "end": 40, "title": "a", "hook": "h", "score": 99, "hashtags": [],
@@ -94,7 +94,7 @@ def test_finalize_recomputes_score_from_grid():
 
 def test_with_claude_returns_grid(monkeypatch):
     import anthropic
-    from src.clip import analyze
+    from src.cm.apps.clip import analyze
     seen = {}
     data = {"summary": "S", "clips": [{"start": 20, "end": 45, "title": "T", "hook": "H", "reason": "R", "scores": GRID,
                                        "advice": ["Coupe les 2 premières secondes."], "caption": "C", "hashtags": ["#a"],
@@ -116,7 +116,7 @@ def test_with_claude_returns_grid(monkeypatch):
 
 
 def test_heuristic_fills_the_same_grid_marked_estimated():
-    from src.clip import analyze
+    from src.cm.apps.clip import analyze
     raw = analyze.heuristic({"duration": 300, "peaks": [{"t": 150, "value": 0.8}]}, _segments(), {"clips": 3, "min_sec": 20, "max_sec": 40})
     c = raw["clips"][0]
     assert c["start"] == 135.0 and c["scores"]["estimated"] is True and "sans IA" in c["scores"]["why"]
@@ -132,7 +132,7 @@ def test_heuristic_fills_the_same_grid_marked_estimated():
 # --------------------------------------------------------------------------- montage
 
 def test_montage_critique_kept_in_composition():
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     raw = {"template": "plein", "reason": "r", "background": "blur", "score": 140, "advice": ["Agrandis la tête.", " ", "b", "c", "d"],
            "layers": [{"name": "Tête", "src": {"x": 0.3, "y": 0, "w": 0.3, "h": 1}, "dst": {"x": 0, "y": 0, "w": 1, "h": 1},
                        "shape": "rect", "border": False, "track": False, "track_t": 0, "start": -1, "end": -1,
@@ -155,7 +155,7 @@ TOP_BOTTOM = {"layers": [
 
 
 def test_montage_score_good_and_bad(pc):
-    from src.clip.kpis import montage_score
+    from src.cm.apps.clip.kpis import montage_score
     good = montage_score(_clip(layout="compose", composition=TOP_BOTTOM), TOP_BOTTOM, {})
     assert good["score"] >= 90 and good["advice"] == [] and all(d["ok"] for d in good["details"].values())
     # Sous-titres sous la légende et sous les boutons, accroche longue, tête minuscule posée dans la bande des sous-titres,
@@ -177,8 +177,8 @@ def test_montage_score_good_and_bad(pc):
 
 
 def test_montage_score_layouts_and_placement(pc):
-    from src.clip import store
-    from src.clip.kpis import montage_score
+    from src.cm.apps.clip import store
+    from src.cm.apps.clip.kpis import montage_score
     assert montage_score(_clip(layout="blur"), None, {})["details"]["face"]["ok"] is False
     assert montage_score(_clip(layout="track"), None, {})["details"]["face"]["ok"] is False      # cible pas choisie
     assert montage_score(_clip(layout="track", target={"t": 12}), None, {})["details"]["face"]["ok"] is True
@@ -195,7 +195,7 @@ def test_montage_score_layouts_and_placement(pc):
 # --------------------------------------------------------------------------- plateformes et vues
 
 def test_views_from_own_baseline_scale_with_score(pc):
-    from src.clip import kpis
+    from src.cm.apps.clip import kpis
     base = {"tiktok": {"median_views": 4000, "followers": 12000, "posts": 20, "sigma": 1.0},
             "instagram": {"median_views": 900, "followers": 3000, "posts": 6},
             "youtube": {"median_views": 500, "posts": 2}}
@@ -219,7 +219,7 @@ def test_views_from_own_baseline_scale_with_score(pc):
 
 
 def test_views_without_baseline_use_public_tiers(pc):
-    from src.clip import kpis
+    from src.cm.apps.clip import kpis
     k = kpis.for_clip(_clip(), {}, None)
     assert k["confidence"] == "faible" and all(m["source"] == "repère" for m in k["model"].values())
     assert "nouveau compte" in k["basis"] and any("Connecte" in a for a in k["advice"])
@@ -230,7 +230,7 @@ def test_views_without_baseline_use_public_tiers(pc):
 
 
 def test_duration_limits_and_platform_fit(pc):
-    from src.clip import kpis
+    from src.cm.apps.clip import kpis
     long = kpis.for_clip(_clip(end=10 + 200.0), {}, None)          # 3 min 20 : plus un Short ni un Reel
     fits = {p["id"]: p for p in long["platforms"]}
     assert fits["shorts"]["fit"] == 0 and fits["reels"]["fit"] == 0 and long["views"]["shorts"] == {"low": 0, "mid": 0, "high": 0}
@@ -246,7 +246,7 @@ def test_duration_limits_and_platform_fit(pc):
 
 
 def test_attach_fills_every_clip_and_never_raises(pc):
-    from src.clip import kpis
+    from src.cm.apps.clip import kpis
     job = {"options": {"layout": "auto"}, "clips": [
         _clip(), _clip(id="c2", layout="compose", composition=TOP_BOTTOM),
         {"id": "c3", "start": 0, "end": 30, "score": None, "title": "à la main"},            # clip « à la main »
@@ -262,7 +262,7 @@ def test_attach_fills_every_clip_and_never_raises(pc):
 # --------------------------------------------------------------------------- comptes connectés
 
 def test_summarize_views_median_and_spread():
-    from src.clip.kpis import summarize_views
+    from src.cm.apps.clip.kpis import summarize_views
     assert summarize_views([]) == {}
     assert summarize_views([100, 300, 200]) == {"median_views": 200, "posts": 3}
     s = summarize_views([100, 200, 400, 800, 1600, 3200, 6400, 12800])
@@ -271,7 +271,7 @@ def test_summarize_views_median_and_spread():
 
 @pytest.mark.asyncio
 async def test_baselines_never_raise():
-    from src.clip.kpis import baselines
+    from src.cm.apps.clip.kpis import baselines
 
     class Broken:
         async def execute(self, *a, **kw):
@@ -284,7 +284,7 @@ async def test_baselines_never_raise():
 @pytest.mark.asyncio
 async def test_baselines_reads_accounts_videos_and_followers():
     """Requêtes simulées : comptes de la personne, vues des vidéos récentes, dernier relevé d'abonnés."""
-    from src.clip.kpis import baselines
+    from src.cm.apps.clip.kpis import baselines
 
     class Result:
         def __init__(self, rows):

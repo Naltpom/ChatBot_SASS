@@ -90,7 +90,7 @@ def _zone(cx: float, cy: float, dst: dict, h: float) -> dict:
 
 def _nose_offset(layer: dict, t: float | None = None, t_nose: float = 0.0) -> tuple[float, tuple]:
     """Écart horizontal entre le nez et le centre de la zone prise (compose.taken_area), en parts de sa largeur."""
-    from src.clip import compose
+    from src.cm.apps.clip import compose
     area = compose.taken_area(layer, W, H, compose._aspect(layer["dst"]), t)
     ax, _, aw, _ = area
     return abs(ax + aw / 2 - _nose_x(t if t is not None else t_nose) * W) / aw, area
@@ -99,7 +99,7 @@ def _nose_offset(layer: dict, t: float | None = None, t_nose: float = 0.0) -> tu
 def test_layer_centred_on_nose(video):
     """Claude centre la zone sur l'épaule d'un calque qui n'a pas un nom de tête ; la zone est recalée, nez à
     ±5 % de sa largeur de son centre, tête entière (marge au-dessus)."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     clip = {"start": 3.0, "end": 5.1}
     face_list = montage.faces(montage.frames(video, clip["start"], clip["end"]))
     dst = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.5}
@@ -120,7 +120,7 @@ def test_tracked_layer_follows_nose(video):
     """Même zone sur l'épaule, calque suivi tout le moment (la personne change quatre fois de place) : nez à ±8 %
     de la largeur de la zone prise sur au moins 90 % des points où la zone n'est pas arrêtée par le bord de la source ;
     zone arrêtée par un bord : nez du côté de ce bord."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     clip = {"start": 0.0, "end": DUR}
     face_list = montage.faces(montage.frames(video, clip["start"], clip["end"]))
     dst = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.5}
@@ -148,7 +148,7 @@ def test_tracked_layer_follows_nose(video):
 def test_plein_takes_full_width(video):
     """Personne seule, modèle « plein » : le calque couvre toute la largeur (dst x = 0, w = 1) et la zone est
     centrée sur le nez comme pour une zone fixe. Deux personnes dans le moment : la place choisie par Claude est gardée."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     clip = {"start": 0.2, "end": 2.3}
     face_list = montage.faces(montage.frames(video, clip["start"], clip["end"]))
     assert face_list and all(len(boxes) == 1 for _, boxes in face_list)
@@ -168,7 +168,7 @@ def test_game_layer_keeps_small_facecam_zone():
     Claude ; seul le calque de la tête est recalé sur le nez."""
     cv2 = pytest.importorskip("cv2")
     import numpy as np
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     rng = np.random.default_rng(7)
     frame = cv2.resize(rng.normal(90, 30, (45, 80, 3)).clip(0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_CUBIC)
     cam_h = 150
@@ -187,7 +187,7 @@ def test_game_layer_keeps_small_facecam_zone():
            "layers": [_layer("Jeu", game, {"x": 0.0, "y": 0.4, "w": 1.0, "h": 0.6}), _layer("Tête", head_src, head_dst)]}
     jeu, tete = montage.to_composition(raw, {"start": 10.0, "end": 12.0}, face_list, W / H)["layers"]
     assert jeu["src"] == game
-    from src.clip import compose
+    from src.cm.apps.clip import compose
     ax, _, aw, _ = compose.taken_area(tete, W, H, compose._aspect(head_dst))
     assert abs(ax + aw / 2 - nose_x * W) <= 0.05 * aw, (tete["src"], nose_x)
     assert tete["src"] != montage._clamp_box(head_src)
@@ -197,7 +197,7 @@ FACECAM = [0.80, 0.62, 0.12, 0.2, 0.86, 0.75]     # facecam en bas à droite : v
 
 
 def _compose(layers: list, face_list: list, template: str = "custom", clip: dict | None = None) -> list:
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     raw = {"template": template, "background": "blur", "layers": layers}
     return montage.to_composition(raw, clip or {"start": 10.0, "end": 12.0}, face_list, W / H)["layers"]
 
@@ -205,7 +205,7 @@ def _compose(layers: list, face_list: list, template: str = "custom", clip: dict
 def test_game_beside_facecam_keeps_zone():
     """Un « Jeu » recadré à côté de la facecam (visage de plus de 4 % de sa zone, nez juste hors de la zone) garde la
     zone de Claude ; un calque de tête dont la zone frôle le nez est, lui, recalé dessus."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     face_list = [(10.0 + i * 0.4, [FACECAM]) for i in range(5)]
     dst = {"x": 0.0, "y": 0.05, "w": 1.0, "h": 1080 / (W / H * 1920)}   # même rapport que la zone : zone prise = src
     for game in ({"x": 0.0, "y": 0.0, "w": 0.76, "h": 0.76}, {"x": 0.1, "y": 0.1, "w": 0.72, "h": 0.72}):
@@ -224,7 +224,7 @@ def test_game_beside_facecam_keeps_zone():
 def test_face_snapped_on_one_layer_only():
     """Un visage n'est recalé que sur un calque : le calque de tête s'il y en a un, sinon celui où il tient la plus
     grande part de la zone. Les autres calques qui le contiennent gardent leur zone."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     face = [0.40, 0.30, 0.10, 0.18, 0.45, 0.40]
     face_list = [(10.0, [face])]
     dst = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1080 / (W / H * 1920)}
@@ -245,7 +245,7 @@ def test_tracked_object_near_face_not_on_nose(monkeypatch):
     """Un « Objet » suivi à côté d'un visage (nez juste hors de sa zone) n'est pas recentré et son suivi n'est pas calé
     sur le nez ; même chose quand un calque de tête montre déjà le visage que l'objet contient. Le calque de tête suivi,
     lui, l'est. La marque `nose` ne reste pas dans la composition."""
-    from src.clip import montage, reframe
+    from src.cm.apps.clip import montage, reframe
     face = [0.25, 0.25, 0.20, 0.35, 0.35, 0.42]
     face_list = [(10.0 + i * 0.4, [face]) for i in range(5)]
     obj = {"x": 0.45, "y": 0.35, "w": 0.10, "h": 0.12}
@@ -339,7 +339,7 @@ def test_corner_head_full_width_centred_on_nose():
 def test_duo_close_each_on_own_nose():
     """Duo aux nez proches (écart de 0,12) : la zone de chaque calque contient les deux nez ; chacun est recentré sur
     le nez le plus proche du centre de sa zone, le sien, quel que soit le nom des calques et la taille des visages."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     a = [0.35, 0.30, 0.10, 0.18, 0.40, 0.40]
     b = [0.465, 0.28, 0.11, 0.20, 0.52, 0.39]
     face_list = [(10.0 + i * 0.4, [a, b]) for i in range(5)]
@@ -360,7 +360,7 @@ def test_duo_person_near_edge_centred_whatever_name():
     """Duo, seconde personne près du bord droit (nez à 0,79) : la zone de Claude, trop large, décentrerait le nez de
     plus de 5 % ; recalée, elle est réduite jusqu'à le centrer à 5 % de la zone prise, que les calques aient un nom de
     tête ou non (« Gauche » / « Droite » du modèle duo, « Invité » / « Hôte »)."""
-    from src.clip import compose
+    from src.cm.apps.clip import compose
     a = [0.25, 0.25, 0.10, 0.18, 0.30, 0.40]
     b = [0.72, 0.20, 0.14, 0.25, 0.79, 0.33]
     face_list = [(10.0 + i * 0.4, [a, b]) for i in range(5)]
@@ -379,7 +379,7 @@ def test_duo_person_near_edge_centred_whatever_name():
 def test_unsnapped_layer_at_edge_keeps_size():
     """Un calque qui ne montre pas de personne (nez juste hors de sa zone, nom qui n'est pas de tête) et dont la zone
     bute sur le bord droit de la source garde la zone de Claude, sans réduction."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     dst = {"x": 0.0, "y": 0.05, "w": 1.0, "h": 1080 / (W / H * 1920)}   # même rapport que la zone : zone prise = src
     zone = {"x": 0.6, "y": 0.1, "w": 0.4, "h": 0.4}
     face = [0.52, 0.20, 0.10, 0.18, 0.58, 0.28]
@@ -407,7 +407,7 @@ def test_tracked_layer_reduced_only_if_person_stays_at_edge():
 
 
 def _faces_comp(layers: list, face_list: list, template: str = "custom") -> dict:
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     raw = {"template": template, "background": "blur", "layers": layers}
     return montage.to_composition(raw, {"start": 10.0, "end": 12.0}, face_list, W / H)
 
@@ -416,7 +416,7 @@ FACE = [0.40, 0.20, 0.12, 0.25, 0.46, 0.34]
 
 
 def test_prompt_cites_subtitle_band():
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     text = montage.system_prompt(0.71)
     assert "entre 59 % et 71 %" in text and "au-delà de 80 %" in text and "70 %" not in text
 
@@ -424,7 +424,7 @@ def test_prompt_cites_subtitle_band():
 def test_head_at_bottom_lifted_out_of_subtitles():
     """Tête posée en bas (dst y 0,6 → 1,0) sous un jeu court : la place monte, même taille, jusqu'à sortir le visage de
     la bande, sans recouvrir le jeu."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     game = _layer("Jeu", {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.3})
     head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
     comp = _faces_comp([game, head], [(10.0, [FACE])])
@@ -439,7 +439,7 @@ def test_head_at_bottom_lifted_out_of_subtitles():
 def test_head_under_game_not_lifted_over_it():
     """Jeu en haut (0 → 0,6), tête en bas : remonter la tête couvrirait le jeu, les sous-titres passent au-dessus du
     visage, entre les deux calques."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     game = _layer("Jeu", {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.6})
     head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
     comp = _faces_comp([game, head], [(10.0, [FACE])])
@@ -451,7 +451,7 @@ def test_head_under_game_not_lifted_over_it():
 
 def test_full_frame_face_proposes_sub_bottom():
     """Plein cadre : la place ne peut pas monter, un bas des sous-titres qui dégage le visage est proposé."""
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     full = _layer("Personne", {"x": 0.3, "y": 0.0, "w": 0.4, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0})
     comp = _faces_comp([full], [(10.0, [[0.40, 0.35, 0.15, 0.30, 0.47, 0.50]])], "plein")
     sb = montage.clear_faces(comp, W / H, 0.71)
@@ -461,7 +461,7 @@ def test_full_frame_face_proposes_sub_bottom():
 
 
 def test_no_face_keeps_composition():
-    from src.clip import montage
+    from src.cm.apps.clip import montage
     head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
     comp = _faces_comp([head], [(10.0, [])])
     before = [dict(l["dst"]) for l in comp["layers"]]

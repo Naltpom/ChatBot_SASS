@@ -29,9 +29,9 @@ def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> N
     store.update_job(job_id, lambda j: j.update(status="queued", error=None, error_code=None,
                                                 heartbeat=store.now(), message=message, mode=mode,
                                                 runs=j.get("runs", 0) + 1))
-    api_root = Path(__file__).resolve().parents[2]
+    api_root = Path(__file__).resolve().parents[4]
     log = open(d / "log.txt", "a")
-    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.clip.worker", job_id, mode],
+    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.cm.apps.clip.worker", job_id, mode],
                      cwd=api_root, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                      start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
     log.close()
@@ -41,8 +41,8 @@ def launch_review(job_id: str) -> None:
     """Rendu des clips validés dans l'éditeur, sans quitter l'éditeur : le projet reste « à valider »."""
     d = store.job_dir(job_id)
     log_fh = open(d / "log.txt", "a")
-    api_root = Path(__file__).resolve().parents[2]
-    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.clip.worker", job_id, "review-render"],
+    api_root = Path(__file__).resolve().parents[4]
+    subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.cm.apps.clip.worker", job_id, "review-render"],
                      cwd=api_root, stdout=log_fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                      start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
     log_fh.close()

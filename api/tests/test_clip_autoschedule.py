@@ -45,7 +45,7 @@ class Claude:
     def __init__(self, monkeypatch, texts=TEXTS, cover=COVER, fail=()):
         import anthropic
 
-        from src.clip import publish_kit
+        from src.cm.apps.clip import publish_kit
         self.calls: list[tuple[str, dict]] = []
         claude = self
 
@@ -77,7 +77,7 @@ def _paris(day: date, hh: int, mm: int) -> datetime:
 def test_day_slots_are_those_of_clip_ts():
     """Mêmes créneaux que daySlots de clip.ts : 3 par jour de 9 h à 21 h = 11 h 07, 15 h 07, 19 h 07 ; arrondi à 5 min
     comme Math.round (moitié vers le haut)."""
-    from src.clip import autoschedule
+    from src.cm.apps.clip import autoschedule
     assert autoschedule.day_slots(540, 1260, 3) == [667, 907, 1147]
     assert autoschedule.day_slots(420, 1260, 5) == [505, 670, 847, 1010, 1175]
     assert autoschedule.day_slots(0, 25, 1) == [15]
@@ -85,7 +85,7 @@ def test_day_slots_are_those_of_clip_ts():
 
 def test_first_slot_is_twenty_minutes_ahead():
     """CA14 : clips prêts à 14 h 55 → rien à 15 h 07 (moins de 20 min) ; premier clip à 19 h 07 le jour même."""
-    from src.clip import autoschedule
+    from src.cm.apps.clip import autoschedule
     today = date(2026, 12, 10)
     now = _paris(today, 14, 55)
     got = autoschedule.plan(2, today=today, start=540, end=1260, per_day=3, existing=[[], []],
@@ -96,7 +96,7 @@ def test_first_slot_is_twenty_minutes_ahead():
 def test_slots_are_in_the_project_time_zone():
     """CA15 : plage choisie dans le fuseau de l'appareil (Europe/Paris), serveur en UTC → heure UTC = heure de Paris
     moins une heure en décembre ; un autre fuseau donne les mêmes heures locales, pas les mêmes heures UTC."""
-    from src.clip import autoschedule
+    from src.cm.apps.clip import autoschedule
     today = date(2026, 12, 10)
     for tz, utc_hour in ((PARIS, 10), (ZoneInfo("America/New_York"), 16)):
         now = datetime(2026, 12, 10, 5, 0, tzinfo=timezone.utc)
@@ -108,7 +108,7 @@ def test_slots_are_in_the_project_time_zone():
 
 def test_without_option_nothing_is_scheduled(pc):
     """CA23 : projet sans `auto_schedule` (app qui ne connaît pas la case) → aucune programmation, rien de lu."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     jid = store.new_job({"kind": "url", "url": "https://x.test/v", "title": "V"}, {"auto_settings": True})["id"]
     store.update_job(jid, lambda j: j.update(clips=[{"id": "c1", "start": 0, "end": 4, "status": "done",
                                                      "ai_review": {"ok": True}}]))
@@ -118,7 +118,7 @@ def test_without_option_nothing_is_scheduled(pc):
 
 def test_clips_validated_one_by_one_are_scheduled_one_by_one(pc, monkeypatch):
     """« Je valide les moments avant le rendu » : chaque clip validé est programmé dès qu'il est rendu et relu."""
-    from src.clip import autoschedule, pipeline, store
+    from src.cm.apps.clip import autoschedule, pipeline, store
     jid = store.new_job({"kind": "url", "url": "https://x.test/v", "title": "V"},
                         {"auto_settings": True, "auto_schedule": {"accounts": []}})["id"]
     store.update_job(jid, lambda j: j.update(status="review", clips=[
@@ -138,7 +138,7 @@ def test_clips_validated_one_by_one_are_scheduled_one_by_one(pc, monkeypatch):
 def test_texts_follow_platform_rules_without_claude():
     """CA18 : sans réponse de Claude, textes tirés de la sélection, toujours dans les règles : TikTok 5 hashtags au plus
     en tout et légende sans hashtag, titre YouTube de 100 caractères au plus, #Shorts dans la description."""
-    from src.clip import publish_kit
+    from src.cm.apps.clip import publish_kit
     clip = {"title": "Un titre très long " * 10, "caption": "La légende #un #deux",
             "hashtags": ["#a", "b", "#c", "#d", "#e", "#f"]}
     out = publish_kit.clean_texts(None, clip)
@@ -152,7 +152,7 @@ def test_texts_follow_platform_rules_without_claude():
 
 def test_cover_text_never_covers_a_face():
     """CA19 : le texte de la miniature va là où Claude le demande, sauf s'il recouvre un visage détecté."""
-    from src.clip import publish_kit
+    from src.cm.apps.clip import publish_kit
     face_top = [[0.35, 0.12, 0.3, 0.2]]
     assert publish_kit.safe_band("top", []) == "top"
     assert publish_kit.safe_band("top", face_top) == "bottom"
@@ -163,7 +163,7 @@ def test_cover_text_never_covers_a_face():
 
 def test_notification_texts():
     """Notifications « Clips programmés » et « Programmation ratée » : texte donné, envois distincts par texte."""
-    from src.clip import notify
+    from src.cm.apps.clip import notify
     job = {"id": "j1", "source": {"title": "Match"}, "runs": 1}
     assert notify._body(job, "scheduled", "2 clips programmés du 6 déc. à 15:07 au 6 déc. à 19:07") == \
         "« Match » : 2 clips programmés du 6 déc. à 15:07 au 6 déc. à 19:07"
@@ -190,7 +190,7 @@ async def test_only_clips_count_when_placing(pg_session):
     """CA13 : comptes A et B, 3 par jour de 9 h à 21 h ; demain sur A un clip à 11 h 07 et une vidéo non clip à 15 h 07,
     sur B rien ; 5 clips → demain 15 h 07 et 19 h 07, puis après-demain 11 h 07, 15 h 07, 19 h 07. Un clip d'un autre
     compte et une cible de clip annulée ne comptent pas."""
-    from src.clip import autoschedule
+    from src.cm.apps.clip import autoschedule
     u = await _user(pg_session, "a@t.dev")
     today = datetime.now(PARIS).date()
     tomorrow, after = today + timedelta(days=1), today + timedelta(days=2)
@@ -217,7 +217,7 @@ def _video(path, seconds=4):
 
 
 def _job(owner_id, accounts, clips, tiktok=None):
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY, "model_suggest": "claude-haiku-5-5", "model_review": "claude-sonnet-5-5"})
     labels = [{**a, "label": f"{a['platform']} compte"} for a in accounts]
     opts = {"auto_settings": True, "montage": "ai", "review": False,
@@ -242,7 +242,7 @@ def worker_db(monkeypatch):
 
 @pytest.fixture
 def notes(pc, monkeypatch):
-    from src.clip import notify
+    from src.cm.apps.clip import notify
     sent = []
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: sent.append((event, detail)))
     return sent
@@ -277,7 +277,7 @@ async def test_clips_get_a_post_with_texts_and_cover(pg_session, cmenv, tiktok, 
     dans un créneau, `scheduled` du clip rempli), meilleure note d'abord ; textes de chaque réseau dans les options de sa
     cible ; miniature construite (couverture Instagram, collée à la fin du fichier pour TikTok, durée + 0,2 s au plus) ;
     clip à revoir jamais programmé et signalé ; appels « textes » et « miniature » relevés sur le projet."""
-    from src.clip import autoschedule, costs, pipeline, store
+    from src.cm.apps.clip import autoschedule, costs, pipeline, store
     u, accounts = await _three_accounts(pg_session)
     jid = _job(u.id, accounts, [{"id": "c1", "title": "Le but", "score": 80}, {"id": "c2", "title": "La parade", "score": 90},
                                 {"id": "c3", "title": "Le raté", "score": 95,
@@ -339,7 +339,7 @@ async def test_never_scheduled_twice(pg_session, cmenv, tiktok, notes, worker_db
     """CA17 : relance ou reprise (état du clip perdu après la création) → aucune seconde publication ; la publication
     existante est reconnue (409 duplicate_ref) et le clip noté « déjà programmé ». Claude injoignable : textes de la
     sélection et miniature sur l'accroche, publication faite quand même."""
-    from src.clip import autoschedule, pipeline, store
+    from src.cm.apps.clip import autoschedule, pipeline, store
     u = await _user(pg_session, "a@t.dev")
     tacc = await _tt_account(pg_session, owner=u)
     await pg_session.commit()
@@ -403,7 +403,7 @@ async def test_refusal_is_kept_and_project_finishes(pg_session, cmenv, tiktok, n
                                                     setup, fragment):
     """CA21 : limite par 24 h, compte à reconnecter ou vidéo refusée → clip non programmé, raison sur le clip et dans
     la notification ; le projet finit « Terminé »."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     u = await _user(pg_session, "a@t.dev")
     tacc = await _tt_account(pg_session, owner=u)
     await pg_session.commit()
@@ -433,8 +433,8 @@ def admin_api(pg_session, pc):
 
     from src.core.database import get_db
     from src.core.security import get_current_user
-    from src.clip import store
-    from src.clip.router import router
+    from src.cm.apps.clip import store
+    from src.cm.apps.clip.router import router
     store.save_settings({"anthropic_key": KEY})
     app = FastAPI()
     app.include_router(router)
@@ -459,7 +459,7 @@ def _schedule(accounts, **kw):
 async def test_auto_schedule_options_are_checked(pg_session, admin_api, tiktok, meta, monkeypatch):
     """CA11 : 422 avec un message lisible pour chaque option refusée ; option acceptée gardée normalisée (libellé de
     chaque compte) ; seulement avec les réglages choisis par l'IA ; même contrôle pour une nouvelle sélection."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     u = await _user(pg_session, "admin@t.dev", is_platform_owner=True)
     other = await _user(pg_session, "b@t.dev")
     tacc = await _tt_account(pg_session, owner=u)
@@ -521,7 +521,7 @@ async def test_auto_schedule_options_are_checked(pg_session, admin_api, tiktok, 
 async def test_guest_schedules_only_where_cm_lets_them_publish(pg_session, admin_api, tiktok, monkeypatch):
     """Personne invitée dans Clip Maker (pas admin de CM) : la programmation automatique suit les droits de cm comme
     POST /posts ; le compte d'une autre personne est refusé, aucun projet créé ; le sien est accepté."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     from src.services import cm_features, safe_fetch
 
     async def public(url):

@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from src.clip import compose, config
+from src.cm.apps.clip import compose, config
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 
@@ -96,7 +96,7 @@ def _probe(path):
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg absent")
 def test_render_composed_clip(tmp_path, monkeypatch):
-    from src.clip import render
+    from src.cm.apps.clip import render
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
     src = tmp_path / "src.mp4"
@@ -147,7 +147,7 @@ def _moving_square(path, n=50, fps=25):
 
 def test_track_object_follows_square(tmp_path):
     cv2 = pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     video = tmp_path / "sq.mp4"
     _moving_square(video)
     cap = cv2.VideoCapture(str(video))
@@ -171,7 +171,7 @@ def test_track_object_follows_square(tmp_path):
 def test_track_object_stops_when_lost(tmp_path):
     cv2 = pytest.importorskip("cv2")
     import numpy as np
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     video = tmp_path / "gone.mp4"
     vw = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 25, (640, 360))
     bg = np.random.default_rng(2).integers(0, 60, (360, 640, 3)).astype("uint8")
@@ -274,7 +274,7 @@ def test_track_fast_object_enters_and_leaves(tmp_path, monkeypatch, vit):
     par la gauche et sort à droite : la fenêtre couvre son passage, les centres sont à moins de 3 % de l'image. Aussi
     sans le modèle VitTrack (suivi de secours : flot optique + corrélation)."""
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     import math
     if not vit:
         monkeypatch.setattr(reframe, "_has_vit", lambda: False)
@@ -297,7 +297,7 @@ def test_track_fast_object_enters_and_leaves(tmp_path, monkeypatch, vit):
 
 
 def test_fill_tracks_uses_quality(monkeypatch):
-    from src.clip import montage, reframe
+    from src.cm.apps.clip import montage, reframe
     comp = {"layers": [{"id": "a", "src": {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}, "track": {"t": 11.0, "points": []},
                         "start": None, "end": None, "enter": "cut", "exit": "cut"},
                        {"id": "b", "src": {"x": 0.5, "y": 0.1, "w": 0.2, "h": 0.2}, "track": {"t": 11.0, "points": []},
@@ -319,7 +319,7 @@ def test_fill_tracks_uses_quality(monkeypatch):
 def test_track_object_scale_change(tmp_path, grow):
     """L'objet grossit (0,6 → 2,4) ou rapetisse : la taille des points suit (à 15 % près), le centre aussi."""
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     fn = (lambda t: (150 + 70 * t, 180 + 10 * t, 0.6 + 0.6 * t)) if grow else (lambda t: (450 - 60 * t, 200 - 15 * t, 2.4 - 0.6 * t))
     video = tmp_path / "scale.mp4"
     _synth(video, fn, 3.0, seed=2)
@@ -341,7 +341,7 @@ def test_track_object_scale_change(tmp_path, grow):
 @needs_media
 def test_track_object_lost_when_it_vanishes(tmp_path):
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     fn = lambda t: (200 + 50 * t, 180, 1.0)
     video = tmp_path / "vanish.mp4"
     _synth(video, lambda t: fn(t) if t < 1.4 else None, 3.0, seed=3)
@@ -354,7 +354,7 @@ def test_track_face_follows_head(tmp_path):
     """Visage dans la zone : suivi par détection (YuNet) image par image ; la zone tracée (tête + épaules) garde sa place
     et sa taille par rapport au visage, même quand la tête bouge vite et s'approche."""
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     import math
     fn = lambda t: (320 + 190 * math.sin(t * 1.3), 180 + 60 * math.sin(t * 2.1), 1.0 + 0.35 * math.sin(t * 0.9))
     video = tmp_path / "face.mp4"
@@ -378,7 +378,7 @@ def test_track_object_speed(tmp_path):
     pytest.importorskip("cv2")
     import math
     import time
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     fn = lambda t: (320 + 230 * math.sin(t * 0.9), 180 + 90 * math.sin(t * 1.7), 1.0 + 0.3 * math.sin(t * 0.5))
     video = tmp_path / "long.mp4"
     _synth(video, fn, 20.0, seed=5)
@@ -396,7 +396,7 @@ def test_detect_candidates_face_and_motion(tmp_path):
     """Un visage presque immobile à gauche, un objet qui traverse à droite, la caméra qui défile : le visage est proposé
     d'abord, puis l'objet en mouvement (boîte sur lui à l'instant demandé) ; le fond qui défile n'est pas proposé."""
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     import math
     face = lambda t: (120 + 6 * math.sin(t * 2), 170, 1.2)
     obj = lambda t: (330 + 100 * t, 250 - 20 * t, 1.0)
@@ -426,7 +426,7 @@ def test_detect_candidates_face_and_motion(tmp_path):
 @needs_media
 def test_motion_heatmap(tmp_path):
     pytest.importorskip("cv2")
-    from src.clip import reframe
+    from src.cm.apps.clip import reframe
     video = tmp_path / "heat.mp4"
     _synth(video, lambda t: (100 + 200 * t, 270, 1.0), 2.0, seed=8, pan=2.0)
     heat = reframe.motion_heatmap(video, 0.0, 2.0)

@@ -279,8 +279,8 @@ def launch_round() -> bool:
     if out.exists() and out.stat().st_size > LOG_MAX_BYTES:
         out.unlink()
     with open(out, "a") as log_fh:
-        subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.clip.twitch_copies"],
-                         cwd=Path(__file__).resolve().parents[2], stdout=log_fh, stderr=subprocess.STDOUT,
+        subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.cm.apps.clip.twitch_copies"],
+                         cwd=Path(__file__).resolve().parents[4], stdout=log_fh, stderr=subprocess.STDOUT,
                          stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, "PYTHONUNBUFFERED": "1"})
     return True
 

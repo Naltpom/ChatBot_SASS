@@ -9,7 +9,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.models.cm_events import CmEvent
 from src.models.user import Organization, User
-from src.clip import jobs, notify
+from src.cm.apps.clip import jobs, notify
 from src.services import cm_push
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

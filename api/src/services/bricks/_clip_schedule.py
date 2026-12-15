@@ -7,7 +7,7 @@ from typing import Any, Optional, Union
 from src.core.database import AsyncSessionLocal
 from src.models.cm import CmPost
 from src.models.user import User
-from src.clip import autoschedule, publications, publish_kit, store
+from src.cm.apps.clip import autoschedule, publications, publish_kit, store
 from src.services import cm_bricks as b
 # content_publish avant cm_post_create : importé en premier, cm_post_create ouvre le cycle existant
 # cm_post_create → cm_jobs → cm_chain_engine → cm_post_receive → cm_post_create et s'arrête à moitié chargé.

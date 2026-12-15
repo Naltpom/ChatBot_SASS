@@ -1,4 +1,4 @@
-// Proto Cut : mise en page par calques d'un moment (cadrage « compose », rendu par api/src/clip/compose.py).
+// Proto Cut : mise en page par calques d'un moment (cadrage « compose », rendu par api/src/cm/apps/clip/compose.py).
 // - drawFrame : dessine sur l'aperçu 9:16 le plan d'image de core/apps/clip/editor/clip-compose.ts (même image que le rendu ffmpeg).
 // - BoxEditor : zones déplaçables (milieu) et redimensionnables (coin), sur la source (zone prise) ou sur l'aperçu (place).
 // - ComposePanel : modèles, montage proposé par l'IA, liste des calques (ordre = empilement), forme, bord, suivi,

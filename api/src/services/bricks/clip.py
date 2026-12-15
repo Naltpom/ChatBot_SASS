@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from src.clip import jobs, store
+from src.cm.apps.clip import jobs, store
 from src.services import cm_bricks as b
 from src.services.bricks import _clip_schedule as schedule
 from src.services.bricks import _clip_start as start

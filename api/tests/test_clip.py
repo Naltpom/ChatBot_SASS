@@ -15,14 +15,14 @@ from src.core.security import get_current_user
 @pytest.fixture
 def pc(tmp_path, monkeypatch):
     """Proto Cut pointé sur un dossier jetable, sans lancer de processus de travail."""
-    from src.clip import config, pipeline
+    from src.cm.apps.clip import config, pipeline
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
     monkeypatch.setattr(config, "MODELS", tmp_path / "models")
     monkeypatch.setattr(config, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(config, "HEAVY_LOCK", tmp_path / ".heavy.lock")
-    from src.clip import notify
+    from src.cm.apps.clip import notify
     class Calls(list):
         pass
     launched = Calls()
@@ -31,7 +31,7 @@ def pc(tmp_path, monkeypatch):
     notices = []
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: notices.append((job.get("id"), event, job.get("owner_user_id"))))
     launched.notices = notices
-    from src.clip import publications
+    from src.cm.apps.clip import publications
 
     async def no_publications(db, jobs):   # sans base : état de publication testé par test_clip_publications.py
         return None
@@ -46,7 +46,7 @@ class _User:
 
 
 def _client(superadmin=True):
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     app = FastAPI()
     app.include_router(router)
 
@@ -63,7 +63,7 @@ BASE = "/api/cm/admin/proto-cut"
 # --------------------------------------------------------------------------- fonctions pures
 
 def test_search_filter_matches_youtube_codes():
-    from src.clip.source import search_filter
+    from src.cm.apps.clip.source import search_filter
     assert search_filter("relevance", cc=True) == "EgIwAQ=="           # filtre « Creative Commons » de YouTube
     assert search_filter("views", cc=False) == "CAM="                  # tri par nombre de vues
     raw = base64.b64decode(search_filter("views", cc=True, duration="long", upload="month"))
@@ -71,7 +71,7 @@ def test_search_filter_matches_youtube_codes():
 
 
 def test_peaks_skip_intro_and_keep_distinct_maxima():
-    from src.clip.source import peaks
+    from src.cm.apps.clip.source import peaks
     hm = [[i * 10, i * 10 + 10, v] for i, v in enumerate([1.0, .2, .3, .9, .3, .2, .25, .8, .79, .2] + [.1] * 10)]
     p = peaks(hm, n=5)
     assert [x["t"] for x in p] == [35.0, 75.0]          # pic du tout début ignoré, 80 s trop près de 75 s
@@ -79,7 +79,7 @@ def test_peaks_skip_intro_and_keep_distinct_maxima():
 
 
 def test_snap_aligns_on_sentences_within_bounds():
-    from src.clip.analyze import finalize, snap
+    from src.cm.apps.clip.analyze import finalize, snap
     segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": f"Phrase {i}."} for i in range(40)]
     s, e = snap({"start": 21.0, "end": 52.0}, segs, 20, 40, 200)
     assert s == pytest.approx(19.92) and 20 <= e - s <= 41
@@ -92,14 +92,14 @@ def test_snap_aligns_on_sentences_within_bounds():
 
 
 def test_heuristic_uses_peaks_without_key():
-    from src.clip.analyze import heuristic
+    from src.cm.apps.clip.analyze import heuristic
     segs = [{"s": i * 5.0, "e": i * 5.0 + 4.8, "t": f"Mot{i} deux trois"} for i in range(60)]
     raw = heuristic({"duration": 300, "peaks": [{"t": 150, "value": 1}]}, segs, {"clips": 3, "min_sec": 20, "max_sec": 40})
     assert len(raw["clips"]) == 3 and raw["clips"][0]["start"] == 135.0
 
 
 def test_ass_highlights_spoken_word_and_hook():
-    from src.clip.subtitles import build_ass, groups
+    from src.cm.apps.clip.subtitles import build_ass, groups
     words = [{"w": w, "s": 10 + i * 0.4, "e": 10.35 + i * 0.4} for i, w in enumerate("Salut à tous. On {va} voir ça".split())]
     g = groups(words, 3, 20)
     assert [len(x) for x in g] == [3, 3, 1]             # coupé après « tous. » puis à 3 mots
@@ -113,7 +113,7 @@ def test_ass_highlights_spoken_word_and_hook():
 
 
 def test_crop_filter_follows_shots():
-    from src.clip.reframe import crop_filter, plan
+    from src.cm.apps.clip.reframe import crop_filter, plan
     f = crop_filter([(0.0, 0.3), (4.0, 0.7)], 1920, 1080, 1080, 1920)
     assert f.startswith("crop=608:1080:if(lt(t\\,4.00)\\,272\\,1040):0,scale=1080:1920")
     assert plan([(0, None)], 0.3) == [(0.0, 0.5)]
@@ -122,7 +122,7 @@ def test_crop_filter_follows_shots():
 
 
 def test_hyperframes_composition():
-    from src.clip.hyperframes import composition
+    from src.cm.apps.clip.hyperframes import composition
     words = [{"w": "Bonjour", "s": 5.0, "e": 5.4}, {"w": "<tous>", "s": 5.5, "e": 5.9}]
     html = composition(words, {"start": 5.0, "end": 9.0, "hook": "Écoute ça", "title": "T"}, "karaoke")
     assert 'data-composition-id="main"' in html and 'data-duration="4.0"' in html
@@ -132,7 +132,7 @@ def test_hyperframes_composition():
 
 
 def test_parse_range():
-    from src.clip.router import parse_range
+    from src.cm.apps.clip.router import parse_range
     assert parse_range("bytes=0-99", 1000) == (0, 99)
     assert parse_range("bytes=900-", 1000) == (900, 999)
     assert parse_range("bytes=-100", 1000) == (900, 999)
@@ -146,7 +146,7 @@ def test_parse_range():
 async def test_person_with_clip_not_admin_cannot_change_settings(pc):
     """Clip sans être admin de CM (accès complet testé sur une vraie base : test_clip_access.py) : réglages
     refusés, et ceux qui restent visibles sans aucun secret."""
-    from src.clip.router import Person, clip_person
+    from src.cm.apps.clip.router import Person, clip_person
     async with _client(superadmin=False) as c:
         c._transport.app.dependency_overrides[clip_person] = lambda: Person(_User(False), admin=False, relay=False)
         assert (await c.put(f"{BASE}/settings", json={"clips": 3})).status_code == 403
@@ -167,7 +167,7 @@ async def test_settings_never_return_secrets(pc):
         body = r.json()
         assert body["has_key"] and body["key_hint"] == "sk-ant-…abcd" and body["has_cookies"] and body["clips"] == 4
         assert "SECRET" not in r.text
-        from src.clip import config, store
+        from src.cm.apps.clip import config, store
         assert "SECRET" not in config.SETTINGS_FILE.read_text()     # chiffré sur disque
         assert store.secret("anthropic_key") == "sk-ant-api03-SECRETSECRET-abcd"
         r = await c.put(f"{BASE}/settings", json={"anthropic_key": ""})   # effacer la clé
@@ -197,7 +197,7 @@ async def test_upload_in_chunks_then_job(pc):
 
 @pytest.mark.asyncio
 async def test_clip_files_served_by_range_and_edit(pc):
-    from src.clip import store
+    from src.cm.apps.clip import store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 120, "title": "Vidéo"},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto"})
     jid = job["id"]
@@ -221,7 +221,7 @@ async def test_clip_files_served_by_range_and_edit(pc):
 
 
 def test_auto_clip_count_grows_with_duration():
-    from src.clip.analyze import auto_count, build_user, heuristic, with_count
+    from src.cm.apps.clip.analyze import auto_count, build_user, heuristic, with_count
     assert auto_count(120, 20) == 3 and auto_count(600, 20) == 6 and auto_count(1800, 20) == 11
     assert auto_count(9000, 20) == 15 and auto_count(40, 20) == 1          # jamais plus que la vidéo ne contient
     o = with_count({"clips": 0, "min_sec": 20, "max_sec": 60}, 600)
@@ -254,7 +254,7 @@ async def test_most_popular_parses_videos(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_trending_needs_a_connected_channel(pc):
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
 
     class _Res:
         def scalars(self):
@@ -284,7 +284,7 @@ def test_download_refuses_a_video_longer_than_the_cap(pc, monkeypatch, tmp_path)
     """yt-dlp reçoit un filtre de durée : vidéo plus longue que `max_seconds` → rien de téléchargé, erreur lisible ;
     plus courte, ou sans plafond : acceptée."""
     from contextlib import contextmanager
-    from src.clip import source
+    from src.cm.apps.clip import source
     seen = []
 
     @contextmanager
@@ -310,7 +310,7 @@ def test_limited_links_skip_the_generic_extractor(pc, monkeypatch, tmp_path):
     du serveur), pour la fiche et le téléchargement ; option reconnue par la version installée."""
     from contextlib import contextmanager
     import yt_dlp
-    from src.clip import source
+    from src.cm.apps.clip import source
     seen = []
 
     @contextmanager
@@ -334,7 +334,7 @@ def test_limited_links_skip_the_generic_extractor(pc, monkeypatch, tmp_path):
 
 def test_download_falls_back_to_pc_when_youtube_blocks(pc, monkeypatch, tmp_path):
     """YouTube refuse le serveur → le PC télécharge, cm rapatrie le fichier puis le fait effacer ; sans relais : l'erreur."""
-    from src.clip import source, store
+    from src.cm.apps.clip import source, store
     calls = []
 
     def blocked(url, dest, progress, max_seconds=None, limited=False):
@@ -402,7 +402,7 @@ async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypat
         r = await c.post(f"{BASE}/suggestions", json={"source": src})
         assert r.status_code == 200 and r.json()["items"] == [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]
         assert r.json()["cost"]["model"] == "claude-haiku-5-5" and r.json()["cost"]["usd"] == round((2000 * 0.1 + 300 * 0.5) / 1e6, 6)
-    from src.clip import costs
+    from src.cm.apps.clip import costs
     assert [(e["tool"], e["user_id"]) for e in costs.entries()] == [("idees", 1)]   # relevé avec la personne
     content = seen["messages"][0]["content"]
     assert content[0] == {"type": "image", "source": {"type": "url", "url": "https://i.ytimg.com/vi/x/hq.jpg"}}
@@ -413,7 +413,7 @@ async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypat
 def test_stale_jobs_resume_after_restart(pc, monkeypatch):
     """Projet « en cours » sans signe de vie (déploiement) : relancé une fois, à son mode, clips en cours remis à faire ;
     projet vivant ou fini : rien ; trop de reprises : erreur."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     launched = []
     monkeypatch.setattr(pipeline, "launch", lambda job_id, mode="full", message="": launched.append((job_id, mode, message)))
     dead = store.new_job({"kind": "url", "url": "https://x.test/a"}, {})["id"]
@@ -444,7 +444,7 @@ async def test_upload_state_for_resume(pc):
 
 
 def test_costs_by_model_and_job(pc):
-    from src.clip import costs
+    from src.cm.apps.clip import costs
     assert costs.usd("claude-opus-5-5", 1_000_000, 100_000) == 6.0
     assert costs.usd("claude-haiku-5-5", 10_000, 1_000) == round((10_000 * 0.10 + 1_000 * 0.50) / 1e6, 6)
     assert costs.usd("claude-haiku-5-5", 200_000, 0) == 0.1                     # tarif long contexte
@@ -470,7 +470,7 @@ async def test_link_with_own_file_keeps_youtube_sheet(pc):
 
 
 def test_notification_texts_and_catalog():
-    from src.clip.notify import _body
+    from src.cm.apps.clip.notify import _body
     from src.services import cm_notif_catalog as catalog
     t = catalog.TYPES["protocut"]
     assert t.feature == "app_clip" and t.category == "clip" and catalog.BELL_KINDS["protocut"] == "protocut"
@@ -491,7 +491,7 @@ def test_tiktok_caps_hashtags_at_five():
 @pytest.mark.asyncio
 async def test_review_editor_draft_and_finalize(pc):
     """Mode « Je valide avant » : moments ajustés (bornes, cadrage, cible, sous-titres), ajoutés, retirés, puis validés."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True})
     jid = job["id"]
@@ -522,7 +522,7 @@ async def test_review_editor_draft_and_finalize(pc):
 
 
 def test_pipeline_stops_on_review(pc, monkeypatch):
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     sent = []
     monkeypatch.setattr(pipeline.notify, "send", lambda job, event, detail="", wait=False: sent.append(event))
     for name in ("step_source", "step_download", "step_transcribe"):
@@ -539,7 +539,7 @@ def test_pipeline_stops_on_review(pc, monkeypatch):
 
 
 def test_subtitle_placement_margins():
-    from src.clip.subtitles import build_ass, margins
+    from src.cm.apps.clip.subtitles import build_ass, margins
     assert margins(None, {}) == (557, 151, 250)
     assert margins({"sub_bottom": 0.5, "sub_side": 0.1, "hook_top": 0.2}, {}) == (960, 108, 384)
     ass = build_ass([{"w": "Salut", "s": 1, "e": 1.4}], 0, 5, "karaoke", "Hook", {"sub_bottom": 0.5})
@@ -556,7 +556,7 @@ LAYERED = {"template": "incrustation", "background": {"type": "fill", "color": "
 @pytest.mark.asyncio
 async def test_composition_saved_checked_and_ai_montage(pc, monkeypatch):
     """Calques : composition vérifiée et bornée à l'enregistrement, modèle avec visage, suivi, montage par l'IA (coût compté)."""
-    from src.clip import costs, montage, reframe, store
+    from src.cm.apps.clip import costs, montage, reframe, store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
     jid = job["id"]
     store.update_job(jid, lambda j: j.update(status="review", media={"width": 1920, "height": 1080, "duration": 300},
@@ -603,7 +603,7 @@ async def test_composition_saved_checked_and_ai_montage(pc, monkeypatch):
 
 def test_pipeline_montage_per_clip(pc, monkeypatch):
     """Montage automatique après la sélection : chaque moment passe en calques ; un échec garde le cadrage simple."""
-    from src.clip import montage, pipeline, store
+    from src.cm.apps.clip import montage, pipeline, store
     store.save_settings({"anthropic_key": "sk-ant-test-0123456789"})
     jid = store.new_job({"kind": "url", "url": "https://x.test/v"}, {"review": True})["id"]
     store.update_job(jid, lambda j: j.update(media={"width": 1920, "height": 1080}, clips=[
@@ -629,7 +629,7 @@ def test_pipeline_montage_per_clip(pc, monkeypatch):
 async def test_validate_clip_by_clip_keeps_editor_open(pc, monkeypatch):
     """Validation clip par clip : le clip validé est créé seul, l'éditeur reste ouvert, l'enregistrement automatique ne
     touche plus à un clip en rendu ; le projet passe « terminé » quand plus rien n'attend."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
     jid = job["id"]
     store.update_job(jid, lambda j: j.update(status="review", clips=[
@@ -665,7 +665,7 @@ async def test_validate_clip_by_clip_keeps_editor_open(pc, monkeypatch):
 @pytest.mark.asyncio
 async def test_clip_scheduled_is_kept(pc):
     """Clip programmé dans le planning : retenu dans le projet, gardé par l'enregistrement de l'éditeur."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "V"}, {"review": True})
     jid = job["id"]
     store.update_job(jid, lambda j: j.update(status="review", clips=[{"id": "c1", "start": 10, "end": 40, "status": "done", "rendered_at": 1}]))

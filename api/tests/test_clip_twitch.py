@@ -27,7 +27,7 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.twitch import TwitchAccount
 from src.models.user import User, UserApp
-from src.clip import (
+from src.cm.apps.clip import (
     config, notify, pipeline, render, source, store, twitch, twitch_copies, twitch_router,
 )
 from src.services import cm_features, safe_fetch
@@ -353,7 +353,7 @@ async def test_download_refused_by_twitch_is_a_named_error(pg_session, pc, monke
 async def test_short_clip_reaches_review_as_one_whole_moment(pg_session, pc, monkeypatch):
     """F6 : clip de 12 s (plus court que la durée minimale) → projet à valider avec un moment qui couvre tout le
     clip, sans sélection par Claude ni par les pics."""
-    from src.clip import analyze
+    from src.cm.apps.clip import analyze
     boss = await _user(pg_session, "boss@t.dev", admin=True)
     acc = await _account(pg_session, boss)
     pc.fake.on("GET", "/helix/clips", clips_by_id)
@@ -705,7 +705,7 @@ async def test_round_runs_in_a_detached_low_priority_process(pc, monkeypatch):
         Popen=lambda cmd, **kw: started.append((cmd, kw)), STDOUT=subprocess.STDOUT, DEVNULL=subprocess.DEVNULL))
     assert twitch_copies.launch_round() is True
     [(cmd, kw)] = started
-    assert cmd == ["nice", "-n", "10", sys.executable, "-m", "src.clip.twitch_copies"]
+    assert cmd == ["nice", "-n", "10", sys.executable, "-m", "src.cm.apps.clip.twitch_copies"]
     assert kw["start_new_session"] is True and kw["stdin"] == subprocess.DEVNULL
     with open(config.TWITCH / ".fetch.lock", "a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
