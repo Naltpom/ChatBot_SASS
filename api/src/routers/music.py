@@ -43,7 +43,7 @@ from src.models.user import User
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms
-from src.services import fx_rates, stripe_service
+from src.services import apple_oauth, fx_rates, stripe_service
 from src.services.stripe_service import StripeError
 
 logger = logging.getLogger(__name__)
@@ -148,8 +148,9 @@ async def _sheet_stats(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
 
 @router.get("/config")
 async def music_config():
-    """Réglages publics du site (connexion Google si configurée)."""
-    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None}
+    """Réglages publics du site : connexion Google et Apple (Services ID) si configurées."""
+    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None,
+            "apple_web_client_id": apple_oauth.public_config()["apple_web_client_id"]}
 
 
 @router.get("/rates")

@@ -166,3 +166,27 @@ async def test_native_apple_sign_in_opens_a_device_session(pg_session, ghapp, ap
         assert r.status_code == 403 and r.json()["detail"] == "two_factor_required"
         r = await c.http.post("/api/music/app/apple", json={"id_token": token(aud="fr.chapote.cm"), "nonce": NONCE})
         assert r.status_code == 401
+
+
+def test_web_redirect_follows_the_site_origin(monkeypatch):
+    from src.services import apple_oauth
+    monkeypatch.setattr(settings, "APPLE_WEB_SERVICE_ID", "fr.chapote.web")
+    monkeypatch.setattr(settings, "MUSIC_URL", "https://music.test")
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.test")
+    assert apple_oauth._redirect_for("fr.chapote.web", "https://music.test") == "https://music.test/account"
+    assert apple_oauth._redirect_for("fr.chapote.web", None) == "https://cm.test/connexion"
+    assert apple_oauth._redirect_for(BUNDLE, "https://music.test") is None
+
+
+@pytest.mark.asyncio
+async def test_connect_page_and_music_config_offer_apple(ghapp, configured, monkeypatch):
+    from helpers.music_app import _pkce
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", None)
+    async with Client(None) as c:
+        r = await c.http.get("/api/music/config")
+        assert r.json()["apple_web_client_id"] == settings.APPLE_WEB_SERVICE_ID
+        r = await c.http.get("/api/music/app/connect", params={"redirect_uri": "ghosthands://auth", "challenge": _pkce()[1]})
+        assert r.status_code == 200
+        assert f'data-client="{settings.APPLE_WEB_SERVICE_ID}"' in r.text and 'data-redirect="https://music.test/account"' in r.text
+        csp = r.headers["content-security-policy"]
+        assert "appleid.cdn-apple.com" in csp and "accounts.google.com" not in csp

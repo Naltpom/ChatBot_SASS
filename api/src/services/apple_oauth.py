@@ -21,9 +21,10 @@ APPLE_ISS = "https://appleid.apple.com"
 APPLE_KEYS_URL = f"{APPLE_ISS}/auth/keys"
 APPLE_TOKEN_URL = f"{APPLE_ISS}/auth/token"
 APPLE_REVOKE_URL = f"{APPLE_ISS}/auth/revoke"
-# Apple exige, à l'échange d'un code obtenu par le site, l'adresse de retour que le site a donnée à Sign in with
-# Apple JS ; l'app iOS n'en a pas.
+# Apple exige, à l'échange d'un code obtenu par un site, l'adresse de retour que ce site a donnée à Sign in with
+# Apple JS ; l'app iOS n'en a pas. Chacune est déclarée au Services ID.
 WEB_REDIRECT_PATH = "/connexion"
+MUSIC_REDIRECT_PATH = "/account"
 PRIVATE_RELAY_DOMAIN = "privaterelay.appleid.com"
 CLIENT_SECRET_TTL_S = 300
 HTTP_TIMEOUT_S = 5
@@ -198,18 +199,24 @@ def client_secret(client_id: str) -> str:
     return jwt.encode(claims, key, algorithm="ES256", headers={"kid": settings.APPLE_KEY_ID})
 
 
-def _redirect_for(client_id: str) -> Optional[str]:
+def _redirect_for(client_id: str, origin: Optional[str] = None) -> Optional[str]:
+    """Adresse de retour du site d'où vient la connexion (en-tête Origin) : music.chapote.fr ou, sinon, cm."""
     web = (settings.APPLE_WEB_SERVICE_ID or "").strip()
-    return settings.CM_URL.rstrip("/") + WEB_REDIRECT_PATH if web and client_id == web else None
+    if not web or client_id != web:
+        return None
+    music = settings.MUSIC_URL.rstrip("/")
+    if origin and origin.rstrip("/") == music:
+        return music + MUSIC_REDIRECT_PATH
+    return settings.CM_URL.rstrip("/") + WEB_REDIRECT_PATH
 
 
-async def exchange_code(code: str, client_id: str) -> Optional[str]:
+async def exchange_code(code: str, client_id: str, origin: Optional[str] = None) -> Optional[str]:
     """Code d'autorisation -> jeton de rafraîchissement, ou None. Ne lève jamais : un échec ne bloque pas la
     connexion, le jeton ne sert qu'à la révocation. Seul le type d'erreur est journalisé, jamais la clé."""
     if not code or not enabled():
         return None
     data = {"client_id": client_id, "code": code, "grant_type": "authorization_code"}
-    redirect = _redirect_for(client_id)
+    redirect = _redirect_for(client_id, origin)
     if redirect:
         data["redirect_uri"] = redirect
     try:
@@ -227,8 +234,9 @@ async def exchange_code(code: str, client_id: str) -> Optional[str]:
     return token
 
 
-async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, client_id: str) -> None:
-    refresh = await exchange_code(code, client_id)
+async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, client_id: str,
+                             origin: Optional[str] = None) -> None:
+    refresh = await exchange_code(code, client_id, origin)
     if not refresh:
         return
     try:

@@ -1,8 +1,8 @@
-// Compte : connexion / inscription (e-mail ou Google), puis « Mes partitions ».
+// Compte : connexion / inscription (e-mail, Google ou Apple), puis « Mes partitions ».
 // Le même compte fonctionne sur chapote.fr (cookie partagé par les sous-domaines).
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError, cancelSubscription, changePassword, getAccount, getRetention, googleLogin, login, patchProfile, register, requestVerifyEmail,
+import { ApiError, appleLogin, cancelSubscription, changePassword, getAccount, getRetention, googleLogin, login, patchProfile, register, requestVerifyEmail,
   retainSubscription, uploadAvatar, type AccountView, type Me, type StepUpChallenge, type Subscription } from '../api'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMoney } from '../money'
@@ -12,6 +12,7 @@ import { useI18n } from '../i18n'
 import { Center, Icon, Modal, Stars } from '../components/ui'
 import Player from '../components/Player'
 import { StepUpDialog } from '../components/StepUp'
+import { appleCancelled, loadApple, prepareAppleRequest, readAppleResponse, startApple, type AppleRequest } from '../apple'
 
 declare global {
   interface Window { google?: any }
@@ -70,9 +71,41 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: (r: Me |
   )
 }
 
+/** « Continuer avec Apple » : le script d'Apple et la demande sont prêts avant le clic, qui ouvre la fenêtre d'Apple. */
+function AppleButton({ clientId, onDone }: { clientId: string; onDone: (r: Me | StepUpChallenge) => void }) {
+  const { t, lang } = useI18n()
+  const req = useRef<AppleRequest | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const prepare = () => { void prepareAppleRequest().then(r => { req.current = r }) }
+  useEffect(() => { prepare(); loadApple(lang).catch(() => setErr(t.errNetwork)) }, [lang]) // eslint-disable-line react-hooks/exhaustive-deps
+  const click = () => {
+    const r = req.current
+    if (!r || busy) return
+    setErr('')
+    startApple(clientId, r).then(async res => {
+      const cred = readAppleResponse(res, r.state)
+      if (!cred) throw new Error('apple')
+      setBusy(true)
+      onDone(await appleLogin({ id_token: cred.idToken, nonce: r.rawNonce, name: cred.name, authorization_code: cred.code }))
+    }).catch(e => { if (!appleCancelled(e)) setErr(t.errGeneric) }).finally(() => { setBusy(false); prepare() })
+  }
+  return (
+    <div>
+      <div className="gsi-slot">
+        <button type="button" className="apple-btn" onClick={click} disabled={busy}>
+          <svg width="16" height="19" viewBox="0 0 814 1000" aria-hidden="true" fill="currentColor"><path d="M788 341c-6 4-108 62-108 190 0 148 130 200 134 201-1 3-21 72-69 142-43 62-88 123-156 123s-86-39-164-39c-77 0-104 40-167 40s-106-57-156-127C44 789 0 668 0 553c0-184 120-282 238-282 63 0 115 41 155 41 38 0 97-44 168-44 27 0 124 3 189 73zM556 169c30-35 51-84 51-133 0-7-1-14-2-19-48 2-105 32-140 72-27 31-53 80-53 130 0 7 1 15 2 17 3 1 8 1 13 1 43 0 97-29 129-68z" /></svg>
+          {t.apple}
+        </button>
+      </div>
+      {err && <div className="msg err" style={{ marginTop: 8 }}>{err}</div>}
+    </div>
+  )
+}
+
 export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
   const { t } = useI18n()
-  const { refresh, googleClientId } = useAuth()
+  const { refresh, googleClientId, appleClientId } = useAuth()
   const [mode, setMode] = useState<'in' | 'up'>('in')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -101,6 +134,7 @@ export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
       {googleClientId !== null && (
         <>
           {googleClientId ? <GoogleButton clientId={googleClientId} onDone={signedIn} /> : <div className="gsi-slot" />}
+          {appleClientId && <AppleButton clientId={appleClientId} onDone={signedIn} />}
           <div className="or"><span>{t.or}</span></div>
         </>
       )}
