@@ -1,14 +1,14 @@
-// Jour et heure en 5 cases sur une ligne (jour, mois, année, heure, minutes), dans l'ordre de la langue
-// (fr : 30 / 11 / 2026, en-US : 11 / 30 / 2026), et au-dessus la date en toutes lettres : « lundi 30 novembre 2026 à 19:10 ».
+// Date et heure en 5 cases sur une ligne (année, mois, jour, heure, minutes), et au-dessus la date en toutes lettres :
+// « lundi 30 novembre 2026 à 19:10 ».
 // Toucher une case déplie ses valeurs possibles sous la ligne (pas de fenêtre par-dessus une feuille).
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { dateFields, partOptions, withPart, type DatePart } from '../../../core/socle/dates.ts'
+import { DATE_PARTS, dateFields, partOptions, withPart, type DatePart } from '../../../core/socle/dates.ts'
 import { locale as appLocale } from '../../../lib/locale'
 import { t } from '../../../lib/i18n'
 import { Row, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
-import { dateOrder, longDate } from './compose'
+import { longDate } from './compose'
 import { useNow } from './ui'
 
 type Part = DatePart
@@ -23,7 +23,6 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
   const now = useNow()
   const options = partOptions(value, now)
   const fields = dateFields(value)
-  const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const partLabel = (p: Part) => label ? t('{label} : {part}', { label, part: t(LABEL[p]) }) : t(LABEL[p])
   const pick = (p: Part, n: number) => {
     setOpen(null)
@@ -35,7 +34,7 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
       {label ? <Txt small bold>{label}</Txt> : null}
       <Txt bold>{longDate(value, locale)}</Txt>
       <Row gap={6} style={{ alignItems: 'flex-start' }}>
-        {order.map(p => (
+        {DATE_PARTS.map(p => (
           <View key={p} style={{ flex: p === 'year' ? 1.5 : 1, gap: 4, marginLeft: p === 'hour' ? 8 : 0 }}>
             <Pressable onPress={() => setOpen(o => o === p ? null : p)} disabled={disabled} accessibilityRole="button"
               accessibilityLabel={t('{label} : {value}', { label: partLabel(p), value: show(p, fields[p]) })}

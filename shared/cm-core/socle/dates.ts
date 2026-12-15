@@ -16,7 +16,8 @@ export function toLocalInput(d: Date): string {
 }
 
 export type DatePart = 'day' | 'month' | 'year' | 'hour' | 'minute'
-const PARTS: DatePart[] = ['year', 'month', 'day', 'hour', 'minute']
+/** Cases d'une date, de la plus large à la plus fine : chacune dépend des précédentes. */
+export const DATE_PARTS: DatePart[] = ['year', 'month', 'day', 'hour', 'minute']
 /** Pas des minutes proposées. */
 export const MINUTE_STEP = 5
 /** Avance minimale d'une date choisie, en minutes (la même que les créneaux de l'app). */
@@ -75,7 +76,7 @@ export function partOptions(value: Date, now: Date): Record<DatePart, number[]> 
   const f = dateFields(value)
   const bounds = dateBounds(now)
   const out = {} as Record<DatePart, number[]>
-  for (const p of PARTS) {
+  for (const p of DATE_PARTS) {
     const list = choices(f, p, bounds)
     out[p] = list.includes(f[p]) ? list : [...list, f[p]].sort((a, b) => a - b)
   }
@@ -90,7 +91,7 @@ export function partOptions(value: Date, now: Date): Record<DatePart, number[]> 
 export function withPart(value: Date, part: DatePart, n: number, now: Date): Date {
   const f = { ...dateFields(value), [part]: n }
   const bounds = dateBounds(now)
-  for (const p of PARTS.slice(PARTS.indexOf(part) + 1)) {
+  for (const p of DATE_PARTS.slice(DATE_PARTS.indexOf(part) + 1)) {
     if (fits(f, p, f[p], bounds)) continue
     const list = choices(f, p, bounds)
     if (list.length) f[p] = list.reduce((a, b) => Math.abs(b - f[p]) < Math.abs(a - f[p]) ? b : a)
