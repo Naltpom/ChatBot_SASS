@@ -6,7 +6,7 @@
 // l'inscription impose la langue de la page sans toucher au réglage.
 import type { Lang } from './lib/i18n'
 import { POST_KINDS_PAGE } from './core/socle/post-kinds-page.ts'
-import { pageAlternates, servedIndexes, type GuidePage } from './guides/guides.ts'
+import { pageAlternates, servedIndexes, type GuidePage } from './apps/accueil/guides/guides.ts'
 import { EN_PREFIX, hreflangLinks } from './lang-path.ts'
 import { legalEnPath, legalPath, PLATFORM_LEGAL } from './legal/platform-legal.ts'
 
@@ -103,7 +103,7 @@ export interface SitemapEntry {
 }
 
 /** Pages publiques pré-rendues, dans l'ordre du plan du site : pages françaises, leurs versions anglaises, puis les
- *  guides servis (`guides` : pages de guides/guide-texts.ts). */
+ *  guides servis (`guides` : pages de apps/accueil/guides/guide-texts.ts). */
 export function publicEntries(guides: readonly GuidePage[]): SitemapEntry[] {
   const later = (a: string, b: string) => (a > b ? a : b)
   return [

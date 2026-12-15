@@ -1,5 +1,5 @@
 // Coque de l'application, alignée sur l'app mobile (docs/CM.md).
-// Ordinateur : barre latérale avec le menu de l'app ouverte (home-nav.ts), puis « Gérer » : Mes réseaux · Partage ·
+// Ordinateur : barre latérale avec le menu de l'app ouverte (shell/home-nav.ts), puis « Gérer » : Mes réseaux · Partage ·
 // Bibliothèque (si Content est disponible) ; en haut, le titre de la page, la cloche et l'avatar (Réglages, Aide et
 // avis, Se déconnecter…). Téléphone : la barre du bas de l'app ouverte ; en haut le titre, la cloche et l'avatar, qui
 // ouvre la feuille « Moi » (Mes réseaux, Partage, Bibliothèque, Réglages…).
@@ -32,7 +32,7 @@ import { LoadError } from '../components/LoadError'
 import { GroupAvatar } from '../ui/GroupAvatar'
 import { Launcher, useAppsPrefs, useLauncherUpkeep } from './Launcher'
 import { APPS, homeApp, launcherCurrentApp, launcherHas, showLauncher, type AppId } from '../core/socle/apps.ts'
-import { mainNav, manageNav, type MainItem } from '../home-nav'
+import { mainNav, manageNav, type MainItem } from './home-nav'
 
 type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }
 const MANAGE: NavItem[] = [

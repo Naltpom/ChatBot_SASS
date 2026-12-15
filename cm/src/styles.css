@@ -961,7 +961,7 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .pcard-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
 .pdl { grid-template-columns: 120px minmax(0, 1fr); }
 
-/* Lien vers l'autre langue des pages publiques (components/LangSwitch.tsx). */
+/* Lien vers l'autre langue des pages publiques (apps/accueil/LangSwitch.tsx). */
 .lang-switch { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; white-space: nowrap; }
 
 /* Pages légales (/privacy, /terms) */

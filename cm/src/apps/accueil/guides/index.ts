@@ -1,0 +1,1 @@
+export { sectionPath } from './guides'

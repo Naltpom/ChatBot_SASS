@@ -4,7 +4,7 @@ Relevé des pages publiques de Metricool, Buffer, Later, Hootsuite, Planable, Ag
 Vista Social et Repurpose.io, le **4 décembre 2026**, en lecture seule (aucune inscription, aucun essai). Détail case par case,
 avec le lien de chaque preuve : artefact « Programmation réseaux sociaux : 11 outils »
 (https://claude.ai/artifact/8TMQKW2skV4Vbp4bsT8oB3). Ce que cm sait faire : `docs/PLATEFORMES.md`.
-Veille marketing et tarifs du 27/11 : `cm/src/promo/articles/22-concurrents.md`. Sert la page publique « Fonctionnalités »
+Veille marketing et tarifs du 27/11 : `cm/src/apps/accueil/promo/articles/22-concurrents.md`. Sert la page publique « Fonctionnalités »
 et son comparatif (user story 51).
 
 Règle de lecture : « inconnu » = pas de preuve publique, jamais « non ». Un concurrent peu documenté (Swello) n'est pas

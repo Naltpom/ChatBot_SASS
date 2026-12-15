@@ -8,7 +8,7 @@ import './styles.css'
 import { applyAppearance, getAppearance } from './lib/palette'
 import { followPath, getLang, loadEn, pinBuildSettings } from './lib/i18n'
 import { queryLang } from './public-pages'
-import { isGuidePath } from './guides/guides'
+import { isGuidePath } from './apps/accueil/guides/guides'
 import { initAnalytics } from './lib/analytics'
 import { captureConfirmToken } from './apps/accueil/auth/confirm-email-logic'
 import { APP_BASE, openAddress } from './lib/app-base'
@@ -47,7 +47,7 @@ const app = (
 
 /** Texte chargé à la demande que la page affiche dès son premier rendu (guide, texte légal). */
 async function loadShownText(pathname: string) {
-  if (isGuidePath(pathname)) return (await import('./guides/guide-texts')).loadTextAt(pathname)
+  if (isGuidePath(pathname)) return (await import('./apps/accueil/guides/guide-texts')).loadTextAt(pathname)
   const file = legalFileAt(pathname, getLang())
   if (file) await (await import('./legal/texts')).loadLegalText(file)
 }

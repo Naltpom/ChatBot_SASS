@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Page publique « Fonctionnalités » (pages/Features.tsx), page d'administration « Fonctionnalités par
+// Page publique « Fonctionnalités » (apps/accueil/landing/Features.tsx), page d'administration « Fonctionnalités par
 // plateforme » (apps/admin/site/Features.tsx) et textes de core/apps/accueil/landing/features.ts (contrôlés par
 // features-i18n.test.ts, puisqu'ils passent à t() par variable).
 const EN: Record<string, string> = {

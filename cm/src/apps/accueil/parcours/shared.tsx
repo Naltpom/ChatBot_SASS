@@ -14,7 +14,7 @@ import { Brand, Loading, Msg } from '../../../ui/ui'
 import { JOURNEY_PATHS, type Journey } from '../../../lib/journeys'
 import { t } from '../../../lib/i18n'
 import { CM_PLATFORMS, platformDef } from '../../../platforms'
-import NetworksBanner from '../../../landing/NetworksBanner'
+import { NetworksBanner } from '../landing'
 import '../../../ui/journeys.css'
 
 /** Les parcours ne sont pas liés et ne doivent pas être indexés. */

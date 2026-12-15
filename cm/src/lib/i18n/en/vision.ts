@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Page publique « Notre vision » (pages/Vision.tsx), page d'administration (apps/admin/site/Vision.tsx), liens depuis
+// Page publique « Notre vision » (apps/accueil/landing/Vision.tsx), page d'administration (apps/admin/site/Vision.tsx), liens depuis
 // l'accueil et /fonctionnalites, et libellés des états de core/apps/accueil/landing/vision.ts (contrôlés par vision-i18n.test.ts, puisqu'ils
 // passent à t() par variable). Les lignes de la feuille de route sont des données : leur anglais est en base (`*_en`).
 const EN: Record<string, string> = {
