@@ -280,26 +280,24 @@ async def register(body: UserRegister, request: Request, response: Response,
     return await _issue_session(db, user, response, request, signup=True)
 
 
-LOGIN_LOCKED = "Trop de tentatives, réessayez dans quelques minutes"
-
-
 @router.post("/login", response_model=UserOut)
 async def login(body: UserLogin, request: Request, response: Response,
                 db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
     email = body.email.lower().strip()
-    # Au-delà du seuil d'échecs sur l'adresse, seul un navigateur déjà connecté à ce compte passe ; la réponse est
-    # la même que le mot de passe soit juste ou non, pour ne rien apprendre à l'attaquant.
-    locked = await login_account_limiter.is_full(email)
+    # La tentative est comptée avant bcrypt (refus sans calcul ni écart de temps, rafales parallèles plafonnées),
+    # puis rendue si le mot de passe est juste : seuls les échecs restent.
+    slot = None
+    if not await auth_sessions.known_device(db, request, email):
+        slot = await login_account_limiter.take(email)
+        if slot is None:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives, réessayez dans quelques minutes")
     try:
         user = await authenticate(db, email, body.password)
     except AuthenticationError as e:
-        await login_account_limiter.check(email)
-        if locked:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, LOGIN_LOCKED)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
-    if locked and not await auth_sessions.known_device(db, request, user.id):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, LOGIN_LOCKED)
+    if slot is not None:
+        await login_account_limiter.give_back(email, slot)
     if await cm_provisional.is_provisional(db, user.id):
         # Compte d'un parcours d'inscription pas encore finalisé : seulement dans son navigateur d'origine.
         raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)

@@ -46,6 +46,7 @@ async def test_a_browser_already_signed_in_still_gets_through(pg_session: AsyncS
         for _ in range(10):
             assert await _login(c, "cible@test.dev", "mauvais") == 401
         assert await _login(c, "cible@test.dev", _PW) == 429
+        assert await _login(c, "cible@test.dev", "mauvais", device) == 401
         assert await _login(c, "cible@test.dev", _PW, device) == 200
         assert await _login(c, "cible@test.dev", _PW, {DEVICE_COOKIE: "x" * 43}) == 429
 
@@ -77,14 +78,13 @@ async def test_unknown_address_still_runs_bcrypt(pg_session: AsyncSession, monke
 
 
 @pytest.mark.asyncio
-async def test_is_full_reads_without_counting(monkeypatch):
+async def test_take_counts_until_full_and_give_back_frees_the_slot(monkeypatch):
     monkeypatch.setattr(rate_limit, "_get_redis", lambda: None)
     limiter = rate_limit.RateLimiter("rl:test:", 2, 60)
-    assert not await limiter.is_full("k")
-    assert not await limiter.is_full("k")
-    await limiter.check("k")
-    assert not await limiter.is_full("k")
-    await limiter.check("k")
-    assert await limiter.is_full("k")
-    await limiter.reset("k")
-    assert not await limiter.is_full("k")
+    first = await limiter.take("k")
+    assert first is not None
+    assert await limiter.take("k") is not None
+    assert await limiter.take("k") is None
+    await limiter.give_back("k", first)
+    assert await limiter.take("k") is not None
+    assert await limiter.take("k") is None
