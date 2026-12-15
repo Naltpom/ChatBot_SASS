@@ -43,6 +43,13 @@ def test_compact_notes_keeps_limbs_sections_and_tempos():
     assert data["time_signature"] == "4/4"
 
 
+def test_connect_js_asks_the_code_only_for_a_challenge():
+    """`twofa_required` vient aussi d'une session ouverte (admin sans 2FA) : sans challenge, la page se recharge."""
+    from src.services.music_app_connect import CONNECT_JS
+    assert "if (b && b.challenge)" in CONNECT_JS
+    assert "b.twofa_required" not in CONNECT_JS
+
+
 def test_google_summary_and_entitlement():
     later = (utcnow() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     info = google_play.summarize({"subscriptionState": "SUBSCRIPTION_STATE_CANCELED", "latestOrderId": "GPA.1",
