@@ -1,6 +1,6 @@
-"""API de l'app Ghost Hands (Android) : connexion par le navigateur (PKCE) et jeton d'appareil, catalogue des
-partitions jouables, notes, droit Pro (abonnement Google Play, ou abonnement de music.chapote.fr déjà actif), changement du
-mot de passe."""
+"""API de l'app Ghost Hands (Android, iOS) : connexion par le navigateur (PKCE) ou avec Apple, et jeton d'appareil,
+catalogue des partitions jouables, notes, droit Pro (abonnement Google Play ou App Store, ou abonnement de
+music.chapote.fr déjà actif), changement du mot de passe."""
 import base64
 import hashlib
 import hmac
@@ -38,7 +38,9 @@ from src.models.music import (
     MusicSheet,
 )
 from src.models.user import User
+from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
+from src.routers.auth import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services import auth_sessions, google_play
 from src.services import music_compositions as mc
 from src.services import music_service as ms
@@ -186,13 +188,34 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
     user = await db.get(User, int(claims["sub"]))
     if user is None or not user.is_active:
         raise invalid
+    return await _open_device(db, user, body.platform)
+
+
+async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) -> dict:
     refresh = secrets.token_urlsafe(48)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
-                         platform=body.platform if body.platform in ("android", "ios") else None)
+                         platform=platform if platform in ("android", "ios") else None)
     db.add(dev)
     await db.commit()
     return {"refresh_token": refresh, "access_token": _access_token(user.id, dev.id),
             "expires_in": int(ACCESS_TTL.total_seconds()), "user": _user_out(user)}
+
+
+class AppleIn(AppleAuthPayload):
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/apple")
+async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Connexion avec Apple native (iOS) : le jeton d'identité ouvre directement la session de l'appareil. Un compte
+    à double authentification passe par la page de connexion, qui demande son code."""
+    if not await token_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
+    user, _ = await apple_account(db, request, body, claims)
+    if user.totp_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
+    return await _open_device(db, user, body.platform)
 
 
 class RefreshIn(BaseModel):
@@ -495,11 +518,12 @@ def _play_error(exc: google_play.PlayError) -> HTTPException:
     return HTTPException(exc.status, exc.message)
 
 
-async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User]) -> MusicAppPurchase:
+async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User],
+                          store: str = "google") -> MusicAppPurchase:
     row = (await db.execute(select(MusicAppPurchase).where(
         MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
     if row is None:
-        row = MusicAppPurchase(token_hash=_hash(purchase_token), purchase_token=purchase_token, store="google",
+        row = MusicAppPurchase(token_hash=_hash(purchase_token), purchase_token=purchase_token, store=store,
                                user_id=user.id if user else None, state=info["state"])
         db.add(row)
     elif user is not None and row.user_id not in (None, user.id):
@@ -584,3 +608,49 @@ async def billing_rtdn(request: Request, token: str = "", db: AsyncSession = Dep
         return
     await db.commit()
 
+
+
+# --------------------------------------------------------------------------
+# App Store
+# --------------------------------------------------------------------------
+
+class AppleTransactionIn(BaseModel):
+    signed_transaction: str = Field(..., min_length=10, max_length=20000)
+
+
+@router.post("/billing/apple")
+async def billing_apple(body: AppleTransactionIn, user: User = Depends(require_app_user),
+                        db: AsyncSession = Depends(get_db)):
+    """Achat (ou restauration) fait sur iPhone : transaction signée par Apple, vérifiée puis rattachée au compte."""
+    if not await billing_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    try:
+        info = app_store.transaction(body.signed_transaction)
+    except app_store.StoreError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid_transaction")
+    await _store_purchase(db, info["key"], info, user, store="apple")
+    await db.commit()
+    return {"entitlement": await entitlement(db, user)}
+
+
+class AppleNotificationIn(BaseModel):
+    signedPayload: str = Field(..., max_length=100000)
+
+
+@router.post("/billing/apple/notifications", status_code=200)
+async def billing_apple_notifications(body: AppleNotificationIn, db: AsyncSession = Depends(get_db)):
+    """Notifications App Store Server (v2) : renouvellement, résiliation, remboursement. Seul ce qu'Apple a signé compte ;
+    un abonnement jamais confirmé par l'app est gardé sans compte, comme pour Google Play."""
+    try:
+        info = app_store.notification(body.signedPayload)
+    except app_store.StoreError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid_notification")
+    if info is None:
+        return {}
+    try:
+        await _store_purchase(db, info["key"], info, None, store="apple")
+    except HTTPException:
+        await db.rollback()
+        return {}
+    await db.commit()
+    return {}

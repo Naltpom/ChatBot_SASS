@@ -437,17 +437,18 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
     return user, False, unproven
 
 
-@router.post("/apple", response_model=UserOut)
-async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
-                      db: AsyncSession = Depends(get_db)):
-    await _check_auth_rate(request)
+async def verified_apple_claims(body: AppleAuthPayload, accepted: Optional[list[str]] = None) -> dict:
     try:
-        claims = await verify_apple_id_token(body.id_token, body.nonce)
+        return await verify_apple_id_token(body.id_token, body.nonce, accepted)
     except AppleNotConfigured as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
     except AppleAuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
 
+
+async def apple_account(db: AsyncSession, request: Request, body: AppleAuthPayload, claims: dict) -> tuple[User, bool]:
+    """Compte d'un jeton Apple vérifié : retrouvé par son `sub`, sinon par l'adresse prouvée (adopté ou créé).
+    Renvoie (compte, créé). Partagé par la connexion du site et celle des apps qui ont leur propre session."""
     email = (claims.get("email") or "").lower().strip()
     proven = email if email and claims["email_verified"] else None
     private = claims["is_private_email"]
@@ -487,6 +488,15 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
     if exchange:
         await keep_refresh_token(db, ident.id, body.authorization_code, claims["aud"])
     await db.refresh(user)
+    return user, created
+
+
+@router.post("/apple", response_model=UserOut)
+async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
+                      db: AsyncSession = Depends(get_db)):
+    await _check_auth_rate(request)
+    claims = await verified_apple_claims(body)
+    user, created = await apple_account(db, request, body, claims)
     if created:
         await cm_journeys.apply_signup_marker(db, user, request, response)
     return await _login(db, user, request, response, method="apple", signup=created)

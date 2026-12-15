@@ -445,11 +445,15 @@ class Settings(BaseSettings):
     # Secret de signature du webhook Stripe DÉDIÉ à la boutique (endpoint
     # /api/music/stripe/webhook, distinct de celui de l'abonnement Chapote).
     STRIPE_MUSIC_WEBHOOK_SECRET: str | None = None
-    # --- App Ghost Hands (Android) : /api/music/app ---
+    # --- App Ghost Hands (Android, iOS) : /api/music/app ---
     GHOSTHANDS_ANDROID_PACKAGE: str = "fr.chapote.ghosthands"
     # Abonnement Google Play « joueur » de l'app (tout jouer, sans les outils) ; vide = pas de mur de paiement sur
     # les partitions de la communauté.
     GHOSTHANDS_PLAYER_PRODUCT: str = "ghosthands_player"
+    # App iOS : identifiant de bundle et Apple ID de l'app dans App Store Connect (valeurs publiques). Les abonnements
+    # App Store « joueur » sont ceux dont l'identifiant commence par `<bundle>.player.`.
+    GHOSTHANDS_IOS_BUNDLE: str = "fr.chapote.ghosthands"
+    GHOSTHANDS_IOS_APP_ID: int = 6847712422
     # Service interne de lecture des partitions (omr/, photos et PDF -> notes).
     GHOSTHANDS_OMR_URL: str = "http://omr:8000"
     # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.

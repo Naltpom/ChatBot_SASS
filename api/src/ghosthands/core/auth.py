@@ -50,7 +50,9 @@ async def require_app_user(user: Optional[User] = Depends(app_user)) -> User:
 
 
 def is_player_product(product_id: Optional[str]) -> bool:
-    return bool(settings.GHOSTHANDS_PLAYER_PRODUCT) and product_id == settings.GHOSTHANDS_PLAYER_PRODUCT
+    if not product_id or not settings.GHOSTHANDS_PLAYER_PRODUCT:
+        return False
+    return product_id == settings.GHOSTHANDS_PLAYER_PRODUCT or product_id.startswith(settings.GHOSTHANDS_IOS_BUNDLE + ".player.")
 
 
 async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
@@ -67,7 +69,7 @@ async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
     for p in rows:
         if not google_play.entitled(p.state, p.expires_at):
             continue
-        out = {"source": "google", "expires_at": p.expires_at.isoformat() + "Z", "product_id": p.product_id,
+        out = {"source": p.store, "expires_at": p.expires_at.isoformat() + "Z", "product_id": p.product_id,
                "renewing": p.state != "SUBSCRIPTION_STATE_CANCELED"}
         if not is_player_product(p.product_id):
             return {"pro": True, "plan": "creator", **out}

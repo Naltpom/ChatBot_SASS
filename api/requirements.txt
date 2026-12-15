@@ -13,6 +13,8 @@ passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 email-validator==2.1.0
 cryptography==51.0.1
+# App Ghost Hands sur iOS : vérification des transactions et notifications signées par l'App Store (bibliothèque d'Apple).
+app-store-server-library==3.1.2
 # Notifications du navigateur (Web Push : signature VAPID, chiffrement aes128gcm) sur cm.chapote.fr.
 pywebpush==2.0.3
 python-dateutil==2.8.2
