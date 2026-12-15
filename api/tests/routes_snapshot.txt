@@ -681,6 +681,7 @@ POST /api/music/app/logout
 GET /api/music/app/me
 POST /api/music/app/account/password
 GET /api/music/app/catalog
+GET /api/music/app/sheets/{sheet_id}/cover.jpg
 GET /api/music/app/sheets/{sheet_id}/notes
 GET /api/music/app/compositions
 POST /api/music/app/compositions
@@ -738,6 +739,7 @@ GET /api/admin/music/sheets/{sheet_id}/owners
 POST /api/admin/music/sheets/{sheet_id}/grant
 DELETE /api/admin/music/sheets/{sheet_id}/grant/{order_id}
 GET /api/admin/music/sheets/{sheet_id}/page1.png
+POST /api/admin/music/sheets/{sheet_id}/cover
 PATCH /api/admin/music/sheets/{sheet_id}
 GET /api/admin/music/pricing
 PUT /api/admin/music/pricing
