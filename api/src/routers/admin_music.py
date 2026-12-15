@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 from sqlalchemy import String, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -259,9 +261,6 @@ async def upload_cover(sheet_id: int, file: UploadFile = File(...), db: AsyncSes
     data = await file.read(MAX_COVER_BYTES + 1)
     if not data or len(data) > MAX_COVER_BYTES:
         raise HTTPException(422, "Image vide ou trop lourde (8 Mo au plus)")
-    from io import BytesIO
-
-    from PIL import Image, UnidentifiedImageError
     try:
         with Image.open(BytesIO(data)) as im:
             im.verify()
