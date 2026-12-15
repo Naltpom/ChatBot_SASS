@@ -27,7 +27,7 @@ from src.core.security import (
     _encode, bearer_scheme, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
 )
 from src.core.time import utcnow
-from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicSheet, MusicSubscription
+from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSheet, MusicSubscription
 from src.models.user import User
 from src.services import auth_sessions, google_play
 from src.services import music_service as ms
@@ -117,9 +117,12 @@ async def require_app_user(user: Optional[User] = Depends(app_user)) -> User:
 
 
 async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
-    """Droit Pro : abonnement Google Play en cours, sinon abonnement music.chapote.fr en cours (lu, jamais modifié)."""
+    """Droit Pro : offert par un admin, sinon abonnement Google Play en cours, sinon abonnement music.chapote.fr en
+    cours (lu, jamais modifié)."""
     if user is None:
         return {"pro": False, "source": None, "expires_at": None}
+    if await db.get(MusicProGift, user.id) is not None:
+        return {"pro": True, "source": "gift", "expires_at": None}
     rows = (await db.execute(select(MusicAppPurchase).where(MusicAppPurchase.user_id == user.id)
                              .order_by(MusicAppPurchase.expires_at.desc().nullslast()))).scalars().all()
     for p in rows:

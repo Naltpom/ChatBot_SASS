@@ -288,3 +288,26 @@ async def test_change_password_signs_out_other_devices(pg_session, account):
         r = await c.http.post("/api/music/app/account/password", headers=_bearer(gt),
                               json={"current_password": "x", "new_password": "new-password"})
         assert r.status_code == 403
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_gift_gives_pro_until_removed(pg_session, ghapp):
+    admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
+    u = await _user(pg_session, "gift@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        me = lambda: c.http.get("/api/music/app/me", headers=_bearer(t))  # noqa: E731
+        assert (await me()).json()["entitlement"]["pro"] is False
+        h = c.as_(admin)
+        r = await h.put(f"/api/music/admin/members/{u.id}", json={"pro_gift": True})
+        assert r.status_code == 200 and r.json()["pro_gift"] is True and r.json()["role"] == "member"
+        assert (await h.put(f"/api/music/admin/members/{admin.id}", json={"pro_gift": True})).json()["pro_gift"] is True
+        h.cookies.clear()
+        ent = (await me()).json()["entitlement"]
+        assert ent["pro"] is True and ent["source"] == "gift"
+        h = c.as_(admin)
+        assert (await h.put(f"/api/music/admin/members/{u.id}", json={"pro_gift": False})).json()["pro_gift"] is False
+        h.cookies.clear()
+        assert (await me()).json()["entitlement"]["pro"] is False

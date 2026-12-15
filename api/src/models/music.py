@@ -256,6 +256,15 @@ class MusicAppPurchase(Base):
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 
+
+class MusicProGift(Base):
+    """Pro de l'app Ghost Hands offert par un admin de music, sans abonnement, jusqu'à son retrait."""
+    __tablename__ = "music_pro_gifts"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    granted_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
 BETA_PENDING = "pending"
 BETA_INVITED = "invited"
 BETA_PLATFORMS = ("android", "ios")
