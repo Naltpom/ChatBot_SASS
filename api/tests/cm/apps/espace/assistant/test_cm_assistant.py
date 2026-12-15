@@ -19,7 +19,7 @@ from src.models.bot import Bot
 from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, T_FAILED, T_SCHEDULED
 from src.models.cm_assistant import CmAssistantAudit
 from src.models.conversation import Conversation
-from src.services import cm_assistant as ca
+from src.cm.apps.espace.assistant import service as ca
 from src.services import mcp_client
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)

@@ -27,7 +27,7 @@ const ORIGIN: Record<LegalKind, { fr: string; en: string }> = {
 const KINDS: LegalKind[] = ['terms', 'privacy', 'sales']
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
-/** Date ISO → « 2027-01-01 » (jour local), pour le champ date. */
+/** Date ISO → « AAAA-MM-JJ » (jour local), pour le champ date. */
 const dateInput = (iso: string | null) => {
   if (!iso) return ''
   const d = new Date(iso)

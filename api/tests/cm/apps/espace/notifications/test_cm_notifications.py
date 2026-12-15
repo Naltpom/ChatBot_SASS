@@ -18,7 +18,8 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmPost, CmProfile, CmTarget, CmVideo
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
-from src.services import cm_push, web_push
+from src.services import web_push
+from src.cm.core import push as cm_push
 
 from helpers.cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _shared_group, _user

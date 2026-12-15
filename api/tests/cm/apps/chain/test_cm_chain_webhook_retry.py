@@ -15,7 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from chain_helpers import block, make_rule, make_user, runs_of, steps_of, use_bricks
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRun
-from src.services import background, cm_bricks, cm_chain_engine, cm_chain_hooks, cm_events, cm_tenant, safe_fetch
+from src.services import background, cm_bricks, cm_events, safe_fetch
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import webhook
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

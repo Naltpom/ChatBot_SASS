@@ -11,7 +11,7 @@ from src.core.database import get_db
 from src.core.security import get_optional_user
 from src.i18n import browser_lang, tr
 from src.models.emails import McpAuditLog
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.services import cm_ai_connections as connections
 from src.services import cm_user_mcp_consent as consent_pages
 from src.services.mcp_oauth import OAuthError

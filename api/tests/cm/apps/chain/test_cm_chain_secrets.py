@@ -11,7 +11,9 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.cm_chain import CmChainSecret
 from src.models.user import User
-from src.services import cm_bricks, cm_chain_secrets, cm_tenant, crypto
+from src.services import cm_bricks, crypto
+from src.cm.apps.chain import secrets as cm_chain_secrets
+from src.cm.core import tenant as cm_tenant
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

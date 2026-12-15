@@ -9,7 +9,8 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmSource, CmTarget
-from src.services import cm_service, cm_archive
+from src.services import cm_service
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_jobs
 
 from helpers.cm import _ig_routine, _send, _tt_target, cmenv  # noqa: F401  (fixture)
@@ -170,7 +171,7 @@ async def test_tiktok_inbox_published_by_hand_and_resend(pg_session, cmenv, tikt
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_tiktok_short_link_is_resolved(pg_session, cmenv, tiktok, monkeypatch):
-    from src.routers import cm_targets as cm_targets_router
+    from src.cm.apps.content.targets import router as cm_targets_router
     u = await _user(pg_session, "a@t.dev")
     tk = await _account(pg_session, owner=u, open_id="ib2")
     await pg_session.commit()

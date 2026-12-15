@@ -6,7 +6,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from src.core.config import settings
-from src.services import cm_archive
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import gdrive_service as gd
 from helpers.cm import SERVICE, _ig_routine, _yt_target, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import mp4_bytes

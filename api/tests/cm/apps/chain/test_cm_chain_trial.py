@@ -14,7 +14,11 @@ from src.models.cm_chain import CmChainRule, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
 from src.models.cm_notifications import CmNotification
 from src.models.user import User, UserApp
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant
+from src.services import cm_bricks, cm_events
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import chain as chain_bricks
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

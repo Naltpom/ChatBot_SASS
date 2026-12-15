@@ -20,7 +20,8 @@ from src.cm import platforms
 from src.cm.core import notif_prefs as cm_notif_prefs
 from src.cm.core.notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
-from src.services import cm_features, memberships
+from src.services import memberships
+from src.cm.core import features as cm_features
 from src.cm.core import access as cm_access
 from src.cm.core.deps import capture_clients, get_cm_user
 

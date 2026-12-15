@@ -7,7 +7,8 @@ import pytest
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, CmPost, CmTarget, ThreadsAccount
 from src.models.cm_admin import CmQuota
-from src.services import cm_features, cm_quotas
+from src.services import cm_quotas
+from src.cm.core import features as cm_features
 
 from helpers.cm import _ig_api
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)

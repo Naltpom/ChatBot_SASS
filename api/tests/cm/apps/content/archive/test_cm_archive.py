@@ -44,7 +44,7 @@ MOIS1, MOIS2 = _paris(_J1).strftime("%Y-%m"), _paris(_J2).strftime("%Y-%m")
 JOUR1, JOUR2 = _paris(_J1).strftime("%Y-%m-%d %Hh%M"), _paris(_J2).strftime("%Y-%m-%d %Hh%M")
 HEURE1 = _paris(_J1).strftime("%Y-%m-%dT%H:%M")
 from src.models.cm import CmDriveLink, CmPost, CmSource, CmTarget
-from src.services import cm_archive
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_jobs
 from src.services import gdrive_service as gd
 
@@ -245,7 +245,7 @@ def _had_drive(db, u):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_connect_drive(pg_session, cmenv, wdrive, tiktok, monkeypatch):
-    from src.routers import cm_library as r
+    from src.cm.apps.content.library import router as r
     u = await _user(pg_session, "a@t.dev")
     _had_drive(pg_session, u)
     await pg_session.commit()
@@ -376,7 +376,7 @@ def _drive_files(fake, base):
 async def test_every_kind_is_archived_with_its_files(pg_session, cmenv, wdrive, tiktok):
     """Image, story, carrousel de 3, son et vidéo : chaque fichier avec sa vraie extension, diapos numérotées, octets
     comptés ; état « ok » seulement quand tout est rangé. Texte : jamais archivé comme fichier."""
-    from src.services import cm_storage
+    from src.cm.core import storage as cm_storage
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     await pg_session.commit()

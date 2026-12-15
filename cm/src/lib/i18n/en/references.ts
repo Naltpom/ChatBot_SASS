@@ -94,7 +94,6 @@ const EN: Record<string, string> = {
   // Étiquettes système neutres (core/socle/flags.ts → SYSTEM_FLAGS)
   'Avis ou remarque': 'Opinion or remark',
   'Répond à la vidéo': 'Answers the video',
-  // Relecture du site (02/12/2026)
   'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
   'archivée': 'archived',
   'plus utilisable': 'no longer usable',

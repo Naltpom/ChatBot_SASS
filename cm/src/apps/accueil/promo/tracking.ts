@@ -46,7 +46,7 @@ export const ANTI_SLOP: { id: string; groupe: string; texte: string }[] = [
   { id: 'p5', groupe: 'Avant publication', texte: '3 à 5 personnes de la cible : « non, ça n\'a pas l\'air fait par IA »' },
 ]
 type Slop = Record<string, boolean | null>
-/** Évaluation par Claude (27/11/2026), à confirmer par Nathan. */
+/** Évaluation par Claude, à confirmer par l'éditeur. */
 const SLOP_V1: Slop = { t1: true, t2: null, t3: null, t4: true, t5: null, t6: null, t7: null, v1: false, v2: false, v3: true, m1: true, m2: null, m3: true, m4: false, m5: false, m6: false, m7: null, s1: true, s2: true, s3: true, p1: true, p2: false, p3: false, p4: null, p5: false }
 const SLOP_V2: Slop = { t1: true, t2: null, t3: true, t4: true, t5: true, t6: null, t7: true, v1: false, v2: false, v3: true, m1: true, m2: null, m3: true, m4: false, m5: false, m6: true, m7: true, s1: true, s2: false, s3: true, p1: true, p2: false, p3: false, p4: null, p5: false }
 const SLOP_V22: Slop = { ...SLOP_V2, t6: true, m4: true, m5: true, m7: true, s2: true, p2: null, p3: null }
@@ -67,7 +67,7 @@ const DEBUT = new Date(2026, 10, 30)   // lundi 30 novembre 2026 = semaine 1
 export const dateDu = (jour: number) => new Date(DEBUT.getTime() + jour * 86400000)
 export const fmt = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
 
-// Retours d'expérience communs (le 27/11/2026).
+// Retours d'expérience communs.
 const RETOUR_V1: Retour = { date: '27/11/2026', auteur: 'Bilan', texte: 'v1 jugée trop statique (images figées 38 % du temps), son trop bas (-23 LUFS) sans musique, voix sans énergie, sous-titres sous la zone visible des applis. À refaire selon le guide v2.' }
 const RETOUR_ECRANS: Retour = { date: '27/11/2026', auteur: 'Nathan', texte: 'Les écrans téléphone doivent venir de l\'app Android (c\'est l\'app qui prime), pas de cm.chapote.fr en version mobile, qui est en retard. Ordinateur : cm web.' }
 

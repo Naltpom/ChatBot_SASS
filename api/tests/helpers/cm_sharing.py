@@ -1,6 +1,6 @@
 import uuid
 import pytest
-from src.routers import cm_team
+from src.cm.apps.espace.team import router as cm_team
 from src.services.rate_limit import RateLimiter
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _account, _user, tiktok  # noqa: F401  (fixture)

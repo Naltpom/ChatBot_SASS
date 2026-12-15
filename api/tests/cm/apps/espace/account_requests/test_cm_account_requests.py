@@ -23,7 +23,7 @@ async def _claim_token(c, user) -> str:
 @pytest.mark.asyncio
 async def test_request_accepted_by_current_owner(pg_session, cmenv, tiktok, monkeypatch):
     sent = []
-    monkeypatch.setattr("src.routers.cm_account_requests.send_account_email", lambda to, subject, text, **kw: sent.append((to, subject)))
+    monkeypatch.setattr("src.cm.apps.espace.account_requests.router.send_account_email", lambda to, subject, text, **kw: sent.append((to, subject)))
     stagiaire = await _user(pg_session, "stagiaire@t.dev")
     referent = await _user(pg_session, "cm@t.dev")
     intrus = await _user(pg_session, "intrus@t.dev")
@@ -66,7 +66,7 @@ async def test_request_accepted_by_current_owner(pg_session, cmenv, tiktok, monk
 @pytest.mark.asyncio
 async def test_request_declined_then_disputed_in_team(pg_session, cmenv, tiktok, monkeypatch):
     sent = []
-    monkeypatch.setattr("src.routers.cm_account_requests.send_account_email", lambda to, subject, text, **kw: sent.append((to, subject, text)))
+    monkeypatch.setattr("src.cm.apps.espace.account_requests.router.send_account_email", lambda to, subject, text, **kw: sent.append((to, subject, text)))
     boss = await _user(pg_session, "boss@t.dev")
     editor = await _user(pg_session, "editor@t.dev")
     me = await _user(pg_session, "me@t.dev")
@@ -95,7 +95,7 @@ async def test_request_declined_then_disputed_in_team(pg_session, cmenv, tiktok,
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_request_without_answer_can_be_disputed_and_cancelled(pg_session, cmenv, tiktok, monkeypatch):
-    monkeypatch.setattr("src.routers.cm_account_requests.send_account_email", lambda *a, **kw: None)
+    monkeypatch.setattr("src.cm.apps.espace.account_requests.router.send_account_email", lambda *a, **kw: None)
     owner = await _user(pg_session, "owner@t.dev")
     me = await _user(pg_session, "me@t.dev")
     await _account(pg_session, owner=owner, open_id="oid-1")
@@ -123,7 +123,7 @@ async def test_request_emails_in_each_recipient_language(pg_session, cmenv, tikt
     """Chaque administrateur reçoit l'e-mail dans sa langue de Chapote CM (cm_profiles.language) ; le demandeur aussi."""
     from src.models.cm import CmProfile
     sent = []
-    monkeypatch.setattr("src.routers.cm_account_requests.send_account_email",
+    monkeypatch.setattr("src.cm.apps.espace.account_requests.router.send_account_email",
                         lambda to, subject, text, **kw: sent.append((to, subject, text, kw.get("lang"))))
     boss = await _user(pg_session, "boss@t.dev")
     other = await _user(pg_session, "other@t.dev")

@@ -15,10 +15,17 @@ from src.main import app
 from src.models.cm import CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced
 from src.models.user import User
-from src.services import cm_chain, cm_chain_engine, cm_chain_hooks, cm_chain_trial, cm_events, cm_post_ready, cm_posts, cm_storage, tiktok_service
+from src.services import cm_events, tiktok_service
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.apps.content.posts import ready as cm_post_ready
+from src.cm.apps.content.posts import service as cm_posts
+from src.cm.core import storage as cm_storage
 from src.cm import platforms
-from src.services.cm_chain_vars import render
-from src.services.cm_post_create import TargetSpec
+from src.cm.apps.chain.vars import render
+from src.cm.apps.content.posts.create import TargetSpec
 from helpers.cm_chain_publish import KEY, SERVICE, _Space, _brick, _run, env  # noqa: F401  (fixture)
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

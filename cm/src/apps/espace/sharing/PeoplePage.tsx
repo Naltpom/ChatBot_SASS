@@ -4,7 +4,7 @@
 // groupes, niveau ; fiche : niveau par groupe, renvoyer, retirer partout), Mes groupes (ceux que j'ai créés ou
 // administre, avec leur photo ; fiche : photo, titre, description, comptes, membres, invitations), Partagé avec moi
 // (les groupes d'autres personnes dont je suis membre, par propriétaire ; quitter).
-// Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
+// Partager = ajouter quelqu'un à un groupe : pas d'accès « tous les comptes » ni de compte seul.
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'

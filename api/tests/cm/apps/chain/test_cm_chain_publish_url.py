@@ -30,11 +30,16 @@ from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.cm_post_download import CmPostDownload
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
-from src.services import background, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_jobs, cm_storage, cm_tenant, instagram_service, tiktok_service, youtube_service
+from src.services import background, cm_events, cm_jobs, instagram_service, tiktok_service, youtube_service
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.core import storage as cm_storage
+from src.cm.core import tenant as cm_tenant
 from src.cm import platforms
-from src.services import cm_post_download as dl
+from src.cm.apps.content.posts import download as dl
 from src.services.bricks import content_publish_url as by_url
-from src.services.cm_chain_vars import iso
+from src.cm.apps.chain.vars import iso
 from src.services.crypto import encrypt_secret
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

@@ -7,7 +7,7 @@ from src.core.time import utcnow
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.user import User
 from src.routers import cm_journeys as journeys_router
-from src.services import cm_temp_storage
+from src.cm.core import temp_storage as cm_temp_storage
 from src.services.rate_limit import RateLimiter, auth_limiter
 from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
 from helpers.cm_archive import _linked, wdrive  # noqa: F401  (fixture)

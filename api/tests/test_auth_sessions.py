@@ -464,7 +464,9 @@ async def test_new_login_alert_follows_notification_settings(db_app, mails, monk
     e-mail générique ; une seule alerte par connexion."""
     import json
 
-    from src.services import cm_notif_email, cm_notif_prefs, cm_push
+    from src.cm.core import notif_email as cm_notif_email
+    from src.cm.core import notif_prefs as cm_notif_prefs
+    from src.cm.core import push as cm_push
     db = db_app
     generic: list = []
     monkeypatch.setattr(cm_notif_email, "send_account_email", lambda *a, **k: generic.append(a))

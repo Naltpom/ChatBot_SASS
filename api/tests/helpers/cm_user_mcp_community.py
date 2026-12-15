@@ -13,7 +13,8 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import CmComment, CmGroup, CmGroupAccount, CmGroupShare
 from src.models.user import User
-from src.services import cm_ai_connections, cm_features, cm_user_mcp, mcp_oauth, rate_limit
+from src.services import cm_ai_connections, cm_user_mcp, mcp_oauth, rate_limit
+from src.cm.core import features as cm_features
 from src.services import instagram_service as ig
 from messages_helpers import ig_account
 

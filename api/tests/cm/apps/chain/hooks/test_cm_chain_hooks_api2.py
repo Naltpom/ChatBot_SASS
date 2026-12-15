@@ -22,7 +22,10 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm_chain import CmChainHook, CmChainHookCall, CmChainRule
 from src.models.cm_events import CmEvent
-from src.services import background, cm_bricks, cm_chain_engine, cm_chain_hooks, cm_features
+from src.services import background, cm_bricks
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.core import features as cm_features
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

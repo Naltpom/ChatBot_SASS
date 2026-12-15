@@ -17,7 +17,8 @@ from src.models.cm import (
 )
 from src.models.cm_admin import CmQuota
 from src.routers import cm as cm_router
-from src.services import cm_features, cm_quotas
+from src.services import cm_quotas
+from src.cm.core import features as cm_features
 from src.services import instagram_service as ig
 
 from src.services.cm_bricks import Reason as R

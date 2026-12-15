@@ -17,7 +17,9 @@ from src.core.time import utcnow
 from src.i18n import tr
 from src.models.cm import (T_CANCELLED, T_SCHEDULED, CmAccountStat, CmComment, CmPost, CmTarget, CmVideo, FacebookPage,
                            ThreadsAccount)
-from src.services import cm_account_data, cm_assistant_drafts, cm_discussion, facebook_service, threads_service
+from src.services import cm_discussion, facebook_service, threads_service
+from src.cm.core import account_data as cm_account_data
+from src.cm.apps.espace.assistant import drafts as cm_assistant_drafts
 from src.cm import platforms
 from src.services import instagram_service as ig
 

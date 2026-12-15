@@ -16,11 +16,16 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, InstagramAccount
 from src.models.cm_chain import CmChainRun
 from src.models.cm_events import CmEvent
-from src.routers import cm_inbox as inbox_router
+from src.cm.apps.community.inbox import router as inbox_router
 from src.models.cm_admin import CmFeatureDefault
-from src.services import cm_bricks, cm_chain_engine, cm_chain_trial, cm_flags, cm_push, cm_tenant
+from src.services import cm_bricks
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
 from src.cm import platforms
-from src.services import cm_inbox_waiting as waiting
+from src.cm.apps.community.inbox import waiting
 from src.services.bricks.content_sources import account_value
 from src.services.cm_bricks_check import check
 

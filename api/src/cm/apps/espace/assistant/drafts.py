@@ -104,9 +104,9 @@ async def library_search(db, user, refs, consent, query: str = "", limit: int = 
 
 
 def parse_when(when: str):
-    """« 2026-11-27 18:23 », « demain 18h23 », « aujourd'hui 20:30 », « tomorrow 18:23 » → datetime (Paris)."""
+    """« AAAA-MM-JJ HH:MM », « demain 18h23 », « aujourd'hui 20:30 », « tomorrow 18:23 » → datetime (Paris)."""
     import re as _re
-    # Après _fold, seuls lettres, chiffres et espaces restent : « 2026-11-27 18:23 » → « 2026 11 27 18 23 ».
+    # Après _fold, seuls lettres, chiffres et espaces restent : « AAAA-MM-JJ HH:MM » → « AAAA MM JJ HH MM ».
     w = _re.sub(r"(\d)h(\d)", r"\1 \2", _fold(when or ""))
     w = _re.sub(r"(\d)t(\d)", r"\1 \2", w)
     m = _re.fullmatch(r"(\d{4}) (\d{1,2}) (\d{1,2}) (\d{1,2}) (\d{2})(?: \d{2})?", w)

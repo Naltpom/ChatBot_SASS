@@ -3,7 +3,7 @@
 // en avant). Puis Personnes · Mes groupes · Partagé avec moi, chaque vue seulement si elle a du contenu.
 // Paramètres : ?group=<id> ouvre un groupe, ?person=<e-mail> une personne, ?view=personnes|groupes|avec-moi.
 // Les groupes se créent et se gèrent ici (plus dans Comptes) : photo, titre, description, membres. Partager = ajouter
-// quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
+// quelqu'un à un groupe : pas d'accès « tous les comptes » ni de compte seul.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'

@@ -7,7 +7,8 @@ from sqlalchemy import select
 from app_admins import make_admin
 from src.models.cm_admin import CmFeatureDefault, CmMcpAccess, CmUserFeature, CmUserFeatureMcp
 from src.models.user import User, UserApp
-from src.services import cm_bricks, cm_features, cm_plans, cm_waitlist_purge
+from src.services import cm_bricks, cm_plans, cm_waitlist_purge
+from src.cm.core import features as cm_features
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

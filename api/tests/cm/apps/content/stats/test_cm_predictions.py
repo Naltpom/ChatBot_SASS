@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from src.core.time import utcnow
 from src.models.cm import CmAccountStat, CmPost, CmPrediction, CmTarget, CmVideo, CmVideoSnapshot
-from src.services import cm_predictions as pred
+from src.cm.apps.content.stats import predictions as pred
 
 from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
 from helpers.cm_assistant import assistant  # noqa: F401  (fixture)
@@ -217,7 +217,7 @@ async def test_assistant_mcp_reads_and_adds_predictions(pg_session, assistant, t
     """Assistant MCP : action predictions (lecture) et add_prediction (ajout, jamais de réécriture), mêmes contrôles
     que le reste (accord, permission « stats » du compte, périmètre)."""
     import json
-    from src.services import cm_assistant as ca
+    from src.cm.apps.espace.assistant import service as ca
     from helpers.cm_assistant import _consent, _token
     from helpers.tiktok import _account
     db = pg_session
@@ -245,7 +245,7 @@ async def test_assistant_mcp_reads_and_adds_predictions(pg_session, assistant, t
         token = await _token(ha)
     found, err = await ca.run_tool(token, "search_actions", {"query": "prévision vues"})
     assert not err and json.loads(found)["actions"][0]["action"] in ("predictions", "add_prediction")
-    from src.services.cm_assistant import _paris
+    from src.cm.apps.espace.assistant.service import _paris
     day = _paris(when).date().isoformat()
     out, err = await ca.run_tool(token, "execute_action", {"action": "predictions", "arguments": {"day": day}})
     assert not err, out

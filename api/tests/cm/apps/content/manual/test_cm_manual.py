@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmTarget
-from src.routers.cm_manual import LINKS, video_id
+from src.cm.apps.content.manual.router import LINKS, video_id
 from src.services import cm_jobs
 
 from helpers.cm import _tt_target, cmenv  # noqa: F401  (fixture)

@@ -17,7 +17,8 @@ from sqlalchemy.pool import NullPool
 
 from src.core.config import settings
 from src.models.user import User
-from src.services import cm_features, memberships
+from src.services import memberships
+from src.cm.core import features as cm_features
 
 from . import (analyze, config, costs, cuts, derush, framing, notify, render, source as src_mod, store, transcribe,
                twitch)

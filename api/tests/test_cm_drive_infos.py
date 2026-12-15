@@ -8,8 +8,8 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmPost, CmProposal, CmSource
-from src.services import cm_library as lib
-from src.services import cm_recipe
+from src.cm.apps.content.library import service as lib
+from src.cm.apps.content.recipe import service as cm_recipe
 
 from helpers.cm import _ig_routine, _tt_target, cmenv  # noqa: F401  (fixture)
 from helpers.cm_library import FOLDER, SUB, _link, drive  # noqa: F401  (fixture)

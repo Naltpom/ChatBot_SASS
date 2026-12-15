@@ -25,13 +25,13 @@ from src.models.cm_mobile import CmBiometricKey, CmMobileDevice
 from src.models.tiktok import TikTokAccount
 from src.models.user import User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
-from src.services import (
-    account_deletion, account_purge, auth_sessions, cm_access, cm_inbox, cm_jobs, cm_keywords, instagram_service,
-    tiktok_jobs, youtube_jobs,
-)
+from src.services import account_deletion, account_purge, auth_sessions, cm_jobs, instagram_service, tiktok_jobs, youtube_jobs
+from src.cm.core import access as cm_access
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
-from src.services.cm_account_data import DISCONNECTED
+from src.cm.core.account_data import DISCONNECTED
 from src.services.crypto import encrypt_secret
 
 from deletion_helpers import CHROME, _delete, _fresh, _phone, apple_revoke, google  # noqa: F401  (fixtures)

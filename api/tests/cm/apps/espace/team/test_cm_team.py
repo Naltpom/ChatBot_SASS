@@ -12,7 +12,7 @@ from src.core.time import utcnow
 from src.models.cm import CmGroupAccount, CmPost, CmTarget, CmTransfer
 from src.models.tiktok import TikTokAccount
 from src.models.user import Invitation, Membership, Organization
-from src.routers.cm_team import TRANSFER_NEEDS_VERIFICATION
+from src.cm.apps.espace.team.router import TRANSFER_NEEDS_VERIFICATION
 
 from helpers.cm import _ig_routine, _tt_target, _send, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _account, _org, _shared_group, _state, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)

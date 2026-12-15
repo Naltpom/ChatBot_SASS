@@ -14,9 +14,9 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, FacebookPage, InstagramAccount, ThreadsAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_tenant
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.core import tenant as cm_tenant
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th

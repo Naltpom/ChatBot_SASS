@@ -7,7 +7,7 @@ import pytest
 
 from src.core.config import settings
 from src.models.cm import CmVideo
-from src.routers import cm_stats as cm_stats_router
+from src.cm.apps.content.calendar import router as cm_stats_router
 from src.services import youtube_service as yt
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)

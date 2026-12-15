@@ -64,11 +64,11 @@ def matches(text: Optional[str], words: Iterable[str]) -> bool:
 
 MATCH_MODES = ("word", "exact")
 
-# Mode « exact » (03/12/2026 : toutes les langues courantes). Le commentaire, replié, sans @mentions, émojis ni
+# Mode « exact » (toutes les langues courantes). Le commentaire, replié, sans @mentions, émojis ni
 # ponctuation, puis sans les formules de politesse (POLITE), puis sans les mots d'une demande (FILLER), doit n'être
 # fait QUE des mots de la règle (« partitura por favor », « mándame la partitura », « 楽譜をください », « 악보 주세요 »).
 # Les listes sont écrites telles qu'on les tape : elles sont repliées comme le commentaire (casse, accents, apostrophes,
-# hangeul en jamos, dakuten…). Garde-fous (revue du 03/12/2026, aucun faux positif sur les vrais commentaires) :
+# hangeul en jamos, dakuten…). Garde-fous (aucun faux positif sur les vrais commentaires) :
 # - un remerciement n'est pas une demande : merci AVANT le mot (« thanks for the sheet », « merci pour la partition »,
 #   « 谢谢乐谱 »), ou merci japonais / coréen (verbe en fin : « 악보 감사합니다 », « 楽譜ありがとう »), sans « s'il te
 #   plaît » ni verbe de demande : pas de correspondance (« sheet, thanks », « die Noten, danke », « 樂譜謝謝 » : oui) ;

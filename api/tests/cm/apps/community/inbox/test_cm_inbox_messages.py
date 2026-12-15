@@ -13,9 +13,9 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
 from src.models.cm import FacebookPage, InstagramAccount
-from src.services import cm_inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_messages as inbox_messages
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import messages as inbox_messages
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret

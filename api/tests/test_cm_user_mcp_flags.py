@@ -9,7 +9,8 @@ from sqlalchemy import select
 
 from src.models.cm import CmComment, CmCommentFlag
 from src.models.emails import McpAuditLog
-from src.services import cm_features, cm_flags
+from src.cm.core import features as cm_features
+from src.cm.apps.community.flags import service as cm_flags
 from src.services import cm_user_mcp_community as community
 
 from helpers.cm_user_mcp_community import _token, as_app, env, http, ok, sent, tool, twins, view, world  # noqa: F401

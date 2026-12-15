@@ -73,7 +73,7 @@ async def test_can_reconnect_matches_oauth_start(pg_session, cmenv, tiktok):
 @pytest.mark.asyncio
 async def test_request_email_links_to_the_accounts_page(pg_session, cmenv, tiktok, monkeypatch):
     sent = []
-    monkeypatch.setattr("src.routers.cm_account_requests.send_account_email", lambda to, subject, text, **kw: sent.append(text))
+    monkeypatch.setattr("src.cm.apps.espace.account_requests.router.send_account_email", lambda to, subject, text, **kw: sent.append(text))
     owner = await _user(pg_session, "owner@t.dev")
     me = await _user(pg_session, "me@t.dev")
     await _account(pg_session, owner=owner, open_id="oid-1")

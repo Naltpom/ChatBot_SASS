@@ -687,12 +687,15 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 15 — Nettoyage final
 
-- Statut : à faire
-- Retrait des alias `sys.modules` et des réexports web encore listés dans les baselines.
-- Règle des commentaires bloquante ; nettoyage des commentaires restants, un dossier par PR, en commençant par les
-  fichiers qu'aucune branche ne touche (en-têtes de `ci.yml` et `deploy.sh` compris).
-- `docs/CI.md` réécrit d'après `ci.yml`, `ETAT_AVANCEMENT.md` supprimé ou réécrit comme état courant.
-- Fin : baselines vides (sauf cycles API documentés), aucune ligne signalée par la règle des commentaires.
+- Statut : fait.
+- Les 100 alias `sys.modules` de l'API sont retirés : `api/src`, `api/tests` et `api/scripts` importent les chemins de
+  `src/cm/`. Côté site et app, aucun réexport ne restait.
+- Règle des commentaires bloquante (`shared/tools/check-arch.mjs`, aussi lancé par le job `pytest`) ; le stock est
+  nettoyé (`CONVENTIONS.md` « Commentaires »), en-têtes de `ci.yml` et `deploy.sh` compris.
+- `docs/CI.md` réécrit d'après `ci.yml` ; `ETAT_AVANCEMENT.md` (audit de chapote.fr, dépassé) supprimé.
+- Écarts encore listés, qui ne peuvent que baisser : `shared/tools/arch-baseline.json` (24 imports, 2 routes de
+  l'app) et `api/tests/architecture_baseline.json` (routeur → routeur, app → app, imports dans une fonction) ; ils se
+  corrigent avec les features qui les touchent.
 
 ## 8. Ce qui ne change pas
 

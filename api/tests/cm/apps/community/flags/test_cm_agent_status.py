@@ -185,7 +185,8 @@ async def test_queued_agent_action_never_done_returns_to_todo(pg_session, flagso
     """Réponse du jeton mise en file pour la routine : « Traité MCP » à la demande ; la routine échoue (ok=false), une
     étiquette « never » l'annule ou le compte change de tiroir → « Traité MCP » retiré, le commentaire revient dans
     agent=todo (rien n'est parti)."""
-    from src.services import cm_access, cm_flags
+    from src.cm.core import access as cm_access
+    from src.cm.apps.community.flags import service as cm_flags
     u = await _user(pg_session, "a@t.dev")
     other = await _user(pg_session, "b@t.dev")
     acc = await _ig_routine(pg_session, owner=u)

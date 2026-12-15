@@ -14,7 +14,10 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.user import User
 from src.models.cm import POST_KIND_TEXT, POST_READY, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
-from src.services import cm_diffusion, cm_jobs, cm_library, cm_push
+from src.services import cm_jobs
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
+from src.cm.apps.content.library import service as cm_library
+from src.cm.core import push as cm_push
 
 from helpers.cm import _tt_target, cmenv  # noqa: F401  (fixture)
 from helpers.cm_mobile import _device

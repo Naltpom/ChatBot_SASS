@@ -24,7 +24,8 @@ from src.models import youtube as yt_models
 from src.models.cm import CmTarget
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion, cm_jobs, cm_service, youtube_jobs, youtube_playlists
+from src.services import cm_jobs, cm_service, youtube_jobs, youtube_playlists
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.cm.platforms import youtube as yt_adapter

@@ -421,7 +421,7 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
         trial: v.trial === 'auto' || v.trial === 'manual' ? v.trial : b.trial }),
       toApi: (i: InstaOpts, s) => {
         const collaborators = parseCollaborators(i.collaborators)
-        // Photo ou carrousel (cm les accepte depuis la user story 48) : légende et collaborateurs seulement.
+        // Photo ou carrousel : légende et collaborateurs seulement.
         if (s.kind === 'image' || s.kind === 'carousel') {
           return { ...(i.text.trim() ? { caption: i.text } : {}), ...(collaborators.length ? { collaborators } : {}) }
         }

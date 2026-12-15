@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmVideo
-from src.services import cm_inbox as inbox
+from src.cm.apps.community.inbox import service as inbox
 from src.services import instagram_service as ig
 from src.services import youtube_service as yt
 

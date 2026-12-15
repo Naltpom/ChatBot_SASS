@@ -17,7 +17,8 @@ from src.models.cm import (POST_KIND_TEXT, POST_READY, T_DRAFT, T_SCHEDULED, CmA
                            ThreadsAccount)
 from src.models.emails import McpAuditLog
 from src.models.user import User
-from src.services import cm_features, cm_user_mcp
+from src.services import cm_user_mcp
+from src.cm.core import features as cm_features
 from src.services import instagram_service as ig
 from src.services import threads_service as th
 from src.services.crypto import encrypt_secret

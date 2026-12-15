@@ -16,10 +16,10 @@ from src.models.cm import CmComment, CmCommentFlag, CmFlag, InstagramAccount
 from src.models.cm_admin import CmFeatureDefault
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_flags as fl
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_tenant
+from src.cm.apps.community.flags import service as fl
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.core import tenant as cm_tenant
 from src.services.rate_limit import RateLimiter
 
 CHAIN = "chain:7"

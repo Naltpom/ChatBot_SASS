@@ -30,7 +30,7 @@ type View = 'agenda' | 'day' | 'week' | 'month'
 type Kind = 'failed' | 'app' | 'done' | 'planned'
 const KINDS: Kind[] = ['failed', 'app', 'done', 'planned']
 const KIND_LABEL: Record<Kind, string> = { failed: 'Échec', app: 'À finir dans l’app', done: 'Publié', planned: 'Non publié' }
-const KIND_KEY = 'cm.planning.status.v3'   // .v3 : liste JSON (choix multiple, 03/12/2026) ; .v2 relu une fois
+const KIND_KEY = 'cm.planning.status.v3'   // .v3 : liste JSON (choix multiple) ; .v2 relu une fois
 
 const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`

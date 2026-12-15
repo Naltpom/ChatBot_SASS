@@ -1,4 +1,4 @@
-// Administration → Fonctionnalités par plateforme (/admin/fonctionnalites, user story 51) : le tableau complet avec le
+// Administration → Fonctionnalités par plateforme (/admin/fonctionnalites) : le tableau complet avec le
 // code couleur interne de docs/PLATEFORMES.md, par case : notes (durées, limites), détail technique, ticket, et ce
 // que voit un client dans chaque vue de la page publique /fonctionnalites. Puis les fonctions hors plateforme et les
 // dates de revue (TikTok, Google, Meta). Aucune donnée de l'API : tout vient de core/apps/accueil/landing/features.ts, la même

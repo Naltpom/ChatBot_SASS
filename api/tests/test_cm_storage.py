@@ -9,7 +9,10 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmDriveLink, CmPost, CmTarget
-from src.services import cm_archive, cm_push, cm_storage, instagram_service
+from src.services import instagram_service
+from src.cm.apps.content.archive import service as cm_archive
+from src.cm.core import push as cm_push
+from src.cm.core import storage as cm_storage
 
 from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
 from helpers.cm_archive import JPG, MP3, PNG, _file_post, _linked, _post, wdrive  # noqa: F401  (fixture)

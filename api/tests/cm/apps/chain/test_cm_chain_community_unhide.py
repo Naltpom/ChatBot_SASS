@@ -12,10 +12,12 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment, InstagramAccount
 from src.models.youtube import YouTubeAccount
-from src.services import cm_bricks, cm_chain_engine, cm_tenant
+from src.services import cm_bricks
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import tenant as cm_tenant
 from src.cm import platforms
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
 from src.services import youtube_service as yt
 from src.services.bricks import _community_run as community_run
 from src.services.rate_limit import RateLimiter

@@ -1,7 +1,7 @@
 // Tiroirs de comptes (jamais nommés ainsi dans l'interface), pour le site (cm/) et l'app (mobile/). Source unique :
 // shared/cm-core/ (voir accounts.ts).
 //
-// Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md), chaque personne a UN seul tiroir : ses comptes, ses
+// docs/CM_FUSION_SPEC.md : chaque personne a UN seul tiroir : ses comptes, ses
 // groupes, son Drive. L'API garde le champ `org_id` pour désigner un tiroir, avec ce sens :
 //   - `null`  : mon tiroir (toujours le mien pour connecter un compte, relier un Drive, créer un groupe) ;
 //   - `-N`    : le tiroir de la personne N, qui m'a partagé au moins un groupe (« Comptes de <nom> ») ;
@@ -33,7 +33,7 @@ export const isShared = (org: number | null | undefined, spaces: SpaceLike[] = [
 }
 
 const PREFIX = /^\s*comptes de\s+/i
-/** Nom de la personne propriétaire d'un tiroir partagé avec moi (« Nathan »), sinon null (le mien, ou inconnu). Le
+/** Nom de la personne propriétaire d'un tiroir partagé avec moi (« Camille »), sinon null (le mien, ou inconnu). Le
  *  serveur donne `owner_name` ; à défaut on retire « Comptes de » du nom du tiroir. */
 export function ownerName(space: SpaceLike | undefined): string | null {
   if (!space || space.org_id == null || space.owner) return null

@@ -1,7 +1,6 @@
 """Sens des dépendances de l'API (docs/ARCHITECTURE.md §3) : un service n'importe pas de routeur, un routeur n'importe
 pas un autre routeur, pas d'import dans une fonction, pas d'import entre deux apps de src/cm/apps/.
 
-Un ancien chemin devenu alias (`sys.modules[__name__] = …`) n'est pas lu : il ne fait que renvoyer au module déplacé.
 Les écarts existants sont dans architecture_baseline.json, qui ne peut que diminuer : un écart nouveau fait échouer
 le test, un écart corrigé aussi tant que sa ligne reste dans la baseline.
 """
@@ -72,10 +71,7 @@ def scan() -> dict:
     for path in sorted(SRC.rglob("*.py")):
         rel = path.relative_to(SRC.parent).as_posix()
         module = _module_of(path)
-        text = path.read_text(encoding="utf-8")
-        if "sys.modules[__name__] = " in text:
-            continue
-        tree = ast.parse(text)
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         lazy = {id(n) for n in _function_imports(tree)}
         for node in ast.walk(tree):
             if not isinstance(node, (ast.Import, ast.ImportFrom)):

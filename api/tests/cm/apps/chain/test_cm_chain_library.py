@@ -13,10 +13,13 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmDriveLink, CmGroup, CmPost, CmSource, CmTarget, InstagramAccount
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_jobs, cm_tenant
-from src.services import cm_library as lib
+from src.services import cm_bricks, cm_jobs
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import tenant as cm_tenant
+from src.cm.apps.content.library import service as lib
 from src.services.cm_bricks_check import check_template
-from src.services.cm_chain_vars import accepted_types, check_params
+from src.cm.apps.chain.vars import accepted_types, check_params
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

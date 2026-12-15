@@ -1,8 +1,8 @@
 // Ce que cm sait publier, plateforme par plateforme : SOURCE UNIQUE de la page publique /fonctionnalites et de la page
-// d'administration /admin/fonctionnalites (user story 51), pour qu'elles ne se contredisent jamais. Commun au site (cm/)
+// d'administration /admin/fonctionnalites, pour qu'elles ne se contredisent jamais. Commun au site (cm/)
 // et à l'app (mobile/) : `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et mobile/src/core/.
 //
-// Relevé du 04/12/2026 : docs/PLATEFORMES.md (droits, durées, limites ; code couleur expliqué en tête) et
+// Relevé : docs/PLATEFORMES.md (droits, durées, limites ; code couleur expliqué en tête) et
 // docs/CONCURRENTS_FONCTIONS.md (comparatif). À tenir à jour avec eux, à chaque changement de droits ou de fonction.
 //
 // Chaque case porte :
@@ -433,7 +433,7 @@ export const REVUES: readonly Revue[] = [
   { plateforme: 'Meta', element: 'App Review (23 permissions)', etat: 'Brouillon, non soumis', source: 'console', ok: false },
 ]
 
-// --- Comparatif (docs/CONCURRENTS_FONCTIONS.md, relevé du 04/12/2026) ---------------------------------------------
+// --- Comparatif (docs/CONCURRENTS_FONCTIONS.md) ---------------------------------------------
 // Seulement des faits prouvés par une page publique, avec le lien. « Inconnu » n'est jamais « non » : on ne dit que
 // ce qui est prouvé chez les autres. Le statut de cm dans chaque vue vient des cases ci-dessus (`cm`), jamais d'un
 // texte à part : un avantage sur Instagram, Threads ou Facebook n'apparaît qu'en vue « En cours de finalisation ».
@@ -478,7 +478,7 @@ const S = {
   RP2: { nom: 'Repurpose.io, réseaux et médias', url: 'https://support.repurpose.io/en/article/supported-platforms-roles-and-media-types-j22278/' },
 } satisfies Record<string, Source>
 
-/** Les 11 outils relevés le 04/12/2026. */
+/** Les 11 outils relevés. */
 export const CONCURRENTS = ['Metricool', 'Buffer', 'Later', 'Hootsuite', 'Planable', 'Agorapulse', 'Swello', 'Iconosquare',
   'Publer', 'Vista Social', 'Repurpose.io'] as const
 

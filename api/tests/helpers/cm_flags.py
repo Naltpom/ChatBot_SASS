@@ -3,7 +3,7 @@ import pytest_asyncio
 from sqlalchemy import delete
 from src.core.time import utcnow
 from src.models.cm_admin import CmFeatureDefault
-from src.routers import cm_flags as flags_router
+from src.cm.apps.community.flags import router as flags_router
 from src.services.rate_limit import RateLimiter
 from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
 

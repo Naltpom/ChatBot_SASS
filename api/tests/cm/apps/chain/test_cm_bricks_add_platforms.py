@@ -13,9 +13,9 @@ from src.models.cm import (
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.services import (
-    cm_bricks, cm_jobs, cm_posts, cm_tenant, facebook_service, threads_service, tiktok_service, youtube_service,
-)
+from src.services import cm_bricks, cm_jobs, facebook_service, threads_service, tiktok_service, youtube_service
+from src.cm.apps.content.posts import service as cm_posts
+from src.cm.core import tenant as cm_tenant
 from src.services.cm_bricks_check import check
 
 cm_bricks.discover()

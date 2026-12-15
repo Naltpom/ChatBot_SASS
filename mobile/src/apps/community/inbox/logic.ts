@@ -38,7 +38,7 @@ export function applyChanges(items: Comment[], changed: Record<number, Comment |
 
 export const STATUS_DONE: Partial<Record<CommentStatus, string>> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Traité' }
 
-/** Message du mode mot-clé, avec {pseudo} remplacé par @auteur. */
+/** Message du mode mot-clé, où {pseudo} devient @auteur. */
 export const personalize = (template: string, author: string | null) => template.replaceAll('{pseudo}', author ? `@${author}` : '')
 
 /** Interlocuteur d'une conversation privée : @pseudo sur Instagram, nom affiché sur Messenger (Page Facebook). */

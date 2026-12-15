@@ -18,7 +18,8 @@ from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import CmPost, CmTarget
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_diffusion, cm_jobs, cm_platform_access, cm_provisional, youtube_ahead, youtube_jobs
+from src.services import cm_jobs, cm_platform_access, cm_provisional, youtube_ahead, youtube_jobs
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import youtube_service as yt
 from src.services import youtube_sync
 from src.services.crypto import encrypt_secret

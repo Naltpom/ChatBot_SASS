@@ -4,7 +4,7 @@ import pytest
 
 from src.core.config import settings
 from src.main import app
-from src.routers.cm_mobile import client_line
+from src.cm.apps.espace.mobile.router import client_line
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _user
@@ -32,7 +32,7 @@ def test_client_line():
 @pytest.mark.asyncio
 async def test_feedback_carries_versions(pg_session, cmenv, monkeypatch):
     """Le site et l'app joignent leur version ; l'API ajoute la sienne (jamais celle que le client annonce)."""
-    from src.routers import cm_mobile
+    from src.cm.apps.espace.mobile import router as cm_mobile
     sent = []
     monkeypatch.setattr(cm_mobile, "send_account_email", lambda to, subject, body, **kw: sent.append(body))
     monkeypatch.setattr(settings, "APP_VERSION", "v1.1.2")

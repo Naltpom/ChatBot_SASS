@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.models.cm_admin import CmQuota, CmUserFeature
 from src.models.user import User
-from src.services import cm_features, cm_quotas, memberships
+from src.services import cm_quotas, memberships
+from src.cm.core import features as cm_features
 from src.cm import platforms
 from src.cm.core import paging
 

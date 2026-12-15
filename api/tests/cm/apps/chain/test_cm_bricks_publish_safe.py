@@ -12,8 +12,8 @@ from src.services import cm_bricks
 from src.cm import platforms
 from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, platform_options, unattended_reused
 from src.services.cm_bricks_check import check
-from src.services.cm_chain import check_definition
-from src.services.cm_chain_vars import check_params, render
+from src.cm.apps.chain.service import check_definition
+from src.cm.apps.chain.vars import check_params, render
 from src.cm.platforms import base
 from src.cm.platforms import options as opt
 

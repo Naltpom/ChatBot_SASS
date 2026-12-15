@@ -15,7 +15,7 @@ from src.models.tiktok import TikTokAccount
 from src.models.user import Membership, Organization, User
 from src.services import account_deletion
 from src.services import tiktok_service as tt
-from src.services.cm_account_data import DISCONNECTED
+from src.cm.core.account_data import DISCONNECTED
 from src.services.crypto import encrypt_secret
 
 from app_admins import make_admin

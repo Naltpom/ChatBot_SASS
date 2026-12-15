@@ -114,7 +114,7 @@ async def test_feedback_on_abandon(pg_session, cmenv):
 @pytest.mark.asyncio
 async def test_feedback_general(pg_session, cmenv, monkeypatch):
     """« Donner mon avis » : texte libre (2 000 caractères), sans choix proposé, copie e-mail aux superadmins."""
-    from src.routers import cm_mobile
+    from src.cm.apps.espace.mobile import router as cm_mobile
     sent = []
     monkeypatch.setattr(cm_mobile, "send_account_email", lambda to, subject, body, **kw: sent.append((to, subject, body, kw)))
     a = await _user(pg_session, "a@t.dev")
@@ -142,7 +142,7 @@ async def test_feedback_general(pg_session, cmenv, monkeypatch):
 @pytest.mark.asyncio
 async def test_contact_public(pg_session, cmenv, monkeypatch):
     """« Donner mon avis » sans compte : piège et délai minimum (succès muet), e-mail valide, copie aux superadmins."""
-    from src.routers import cm_mobile
+    from src.cm.apps.espace.mobile import router as cm_mobile
     sent = []
     monkeypatch.setattr(cm_mobile, "send_account_email", lambda to, subject, body, **kw: sent.append((to, subject, body, kw)))
     admin = await _user(pg_session, "root@t.dev")

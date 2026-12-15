@@ -471,7 +471,7 @@ async def test_link_with_own_file_keeps_youtube_sheet(pc):
 
 def test_notification_texts_and_catalog():
     from src.cm.apps.clip.notify import _body
-    from src.services import cm_notif_catalog as catalog
+    from src.cm.core import notif_catalog as catalog
     t = catalog.TYPES["protocut"]
     assert t.feature == "app_clip" and t.category == "clip" and catalog.BELL_KINDS["protocut"] == "protocut"
     job = {"id": "j1", "source": {"title": "Podcast"}, "clips": [{"status": "done"}, {"status": "done"}, {"status": "error"}]}

@@ -235,7 +235,7 @@ async def test_leaving_one_group_keeps_the_others(pg_session, cmenv, tiktok):
 def test_owns_account_in_combined_view():
     """Vue combinée (?scope=) : le propriétaire se juge dans l'espace du compte (son espace perso : oui)."""
     from types import SimpleNamespace
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     perso = SimpleNamespace(org_id=None, owner_user_id=7, cm_role="admin", role=None, allowed=None)
     team = SimpleNamespace(org_id=3, owner_user_id=None, cm_role="viewer", role="member", allowed=None)
     multi = cm_access.MultiTenant(7, [perso, team], set())

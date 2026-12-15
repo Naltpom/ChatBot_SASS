@@ -14,8 +14,8 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget
 from src.services import cm_jobs
-from src.services import cm_post_create as svc
-from src.services.cm_post_create import TargetSpec
+from src.cm.apps.content.posts import create as svc
+from src.cm.apps.content.posts.create import TargetSpec
 
 from helpers.cm import _ig_api, _ig_target, _send, _tt_target, _yt_target, cmenv, meta  # noqa: F401  (fixtures)
 from helpers.tiktok import Client, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)

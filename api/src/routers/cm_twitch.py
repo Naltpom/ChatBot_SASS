@@ -11,7 +11,8 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
 from src.models.user import User
-from src.services import cm_features, cm_platform_access
+from src.services import cm_platform_access
+from src.cm.core import features as cm_features
 from src.cm.core import launch as cm_launch
 from src.services import twitch_service as tw
 from src.services.rate_limit import RateLimiter, SingleUseTokens

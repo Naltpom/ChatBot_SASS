@@ -17,7 +17,13 @@ from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
 from src.models.cm_chain import CmChainRule
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_runner, cm_events, cm_features, cm_push, cm_tenant
+from src.services import cm_bricks, cm_events
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import runner as cm_chain_runner
+from src.cm.core import features as cm_features
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

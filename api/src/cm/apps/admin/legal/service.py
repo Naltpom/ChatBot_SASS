@@ -79,7 +79,7 @@ def day_text(dt: datetime, lang: Optional[str]) -> str:
 
 
 def parse_day(value: Optional[str]) -> Optional[datetime]:
-    """« 2027-01-01 » → minuit à Paris ce jour-là, en UTC (naïf, comme toutes les dates de la base)."""
+    """« AAAA-MM-JJ » → minuit à Paris ce jour-là, en UTC (naïf, comme toutes les dates de la base)."""
     if not value:
         return None
     try:

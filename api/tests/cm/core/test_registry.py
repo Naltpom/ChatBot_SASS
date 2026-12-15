@@ -3,7 +3,7 @@ from pathlib import Path
 
 from src.cm.apps import registry
 from src.cm.core import feature, features
-from src.services import cm_notif_catalog
+from src.cm.core import notif_catalog as cm_notif_catalog
 
 SHARED_APPS = Path(__file__).resolve().parents[4] / "shared" / "cm-core" / "apps"
 

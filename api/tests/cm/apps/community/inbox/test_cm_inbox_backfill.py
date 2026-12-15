@@ -16,10 +16,10 @@ from sqlalchemy import func, select
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordSend, CmVideo, InstagramAccount
-from src.services import cm_inbox as inbox
+from src.cm.apps.community.inbox import service as inbox
 from src.cm import platforms
-from src.services import cm_keywords as kw
-from src.services import cm_push
+from src.cm.apps.community.keywords import service as kw
+from src.cm.core import push as cm_push
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import threads_service as th

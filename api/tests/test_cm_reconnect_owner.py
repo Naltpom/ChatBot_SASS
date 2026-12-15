@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.cm_rights import _shared
 from helpers.tiktok import Client, _account, _state, _user, tiktok  # noqa: F401  (fixture)

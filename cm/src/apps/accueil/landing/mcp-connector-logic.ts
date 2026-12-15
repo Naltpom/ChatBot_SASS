@@ -8,7 +8,7 @@ import {
 export const CM_SITE = 'https://cm.chapote.fr'
 export const CONNECTOR_URL = mcpConnectorUrl(CM_SITE)
 
-/** Textes français à traduire par t() ; `label` du lien peut contenir `{app}`, remplacé par le nom de l'assistant. */
+/** Textes français à traduire par t() ; `label` du lien peut contenir `{app}`, où vient le nom de l'assistant. */
 export interface AssistantGuide {
   id: string
   name: string

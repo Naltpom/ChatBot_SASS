@@ -10,7 +10,10 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmGroup, CmGroupAccount, CmKeywordRule, InstagramAccount
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_flags, cm_inbox, cm_tenant
+from src.services import cm_bricks
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.core import tenant as cm_tenant
 from src.cm import platforms
 from src.services.bricks.content_sources import account_value
 from src.services.cm_bricks_check import check

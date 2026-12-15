@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, T_PAUSED, CmPost, CmTarget
 from src.models.cm_admin import CmQuota
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.cm import platforms
 
 ALL = "*"

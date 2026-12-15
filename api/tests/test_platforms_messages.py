@@ -11,7 +11,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import CmComment
 from src.models.cm_events import CmEvent
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.inbox import actions
 from src.services import ig_live
 from src.services import instagram_service as ig
 from src.cm import platforms

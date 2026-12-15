@@ -7,9 +7,10 @@ from sqlalchemy import delete, func, select, update
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings
-from src.routers import cm_flags as flags_router
-from src.services import cm_account_data, cm_features
-from src.services import cm_flags as fl
+from src.cm.apps.community.flags import router as flags_router
+from src.cm.core import account_data as cm_account_data
+from src.cm.core import features as cm_features
+from src.cm.apps.community.flags import service as fl
 from src.services.rate_limit import RateLimiter
 
 from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
@@ -649,7 +650,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
 @pytest.mark.asyncio
 async def test_moved_account_comments_follow_and_old_drawer_flags_go(pg_session, flagsenv):
     from types import SimpleNamespace
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     old = await _user(pg_session, "o@t.dev")
     new = await _user(pg_session, "n@t.dev")
     acc = await _ig_routine(pg_session, owner=old)
@@ -715,7 +716,7 @@ async def test_moved_account_comments_follow_and_old_drawer_flags_go(pg_session,
 async def test_moved_account_cancels_queued_routine_actions(pg_session, flagsenv):
     """Réponse / masquage en file de l'ancien tiroir : jamais livrés par la routine du nouveau ; erreur « account_moved »."""
     from types import SimpleNamespace
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     old = await _user(pg_session, "o@t.dev")
     svc = await _user(pg_session, "a@t.dev")                   # = CM_SERVICE_USER_EMAIL
     acc = await _ig_routine(pg_session, owner=old)

@@ -14,8 +14,11 @@ from src.models.cm import CmComment, CmCommentFlag, CmFlag, InstagramAccount
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 from src.models.cm_chain import CmChainProduced
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_tenant
-from src.services import cm_flags as fl
+from src.services import cm_bricks, cm_events
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import tenant as cm_tenant
+from src.cm.apps.community.flags import service as fl
 from src.services.bricks import _community_run as community_run
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

@@ -18,11 +18,11 @@ from src.core.time import utcnow
 from src.models.cm import POST_READY, T_PUBLISHED, CmComment, CmPost, CmTarget
 from src.models.cm_events import CmEvent
 from src.services import cm_events
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_auto_messages as auto
-from src.services import cm_inbox_messages as messages
-from src.services import cm_tenant
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import auto_messages as auto
+from src.cm.apps.community.inbox import messages
+from src.cm.core import tenant as cm_tenant
 from src.services import instagram_service as ig
 from src.cm import platforms
 from src.cm.platforms import instagram as ig_platform

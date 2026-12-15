@@ -21,7 +21,8 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
-from src.services import cm_features, memberships, safe_fetch
+from src.services import memberships, safe_fetch
+from src.cm.core import features as cm_features
 from src.cm.core import identity as cm_identity
 from src.cm.core import launch as cm_launch
 

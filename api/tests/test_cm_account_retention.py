@@ -12,7 +12,7 @@ from src.core.time import utcnow
 from src.models.cm import (
     CmAccountStat, CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmPrediction, CmTarget, CmVideo, InstagramAccount,
 )
-from src.services import cm_account_data
+from src.cm.core import account_data as cm_account_data
 from src.services.bricks import content_stats
 
 from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)

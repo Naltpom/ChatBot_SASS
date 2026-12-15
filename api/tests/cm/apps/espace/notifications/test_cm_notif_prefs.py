@@ -17,9 +17,10 @@ from src.i18n import EN
 from src.models.cm import CmAsset, CmPost, CmProfile, CmProposal, CmSource, CmTarget
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
-from src.services import cm_notif_catalog as catalog
-from src.services import cm_notif_email, cm_push
-from src.services.cm_notif_prefs import PersonPrefs, PrefsError, account_types, resolve_lang
+from src.cm.core import notif_catalog as catalog
+from src.cm.core import notif_email as cm_notif_email
+from src.cm.core import push as cm_push
+from src.cm.core.notif_prefs import PersonPrefs, PrefsError, account_types, resolve_lang
 
 from helpers.cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from helpers.cm_notifications import FCM, _browser_keys, vapid  # noqa: F401  (fixture)
@@ -384,7 +385,7 @@ def test_protocut_type_for_people_with_clip():
 @pytest.mark.asyncio
 async def test_protocut_settings_only_with_clip(pg_session, cmenv, vapid):
     from app_admins import make_admin
-    from src.services import cm_features
+    from src.cm.core import features as cm_features
     db = pg_session
     cm_admin = await _user(db, "cm@t.dev")
     friend = await _user(db, "friend@t.dev")

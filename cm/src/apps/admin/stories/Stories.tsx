@@ -6,7 +6,7 @@
 // état, sur ordinateur), liste, et « Historique » (fil des changements de toutes les stories). Rédaction en pleine
 // page : /admin/user-stories/nouvelle et /admin/user-stories/:id, avec, pour une story existante, son suivi de ticket
 // (frise des changements, commentaires, fichiers joints : StoryTicket.tsx).
-// Suivi en direct (02/12/2026) : l'historique est relu toutes les 5 s tant que l'onglet est visible ; un changement,
+// Suivi en direct : l'historique est relu toutes les 5 s tant que l'onglet est visible ; un changement,
 // d'une personne ou de Claude par le jeton de service (routine), recharge le tableau et la story ouverte.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'

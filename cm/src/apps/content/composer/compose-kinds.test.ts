@@ -97,7 +97,7 @@ test('Facebook : Reel de 3 à 90 s en automatique, sinon vidéo', () => {
   assert.equal(facebookFormat('video', 30), 'video')
 })
 
-// Instagram : photo, carrousel et story (user story 48).
+// Instagram : photo, carrousel et story.
 const KINDS_IG = { ...KINDS, image: ['instagram', 'threads', 'facebook'], carousel: ['instagram', 'threads'], story: ['instagram'] }
 
 test('Instagram : photo, carrousel et story annoncés par /config ; la routine garde le Reel seulement', () => {

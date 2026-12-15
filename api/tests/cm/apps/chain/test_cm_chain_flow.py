@@ -14,7 +14,11 @@ from src.i18n import tr, trf
 from src.models.cm_chain import CmChainCursor, CmChainRule, CmChainRun
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification
-from src.services import cm_bricks, cm_chain_engine, cm_chain_runner, cm_notif_email, cm_push
+from src.services import cm_bricks
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import runner as cm_chain_runner
+from src.cm.core import notif_email as cm_notif_email
+from src.cm.core import push as cm_push
 from src.services.bricks import chain as chain_bricks
 
 from chain_helpers import MADE, NOTE, NOTES, block, brick, emit_event, make_rule, make_user, runs_of, steps_of, use_bricks

@@ -36,7 +36,7 @@ from src.models.bot import Bot
 from src.models.conversation import Conversation, Message
 from src.models.user import User
 from src.routers import widget
-from src.routers import widget_helpers
+from src.services import widget_helpers
 from src.services import quota_service as qs
 
 _ORIGIN = "https://shop.example.com"

@@ -156,6 +156,6 @@ def test_module_imported_by_a_broken_module_is_imported_again(registry, monkeypa
     ((None, 4), (None, 4), True), ((None, 4), (None, 5), False), ((9, 4), (None, 4), False),
     ((9, 4), (9, None), True), ((8, 4), (9, None), False)])
 def test_in_drawer(drawer, tenant, expected):
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
     event = cm_bricks.Emitted(key="content.target.failed", drawer=drawer)
     assert cm_bricks.in_drawer(Tenant(*tenant, None), event) is expected

@@ -21,7 +21,8 @@ from src.main import app
 from src.models.twitch import TwitchAccount
 from src.models.user import User, UserApp
 from src.routers import cm_twitch
-from src.services import account_deletion, account_purge, cm_features
+from src.services import account_deletion, account_purge
+from src.cm.core import features as cm_features
 from src.services import twitch_service as tw
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import RateLimiter, SingleUseTokens

@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmPost, CmProposal, CmSource, CmTarget, T_SCHEDULED
-from src.services import cm_assistant as ca
+from src.cm.apps.espace.assistant import service as ca
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.cm_assistant import _consent, _token, assistant  # noqa: F401  (fixture)
@@ -190,7 +190,7 @@ async def test_find_accounts_by_real_name(pg_session, assistant, tiktok):
 def test_when_and_fake_links():
     """« demain 18h23 » compris par Chapote ; un lien de brouillon inventé par l'IA est retiré de la réponse."""
     from src.services.ai_service import _guard_draft_links
-    from src.services.cm_assistant_drafts import parse_when
+    from src.cm.apps.espace.assistant.drafts import parse_when
     assert parse_when("Demain à 18h23").strftime("%H:%M") == "18:23"
     assert parse_when("2026-11-27T18:23:00").strftime("%Y-%m-%d %H:%M") == "2026-11-27 18:23"
     assert parse_when("n'importe quand") is None

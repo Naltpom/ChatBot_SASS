@@ -24,7 +24,8 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmUserIdentity
 from src.models.emails import McpAuditLog, McpOAuthCode
 from src.models.user import User
-from src.services import (cm_ai_connections, cm_features, cm_platform_access, cm_user_mcp, cm_user_mcp_bridge)
+from src.services import cm_ai_connections, cm_platform_access, cm_user_mcp, cm_user_mcp_bridge
+from src.cm.core import features as cm_features
 from src.services.rate_limit import RateLimiter
 from helpers.cm_user_mcp_oauth import (  # noqa: F401  (fixture)
     ALL_SCOPES,

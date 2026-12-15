@@ -26,8 +26,8 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import (CmAccountStat, CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmTarget, CmVideo, FacebookPage,
                            IgDeletionRequest, ThreadsAccount)
-from src.routers import cm_meta
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.meta import router as cm_meta
+from src.cm.apps.community.inbox import actions
 from src.services import cm_jobs
 from src.services import facebook_service as fb
 from src.services import meta_graph

@@ -17,7 +17,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, T_DRAFT, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmPost, CmTarget
 from src.models.tiktok import TikTokAccount
-from src.services import cm_account_data
+from src.cm.core import account_data as cm_account_data
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _account, _shared_group, _state, _user, tiktok  # noqa: F401  (fixture)
 
@@ -329,7 +329,7 @@ async def test_new_account_joins_the_other_accounts(pg_session, cmenv, tiktok):
     """Un nouveau compte va toujours dans le tiroir de la personne, même par un ancien lien de connexion émis pour son
     équipe (`org_id` > 0 traduit en son tiroir) ; dans le groupe d'une autre personne : chez elle."""
     from helpers.tiktok import _org
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     boss = await _user(pg_session, "a@t.dev")
     other = await _user(pg_session, "b@t.dev")
     org = await _org(pg_session, boss)

@@ -14,8 +14,10 @@ from src.models.cm import CmComment, CmCommentFlag, CmKeywordRule
 from src.models.cm_notifications import CmNotification
 from src.models.emails import McpAuditLog
 from src.models.youtube import YouTubeAccount
-from src.services import cm_flags, cm_inbox, cm_user_mcp
-from src.services import cm_inbox_actions as actions
+from src.services import cm_user_mcp
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.inbox import actions
 from src.services import instagram_service as ig
 from src.cm import platforms
 from src.services import youtube_service as yt
