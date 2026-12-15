@@ -12,7 +12,7 @@ import {
   logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
   type Account, type Capabilities, type CmRole, type Config, type Group, type Invitation, type LaunchMe, type LaunchStatus, type Me, type Scope, type Space,
 } from '../api'
-import { getIdentity, type Identity } from '../api/journeys'
+import { getIdentity, type Identity } from './identity'
 import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './google-auto'

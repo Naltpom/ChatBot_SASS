@@ -114,7 +114,7 @@ Cocher **Sign in with Apple** → *Configure* :
 Deux valeurs doivent être identiques à cette Return URL :
 
 - côté site, le `redirectURI` donné à Apple : origine de la page suivie de `/connexion`
-  (`APPLE_REDIRECT_PATH`, `cm/src/components/apple-button-logic.ts`). Apple refuse la demande dans sa fenêtre
+  (`APPLE_REDIRECT_PATH`, `cm/src/apps/espace/settings/apple-button-logic.ts`). Apple refuse la demande dans sa fenêtre
   (`invalid_request`) si l'adresse n'est pas déclarée ;
 - côté API, le `redirect_uri` envoyé à l'échange d'un code émis pour le Services ID : `CM_URL` suivi de `/connexion`
   (`_redirect_for`, `api/src/services/apple_oauth.py`). Une différence laisse la connexion marcher mais l'échange
@@ -201,7 +201,7 @@ chargement de la page). S'il est posé :
 
 - `/connexion` affiche « Continuer avec Apple » sous le bouton Google, `/inscription` « S'inscrire avec Apple » sous
   Google, et `/mot-de-passe-oublie`, après l'envoi, rappelle qu'un compte Apple n'a pas de mot de passe à
-  réinitialiser. Le bouton (`cm/src/components/AppleButton.tsx`) charge le script d'Apple une seule fois, dans la
+  réinitialiser. Le bouton (`cm/src/apps/espace/settings/AppleButton.tsx`) charge le script d'Apple une seule fois, dans la
   langue du site, et reste désactivé tant qu'il n'est pas prêt ;
 - la réponse d'Apple passe par `POST /api/auth/apple`, comme Google : session ouverte ou vérification en deux étapes.
   `cm.chapote.fr` ouvre cette route (routes d'authentification de `cm/nginx.conf`) ; l'app l'appelle aussi sur
@@ -211,7 +211,7 @@ Content-Security-Policy (`cm/nginx.conf`) : la seule source ajoutée pour Apple 
 `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/`, dans `script-src`. Rien dans `frame-src` ni
 `connect-src` : la page n'intègre aucun cadre d'Apple et n'appelle pas appleid.apple.com.
 
-Fenêtre surgissante obligatoire (`usePopup: true`, `appleInitConfig` de `cm/src/components/apple-button-logic.ts`) :
+Fenêtre surgissante obligatoire (`usePopup: true`, `appleInitConfig` de `cm/src/apps/espace/settings/apple-button-logic.ts`) :
 Apple ouvre sa fenêtre, puis renvoie la réponse à la page par `postMessage`, sans que la page change d'adresse. La
 demande (nonce et `state`) est préparée avant le clic, pour que la fenêtre s'ouvre pendant le clic : Safari bloque une
 fenêtre ouverte plus tard. Deux contraintes à garder :

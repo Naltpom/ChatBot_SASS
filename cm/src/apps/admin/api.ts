@@ -9,7 +9,7 @@ import type { AdminDashboard, AdminDiffusion, AdminFeature, AdminLegal, AdminLev
 import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/socle/types.ts'
 import type { BetaEntry, BetaPrice, BetaScreen, LaunchStatus } from '../../core/socle/types-launch.ts'
 import { getLang, t } from '../../lib/i18n'
-import type { Journey } from '../../journeys'
+import type { Journey } from '../../lib/journeys'
 
 export type Level = 'critique' | 'important' | 'info'
 export const getAdminDashboard = () => call<AdminDashboard>('/api/cm/admin')

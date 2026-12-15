@@ -1,7 +1,7 @@
 // Étapes « Comment ça marche » de l'accueil : le vrai parcours d'une personne qui s'inscrit. En bêta privée, la liste
 // d'attente passe avant les étapes de /bienvenue ; app ouverte, l'inscription mène droit à /bienvenue.
 // Textes : clés françaises à passer à t().
-import { WELCOME_STEPS } from '../onboarding.ts'
+import { WELCOME_STEPS } from '../lib/onboarding.ts'
 
 export interface Step { title: string; text: string }
 

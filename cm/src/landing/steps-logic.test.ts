@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { WELCOME_STEPS } from '../onboarding.ts'
+import { WELCOME_STEPS } from '../lib/onboarding.ts'
 import { BETA_STEPS, landingSteps } from './steps-logic.ts'
 import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
@@ -42,11 +42,11 @@ test('chaque texte a sa traduction anglaise', () => {
 // entre apostrophes droites hors commentaires : celles passées à t() par une variable (étapes, puces) comptent aussi.
 test('les écrans de connexion et de premiers pas tutoient', () => {
   const screens = [
-    '../pages/Welcome.tsx', '../pages/auth/AuthLayout.tsx', '../pages/auth/Login.tsx', '../pages/auth/Register.tsx',
-    '../pages/auth/Forgot.tsx', '../apps/espace/settings/TwoFactor.tsx', '../pages/auth/ConfirmEmail.tsx', '../ui/fields.tsx',
-    '../pages/Waitlist.tsx', '../components/TooYoung.tsx', '../components/AppleButton.tsx', '../components/GoogleButton.tsx',
-    '../pages/Contact.tsx', '../pages/journeys/shared.tsx', '../pages/journeys/Classic.tsx',
-    '../pages/journeys/Schedule.tsx', '../pages/journeys/Discussion.tsx',
+    '../apps/accueil/auth/Welcome.tsx', '../apps/accueil/auth/AuthLayout.tsx', '../apps/accueil/auth/Login.tsx', '../apps/accueil/auth/Register.tsx',
+    '../apps/accueil/auth/Forgot.tsx', '../apps/espace/settings/TwoFactor.tsx', '../apps/accueil/auth/ConfirmEmail.tsx', '../ui/fields.tsx',
+    '../apps/accueil/waitlist/Waitlist.tsx', '../shell/TooYoung.tsx', '../apps/espace/settings/AppleButton.tsx', '../apps/espace/settings/GoogleButton.tsx',
+    '../pages/Contact.tsx', '../apps/accueil/parcours/shared.tsx', '../apps/accueil/parcours/Classic.tsx',
+    '../apps/accueil/parcours/Schedule.tsx', '../apps/accueil/parcours/Discussion.tsx',
   ]
   const comment = /(?<=^|[\s{])\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm
   const literal = /'((?:\\.|[^'\\\n])*)'/g

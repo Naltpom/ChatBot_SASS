@@ -514,13 +514,17 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 ### Étape 9 — Web, une PR par feature
 
 - Statut : en cours (fait : chain, community, content, clip, espace, admin)
-- Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) reprend les
-  formulaires de chaque réseau du compositeur de content (`apps/content/composer/platforms.ts`, `parts.tsx`) ; ces
-  formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).
+- Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) et les parcours
+  « planifier » et « discussion » (`apps/accueil/parcours/`) reprennent les formulaires de chaque réseau du compositeur
+  de content (`apps/content/composer/platforms.ts`, `parts.tsx`, `ComposerPage.tsx`) ; ces formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).
 - Écart au §2 : `admin.css`, les pastilles et barres de progression (`cm/src/ui/pill.tsx`) sont dans `cm/src/ui/`, et
   l'accès superadmin avec re-vérification (`useAdmin`, `AdminGate`) dans `apps/espace/settings/`, car Clip Maker s'en
   sert aussi. Features d'admin en plus du §2 : `home` (tableau de bord), `site` (vision, fonctionnalités), `chain`
   (briques, plans, catalogue des automates).
+- Écarts d'accueil : boutons Google et Apple dans `apps/espace/settings/` (connexion, et liaison Google de la
+  bibliothèque) ; registre des parcours (`lib/journeys.ts`), liste d'attente (`lib/waitlist-logic.ts`), identité
+  (`lib/identity.ts`) et `launch.css`, `journeys.css` dans `lib/` et `ui/`, lus par l'administration ; les pages
+  publiques restent routées par `shell/Shell.tsx` (pré-rendu et hydratation), sans manifeste.
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,

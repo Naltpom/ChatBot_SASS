@@ -658,7 +658,7 @@ que X % des inscrits » ; l'administration montre le temps médian et l'hésitat
 (`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
 ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
 (l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
-Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/features/launch/WaitlistScreen.tsx`, `maintenance.tsx`
+Site : `cm/src/apps/accueil/waitlist/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/features/launch/WaitlistScreen.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
@@ -938,12 +938,12 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
 
 Trois parcours cachés pour comparer des façons de s'inscrire avec des personnes invitées par le product owner. Il
 envoie lui-même les liens : ils ne sont liés nulle part et les pages sont en `noindex`. Les adresses sont dans
-**une seule constante**, `cm/src/journeys.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
+**une seule constante**, `cm/src/lib/journeys.ts` (`JOURNEY_PATHS`) : `/parcours/classique`, `/parcours/planifier`,
 `/parcours/discussion`. Une personne déjà connectée qui ouvre un de ces liens va sur `/planning`.
 Code : `api/src/services/cm_journeys.py` (parcours, accès bêta, étapes), `cm_provisional.py` (compte provisoire),
 `cm_temp_storage.py` (zone temporaire), `routers/cm_journeys.py` (routes `/api/cm/journeys/…`),
 `models/cm_journey.py` + `users.cm_signup_journey` (migration `c1a0de5e5509`) ; site : `cm/src/pages/parcours/*`,
-`cm/src/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/apps/admin/journeys/JourneyFunnel.tsx` ; tests
+`cm/src/apps/accueil/parcours/journey-logic.ts` (compte à rebours, testé), entonnoir `cm/src/apps/admin/journeys/JourneyFunnel.tsx` ; tests
 `api/tests/test_cm_journeys.py`. Parcours « discussion » : voir plus bas.
 
 | Variable | Défaut | Effet |
@@ -1018,13 +1018,13 @@ l'envoi des modules TikTok et YouTube (`tiktok_jobs` / `youtube_jobs.process_pos
 **Parcours 3 « discussion ».** Une conversation guidée, surtout scriptée (`pages/journeys/Discussion.tsx`), qui
 fait publier une vraie vidéo de test avant de créer le compte. Serveur : `services/cm_discussion.py`, routes
 `/api/cm/journeys/discussion/…` (`routers/cm_journeys_discussion.py`, ouvertes à la session provisoire comme tout
-`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/journey-estimate.test.ts`,
-`cm/src/journey-discussion.test.ts`.
+`/journeys/`), migration `c1a0de5e5510` ; tests `api/tests/test_cm_journey_discussion.py`, `cm/src/apps/accueil/parcours/journey-estimate.test.ts`,
+`cm/src/apps/accueil/parcours/journey-discussion.test.ts`.
 1. Pour qui (ses comptes, ceux d'autres personnes), combien de comptes, quelles plateformes (TikTok, YouTube,
    Instagram : Facebook n'est pas branché). Le compte provisoire est créé à la première réponse.
 2. Place dans Google Drive : « 0 » ou « Je ne sais pas » montre l'offre au Go « bientôt » avec « Me prévenir »
    (`PUT /discussion/plan-notify`, `users.cm_plan_notify_at`, étape `plan_notify` comptée dans Bêta et lancement ;
-   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/journey-estimate.ts` (logique pure, testée)
+   aucun paiement, aucun envoi). Tailles et limites expliquées : `cm/src/apps/accueil/parcours/journey-estimate.ts` (logique pure, testée)
    lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
    `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
    (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
@@ -1064,7 +1064,7 @@ fait publier une vraie vidéo de test avant de créer le compte. Serveur : `serv
 8. Finalisation de « planifier » (compte, identité, Drive) avec le bandeau des minutes restantes ; la vidéo de test
    part dans le Drive.
 La conversation se déduit des réponses (`PUT /discussion/chat`, `cm_provisional_users.chat`, aussi gardées dans
-l'onglet) et de l'état du serveur (`cm/src/journey-discussion.ts`) : elle reprend au même endroit après la connexion
+l'onglet) et de l'état du serveur (`cm/src/apps/accueil/parcours/journey-discussion.ts`) : elle reprend au même endroit après la connexion
 chez la plateforme ou un rechargement. Temps écoulé : 410 `journey_expired`, puis l'écran « Le temps est écoulé ».
 Entonnoir : parcours ouvert, compte connecté, publication programmée, publication de test envoyée, commentaire vu,
 compte créé, Drive connecté.

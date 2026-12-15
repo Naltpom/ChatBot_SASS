@@ -1,4 +1,4 @@
-// Liste d'attente : prénom proposé et affiché sur le ticket. Même règle sur le site (cm/src/waitlist-logic.ts).
+// Liste d'attente : prénom proposé et affiché sur le ticket. Même règle sur le site (cm/src/lib/waitlist-logic.ts).
 // L'inscription par e-mail pose le début de l'adresse comme nom du compte (« attente-m ») : ce n'est pas un prénom,
 // on ne le propose ni ne l'affiche. Un vrai prénom : celui de l'étape « Vos informations », sinon le nom du compte
 // (Google, ou saisi ici) quand il ne vient pas de l'adresse.

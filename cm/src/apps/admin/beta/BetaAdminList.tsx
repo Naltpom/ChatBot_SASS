@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 import { PLATFORM_LABEL, type BetaNet } from '../../../api'
 import { type BetaRisk, type BetaRow } from '../api'
 import { PlatformLogo } from '../../../ui/PlatformLogo'
-import { waitlistFirstName } from '../../../waitlist-logic'
+import { waitlistFirstName } from '../../../lib/waitlist-logic'
 import {
   ACCOUNTS, LAST, PRICE, ROLE, STEPS, authMethodBadge, captchaLabel, cardAuthLabel, confirmationBadge, dateLabel, deviceLabel,
   originLabel, placeLabel, riskBadge, riskMethodLabel, riskReasons, rowNetworks, rowStep, secs, stepPct, type Shown,
