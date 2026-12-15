@@ -99,6 +99,14 @@ services:
       - API_URL=${API_URL}
       # SSO Google : Client ID public (= audience des tokens). Vide = désactivé.
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      # Sign in with Apple (cm, app Ghost Hands) : clé « Sign in with Apple » de l'équipe, PEM sur une ligne avec des
+      # « \n ». Vides = connexion avec Apple coupée (503).
+      - APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
+      - APPLE_KEY_ID=${APPLE_KEY_ID:-}
+      - APPLE_PRIVATE_KEY=${APPLE_PRIVATE_KEY:-}
+      # Abonnements Google Play de l'app Ghost Hands : compte de service (JSON ou chemin) et jeton des notifications.
+      - GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+      - GOOGLE_PLAY_RTDN_TOKEN=${GOOGLE_PLAY_RTDN_TOKEN:-}
       # Module TikTok « Chapote Publisher » (Espace client /app/tiktok). Clés de
       # l'app TikTok ; vides = module désactivé.
       - TIKTOK_CLIENT_KEY=${TIKTOK_CLIENT_KEY:-}
