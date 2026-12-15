@@ -9,16 +9,21 @@ const ROWS = [2, 7, 1, 4, 5, 3, 6, 8, 0]
 function Pattern({ s, label }: { s: Submission; label: string }) {
   const steps = s.bars * s.beats_per_bar * s.steps_per_beat
   const perBar = s.beats_per_bar * s.steps_per_beat
+  const pitched = s.instrument !== 'batterie'
+  const lanes = pitched ? s.notes.map(n => n[1]) : []
+  const top = pitched ? Math.max(...lanes, 60) : 0
+  const rows = pitched ? top - Math.min(...lanes, 60) + 1 : ROWS.length
+  const y = (lane: number) => (pitched ? top - lane : ROWS.indexOf(lane))
   return (
     <div className="adm-pattern">
-      <svg viewBox={`0 0 ${steps * 4} ${ROWS.length * 4}`} width={Math.max(steps * 4, 160)} height={ROWS.length * 4 * 2.5}
+      <svg viewBox={`0 0 ${steps * 4} ${rows * 4}`} width={Math.max(steps * 4, 160)} height={Math.min(rows, 24) * 4 * 2.5}
         preserveAspectRatio="none" role="img" aria-label={label}>
         {Array.from({ length: s.bars }, (_, b) => (
-          <rect key={b} x={b * perBar * 4} y={0} width={0.4} height={ROWS.length * 4} className="bar" />
+          <rect key={b} x={b * perBar * 4} y={0} width={0.4} height={rows * 4} className="bar" />
         ))}
         {s.notes.map(([step, lane, vel]) => (
-          <rect key={`${step}-${lane}`} x={step * 4 + 0.5} y={ROWS.indexOf(lane) * 4 + 0.5} width={3} height={3} rx={0.8}
-            className={lane === 8 || lane === 0 ? 'foot' : 'hand'} opacity={0.35 + (vel / 127) * 0.65} />
+          <rect key={`${step}-${lane}`} x={step * 4 + 0.5} y={y(lane) * 4 + 0.5} width={3} height={3} rx={0.8}
+            className={pitched ? (lane < 60 ? 'foot' : 'hand') : lane === 8 || lane === 0 ? 'foot' : 'hand'} opacity={0.35 + (vel / 127) * 0.65} />
         ))}
       </svg>
     </div>
