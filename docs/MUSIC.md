@@ -52,6 +52,12 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   téléchargements réels.
 - **Lecteur** : notes de la vidéo (`notes.json` envoyé à l'ingestion), aperçu de 25 s ; complet et pages nettes
   (`/sheets/{id}/clear/{n}.png`) pour l'acheteur (clé de commande ou compte).
+- **Notes compactées** (`/sheets/{id}/notes`, site et app) : `notes = [[t, d, p, v, main, rôle, …]]`. Batterie :
+  `[…, élément, membre]`. Piano, guitare, violon : 7e case = placement, liste d'entiers (−1 si inconnu) : piano
+  `[doigt]`, guitare `[corde 1-6, case, doigt, pince (0 p, 1 i, 2 m, 3 a)]`, violon `[corde 0-3, demi-tons, doigt,
+  position, archet ±1]`. En plus : `hands` (piano `{RH, LH: [[t, lo, hi]]}` en touches blanches ; guitare et violon
+  `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
+  Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
 - **Pseudo Instagram** facultatif à la commande : `GET /api/music/ingest/instagram-pending` +
   `POST /api/music/ingest/instagram-done`, traités par la production (message privé si la fenêtre de 24 h est ouverte).
 - **IP réelle** : le nginx de music transmet la vraie IP (`X-Music-Client-IP`) signée par la clé partagée `X-Music-Proxy-Key` (= `MUSIC_INGEST_TOKEN`), utilisée par les limiteurs de connexion.
