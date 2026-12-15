@@ -739,6 +739,10 @@ GET /api/admin/music/social/daily/{day}/notes.json
 POST /api/music/app/imports
 GET /api/music/app/imports
 GET /api/music/app/imports/{import_id}
+PUT /api/music/app/push
+DELETE /api/music/app/push
+GET /api/music/app/notifications
+PUT /api/music/app/notifications
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
