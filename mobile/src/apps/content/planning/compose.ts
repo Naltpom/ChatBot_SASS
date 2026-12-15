@@ -115,25 +115,6 @@ export function earliestSlot(now = new Date()): Date {
   if (extra || d.getSeconds() || d.getMilliseconds()) d.setMinutes(m + (extra || (d.getSeconds() || d.getMilliseconds() ? SLOT_MIN : 0)), 0, 0)
   return d
 }
-/** Créneaux d'un jour, à partir du premier possible si c'est aujourd'hui. */
-export function daySlots(day: Date, now = new Date()): Date[] {
-  const start = new Date(day); start.setHours(0, 0, 0, 0)
-  const min = earliestSlot(now).getTime(), out: Date[] = []
-  for (let i = 0; i < (24 * 60) / SLOT_MIN; i++) {
-    const d = new Date(start); d.setMinutes(i * SLOT_MIN)
-    if (d.getDate() !== start.getDate()) break        // changement d'heure : pas de créneau du lendemain
-    if (d.getTime() >= min) out.push(d)
-  }
-  return out
-}
-/** Ramène une heure sur un créneau valable : quart d'heure, et pas avant le premier créneau possible. */
-export function toSlot(d: Date, now = new Date()): Date {
-  const x = new Date(d)
-  const m = x.getMinutes(), extra = (SLOT_MIN - (m % SLOT_MIN)) % SLOT_MIN
-  x.setMinutes(m + extra, 0, 0)
-  const min = earliestSlot(now)
-  return x.getTime() < min.getTime() ? min : x
-}
 
 /** Compteurs de la légende. */
 export const captionCount = (s: string) => ({ chars: s.length, tags: (s.match(/#/g) || []).length })
@@ -292,14 +273,6 @@ export function longDate(d: Date, locale?: string): string {
   try {
     return new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d)
   } catch { return d.toString() }
-}
-
-/** Date construite depuis les 5 champs (null si invalide : 31 février, 25 h…). */
-export function fromParts(p: { day: number; month: number; year: number; hour: number; minute: number }): Date | null {
-  const d = new Date(p.year, p.month - 1, p.day, p.hour, p.minute, 0, 0)
-  if ([p.day, p.month, p.year, p.hour, p.minute].some(x => !Number.isFinite(x))) return null
-  if (d.getFullYear() !== p.year || d.getMonth() !== p.month - 1 || d.getDate() !== p.day || d.getHours() !== p.hour || d.getMinutes() !== p.minute) return null
-  return d
 }
 
 /** Publication déjà prévue (ou publiée) sur un compte, vue depuis le calendrier. */

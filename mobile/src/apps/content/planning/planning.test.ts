@@ -6,7 +6,7 @@ import {
 } from './calendar.ts'
 import { diffsOf, editableText, editOpen, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
-  accountProblems, buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
+  accountProblems, buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, postOrg, earliestSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
 import type { Account, CalendarItem, Config, CreatorInfo, Group, Post } from '../../../lib/api'
@@ -318,11 +318,6 @@ test('créneaux de 15 minutes, au moins 15 minutes après maintenant', () => {
   assert.equal(hm(earliestSlot(at(18, 15, 20))), '25 18:45')
   assert.equal(hm(earliestSlot(at(18, 0))), '25 18:15')
   assert.equal(hm(earliestSlot(at(23, 50))), '26 0:15')
-  const today = daySlots(at(0, 0), at(22, 10))
-  assert.deepEqual(today.map(hm), ['25 22:30', '25 22:45', '25 23:00', '25 23:15', '25 23:30', '25 23:45'])
-  assert.equal(daySlots(new Date(2026, 10, 26), at(22, 10)).length, 96)
-  assert.equal(hm(toSlot(at(9, 0), at(18, 7))), '25 18:30')
-  assert.equal(hm(toSlot(new Date(2026, 10, 26, 9, 5), at(18, 7))), '26 9:15')
 })
 
 test('récapitulatif par compte et ordre des dates selon la langue', () => {
@@ -340,8 +335,6 @@ test('récapitulatif par compte et ordre des dates selon la langue', () => {
   assert.equal(ytRecap(60), 'choisie par YouTube')
   assert.deepEqual(dateOrder('fr-FR'), ['day', 'month', 'year'])
   assert.deepEqual(dateOrder('en-US'), ['month', 'day', 'year'])
-  assert.equal(fromParts({ day: 31, month: 2, year: 2027, hour: 10, minute: 0 }), null)
-  assert.equal(fromParts({ day: 30, month: 11, year: 2026, hour: 19, minute: 10 })?.getHours(), 19)
 })
 
 test('filtre d’état : action requise, publié, non publié (par publication)', () => {

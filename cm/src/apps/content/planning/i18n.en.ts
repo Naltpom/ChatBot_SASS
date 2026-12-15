@@ -17,7 +17,6 @@ const EN: Record<string, string> = {
   'Compte précédent': 'Previous account',
   'Compte suivant': 'Next account',
   'Comptes à régler': 'Accounts to set up',
-  'Date ou heure invalide': 'Invalid date or time',
   'Droits :': 'Rights:',
   'Fiche vidéo : stats et commentaires': 'Video page: stats and comments',
   'Heure': 'Hour',

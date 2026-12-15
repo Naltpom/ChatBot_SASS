@@ -21,7 +21,8 @@ import { pickCoverFile, pickVideoFile } from './compose-pickers'
 import { openLink } from '../../../ui/open-link'
 import { YouTubeFormatField } from './Panels'
 import { Check } from '../../../ui/choices'
-import { Choice, DateTimeField } from './ui'
+import { DateParts } from './DateParts'
+import { Choice } from './ui'
 import { YouTubeStudioFields } from './YouTubeStudioFields'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
 import {
@@ -203,7 +204,7 @@ function EditForm({ item, view, choice, targets, onDone, onCancel }: {
   }
   return (
     <View style={{ gap: space.md }}>
-      {view.released ? null : <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} />}
+      {view.released ? null : <DateParts label={t('Nouvelle heure')} value={when} onChange={setWhen} />}
       <MainFields o={o} set={set} busy={busy} released={view.released} uploaded={view.uploaded} choice={choice} />
       <YouTubeStudioFields o={o} busy={busy} set={set} {...studioFieldsShown(config, view.released)} />
       <ApplyOthers state={apply} busy={busy} />
