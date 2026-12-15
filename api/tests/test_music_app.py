@@ -1,0 +1,291 @@
+"""App Ghost Hands (/api/music/app) : notes compactes avec membres, connexion PKCE et jeton d'appareil, catalogue,
+notes complètes ou aperçu, abonnement Google Play (achat simulé, notifications)."""
+import asyncio
+import base64
+import json
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from src.core.config import settings
+from src.core.time import utcnow
+from src.routers import music_app
+from src.services import google_play
+from src.services import music_service as ms
+
+from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, _pkce, ghapp  # noqa: F401  (fixture)
+
+RAW = {
+    "instrument": "batterie", "bpm": 120, "mesure": "4/4", "duree": 40.0,
+    "niveaux": [{"t": 0.0, "nom": "Intro"}, {"t": 30.0, "nom": "Chorus"}],
+    "tempos": [{"t": 0.0, "bpm": 120}, {"t": 0.0, "bpm": 120}, {"t": 30.0, "bpm": 140}],
+    "notes": [
+        {"t": 0.0, "d": 0.1, "p": 42, "v": 90, "main": "D", "element": "charleston", "membre": "D"},
+        {"t": 0.5, "d": 0.1, "p": 36, "v": 100, "main": "D", "element": "grosse_caisse", "membre": "pied_D"},
+        {"t": 31.0, "d": 0.1, "p": 38, "v": 100, "main": "G", "element": "caisse_claire", "membre": "G"},
+        {"t": 1.0, "d": 0.5, "p": 60, "v": 70, "role": "fond"},
+    ],
+}
+
+
+def test_compact_notes_keeps_limbs_sections_and_tempos():
+    data = ms.compact_notes(RAW)
+    assert data["notes"][0] == [0.0, 0.1, 42, 90, 1, 1, "charleston", "RH"]
+    assert data["notes"][1][6:] == ["grosse_caisse", "RF"]
+    assert data["notes"][2] == [1.0, 0.5, 60, 70, 0, 0]
+    assert data["sections"] == [[0.0, "Intro"], [30.0, "Chorus"]]
+    assert data["tempos"] == [[0.0, 120], [30.0, 140]]
+    assert data["time_signature"] == "4/4"
+
+
+def test_compact_notes_keeps_guitar_violin_and_piano_placement():
+    guitar = ms.compact_notes({"instrument": "guitare", "cordes": [64, 59, 55, 50, 45, 40],
+                               "positions": [{"t": 0, "pos": 4}, {"t": 0.5, "pos": 4}, {"t": 1, "pos": 2}],
+                               "notes": [{"t": 0, "d": 1, "p": 52, "v": 54, "main": "G", "role": "instrument",
+                                          "corde": 5, "case": 7, "doigt": 4, "pince": "p"},
+                                         {"t": 0, "d": 1, "p": 40, "v": 50, "role": "fond"}]})
+    assert guitar["notes"][0][6] == [5, 7, 4, 0]
+    assert len(guitar["notes"][1]) == 6
+    assert guitar["hands"] == [[0.0, 4], [1.0, 2]] and guitar["strings"] == [64, 59, 55, 50, 45, 40]
+    violin = ms.compact_notes({"instrument": "violon", "notes": [
+        {"t": 0, "d": 1, "p": 62, "main": "D", "corde": 0, "demi": 7, "doigt": 4, "position": 1, "archet": -1}]})
+    assert violin["notes"][0][6] == [0, 7, 4, 1, -1]
+    piano = ms.compact_notes({"instrument": "piano", "positions": {"D": [{"t": 0, "lo": 41, "hi": 45}]},
+                              "pedales": [{"type": "resonance", "t0": 1, "t1": 30}, {"type": "sourdine", "t0": 0, "t1": 2}],
+                              "notes": [{"t": 0, "d": 1, "p": 73, "main": "D", "doigt": 3},
+                                        {"t": 26, "d": 1, "p": 50, "main": "G"}]})
+    assert piano["notes"][0][6] == [3] and len(piano["notes"][1]) == 6
+    assert piano["hands"] == {"RH": [[0.0, 41, 45]]} and piano["pedals"] == [[1.0, 30.0]]
+    assert ms.preview_notes(piano)["pedals"] == [[1.0, 30.0]]
+
+
+def test_connect_js_asks_the_code_only_for_a_challenge():
+    """`twofa_required` vient aussi d'une session ouverte (admin sans 2FA) : sans challenge, la page se recharge."""
+    from src.services.music_app_connect import CONNECT_JS
+    assert "if (b && b.challenge)" in CONNECT_JS
+    assert "b.twofa_required" not in CONNECT_JS
+
+
+def test_google_summary_and_entitlement():
+    later = (utcnow() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    info = google_play.summarize({"subscriptionState": "SUBSCRIPTION_STATE_CANCELED", "latestOrderId": "GPA.1",
+                                  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                                  "lineItems": [{"productId": "pro_yearly", "expiryTime": later}]})
+    assert info["product_id"] == "pro_yearly" and info["acknowledged"]
+    assert google_play.entitled(info["state"], info["expires_at"])
+    assert not google_play.entitled("SUBSCRIPTION_STATE_ON_HOLD", info["expires_at"])
+    assert not google_play.entitled("SUBSCRIPTION_STATE_ACTIVE", utcnow() - timedelta(seconds=1))
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_connect_token_refresh_logout(pg_session, ghapp):
+    u = await _user(pg_session, "gh@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.http.get("/api/music/app/connect", params={"redirect_uri": "https://evil.test/x",
+                                                               "challenge": _pkce()[1]})
+        assert r.status_code == 400
+        tokens = await _link(c, u)
+        r = await c.http.get("/api/music/app/me", headers=_bearer(tokens))
+        assert r.status_code == 200 and r.json()["user"]["email"] == "gh@t.dev"
+        assert r.json()["entitlement"]["pro"] is False
+        r = await c.http.get("/api/auth/me", headers=_bearer(tokens))
+        assert r.status_code == 401
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": tokens["refresh_token"]})
+        assert r.status_code == 200 and r.json()["access_token"]
+        r = await c.http.post("/api/music/app/logout", json={"refresh_token": tokens["refresh_token"]})
+        assert r.status_code == 204
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": tokens["refresh_token"]})
+        assert r.status_code == 401
+        r = await c.http.get("/api/music/app/me", headers=_bearer(tokens))
+        assert r.status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_catalog_and_notes_preview_or_full(pg_session, ghapp):
+    free = await _sheet(pg_session, "gh/free", piece="Light Cavalry", instrument="batterie")
+    prot = await _sheet(pg_session, "gh/prot", piece="Master of Puppets", instrument="batterie", published=False)
+    prot.public_domain = False
+    await _sheet(pg_session, "gh/none", piece="Sans notes", instrument="batterie")
+    long_raw = {**RAW, "notes": RAW["notes"] + [{"t": 39.0, "d": 0.1, "p": 38, "v": 90, "element": "caisse_claire",
+                                                  "membre": "G"}]}
+    for s in (free, prot):
+        s.has_notes = ms.save_notes(s.id, long_raw)
+    u = await _user(pg_session, "pro@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.http.get("/api/music/app/catalog", params={"instrument": "batterie"})
+        titles = {s["title"]: s for s in r.json()["sheets"]}
+        assert set(titles) == {"Light Cavalry", "Master of Puppets"}
+        assert titles["Light Cavalry"]["free"] is True and titles["Master of Puppets"]["free"] is False
+        r = await c.http.get(f"/api/music/app/sheets/{free.id}/notes")
+        assert r.json()["full"] is True and len(r.json()["notes"]) == 5
+        r = await c.http.get(f"/api/music/app/sheets/{prot.id}/notes")
+        body = r.json()
+        assert body["full"] is False and all(n[0] < ms.PREVIEW_SECONDS for n in body["notes"])
+        assert body["sections"] == [[0.0, "Intro"], [30.0, "Chorus"]]
+        tokens = await _link(c, u)
+        r = await c.http.post("/api/music/app/billing/google", headers=_bearer(tokens),
+                              json={"purchase_token": "mock-token-0001", "product_id": "pro_monthly"})
+        assert r.status_code == 200, r.text
+        assert r.json()["entitlement"]["pro"] is True and r.json()["entitlement"]["source"] == "google"
+        r = await c.http.get(f"/api/music/app/sheets/{prot.id}/notes", headers=_bearer(tokens))
+        assert r.json()["full"] is True and len(r.json()["notes"]) == 5
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_purchase_belongs_to_one_account_and_rtdn_updates_it(pg_session, ghapp, monkeypatch):
+    a = await _user(pg_session, "a@t.dev")
+    b = await _user(pg_session, "b@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, a)
+        tb = await _link(c, b)
+        body = {"purchase_token": "mock-shared-token", "product_id": "pro_monthly"}
+        assert (await c.http.post("/api/music/app/billing/google", headers=_bearer(ta), json=body)).status_code == 200
+        r = await c.http.post("/api/music/app/billing/google", headers=_bearer(tb), json=body)
+        assert r.status_code == 409
+        r = await c.http.post("/api/music/app/billing/google", json=body)
+        assert r.status_code == 401
+
+        async def expired(token):
+            return {"state": "SUBSCRIPTION_STATE_EXPIRED", "expires_at": utcnow() - timedelta(minutes=1),
+                    "product_id": "pro_monthly", "order_id": "GPA.mock", "acknowledged": True, "linked": None}
+        monkeypatch.setattr(google_play, "get_subscription", expired)
+        msg = {"packageName": settings.GHOSTHANDS_ANDROID_PACKAGE,
+               "subscriptionNotification": {"notificationType": 13, "purchaseToken": "mock-shared-token"}}
+        env = {"message": {"data": base64.b64encode(json.dumps(msg).encode()).decode()}}
+        r = await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "wrong"}, json=env)
+        assert r.status_code == 403
+        r = await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=env)
+        assert r.status_code == 204
+        r = await c.http.get("/api/music/app/me", headers=_bearer(ta))
+        assert r.json()["entitlement"]["pro"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_web_subscription_gives_pro_and_plan_change_expires_old_purchase(pg_session, ghapp, monkeypatch):
+    from src.models.music import MusicAppPurchase, MusicSubscription
+    w = await _user(pg_session, "web@t.dev")
+    a = await _user(pg_session, "up@t.dev")
+    pg_session.add(MusicSubscription(user_id=w.id, status="active", plan="month", weekly_cents=799,
+                                     current_period_end=utcnow() + timedelta(days=10), consent_at=utcnow()))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        tw = await _link(c, w)
+        ent = (await c.http.get("/api/music/app/me", headers=_bearer(tw))).json()["entitlement"]
+        assert ent["pro"] is True and ent["source"] == "web"
+        ta = await _link(c, a)
+        body = {"purchase_token": "mock-monthly-token", "product_id": "pro_monthly"}
+        assert (await c.http.post("/api/music/app/billing/google", headers=_bearer(ta), json=body)).status_code == 200
+
+        async def upgraded(token):
+            return {"state": "SUBSCRIPTION_STATE_ACTIVE", "expires_at": utcnow() + timedelta(days=365),
+                    "product_id": "pro_yearly", "order_id": "GPA.2", "acknowledged": True, "linked": "mock-monthly-token"}
+        monkeypatch.setattr(google_play, "get_subscription", upgraded)
+        body = {"purchase_token": "mock-yearly-token", "product_id": "pro_yearly"}
+        assert (await c.http.post("/api/music/app/billing/google", headers=_bearer(ta), json=body)).status_code == 200
+    rows = {r.product_id: r.state for r in (await pg_session.execute(
+        select(MusicAppPurchase).where(MusicAppPurchase.user_id == a.id))).scalars()}
+    assert rows == {"pro_monthly": "SUBSCRIPTION_STATE_EXPIRED", "pro_yearly": "SUBSCRIPTION_STATE_ACTIVE"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rtdn_conflict_is_acknowledged(pg_session, ghapp, monkeypatch):
+    a = await _user(pg_session, "x@t.dev")
+    b = await _user(pg_session, "y@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, a)
+        tb = await _link(c, b)
+        for tokens, tok in ((ta, "mock-a-token"), (tb, "mock-b-token")):
+            r = await c.http.post("/api/music/app/billing/google", headers=_bearer(tokens),
+                                  json={"purchase_token": tok, "product_id": "pro_monthly"})
+            assert r.status_code == 200
+
+        async def linked(token):
+            return {"state": "SUBSCRIPTION_STATE_ACTIVE", "expires_at": utcnow() + timedelta(days=30),
+                    "product_id": "pro_monthly", "order_id": "GPA.3", "acknowledged": True, "linked": "mock-a-token"}
+        monkeypatch.setattr(google_play, "get_subscription", linked)
+        msg = {"packageName": settings.GHOSTHANDS_ANDROID_PACKAGE,
+               "subscriptionNotification": {"notificationType": 2, "purchaseToken": "mock-b-token"}}
+        env = {"message": {"data": base64.b64encode(json.dumps(msg).encode()).decode()}}
+        r = await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=env)
+        assert r.status_code == 204
+
+
+async def _sent(sent):
+    await asyncio.sleep(0)
+    return sent[-1]["to"]
+
+
+@pytest.fixture
+def account(ghapp, monkeypatch):
+    async def _always(key):
+        return True
+    monkeypatch.setattr(music_app.account_limiter, "check", _always)
+    monkeypatch.setattr(music_app, "spawn_background", lambda coro, **kw: asyncio.ensure_future(coro))
+    return ghapp
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_change_password_signs_out_other_devices(pg_session, account):
+    from src.core.security import hash_password, verify_password
+    u = await _user(pg_session, "pw@t.dev")
+    u.hashed_password = hash_password("old-password")
+    g = await _user(pg_session, "g@t.dev", auth_source="google")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        mine, other = await _link(c, u), await _link(c, u)
+        r = await c.http.get("/api/music/app/me", headers=_bearer(mine))
+        assert r.json()["user"]["password_login"] is True
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "nope", "new_password": "new-password"})
+        assert r.status_code == 403
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "old-password", "new_password": "short"})
+        assert r.status_code == 422
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "old-password", "new_password": "new-password"})
+        assert r.status_code == 200, r.text
+        await pg_session.refresh(u)
+        assert verify_password("new-password", u.hashed_password)
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(mine))).status_code == 200
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(other))).status_code == 401
+        assert await _sent(account) == ["pw@t.dev"]
+        gt = await _link(c, g)
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(gt))).json()["user"]["password_login"] is False
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(gt),
+                              json={"current_password": "x", "new_password": "new-password"})
+        assert r.status_code == 403
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_gift_gives_pro_until_removed(pg_session, ghapp):
+    admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
+    u = await _user(pg_session, "gift@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        me = lambda: c.http.get("/api/music/app/me", headers=_bearer(t))  # noqa: E731
+        assert (await me()).json()["entitlement"]["pro"] is False
+        h = c.as_(admin)
+        r = await h.put(f"/api/music/admin/members/{u.id}", json={"pro_gift": True})
+        assert r.status_code == 200 and r.json()["pro_gift"] is True and r.json()["role"] == "member"
+        assert (await h.put(f"/api/music/admin/members/{admin.id}", json={"pro_gift": True})).json()["pro_gift"] is True
+        h.cookies.clear()
+        ent = (await me()).json()["entitlement"]
+        assert ent["pro"] is True and ent["source"] == "gift"
+        h = c.as_(admin)
+        assert (await h.put(f"/api/music/admin/members/{u.id}", json={"pro_gift": False})).json()["pro_gift"] is False
+        h.cookies.clear()
+        assert (await me()).json()["entitlement"]["pro"] is False

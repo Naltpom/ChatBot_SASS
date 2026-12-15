@@ -76,7 +76,9 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   les process de l'API ; en développement et en tests, dans l'API. À l'heure dite, la boucle d'envoi
   (`cm_jobs.dispatch_loop` : toutes les 15 s calées sur l'horloge,
   à part du tick de fond pour qu'aucune tâche lente ne la retarde ; un seul passage à la fois (verrou Postgres) ; 6 envois en
-  parallèle dans l'API, `CM_WORKER_DISPATCH_CONCURRENCY` (40) dans le worker, sur sa propre réserve de connexions, l'un après l'autre pour un même compte, ou un même tenant sur TikTok et YouTube ; prise en charge atomique ;
+  parallèle dans l'API, `CM_WORKER_DISPATCH_CONCURRENCY` (200) dans le worker, sur sa propre réserve de `CM_WORKER_DB_POOL` (20) connexions :
+  aucun envoi ne tient de connexion pendant un appel à une plateforme (transaction close avant, réécriture courte
+  après ; vidéo de la bibliothèque réservée par publication le temps du téléchargement Drive, sans verrou de ligne) ; l'un après l'autre pour un même compte, ou un même tenant sur TikTok et YouTube ; prise en charge atomique ;
   notifications des cibles traitées envoyées aussitôt ; une plateforme en publication manuelle ne télécharge pas la
   vidéo) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`

@@ -12,6 +12,7 @@ export interface SheetInfo {
   reel_url: string | null
   released_at: string | null
   preview: string
+  thumb: string
   pages_preview: string[]
   cover: string | null
   likes: number | null
@@ -132,7 +133,7 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public detail?: Record<string, unknown>) { super(message) }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(path, {
@@ -149,16 +150,24 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json()
       const d = body?.detail
       if (d && typeof d === 'object' && !Array.isArray(d)) { code = d.code || code; message = d.message || ''; detail = d }
-      else if (typeof d === 'string') message = d
+      else if (typeof d === 'string') { message = d; if (/^[a-z][a-z0-9_]*$/.test(d)) code = d }
     } catch { /* corps non JSON */ }
     throw new ApiError(res.status, code, message, detail)
   }
+  if (res.status === 204) return null as T
   return res.json() as Promise<T>
 }
 
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const getConfig = () => call<{ google_client_id: string | null }>('/api/music/config')
+
+export type BetaPlatform = 'android' | 'ios'
+export interface BetaSignup { platform: BetaPlatform; play_email: string | null; status: 'pending' | 'invited'; created_at: string }
+export interface BetaView { signup: BetaSignup | null; suggested_play_email: string | null }
+export const getBeta = () => call<BetaView>('/api/music/beta')
+export const joinBeta = (body: { platform: BetaPlatform; play_email: string | null; lang: string }) => post<BetaView>('/api/music/beta', body)
+export const leaveBeta = () => call<BetaView>('/api/music/beta', { method: 'DELETE' })
 export const getCatalog = (opts: { q?: string; instrument?: string; offset?: number; limit?: number; sort?: string }) => {
   const p = new URLSearchParams()
   if (opts.q) p.set('q', opts.q)
@@ -193,7 +202,7 @@ export const getOrder = (order: string, auth: { k?: string; session_id?: string 
 }
 
 // --- compte (partagé avec chapote.fr) ---
-export const getMe = () => call<Me>('/api/auth/me')
+export const getMe = () => call<Me | null>('/api/auth/me?optional=true')
 export const getAccount = () => call<AccountView>('/api/music/account')
 export interface Subscription { status: string; plan?: 'week' | 'month' | 'year'; price_cents?: number; weekly_cents: number; trial_end: string | null; current_period_end: string | null
   cancel_at_period_end: boolean; trial_downloads_left: number | null; retention_applied?: boolean }
@@ -214,6 +223,8 @@ export const retainSubscription = () => post<{ subscription: Subscription }>('/a
 export const patchProfile = (body: { name?: string; nickname?: string }) =>
   call<{ name: string; nickname: string | null }>('/api/music/account/profile', { method: 'PATCH', body: JSON.stringify(body) })
 export const changePassword = (current_password: string, new_password: string) => post<{ changed: boolean }>('/api/auth/password', { current_password, new_password })
+export const deleteAccount = (password: string | null) =>
+  call<{ deleted: boolean; purge_within_days: number }>('/api/auth/me', { method: 'DELETE', body: JSON.stringify({ password }) })
 export async function uploadAvatar(file: File): Promise<void> {
   const fd = new FormData()
   fd.append('file', file)
@@ -246,28 +257,3 @@ export async function stepUpPasskey(challenge: string): Promise<boolean> {
   await post<Me>('/api/auth/2fa/login/webauthn/complete', { challenge, credential })
   return true
 }
-
-// --- administration de la boutique (membres de music.chapote.fr seulement) ---
-export interface AdminMember {
-  id: number
-  email: string
-  name: string
-  nickname: string | null
-  avatar_url: string | null
-  created_at: string | null
-  last_login: string | null
-  status: 'active' | 'blocked'
-  role: 'member' | 'admin'
-  owner: boolean
-  signup_app: string | null
-  orders: number        // commandes payées
-  spent_cents: number
-}
-export const getAdminMembers = (opts: { q?: string; role?: 'admin' }) => {
-  const p = new URLSearchParams()
-  if (opts.q) p.set('q', opts.q)
-  if (opts.role) p.set('role', opts.role)
-  return call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${p}`)
-}
-export const putAdminMember = (id: number, body: { status?: 'active' | 'blocked'; role?: 'member' | 'admin' }) =>
-  call<AdminMember>(`/api/music/admin/members/${id}`, { method: 'PUT', body: JSON.stringify(body) })

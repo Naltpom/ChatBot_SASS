@@ -11,7 +11,8 @@ from src.models.cm import (POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_T
                            POST_KIND_THREAD, POST_KIND_VIDEO, T_PUBLISHING, CmTarget, ThreadsAccount)
 from src.services import threads_service as th
 from src.cm.platforms import options as opt
-from src.cm.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
+from src.cm.platforms.base import (Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail,
+                                     release_connection)
 
 # Même logger que l'ancien code d'envoi et de suivi (cm_jobs) : mêmes lignes de journal, même filtrage.
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
@@ -363,6 +364,7 @@ class Adapter(PlatformAdapter):
             raise Fail(f"{post.kind}_invalid", err)
         try:
             token = await th.valid_token(db, acc)
+            await release_connection(db)
             try:
                 quota = await th.publishing_quota(token, acc.threads_user_id)
             except th.ThreadsError as e:

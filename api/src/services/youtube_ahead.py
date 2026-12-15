@@ -30,7 +30,7 @@ from src.services import youtube_target
 from src.services import youtube_thumbnail
 from src.cm.apps.content.targets.state import fail_target, record_published
 from src.cm.platforms import youtube_options as yt_options
-from src.cm.platforms.base import Fail, Later
+from src.cm.platforms.base import Fail, Later, release_connection
 
 logger = logging.getLogger(__name__)
 
@@ -128,12 +128,14 @@ def _waiting(t: CmTarget) -> bool:
     return bool(retry_at) and datetime.fromisoformat(retry_at.rstrip("Z")) > utcnow()
 
 
-async def _youtube(db: AsyncSession, t: CmTarget, yp: YouTubePost, call, force: bool = False) -> Any:
+async def _youtube(db: AsyncSession, t: CmTarget, yp: YouTubePost, call, force: bool = False,
+                   acc: Optional[YouTubeAccount] = None) -> Any:
     """`call(jeton, video_id)` sur la vidéo envoyée à l'avance. None : pas fait (notice, retenté au passage suivant,
-    ou après `RETRY_EVERY` si YouTube a refusé, sauf `force`) ; False : la vidéo n'existe plus chez YouTube."""
+    ou après `RETRY_EVERY` si YouTube a refusé, sauf `force`) ; False : la vidéo n'existe plus chez YouTube. `acc` :
+    chaîne déjà lue par un envoi qui a fermé sa transaction (aucune requête avant l'appel)."""
     if not force and _waiting(t):
         return None
-    acc = await db.get(YouTubeAccount, yp.youtube_account_id)
+    acc = acc or await db.get(YouTubeAccount, yp.youtube_account_id)
     if acc is None:
         return False
     if not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):
@@ -223,7 +225,9 @@ async def withdraw_just_sent(db: AsyncSession, yp: YouTubePost) -> None:
     stopped = t.status not in _ON_TRACK or post.status == POST_CANCELLED
     if stopped or (t.status == T_SCHEDULED and yp.publish_at > utcnow() - JUST_SENT_GRACE
                    and await _stopped(db, t, post, await cm_diffusion.is_scheduled(db, "youtube"))):
-        if await _youtube(db, t, yp, yt.delete_video, force=True) is not None:
+        acc = await db.get(YouTubeAccount, yp.youtube_account_id)
+        await release_connection(db)
+        if await _youtube(db, t, yp, yt.delete_video, force=True, acc=acc) is not None:
             _withdrawn(t, yp)
         await youtube_target.keep_options(db, t)
         await db.commit()
@@ -401,9 +405,10 @@ async def upload_ahead(db: AsyncSession, now: datetime, adapter: Any) -> None:
 
 
 async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost,
-                         now: datetime) -> None:
+                         now: datetime, acc: Optional[YouTubeAccount] = None) -> None:
     """Cible à son heure dont la vidéo est déjà chez YouTube (pas de commit : follow_target commite). Statut relu
-    jusqu'à ce que YouTube la rende publique ; illisible (jeton, réseau) : relu au passage suivant."""
+    jusqu'à ce que YouTube la rende publique ; illisible (jeton, réseau) : relu au passage suivant. `acc` : comme
+    pour `_youtube`."""
     if yp.status == yt_models.POST_FAILED:
         _fail(t, yp)
         return
@@ -415,9 +420,9 @@ async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], 
         return
     privacy = (t.options or {}).get("privacy_status") or "public"
     if yp.publish_at > now or privacy != "public" or yp.privacy_status != "public":
-        await _release_now(db, t, post, yp, privacy)
+        await _release_now(db, t, post, yp, privacy, acc)
         return
-    acc = await db.get(YouTubeAccount, yp.youtube_account_id)
+    acc = acc or await db.get(YouTubeAccount, yp.youtube_account_id)
     if acc is None:
         fail_target(t, "account_removed", "Cette chaîne YouTube a été déconnectée.")
         return
@@ -440,13 +445,15 @@ async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], 
     await _published(db, t, post, yp, yp.publish_at)
 
 
-async def _release_now(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost, privacy: str) -> None:
+async def _release_now(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost, privacy: str,
+                       acc: Optional[YouTubeAccount] = None) -> None:
     """Sortie décidée par cm : visibilité voulue posée tout de suite, `publishAt` retiré. Rien à envoyer pour une
     vidéo qui reste privée et n'a plus de `publishAt`."""
     if privacy != "private" or yp.privacy_status == "public":
         status = {"privacyStatus": privacy, "publishAt": None}
         found = await _youtube(db, t, yp, lambda token, video_id: yt.update_video(token, video_id, {}, status,
-                                                                                  synthetic=yp.synthetic_media))
+                                                                                  synthetic=yp.synthetic_media),
+                               acc=acc)
         if not found:
             if found is False:
                 _gone(t)

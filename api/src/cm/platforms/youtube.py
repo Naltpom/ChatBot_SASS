@@ -14,7 +14,8 @@ from src.services import youtube_service as yt
 from src.services import youtube_target
 from src.cm.platforms import options as opt
 from src.cm.platforms import youtube_options as yt_options
-from src.cm.platforms.base import RELEASED, Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
+from src.cm.platforms.base import (RELEASED, Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad,
+                                     release_connection)
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
@@ -254,9 +255,10 @@ class Adapter(PlatformAdapter):
         from src.services import youtube_ahead
         sent = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
         if sent is not None and sent.status != yt_models.POST_FAILED:
+            acc = await db.get(YouTubeAccount, sent.youtube_account_id)
             t.status = T_PUBLISHING
-            await db.commit()
-            await youtube_ahead.follow_release(db, t, post, sent, utcnow())
+            await release_connection(db)
+            await youtube_ahead.follow_release(db, t, post, sent, utcnow(), acc)
             await youtube_target.keep_options(db, t)
             await db.commit()
             return

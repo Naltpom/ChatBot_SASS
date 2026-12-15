@@ -67,13 +67,11 @@ export default function CataloguePage() {
             <a className="link-more" href="https://www.instagram.com/ghosthands.music/" target="_blank" rel="noreferrer">{t.watchReels}</a>
           </div>
         </div>
-        {hero.length > 0 && (
-          <div className="fan" aria-hidden="true">
-            {hero.slice(0, 3).map((p, i) => (
-              <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].preview} title={p.title} /></div>
-            ))}
-          </div>
-        )}
+        <div className="fan" aria-hidden="true">
+          {hero.slice(0, 3).map((p, i) => (
+            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].thumb} title={p.title} priority /></div>
+          ))}
+        </div>
       </section>
 
       <div className="wrap" id="catalogue">
@@ -111,7 +109,7 @@ export default function CataloguePage() {
                 return (
                   <Link key={p.slug} to={`/s/${p.slug}`} className="card">
                     <div className="card-tile">
-                      <Paper src={p.sheets[0].preview} title={p.title} />
+                      <Paper src={p.sheets[0].thumb} title={p.title} />
                       <span className="card-tags">
                         {p.is_new && <span className="card-new">{t.isNew}</span>}
                         <span className="card-ins">{p.sheets.map(s => s.instrument_label).join(' · ')}</span>

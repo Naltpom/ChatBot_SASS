@@ -65,9 +65,11 @@ class Settings(BaseSettings):
     # surveillance, la copie ne tourne qu'en production.
     DB_BACKUP_MAX_AGE_HOURS: int = 0
     # Boucles de fond (services/schedulers.py) lancées par l'API ; false en production : le worker les fait tourner
-    # (src/worker.py), avec CM_WORKER_DISPATCH_CONCURRENCY envois à l'heure simultanés.
+    # (src/worker.py), avec CM_WORKER_DISPATCH_CONCURRENCY envois à l'heure simultanés sur une réserve de
+    # CM_WORKER_DB_POOL connexions (un envoi n'en tient une qu'entre deux appels aux plateformes).
     SCHEDULERS_IN_API: bool = True
-    CM_WORKER_DISPATCH_CONCURRENCY: int = 40
+    CM_WORKER_DISPATCH_CONCURRENCY: int = 200
+    CM_WORKER_DB_POOL: int = 20
 
     # --- Demo publique « 1 URL -> chatbot » (page /demo, SANS auth) ---
     # Genere un arbre de demo depuis UNE seule URL. Anti-abus en couches :
@@ -440,6 +442,12 @@ class Settings(BaseSettings):
     # Secret de signature du webhook Stripe DÉDIÉ à la boutique (endpoint
     # /api/music/stripe/webhook, distinct de celui de l'abonnement Chapote).
     STRIPE_MUSIC_WEBHOOK_SECRET: str | None = None
+    # --- App Ghost Hands (Android) : /api/music/app ---
+    GHOSTHANDS_ANDROID_PACKAGE: str = "fr.chapote.ghosthands"
+    # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: str | None = None
+    # Jeton secret de l'URL de push Pub/Sub des notifications Google Play (?token=). Vide = notifications refusées.
+    GOOGLE_PLAY_RTDN_TOKEN: str | None = None
     # Fichiers des partitions (PDF complets, aperçus) : PRIVÉS, jamais sous
     # UPLOAD_DIR (servi publiquement). Volume Docker en production.
     MUSIC_DIR: str = "/app/music_files"

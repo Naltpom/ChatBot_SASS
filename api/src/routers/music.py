@@ -11,6 +11,7 @@ from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ from src.models.music import (
     SUB_ACTIVE_STATES,
     MusicOrder,
     MusicOrderItem,
+    MusicProGift,
     MusicReview,
     MusicSheet,
     MusicSubDownload,
@@ -81,6 +83,7 @@ def _sheet_public(s: MusicSheet, st, stats: Optional[dict] = None) -> dict:
         "reel_url": s.reel_url,
         "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
         "preview": f"/api/music/sheets/{s.id}/pages/1.png",
+        "thumb": f"/api/music/sheets/{s.id}/thumb.webp",
         "pages_preview": [f"/api/music/sheets/{s.id}/pages/{n}.{'png' if n == 1 else 'jpg'}"
                           for n in range(1, s.pages + 1)],
         "cover": f"/api/music/sheets/{s.id}/cover.jpg" if s.has_cover else None,
@@ -336,6 +339,16 @@ async def sheet_page(sheet_id: int, page: int, ext: str, db: AsyncSession = Depe
         raise HTTPException(404, "Introuvable")
     return FileResponse(path, media_type="image/png" if page == 1 else "image/jpeg",
                         headers={"Cache-Control": f"{'public' if s.published else 'private'}, max-age=3600"})
+
+
+@router.get("/sheets/{sheet_id}/thumb.webp")
+async def sheet_thumb(sheet_id: int, db: AsyncSession = Depends(get_db), user: Optional[User] = Depends(_music_user)):
+    s = await _visible_sheet(db, sheet_id, user)
+    path = await run_in_threadpool(ms.thumb, s.id)
+    if path is None:
+        raise HTTPException(404, "Introuvable")
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": f"{'public' if s.published else 'private'}, max-age=86400"})
 
 
 @router.get("/sheets/{sheet_id}/cover.jpg")
@@ -1267,7 +1280,7 @@ async def subscribe(body: SubscribeIn, request: Request, db: AsyncSession = Depe
     data = {
         "mode": "subscription",
         "success_url": f"{base}/account/abonnement?sub=ok",
-        "cancel_url": f"{base}/",
+        "cancel_url": f"{base}/shop",
         "locale": body.lang,
         "customer_email": user.email,
         "client_reference_id": str(user.id),
@@ -1602,7 +1615,7 @@ async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
     return user
 
 
-def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]]) -> dict:
+def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: set[int]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1613,7 +1626,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]]) -> dict
             "status": memberships.status_of(u, "music") or st,
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
-            "orders": n, "spent_cents": cents}
+            "orders": n, "spent_cents": cents, "pro_gift": u.id in gifts}
 
 
 @router.get("/admin/members")
@@ -1644,30 +1657,40 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
             select(MusicOrder.user_id, _f.count(), _f.sum(MusicOrder.amount_cents))
             .where(MusicOrder.user_id.in_(ids), MusicOrder.status == ORDER_PAID)
             .group_by(MusicOrder.user_id))).all()}
+    gifts = set((await db.execute(select(MusicProGift.user_id).where(MusicProGift.user_id.in_(ids)))).scalars()) if ids else set()
     total = await db.scalar(select(_f.count()).select_from(User).where(
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders) for u in users]}
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts) for u in users]}
 
 
 class MusicMemberIn(BaseModel):
     status: Optional[Literal["active", "blocked"]] = None
     role: Optional[Literal["member", "admin"]] = None
+    pro_gift: Optional[bool] = None   # Pro de l'app Ghost Hands offert
 
 
 @router.put("/admin/members/{user_id}")
 async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession = Depends(get_db),
                            admin: User = Depends(_music_admin)):
-    """Rôle d'un compte sur la boutique (membre / admin) ou accès refusé. Le propriétaire de la plateforme ne se
-    change pas ; on ne se retire pas soi-même l'administration."""
+    """Rôle d'un compte sur la boutique (membre / admin), accès refusé, Pro de l'app offert. Le rôle et l'accès du
+    propriétaire de la plateforme ne se changent pas ; on ne se retire pas soi-même l'administration."""
     from src.services import memberships
     target = await db.get(User, user_id)
     if target is None:
         raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
-    if memberships.is_owner(target):
+    if memberships.is_owner(target) and (body.status is not None or body.role is not None):
         raise HTTPException(409, {"code": "owner", "message": "The platform owner stays an administrator of every app."})
     if target.id == admin.id and (body.role == "member" or body.status == "blocked"):
         raise HTTPException(409, {"code": "self", "message": "You cannot remove your own administrator role."})
-    await memberships.set_membership(db, target, "music", status=body.status, role=body.role)
+    if body.status is not None or body.role is not None:
+        await memberships.set_membership(db, target, "music", status=body.status, role=body.role)
+    gift = await db.get(MusicProGift, target.id)
+    if body.pro_gift and gift is None:
+        gift = MusicProGift(user_id=target.id, granted_by_user_id=admin.id)
+        db.add(gift)
+    elif body.pro_gift is False and gift is not None:
+        await db.delete(gift)
+        gift = None
     await db.commit()
     apps = await memberships.load(db, target, refresh=True)
-    return _member_out(target, apps, {})
+    return _member_out(target, apps, {}, {target.id} if gift is not None else set())

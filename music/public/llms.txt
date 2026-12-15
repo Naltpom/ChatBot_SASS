@@ -1,0 +1,18 @@
+# Ghost Hands
+
+> Ghost Hands is the music project behind the @ghosthands.music Reels: ghost hands play well-known pieces on piano, drums, guitar and more. music.chapote.fr hosts the Ghost Hands drum practice app (private beta, Android first) and the shop of the full sheet music of every piece from the Reels, engraved from the exact notes. A service of Chapote.
+
+## App
+- [Ghost Hands app](https://music.chapote.fr/): falling notes for each hand and foot, tempo from 30 % to 100 %, section loop, metronome, "Mute my part".
+- [Join the beta](https://music.chapote.fr/beta): sign in, choose Android or iPhone; on Android, give the e-mail of the Google Play account to invite as a tester.
+
+## Sheet music
+- [Shop](https://music.chapote.fr/shop): every sheet, searchable by piece, composer or instrument. First page free, PDF by e-mail, payment by Stripe.
+- [Terms of sale](https://music.chapote.fr/legal/terms)
+- [Privacy](https://music.chapote.fr/legal/privacy)
+
+## More from Chapote
+- [Chapote](https://chapote.fr/): AI chatbot for websites.
+- [Chapote CM](https://cm.chapote.fr/): schedule videos and posts on every network.
+
+Contact: music@chapote.fr

@@ -18,6 +18,7 @@ from src.services import cm_jobs
 from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.cm.apps.content.library import service as cm_library
 from src.cm.core import push as cm_push
+from src.cm.platforms.base import release_connection
 
 from helpers.cm import _tt_target, cmenv  # noqa: F401  (fixture)
 from helpers.cm_mobile import _device
@@ -28,7 +29,8 @@ pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 
 class FakePlatform:
-    """Envoi simulé : attend `latency` secondes (appel réseau), publie, et note la concurrence."""
+    """Envoi simulé comme un adaptateur : transaction close, attente de `latency` secondes (appel réseau) sans
+    connexion, puis écriture courte du résultat ; note la concurrence."""
 
     def __init__(self, latency: float):
         self.latency = latency
@@ -47,6 +49,7 @@ class FakePlatform:
         self.running_by[k] = self.running_by.get(k, 0) + 1
         self.peak = max(self.peak, self.running)
         self.peak_by[k] = max(self.peak_by.get(k, 0), self.running_by[k])
+        await release_connection(db)
         try:
             await asyncio.sleep(self.latency)
         finally:
@@ -104,13 +107,17 @@ async def test_load_1000_publications_at_the_same_minute(pg_session, factory, mo
 
 
 async def test_load_with_the_worker_reserve(pg_session, pg_engine, monkeypatch):
-    """Worker (src/worker.py) : CM_WORKER_DISPATCH_CONCURRENCY envois à la fois, sur sa propre réserve de connexions."""
+    """Worker (src/worker.py) : CM_WORKER_DISPATCH_CONCURRENCY envois à la fois (200), sur sa propre réserve de
+    CM_WORKER_DB_POOL connexions (20)."""
     n = settings.CM_WORKER_DISPATCH_CONCURRENCY
-    engine = create_async_engine(pg_engine.url.render_as_string(hide_password=False), pool_size=n + 2, max_overflow=0)
+    engine = create_async_engine(pg_engine.url.render_as_string(hide_password=False),
+                                 pool_size=settings.CM_WORKER_DB_POOL + 2, max_overflow=0)
     monkeypatch.setattr(cm_jobs, "DISPATCH_CONCURRENCY", cm_jobs.DISPATCH_CONCURRENCY)
     monkeypatch.setattr(cm_jobs, "_dispatch_sessions", cm_jobs._dispatch_sessions)
     cm_jobs.configure_dispatch(n, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))
-    fake = FakePlatform(latency=0.5)
+    # Appel réseau de 3 s, de l'ordre d'un Reel Instagram : le temps de Python et de la base par envoi (~10 ms) laisse
+    # alors les 200 envois partir ensemble.
+    fake = FakePlatform(latency=3)
     monkeypatch.setitem(cm_jobs._DISPATCH, "instagram", fake.dispatch)
     ids = await _seed(pg_session, "instagram", accounts=250, per_account=4)
     try:
@@ -123,8 +130,8 @@ async def test_load_with_the_worker_reserve(pg_session, pg_engine, monkeypatch):
 
     assert sorted(done) == sorted(ids) and sorted(fake.calls) == sorted(ids)
     assert fake.peak == n and max(fake.peak_by.values()) == 1
-    # 6 à la fois (API) : au moins 1000 × 0,5 / 6 ≈ 83 s d'attente simulée.
-    assert elapsed < 1000 * fake.latency / 12
+    # 200 à la fois : 1000 × 3 / 200 = 15 s d'attente simulée.
+    assert elapsed < 1000 * fake.latency / 100
 
 
 async def test_tenant_limited_platform_goes_one_at_a_time_per_tenant(pg_session, factory, monkeypatch):
