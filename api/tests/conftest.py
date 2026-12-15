@@ -349,19 +349,21 @@ def _fresh_session_cache():
 @pytest.fixture(autouse=True)
 def _fresh_cm_share_limits():
     """Limiteurs en mémoire du partage cm (invitations, renvois par personne), des avis « compte testeur » de
-    Meta et des connexions par compte vidés à chaque test : les tests
-    réutilisent les mêmes identifiants (TRUNCATE RESTART IDENTITY), un compteur ne doit pas passer d'un test à
-    l'autre (faux 429 selon l'ordre d'exécution)."""
+    Meta, des connexions par compte et du quota YouTube (sous-titres du jour, quota épuisé) vidés à chaque test :
+    les tests réutilisent les mêmes identifiants (TRUNCATE RESTART IDENTITY), un compteur ne doit pas passer d'un
+    test à l'autre (faux 429 selon l'ordre d'exécution)."""
     from src.cm.apps.espace.team import router as cm_team
-    from src.services import cm_meta_testers
+    from src.services import cm_meta_testers, youtube_captions
+    from src.services import youtube_service as yt
     from src.services.rate_limit import RateLimiter, login_account_limiter
 
     def _clear():
-        for module in (cm_team, cm_meta_testers):
+        for module in (cm_team, cm_meta_testers, youtube_captions):
             for obj in vars(module).values():
                 if isinstance(obj, RateLimiter) and hasattr(obj._memory, "_events"):
                     obj._memory._events.clear()
         login_account_limiter._memory._events.clear()
+        yt._quota_spent._memory._seen.clear()
 
     _clear()
     yield

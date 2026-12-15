@@ -452,7 +452,41 @@ async def test_refusal_kept_quota_retried_after_30_minutes(pg_session, cmyt, goo
     await pg_session.execute(update(YouTubeCaption).values(updated_at=utcnow() - timedelta(minutes=31)))
     await pg_session.commit()
     await cm_jobs.upload_ahead(pg_session)
+    assert len(google.caption_calls) == 1
+    yt._quota_spent._memory._seen.clear()
+    await cm_jobs.upload_ahead(pg_session)
     assert len(google.caption_calls) == sent
+
+
+async def test_exhausted_quota_stops_every_caption_until_the_next_quota_day(pg_session, cmyt, google):
+    u, t, _ = await _ahead(pg_session, google)
+    google.refuse_captions = (403, "quotaExceeded")
+    for language in ("fr", "en", "de"):
+        assert (await _put_caption(pg_session, u, t, language, f"{language}.srt", SRT)).status_code == 200
+    await cm_jobs.upload_ahead(pg_session)
+    assert len(google.caption_calls) == 1 and await yt.quota_exhausted()
+    assert {c["state"] for c in await _shown(pg_session)} == {"pending"}
+    google.refuse_captions = None
+    yt._quota_spent._memory._seen.clear()
+    await cm_jobs.upload_ahead(pg_session)
+    assert len(google.caption_calls) == 3
+    await pg_session.execute(update(YouTubeCaption).values(updated_at=utcnow() - timedelta(minutes=31)))
+    await pg_session.commit()
+    await cm_jobs.upload_ahead(pg_session)
+    assert len(google.caption_calls) == 4
+    assert {c["state"] for c in await _shown(pg_session)} == {"sent"}
+
+
+async def test_captions_sent_per_quota_day_are_capped(pg_session, cmyt, google, monkeypatch):
+    monkeypatch.setattr(youtube_captions, "_daily_sends", RateLimiter("rl:test-ytcaptions:", 2, 26 * 3600))
+    u, t, _ = await _ahead(pg_session, google)
+    for language in ("fr", "en", "de"):
+        assert (await _put_caption(pg_session, u, t, language, f"{language}.srt", SRT)).status_code == 200
+    await cm_jobs.upload_ahead(pg_session)
+    await cm_jobs.upload_ahead(pg_session)
+    assert len(google.caption_calls) == 2
+    assert sorted(c["state"] for c in await _shown(pg_session)) == ["pending", "sent", "sent"]
+
 
 
 async def _replace(db, u, post_id: int, data: bytes) -> httpx.Response:

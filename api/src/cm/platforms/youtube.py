@@ -405,18 +405,24 @@ class Adapter(PlatformAdapter):
 
     async def sync_inbox_videos(self, db, acc, videos: list, token: str, force: bool = False) -> int:
         """YouTube n'a pas de webhook de commentaires : sans `force`, seules les vidéos dont le nombre de
-        commentaires a changé sont relues (1 unité de quota pour toutes ; mémoire cm_inbox._seen_count)."""
+        commentaires a changé sont relues (1 unité de quota pour toutes ; mémoire cm_inbox._seen_count). Une vidéo
+        supprimée ou aux commentaires fermés n'est pas lue : commentThreads.list y serait refusé à chaque passage."""
         from src.cm.apps.community.inbox import service as cm_inbox
         n = 0
         counts = await yt.comment_counts(token, [v.external_id for v in videos])
         for v in videos:
-            key = f"{acc.id}:{v.external_id}"
             count = counts.get(v.external_id)
-            if not force and count is not None and await cm_inbox._seen_count(key) == count:
+            if count is None:
+                continue
+            key = f"{acc.id}:{v.external_id}"
+            if not force and await cm_inbox._seen_count(key) == count:
                 continue                                   # rien de nouveau sur cette vidéo
-            n += await self.sync_video_comments(db, acc, v, token)
-            if count is not None:
-                await cm_inbox._seen_count(key, count)
+            try:
+                n += await self.sync_video_comments(db, acc, v, token)
+            except yt.YouTubeError as e:
+                if cm_inbox._error_kind(e) != "gone":
+                    raise
+            await cm_inbox._seen_count(key, count)
         return n
 
     async def reply_comment(self, db, acc, c, text: str) -> None:

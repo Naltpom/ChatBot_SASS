@@ -11,6 +11,7 @@ from fastapi import status
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.models import youtube as yt_models
 from src.models.cm import (
     T_DISPATCHING,
@@ -34,6 +35,7 @@ from src.models.youtube import (
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
 from src.services import youtube_target
+from src.services.rate_limit import RateLimiter
 from src.cm.platforms.base import bad
 
 logger = logging.getLogger(__name__)
@@ -53,6 +55,7 @@ BAD_LANGUAGE = "YouTube : langue invalide (code comme « fr », « en » ou « p
 _TIMING = re.compile(rb"(?:\d+:)?\d{2}:\d{2}[.,]\d{3}[ \t]*-->")
 _OPEN = (T_DRAFT, T_SCHEDULED, T_PAUSED, T_DISPATCHING, T_PUBLISHING, T_FAILED, T_PUBLISHED)
 _SENDABLE = (T_SCHEDULED, T_DISPATCHING, T_PUBLISHING, T_PUBLISHED)
+_daily_sends = RateLimiter("rl:ytcaptions:", settings.YOUTUBE_CAPTIONS_DAILY_MAX, 26 * 3600)
 _TRANSIENT = ("quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded", "backendError")
 
 
@@ -180,6 +183,8 @@ async def _send(db: AsyncSession, c: YouTubeCaption, yp: YouTubePost, now: datet
     except yt.YouTubeError as e:
         logger.warning("YouTube : sous-titres %s de la cible %s pas envoyés (%s, HTTP %s)", c.language, c.target_id,
                        e.code, e.http_status)
+        if e.code == "quotaExceeded":
+            await yt.note_quota_exhausted()
         transient = e.code in _TRANSIENT or (e.http_status or 0) >= 500
         c.status, c.error = (CAPTION_PENDING if transient else CAPTION_FAILED), e.describe()
     else:
@@ -202,6 +207,13 @@ async def _views(db: AsyncSession, now: datetime) -> None:
 
 
 async def sync(db: AsyncSession, now: datetime) -> None:
+    await _send_due(db, now)
+    await _views(db, now)
+
+
+async def _send_due(db: AsyncSession, now: datetime) -> None:
+    """Pistes à envoyer, `settings.YOUTUBE_CAPTIONS_DAILY_MAX` par jour du quota au plus ; plus rien une fois le
+    quota épuisé : les suivantes attendent le jour suivant au lieu d'être refusées une à une."""
     ids = (await db.execute(
         select(YouTubeCaption.id).join(CmTarget, CmTarget.id == YouTubeCaption.target_id)
         .join(YouTubePost, YouTubePost.id == CmTarget.youtube_post_id)
@@ -214,6 +226,8 @@ async def sync(db: AsyncSession, now: datetime) -> None:
         .order_by(YouTubeCaption.id).limit(BATCH)
     )).scalars().all()
     for caption_id in ids:
+        if await yt.quota_exhausted() or not await _daily_sends.check(yt.quota_day(now)):
+            return
         try:
             c = await db.get(YouTubeCaption, caption_id)
             t = await db.get(CmTarget, c.target_id)
@@ -225,7 +239,6 @@ async def sync(db: AsyncSession, now: datetime) -> None:
         except Exception:
             logger.exception("YouTube : sous-titres %s en échec", caption_id)
             await db.rollback()
-    await _views(db, now)
 
 
 async def live_paths(db: AsyncSession) -> set[str]:
