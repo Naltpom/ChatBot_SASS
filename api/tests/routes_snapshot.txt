@@ -676,6 +676,7 @@ GET /api/music/app/connect.js
 GET /api/music/app/connect
 POST /api/music/app/connect
 POST /api/music/app/token
+POST /api/music/app/apple
 POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
@@ -696,6 +697,8 @@ GET /api/music/app/shared/{token}
 POST /api/music/app/compositions/remix
 POST /api/music/app/billing/google
 POST /api/music/app/billing/google/rtdn
+POST /api/music/app/billing/apple
+POST /api/music/app/billing/apple/notifications
 GET /api/music/beta
 POST /api/music/beta
 DELETE /api/music/beta

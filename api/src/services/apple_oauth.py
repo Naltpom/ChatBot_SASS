@@ -147,12 +147,13 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def verify_apple_id_token(token: str, raw_nonce: str) -> dict[str, Any]:
+async def verify_apple_id_token(token: str, raw_nonce: str, accepted: Optional[list[str]] = None) -> dict[str, Any]:
     """Claims vérifiés : `sub`, `aud` (l'audience reconnue), `exp`, `email_verified` et `is_private_email` en
-    booléens, `email` si Apple le donne. Lève AppleNotConfigured, ou AppleAuthError pour un jeton refusé."""
+    booléens, `email` si Apple le donne. `accepted` : audiences propres à une app qui a sa propre route, à la place
+    de celles de la configuration. Lève AppleNotConfigured, ou AppleAuthError pour un jeton refusé."""
     if not enabled():
         raise AppleNotConfigured("Connexion avec Apple non configurée")
-    auds = audiences()
+    auds = accepted or audiences()
     if not raw_nonce:
         raise AppleAuthError("Nonce manquant")
     try:

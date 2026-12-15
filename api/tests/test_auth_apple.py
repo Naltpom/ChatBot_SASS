@@ -31,7 +31,7 @@ from src.models.auth_session import TrustedDevice
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers import auth as auth_router
-from src.services import apple_oauth, cm_journeys, cm_provisional, login_alerts
+from src.services import apple_accounts, apple_oauth, cm_journeys, cm_provisional, login_alerts
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.auth_sessions import TRUSTED_COOKIE
 from src.services.rate_limit import auth_limiter, password_reset_email_limiter
@@ -524,7 +524,7 @@ async def test_linked_account_disabled_or_provisional(db_app, apple):
 async def test_password_account_adopted_like_google(db_app, apple, monkeypatch):
     db = db_app
     calls = []
-    real_adopt, real_release = auth_router.adopt_sso_account, cm_provisional.release_unproven_claim
+    real_adopt, real_release = apple_accounts.adopt_sso_account, cm_provisional.release_unproven_claim
 
     async def _adopt(db_, user, provider):
         calls.append(("adopt", user.email, provider))
@@ -534,7 +534,7 @@ async def test_password_account_adopted_like_google(db_app, apple, monkeypatch):
         calls.append(("release", email))
         return await real_release(db_, email, *a, **kw)
 
-    monkeypatch.setattr(auth_router, "adopt_sso_account", _adopt)
+    monkeypatch.setattr(apple_accounts, "adopt_sso_account", _adopt)
     monkeypatch.setattr(cm_provisional, "release_unproven_claim", _release)
 
     # Un tiers crée le compte avec l'adresse de la victime, sans la prouver, s'y connecte puis y pose sa 2FA.
@@ -620,7 +620,7 @@ async def test_simultaneous_first_logins_give_409(db_app, pg_engine, apple, monk
             other.add(AppleIdentity(user_id=user.id, sub="s-course", email="autre@t.dev", is_private_email=False))
             await other.commit()
 
-    monkeypatch.setattr(auth_router, "consume_invitations", _other_request_wins)
+    monkeypatch.setattr(apple_accounts, "consume_invitations", _other_request_wins)
     r, cookie = await _apple_login(token(sub="s-course", email="course@t.dev"))
     assert r.status_code == 409 and r.json()["message"] == "Connexion déjà en cours : réessayez." and not cookie
     assert await _count(db_app, User) == 1 and await _count(db_app, AppleUsedToken) == 0
@@ -730,7 +730,7 @@ async def test_conflicting_first_login_never_exchanges_the_code(db_app, pg_engin
             other.add(AppleIdentity(user_id=user.id, sub="s-course-c", email="autre@t.dev", is_private_email=False))
             await other.commit()
 
-    monkeypatch.setattr(auth_router, "consume_invitations", _other_request_wins)
+    monkeypatch.setattr(apple_accounts, "consume_invitations", _other_request_wins)
     r, cookie = await _apple_login(token(sub="s-course-c", email="course@t.dev"), code="c-perdu")
     assert r.status_code == 409 and not cookie
     assert apple_api.posts == []
@@ -811,8 +811,8 @@ async def test_apple_messages_in_english(db_app, apple):
 
 @pytest.mark.parametrize("fr", [
     "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local",
-    "Connexion avec Apple non configurée", "Jeton Apple déjà utilisé", auth_router._APPLE_CONFLICT,
-    auth_router._APPLE_NO_EMAIL, apple_oauth._KEYS_UNREACHABLE, apple_oauth._KEY_UNKNOWN, "Nonce manquant",
+    "Connexion avec Apple non configurée", "Jeton Apple déjà utilisé", apple_accounts.APPLE_CONFLICT,
+    apple_accounts.APPLE_NO_EMAIL, apple_oauth._KEYS_UNREACHABLE, apple_oauth._KEY_UNKNOWN, "Nonce manquant",
     "Jeton Apple illisible", "Jeton Apple sans identifiant de clé", "Jeton Apple invalide (Signature has expired.)",
     "Émetteur du jeton inattendu", "Jeton Apple émis pour une autre application", "Jeton Apple sans date d'expiration",
     "Jeton Apple : nonce incorrect", "Jeton Apple sans identifiant",

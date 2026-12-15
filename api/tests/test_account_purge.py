@@ -39,7 +39,7 @@ from src.models.tiktok import TikTokAccount
 from src.models.user import Invitation, Membership, Organization, User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
 from src.routers import auth as auth_router
-from src.services import account_purge, cm_jobs, login_alerts
+from src.services import account_purge, apple_accounts, cm_jobs, login_alerts
 from src.cm.apps.content.archive import service as cm_archive
 from src.cm.apps.espace.groups import avatars as cm_group_avatars
 from src.services import tiktok_service as tt
@@ -452,7 +452,7 @@ async def test_after_purge_the_same_address_creates_a_new_account(client_db, rem
         return None
 
     monkeypatch.setattr(auth_router, "verify_google_id_token", google_claims)
-    monkeypatch.setattr(auth_router, "verify_apple_id_token", apple_claims)
+    monkeypatch.setattr(apple_accounts, "verify_apple_id_token", apple_claims)
     monkeypatch.setattr(auth_router, "fetch_and_store_avatar", no_avatar)
     requests = {"register": ("/api/auth/register", {"email": email, "password": PASSWORD, "name": "Nouveau",
                                                  "website": "", "elapsed_ms": 5000}),
