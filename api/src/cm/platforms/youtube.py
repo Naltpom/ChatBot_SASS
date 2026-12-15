@@ -65,7 +65,7 @@ class Adapter(PlatformAdapter):
     stats_metrics = ("followers", "views", "likes", "comments")
     has_rights_policy = True          # rights_refused redéfini (chaîne « domaine public seulement »)
     inbox_rank = 1
-    inbox_sync_every = timedelta(minutes=5)
+    inbox_sync_every = timedelta(minutes=15)
     oauth_unavailable_message = "Le module YouTube n'est pas disponible pour le moment."
     oauth_too_many_message = "Trop de tentatives de connexion YouTube. Réessayez dans une heure."
     oauth_bad_state_message = ("Lien de connexion YouTube invalide ou expiré : relancez « Se connecter avec Google » "
