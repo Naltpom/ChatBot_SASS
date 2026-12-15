@@ -96,7 +96,7 @@ def apple(monkeypatch):
         email = id_token.split(":", 1)[1]
         return {"sub": f"a-{email}", "email": email, "email_verified": True, "is_private_email": False,
                 "exp": int(time.time()) + 600, "aud": "fr.chapote.cm"}
-    monkeypatch.setattr("src.routers.auth.verify_apple_id_token", verify)
+    monkeypatch.setattr("src.services.apple_accounts.verify_apple_id_token", verify)
 
 
 def _client(app_header: str | None = "cm") -> httpx.AsyncClient:

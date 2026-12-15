@@ -40,8 +40,8 @@ from src.models.music import (
 from src.models.user import User
 from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
-from src.routers.auth import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services import auth_sessions, google_play
+from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services import music_compositions as mc
 from src.services import music_service as ms
 from src.services.music_app_connect import CONNECT_JS, GSI, page
