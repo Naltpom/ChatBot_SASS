@@ -679,6 +679,7 @@ POST /api/music/app/token
 POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
+POST /api/music/app/account/password
 GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/notes
 GET /api/music/app/compositions

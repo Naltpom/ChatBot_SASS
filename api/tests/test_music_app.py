@@ -1,5 +1,6 @@
 """App Ghost Hands (/api/music/app) : notes compactes avec membres, connexion PKCE et jeton d'appareil, catalogue,
 notes complètes ou aperçu, abonnement Google Play (achat simulé, notifications)."""
+import asyncio
 import base64
 import hashlib
 import html
@@ -261,6 +262,53 @@ async def test_rtdn_conflict_is_acknowledged(pg_session, ghapp, monkeypatch):
         env = {"message": {"data": base64.b64encode(json.dumps(msg).encode()).decode()}}
         r = await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=env)
         assert r.status_code == 204
+
+
+async def _sent(sent):
+    await asyncio.sleep(0)
+    return sent[-1]["to"]
+
+
+@pytest.fixture
+def account(ghapp, monkeypatch):
+    async def _always(key):
+        return True
+    monkeypatch.setattr(music_app.account_limiter, "check", _always)
+    monkeypatch.setattr(music_app, "spawn_background", lambda coro, **kw: asyncio.ensure_future(coro))
+    return ghapp
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_change_password_signs_out_other_devices(pg_session, account):
+    from src.core.security import hash_password, verify_password
+    u = await _user(pg_session, "pw@t.dev")
+    u.hashed_password = hash_password("old-password")
+    g = await _user(pg_session, "g@t.dev", auth_source="google")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        mine, other = await _link(c, u), await _link(c, u)
+        r = await c.http.get("/api/music/app/me", headers=_bearer(mine))
+        assert r.json()["user"]["password_login"] is True
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "nope", "new_password": "new-password"})
+        assert r.status_code == 403
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "old-password", "new_password": "short"})
+        assert r.status_code == 422
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(mine),
+                              json={"current_password": "old-password", "new_password": "new-password"})
+        assert r.status_code == 200, r.text
+        await pg_session.refresh(u)
+        assert verify_password("new-password", u.hashed_password)
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(mine))).status_code == 200
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(other))).status_code == 401
+        assert await _sent(account) == ["pw@t.dev"]
+        gt = await _link(c, g)
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(gt))).json()["user"]["password_login"] is False
+        r = await c.http.post("/api/music/app/account/password", headers=_bearer(gt),
+                              json={"current_password": "x", "new_password": "new-password"})
+        assert r.status_code == 403
 
 
 @pytest.mark.real_db
