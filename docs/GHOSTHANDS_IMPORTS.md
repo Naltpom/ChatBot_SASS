@@ -6,7 +6,7 @@ Photos (jusqu'à 8 pages) ou un PDF d'une partition -> composition dans « My so
   [homr](https://github.com/liebharc/homr) (modèles ONNX sur CPU, AGPL-3.0, utilisé tel quel comme service séparé)
   puis lit le MusicXML avec music21. `POST /read` (multipart `files`) renvoie
   `{beats, beat_type, tempo, parts: [[[début, durée, note MIDI]]]}`, en noires, une liste par portée de haut en bas.
-  Une lecture à la fois ; compter 15 à 60 s par page.
+  Une lecture à la fois, modèles chargés seulement pendant la lecture (~1,5 Go de pointe, ~70 Mo au repos), conteneur borné à 2 Go et 1 CPU ; compter 15 à 60 s par page.
 - **API** (`/api/music/app/imports`, code `api/src/ghosthands/imports/`) : réservé aux comptes Pro comme l'éditeur.
   - `POST` multipart : `files` (JPEG, PNG ou un seul PDF, 15 Mo par fichier), `title`, `instrument`
     (`piano` par défaut, `guitare`, `violon`) -> 202 avec l'import `{id, title, instrument, status, error,

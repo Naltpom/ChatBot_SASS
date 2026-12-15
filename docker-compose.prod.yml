@@ -397,15 +397,16 @@ services:
         condition: service_healthy
 
   # Lecture des partitions importées dans l'app Ghost Hands (photos, PDF -> notes), appelée par le worker sur le
-  # réseau interne seulement. Bornée en mémoire et en CPU pour ne pas gêner l'API pendant une lecture.
+  # réseau interne seulement. ~70 Mo au repos : les modèles ne sont chargés que pendant une lecture (~1,5 Go, une à
+  # la fois). Bornée à 2 Go et 1 CPU pour ne jamais gêner les autres services du serveur.
   omr:
     build:
       context: ./omr
       dockerfile: Dockerfile
     container_name: chatbot-omr
     restart: unless-stopped
-    mem_limit: 3g
-    cpus: 2
+    mem_limit: 2g
+    cpus: 1
 
   # Site cm.chapote.fr (gestion des réseaux sociaux) : bundle statique + relais
   # /api/cm/, /api/tiktok/, /api/youtube/ et de l'authentification vers `api`
