@@ -1,6 +1,6 @@
 """API de l'app Ghost Hands (Android) : connexion par le navigateur (PKCE) et jeton d'appareil, catalogue des
-partitions jouables, notes, droit Pro (abonnement Google Play, ou abonnement de music.chapote.fr déjà actif), réglages du
-compte (mot de passe, e-mail)."""
+partitions jouables, notes, droit Pro (abonnement Google Play, ou abonnement de music.chapote.fr déjà actif), changement du
+mot de passe."""
 import base64
 import hashlib
 import hmac
@@ -17,8 +17,8 @@ from urllib.parse import urlencode
 import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select, update
+from pydantic import BaseModel, Field
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -27,7 +27,7 @@ from src.core.security import (
     _encode, bearer_scheme, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
 )
 from src.core.time import utcnow
-from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicOrder, MusicSheet, MusicSubscription
+from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicSheet, MusicSubscription
 from src.models.user import User
 from src.services import auth_sessions, google_play
 from src.services import music_service as ms
@@ -54,11 +54,7 @@ connect_limiter = RateLimiter("rl:ghconnect:", 30, 3600)
 token_limiter = RateLimiter("rl:ghtoken:", 60, 3600)
 billing_limiter = RateLimiter("rl:ghbilling:", 30, 3600)
 account_limiter = RateLimiter("rl:ghaccount:", 10, 900)
-
-EMAIL_SCOPE = "music_app_email"
-EMAIL_TTL = timedelta(minutes=15)
 PASSWORD_MIN_LENGTH = 8
-email_store = SingleUseTokens("rl:ghemail:", int(EMAIL_TTL.total_seconds()))
 
 
 def _hash(value: str) -> str:
@@ -296,10 +292,6 @@ def _notify(to: str, subject: str, text: str) -> None:
                                    from_addr=settings.MUSIC_EMAIL_FROM), error_label="E-mail du compte Ghost Hands")
 
 
-def _email_mac(jti: str, code: str) -> str:
-    return hmac.new(settings.JWT_SECRET_KEY.encode(), f"{jti}:{code}".encode(), hashlib.sha256).hexdigest()
-
-
 class PasswordIn(BaseModel):
     current_password: str = Field(..., max_length=200)
     new_password: str = Field(..., max_length=200)
@@ -323,72 +315,6 @@ async def change_password(body: PasswordIn, session: tuple[User, MusicAppDevice]
             "Hello,\n\nThe password of your Ghost Hands account was just changed from the app. Your other devices "
             "were signed out.\n\nNot you? Reset your password on music.chapote.fr and write to contact@chapote.fr.")
     return {"changed": True}
-
-
-class EmailIn(BaseModel):
-    email: EmailStr
-    password: str = Field(..., max_length=200)
-
-
-async def _email_taken(db: AsyncSession, email: str, user: User) -> bool:
-    other = (await db.execute(select(User.id).where(func.lower(User.email) == email, User.id != user.id))).first()
-    return other is not None
-
-
-@router.post("/account/email")
-async def request_email_change(body: EmailIn, session: tuple[User, MusicAppDevice] = Depends(_require_session),
-                               db: AsyncSession = Depends(get_db)):
-    """Envoie un code à 6 chiffres à la nouvelle adresse ; le ticket rendu ne permet pas de retrouver le code."""
-    user, _ = session
-    await _check_password(user, body.password)
-    email = str(body.email).strip().lower()
-    if email == user.email.lower():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "This is already your email.")
-    if await _email_taken(db, email, user):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This email is already used by another account.")
-    jti, code = uuid.uuid4().hex, f"{secrets.randbelow(1_000_000):06d}"
-    ticket = _encode({"sub": str(user.id), "scope": EMAIL_SCOPE, "email": email, "jti": jti,
-                      "mac": _email_mac(jti, code)}, EMAIL_TTL)
-    _notify(email, f"{code} is your Ghost Hands code",
-            f"Hello,\n\nEnter this code in the Ghost Hands app to use this address for your account:\n\n{code}\n\n"
-            "It expires in 15 minutes. If you did not ask for it, ignore this email.")
-    return {"ticket": ticket, "email": email}
-
-
-class EmailConfirmIn(BaseModel):
-    ticket: str = Field(..., max_length=2000)
-    code: str = Field(..., max_length=12)
-
-
-@router.post("/account/email/confirm")
-async def confirm_email_change(body: EmailConfirmIn, session: tuple[User, MusicAppDevice] = Depends(_require_session),
-                               db: AsyncSession = Depends(get_db)):
-    user, _ = session
-    if not await account_limiter.check(f"u:{user.id}"):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in a few minutes.")
-    invalid = HTTPException(status.HTTP_400_BAD_REQUEST, "Wrong or expired code.")
-    try:
-        claims = jwt.decode(body.ticket, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except jwt.PyJWTError:
-        raise invalid
-    if claims.get("scope") != EMAIL_SCOPE or claims.get("sub") != str(user.id) or user.auth_source != "local":
-        raise invalid
-    if not hmac.compare_digest(_email_mac(claims["jti"], body.code.strip()), str(claims.get("mac", ""))):
-        raise invalid
-    email, old = claims["email"], user.email
-    if await _email_taken(db, email, user):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This email is already used by another account.")
-    if not await email_store.claim(claims["jti"]):
-        raise invalid
-    # Les achats faits sans compte avec l'ancienne adresse restent visibles dans le compte.
-    await db.execute(update(MusicOrder).where(MusicOrder.user_id.is_(None), func.lower(MusicOrder.email) == old.lower())
-                     .values(user_id=user.id))
-    user.email, user.email_verified = email, True
-    await db.commit()
-    _notify(old, "Your Ghost Hands email was changed",
-            f"Hello,\n\nYour Ghost Hands account now uses {email}. This address no longer signs in.\n\n"
-            "Not you? Write to contact@chapote.fr right away.")
-    return {"user": _user_out(user)}
 
 
 # --------------------------------------------------------------------------

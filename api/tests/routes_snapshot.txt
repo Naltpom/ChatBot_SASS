@@ -680,8 +680,6 @@ POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
 POST /api/music/app/account/password
-POST /api/music/app/account/email
-POST /api/music/app/account/email/confirm
 GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/notes
 POST /api/music/app/billing/google

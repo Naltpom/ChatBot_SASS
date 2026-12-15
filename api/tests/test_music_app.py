@@ -248,10 +248,6 @@ async def _sent(sent):
     return sent[-1]["to"]
 
 
-def _code(sent):
-    return re.search(r"\b(\d{6})\b", sent[-1]["body"]).group(1)
-
-
 @pytest.fixture
 def account(ghapp, monkeypatch):
     async def _always(key):
@@ -292,39 +288,3 @@ async def test_change_password_signs_out_other_devices(pg_session, account):
         r = await c.http.post("/api/music/app/account/password", headers=_bearer(gt),
                               json={"current_password": "x", "new_password": "new-password"})
         assert r.status_code == 403
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_change_email_with_a_code_sent_to_the_new_address(pg_session, account):
-    from src.core.security import hash_password
-    from src.models.music import MusicOrder
-    u = await _user(pg_session, "old@t.dev")
-    u.hashed_password = hash_password("the-password")
-    await _user(pg_session, "taken@t.dev")
-    pg_session.add(MusicOrder(public_id="o-guest", email="OLD@t.dev", subtotal_cents=100, amount_cents=100,
-                              consent_at=utcnow()))
-    await pg_session.commit()
-    async with Client(pg_session) as c:
-        h = _bearer(await _link(c, u))
-        r = await c.http.post("/api/music/app/account/email", headers=h, json={"email": "taken@t.dev", "password": "the-password"})
-        assert r.status_code == 409
-        r = await c.http.post("/api/music/app/account/email", headers=h, json={"email": "new@t.dev", "password": "bad"})
-        assert r.status_code == 403
-        r = await c.http.post("/api/music/app/account/email", headers=h, json={"email": "New@t.dev", "password": "the-password"})
-        assert r.status_code == 200, r.text
-        assert await _sent(account) == ["new@t.dev"]
-        ticket, code = r.json()["ticket"], _code(account)
-        assert code not in ticket
-        wrong = "000000" if code != "000000" else "111111"
-        r = await c.http.post("/api/music/app/account/email/confirm", headers=h, json={"ticket": ticket, "code": wrong})
-        assert r.status_code == 400
-        r = await c.http.post("/api/music/app/account/email/confirm", headers=h, json={"ticket": ticket, "code": code})
-        assert r.status_code == 200 and r.json()["user"]["email"] == "new@t.dev"
-        assert await _sent(account) == ["old@t.dev"]
-        r = await c.http.post("/api/music/app/account/email/confirm", headers=h, json={"ticket": ticket, "code": code})
-        assert r.status_code == 400
-        await pg_session.refresh(u)
-        assert u.email == "new@t.dev" and u.email_verified
-        order = (await pg_session.execute(select(MusicOrder).where(MusicOrder.public_id == "o-guest"))).scalar_one()
-        assert order.user_id == u.id
