@@ -67,13 +67,11 @@ export default function CataloguePage() {
             <a className="link-more" href="https://www.instagram.com/ghosthands.music/" target="_blank" rel="noreferrer">{t.watchReels}</a>
           </div>
         </div>
-        {hero.length > 0 && (
-          <div className="fan" aria-hidden="true">
-            {hero.slice(0, 3).map((p, i) => (
-              <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].preview} title={p.title} /></div>
-            ))}
-          </div>
-        )}
+        <div className="fan" aria-hidden="true">
+          {hero.slice(0, 3).map((p, i) => (
+            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].preview} title={p.title} /></div>
+          ))}
+        </div>
       </section>
 
       <div className="wrap" id="catalogue">

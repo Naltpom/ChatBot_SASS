@@ -153,12 +153,20 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     } catch { /* corps non JSON */ }
     throw new ApiError(res.status, code, message, detail)
   }
+  if (res.status === 204) return null as T
   return res.json() as Promise<T>
 }
 
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const getConfig = () => call<{ google_client_id: string | null }>('/api/music/config')
+
+export type BetaPlatform = 'android' | 'ios'
+export interface BetaSignup { platform: BetaPlatform; play_email: string | null; status: 'pending' | 'invited'; created_at: string }
+export interface BetaView { signup: BetaSignup | null; suggested_play_email: string | null }
+export const getBeta = () => call<BetaView>('/api/music/beta')
+export const joinBeta = (body: { platform: BetaPlatform; play_email: string | null; lang: string }) => post<BetaView>('/api/music/beta', body)
+export const leaveBeta = () => call<BetaView>('/api/music/beta', { method: 'DELETE' })
 export const getCatalog = (opts: { q?: string; instrument?: string; offset?: number; limit?: number; sort?: string }) => {
   const p = new URLSearchParams()
   if (opts.q) p.set('q', opts.q)
@@ -193,7 +201,7 @@ export const getOrder = (order: string, auth: { k?: string; session_id?: string 
 }
 
 // --- compte (partagé avec chapote.fr) ---
-export const getMe = () => call<Me>('/api/auth/me')
+export const getMe = () => call<Me | null>('/api/auth/me?optional=true')
 export const getAccount = () => call<AccountView>('/api/music/account')
 export interface Subscription { status: string; plan?: 'week' | 'month' | 'year'; price_cents?: number; weekly_cents: number; trial_end: string | null; current_period_end: string | null
   cancel_at_period_end: boolean; trial_downloads_left: number | null; retention_applied?: boolean }
