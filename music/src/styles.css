@@ -64,7 +64,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.025em; margin: 0; }
 
 /* ---------- en-tête ---------- */
 .announce { background: var(--announce); color: #f5f5f7; font-size: 12.5px; text-align: center; padding: 8px 16px; }
-.announce a { color: #8ec5ff; }
+.announce a { color: #8ec5ff; text-decoration: underline; }
 .top { position: sticky; top: 0; z-index: 20; background: var(--bar); backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--line2); }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 54px; }
 .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }

@@ -1,0 +1,57 @@
+"""Demande d'accès à la bêta de l'app Ghost Hands (/api/music/beta) — sur la vraie base jetable (`real_db`)."""
+import pytest
+from sqlalchemy import select
+
+from src.models.music import BETA_INVITED, MusicBetaSignup
+
+from test_music import Client, _user
+
+pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
+
+
+async def test_beta_requires_account(pg_session):
+    async with Client(pg_session) as c:
+        assert (await c.http.get("/api/music/beta")).status_code == 401
+        assert (await c.http.post("/api/music/beta", json={"platform": "ios"})).status_code == 401
+
+
+async def test_beta_suggests_google_email_and_requires_it_on_android(pg_session):
+    google = await _user(pg_session, "Ana@Gmail.com")
+    local = await _user(pg_session, "bob@example.org")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(google).get("/api/music/beta")
+        assert r.json() == {"signup": None, "suggested_play_email": "ana@gmail.com"}
+        h = c.as_(local)
+        assert (await h.get("/api/music/beta")).json()["suggested_play_email"] is None
+        r = await h.post("/api/music/beta", json={"platform": "android"})
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "play_email_required"
+        r = await h.post("/api/music/beta", json={"platform": "android", "play_email": "bob@nope"})
+        assert r.status_code == 422
+
+
+async def test_beta_upsert_resets_invitation_and_leave(pg_session):
+    u = await _user(pg_session, "carl@example.org", auth_source="google")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        assert (await h.get("/api/music/beta")).json()["suggested_play_email"] == "carl@example.org"
+        r = await h.post("/api/music/beta", json={"platform": "android", "play_email": " Carl.Play@Gmail.com ",
+                                                  "lang": "fr"})
+        assert r.status_code == 200, r.text
+        assert r.json()["signup"]["play_email"] == "carl.play@gmail.com"
+        assert r.json()["signup"]["status"] == "pending"
+        row = (await pg_session.execute(select(MusicBetaSignup))).scalar_one()
+        assert (row.user_id, row.platform, row.lang) == (u.id, "android", "fr")
+
+        row.status = BETA_INVITED
+        await pg_session.commit()
+        same = await h.post("/api/music/beta", json={"platform": "android", "play_email": "carl.play@gmail.com"})
+        assert same.json()["signup"]["status"] == BETA_INVITED
+        ios = await h.post("/api/music/beta", json={"platform": "ios", "play_email": "ignored@gmail.com", "lang": "xx"})
+        assert ios.json()["signup"] | {"created_at": None} == {"platform": "ios", "play_email": None,
+                                                              "status": "pending", "created_at": None}
+        assert len((await pg_session.execute(select(MusicBetaSignup))).scalars().all()) == 1
+
+        assert (await h.delete("/api/music/beta")).json()["signup"] is None
+        assert (await pg_session.execute(select(MusicBetaSignup))).scalar_one_or_none() is None

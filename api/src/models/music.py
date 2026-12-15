@@ -254,3 +254,23 @@ class MusicAppPurchase(Base):
     acknowledged = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+BETA_PENDING = "pending"
+BETA_INVITED = "invited"
+BETA_PLATFORMS = ("android", "ios")
+
+
+class MusicBetaSignup(Base):
+    """Demande d'accès à la bêta de l'app Ghost Hands, une par compte. Sur Android, `play_email` est l'adresse du compte
+    Google Play à inviter comme testeur."""
+    __tablename__ = "music_beta_signups"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    platform = Column(String(10), nullable=False)
+    play_email = Column(String(255), nullable=True)
+    lang = Column(String(5), nullable=False, default="en")
+    status = Column(String(12), nullable=False, default=BETA_PENDING)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

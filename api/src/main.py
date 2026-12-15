@@ -13,7 +13,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.errors import install_error_handlers
 import src.models  # noqa: F401 — enregistre les tables sur Base.metadata
 from src.routers import emails, emails_oauth
-from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, music_app, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
+from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, cm_inbox, cm_library, cm_meta, cm_team, embed, inbox, kb, music, music_app, music_beta, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
 from src.routers.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
@@ -415,6 +415,7 @@ app.include_router(cm_chain_router.router)
 app.include_router(cm_chain_hooks_router.router)
 app.include_router(music.router)
 app.include_router(music_app.router)
+app.include_router(music_beta.router)
 app.include_router(admin_music.router)
 app.include_router(uploads.router)
 app.include_router(stats.router)

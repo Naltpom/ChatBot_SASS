@@ -1267,7 +1267,7 @@ async def subscribe(body: SubscribeIn, request: Request, db: AsyncSession = Depe
     data = {
         "mode": "subscription",
         "success_url": f"{base}/account/abonnement?sub=ok",
-        "cancel_url": f"{base}/",
+        "cancel_url": f"{base}/shop",
         "locale": body.lang,
         "customer_email": user.email,
         "client_reference_id": str(user.id),

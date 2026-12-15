@@ -50,7 +50,7 @@ function GoogleButton({ clientId, onDone }: { clientId: string; onDone: () => vo
   )
 }
 
-export function AuthForm() {
+export function AuthForm({ title, hint }: { title?: string; hint?: string }) {
   const { t } = useI18n()
   const { refresh, googleClientId } = useAuth()
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -79,8 +79,8 @@ export function AuthForm() {
 
   return (
     <main className="auth">
-      <h1>{mode === 'in' ? t.signIn : t.signUp}</h1>
-      <p className="muted">{t.accountOptional}</p>
+      <h1>{title || (mode === 'in' ? t.signIn : t.signUp)}</h1>
+      <p className="muted">{hint || t.accountOptional}</p>
       {googleClientId && (
         <>
           <GoogleButton clientId={googleClientId} onDone={refresh} />
