@@ -7,7 +7,7 @@ import { Modal } from '../components/ui'
 import { getMembers, putMember, type AdminMember } from './api'
 import { Chips, Debounced, errText, eur, Retry, useAdmin } from './shared'
 
-type Change = { status?: 'active' | 'blocked'; role?: 'member' | 'admin' }
+type Change = { status?: 'active' | 'blocked'; role?: 'member' | 'admin'; pro_gift?: boolean }
 
 function Avatar({ m }: { m: AdminMember }) {
   const [ok, setOk] = useState(true)
@@ -53,6 +53,7 @@ export default function Members() {
         <Debounced value={q} onChange={setQ} placeholder={t.memberSearch} />
         <Chips value={role} onChange={setRole} options={[['all', t.all], ['admin', t.admins]]} />
       </div>
+      <p className="muted">{t.proGiftHint}</p>
       {err && <Retry text={err} onRetry={() => setReload(n => n + 1)} />}
       {!data ? (!err && <p className="empty">{t.loading}</p>) : (
         <>
@@ -76,21 +77,30 @@ export default function Members() {
                         : <span className={`adm-tag${m.role === 'admin' ? ' admin' : ''}`}>{m.role === 'admin' ? t.roleAdmin : t.roleMember}</span>}
                       <span className={`adm-tag${m.status === 'blocked' ? ' danger' : ' ok'}`}>{m.status === 'blocked' ? t.blocked : t.active}</span>
                       {self && <span className="adm-tag">{t.you}</span>}
+                      {m.pro_gift && <span className="adm-tag admin">{t.proGift}</span>}
                     </div>
                     <div className="adm-facts">
                       <span>{t.orders(m.orders)} · {eur(m.spent_cents)}</span>
                       <span>{t.signup(m.signup_app || '—', day(m.created_at))}</span>
                       <span>{m.last_login ? t.lastLogin(day(m.last_login)) : t.never}</span>
                     </div>
+                    <div className="adm-actions">
+                      <label className="adm-pro">
+                        <button type="button" className={`adm-switch${m.pro_gift ? ' on' : ''}`} role="switch" aria-checked={m.pro_gift}
+                                aria-label={`${t.proGift} : ${m.name || m.email}`} disabled={busy === m.id}
+                                onClick={() => apply(m, { pro_gift: !m.pro_gift })} />
+                        <span aria-hidden="true">{t.proGift}</span>
+                      </label>
                     {!m.owner && !self && (
-                      <div className="adm-actions">
+                      <>
                         <button type="button" className="btn ghost small" disabled={busy === m.id}
                                 onClick={() => apply(m, { role: m.role === 'admin' ? 'member' : 'admin' })}>{m.role === 'admin' ? t.removeAdmin : t.makeAdmin}</button>
                         {m.status === 'blocked'
                           ? <button type="button" className="btn ghost small" disabled={busy === m.id} onClick={() => apply(m, { status: 'active' })}>{t.unblock}</button>
                           : <button type="button" className="btn ghost small danger" disabled={busy === m.id} onClick={() => setConfirm(m)}>{t.block}</button>}
-                      </div>
+                      </>
                     )}
+                    </div>
                     {rowMsg?.id === m.id && <div className="msg err" role="alert">{rowMsg.text}</div>}
                   </li>
                 )

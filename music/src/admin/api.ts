@@ -104,11 +104,11 @@ export const getTrackDetail = (code: string) => call<TrackDetail>(`${A}/tracking
 export interface AdminMember {
   id: number; email: string; name: string; nickname: string | null; avatar_url: string | null
   created_at: string | null; last_login: string | null; status: 'active' | 'blocked'; role: 'member' | 'admin'
-  owner: boolean; signup_app: string | null; orders: number; spent_cents: number
+  owner: boolean; signup_app: string | null; orders: number; spent_cents: number; pro_gift: boolean
 }
 export const getMembers = (o: { q?: string; role?: 'admin' }) =>
   call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${qs(o)}`)
-export const putMember = (id: number, body: { status?: 'active' | 'blocked'; role?: 'member' | 'admin' }) =>
+export const putMember = (id: number, body: { status?: 'active' | 'blocked'; role?: 'member' | 'admin'; pro_gift?: boolean }) =>
   send<AdminMember>('PUT', `/api/music/admin/members/${id}`, body)
 
 export type BetaPlatform = 'android' | 'ios'
