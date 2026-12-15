@@ -4,11 +4,11 @@ import * as Haptics from 'expo-haptics'
 import { useEffect, useState } from 'react'
 import { Platform as RNPlatform, View } from 'react-native'
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
-import { t } from '../../lib/i18n'
-import { enablePush } from '../../lib/push'
-import { StickyFooter } from '../steps'
-import { Card, H1, Icon, Msg, Screen, Txt, Button } from '../../ui/kit'
-import { radius, space, useTheme } from '../../ui/theme'
+import { t } from '../../../lib/i18n'
+import { enablePush } from '../../../lib/push'
+import { StickyFooter } from '../../../features/steps'
+import { Card, H1, Icon, Msg, Screen, Txt, Button } from '../../../ui/kit'
+import { radius, space, useTheme } from '../../../ui/theme'
 
 export default function Done() {
   const router = useRouter()

@@ -658,7 +658,7 @@ que X % des inscrits » ; l'administration montre le temps médian et l'hésitat
 (`reminded_at`, tâche planifiée de `services/cm_jobs.py`, pas pour qui a effacé ses réponses). Elle peut effacer
 ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'inscription ne propose pas l'accord IA
 (l'assistant n'est pas utilisable sur la liste d'attente ; demandé ensuite dans Réglages ou le chat).
-Site : `cm/src/apps/accueil/waitlist/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/features/launch/WaitlistScreen.tsx`, `maintenance.tsx`
+Site : `cm/src/apps/accueil/waitlist/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/apps/accueil/waitlist/WaitlistScreen.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 

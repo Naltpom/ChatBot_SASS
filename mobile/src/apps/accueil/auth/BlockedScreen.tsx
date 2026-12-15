@@ -1,10 +1,10 @@
 // Inscription faite, mais sous l'âge minimum : l'app reste fermée jusqu'à l'anniversaire.
 import { Linking, View } from 'react-native'
-import { useIdentity } from '../../lib/identity'
-import { useSession } from '../../lib/session'
-import { Button, Card, H1, Screen, Txt } from '../../ui/kit'
-import { space } from '../../ui/theme'
-import { t, locale } from '../../lib/i18n'
+import { useIdentity } from '../../../lib/identity'
+import { useSession } from '../../../lib/session'
+import { Button, Card, H1, Screen, Txt } from '../../../ui/kit'
+import { space } from '../../../ui/theme'
+import { t, locale } from '../../../lib/i18n'
 
 export default function Blocked() {
   const { identity } = useIdentity()

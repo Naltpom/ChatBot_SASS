@@ -1,1 +1,1 @@
-export { default } from '../features/auth/BlockedScreen'
+export { default } from '../apps/accueil/auth/BlockedScreen'

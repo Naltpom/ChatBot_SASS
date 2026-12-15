@@ -2,11 +2,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { callPublic } from '../../lib/http'
-import { Button, Field, H1, Msg, Screen, Txt } from '../../ui/kit'
-import { space } from '../../ui/theme'
-import { t } from '../../lib/i18n'
-import { errorInfo } from '../../lib/session-logic'
+import { callPublic } from '../../../lib/http'
+import { Button, Field, H1, Msg, Screen, Txt } from '../../../ui/kit'
+import { space } from '../../../ui/theme'
+import { t } from '../../../lib/i18n'
+import { errorInfo } from '../../../lib/session-logic'
 
 export default function ResetPassword() {
   const { token } = useLocalSearchParams<{ token?: string }>()

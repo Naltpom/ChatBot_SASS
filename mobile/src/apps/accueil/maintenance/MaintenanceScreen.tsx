@@ -2,13 +2,13 @@
 // l'heure du téléphone, temps restant ; l'état est relu toutes les minutes et au retour dans l'app.
 import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
-import { getLaunchStatus } from '../../lib/api'
-import { useSession } from '../../lib/session'
-import { useChanged } from '../../lib/hooks'
-import { Button, Card, H1, Icon, Row, Screen, Txt } from '../../ui/kit'
-import { Logo } from '../../ui/Logo'
-import { radius, space, useTheme } from '../../ui/theme'
-import { locale, t } from '../../lib/i18n'
+import { getLaunchStatus } from '../../../lib/api'
+import { useSession } from '../../../lib/session'
+import { useChanged } from '../../../lib/hooks'
+import { Button, Card, H1, Icon, Row, Screen, Txt } from '../../../ui/kit'
+import { Logo } from '../../../ui/Logo'
+import { radius, space, useTheme } from '../../../ui/theme'
+import { locale, t } from '../../../lib/i18n'
 
 function endText(iso: string | null, now: number) {
   if (!iso) return null
