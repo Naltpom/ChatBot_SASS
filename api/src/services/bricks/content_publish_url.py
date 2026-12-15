@@ -18,7 +18,7 @@ from src.services import cm_bricks as b
 from src.cm.apps.content.posts import ready as cm_post_ready
 from src.cm.apps.content.posts import receive as cm_post_receive
 from src.services.bricks import content_publish as publish
-from src.services.cm_chain_vars import iso, parse_iso
+from src.cm.apps.chain.vars import iso, parse_iso
 from src.cm.apps.content.posts.create import CAPTION_MAX, TITLE_MAX, PostCreateError, TargetSpec
 from src.cm.apps.content.posts.download import DOWNLOAD_MAX_MIN, STALE, accept_for, start
 from src.services.safe_fetch import check_download_url

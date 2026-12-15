@@ -665,11 +665,15 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 14 — Chain Maker
 
-- Statut : à faire
-- Fichiers : `shared/cm-core/apps/chain/**`, `cm/src/apps/chain/**`, `mobile/src/apps/chain/**`,
-  `mobile/src/app/(chain)/**`, `api/src/cm/apps/chain/**` (tables `cm_chain_*`), migration
-  `<date>_<rev>_chain_init.py` (`<date>` = jour de création, `down_revision` = head actuelle), `api/tests/cm/apps/chain/**`, une ligne par registre. User story dédiée.
-- Critère : `check-arch` confirme que le diff ne sort pas de ces préfixes ; `test_alembic_single_head` passe.
+- Statut : fait (côté API ; site et app mobile rangés aux étapes 9 et 10)
+- Fichiers : `api/src/cm/apps/chain/` (`router`, `hooks/`, `service`, `engine`, `journal`, `limits`, `runner`,
+  `secrets`, `trial`, `vars`), alias `sys.modules` aux anciens chemins jusqu'à l'étape 15, une ligne par registre.
+- Les tables `cm_chain_*` restent dans `api/src/models/` (§8 : modèles existants) : pas de migration. Les briques
+  (`services/bricks`, `cm_bricks`) restent dans `services/`, car content et community les appellent aussi.
+- Écarts rendus visibles (baseline `app_imports_app`) : les réglages Chain Maker d'admin lisent les limites de chain,
+  le moteur de chain reçoit les publications de content.
+- Les tests suivent à l'étape 11.
+- Critère : snapshot des routes inchangé, pytest complet sans écart.
 
 ### Étape 15 — Nettoyage final
 

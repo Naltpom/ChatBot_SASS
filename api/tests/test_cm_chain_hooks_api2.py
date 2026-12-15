@@ -1,5 +1,5 @@
 """Chain Maker, webhooks entrants : cas limites de la réception `POST /api/cm/hooks/{public_id}`
-(services/cm_chain_hooks.py) : corps envoyé en morceaux, anti-rejeu en mode jeton, déclencheur coupé, plafonds,
+(cm/apps/chain/hooks/service.py) : corps envoyé en morceaux, anti-rejeu en mode jeton, déclencheur coupé, plafonds,
 secret perdu, exécution qui lève, nombres hors bornes, appels simultanés. Vraie base jetable."""
 import asyncio
 import hashlib

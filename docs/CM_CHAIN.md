@@ -457,7 +457,7 @@ Code : `cm_chain_trial.py`. L'essai rejoue la version enregistrée de la règle 
 
 ## 6. API
 
-Routeur `api/src/routers/cm_chain.py`, préfixe `/api/cm`. Toutes les routes passent par `cm_launch.gate`, puis
+Routeur `api/src/cm/apps/chain/router.py`, préfixe `/api/cm`. Toutes les routes passent par `cm_launch.gate`, puis
 `cm_chain.require_access` : admin de CM et droit `app_chain`, sinon 403 `{code: "chain_forbidden"}`. Le tiroir est
 celui de `org_id` (paramètre de requête facultatif, comme les autres routes de cm), et seulement le tiroir entier de
 la personne : un tiroir partagé avec elle (`org_id=-N`, restreint à des groupes) n'ouvre aucune automatisation,

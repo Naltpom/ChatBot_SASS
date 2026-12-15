@@ -5,7 +5,7 @@ Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événe
 `api/src/services/bricks/clip.py` (déclarations), `api/src/services/bricks/_clip_start.py` (lancer),
 `api/src/services/bricks/_clip_wait.py` (attendre), `api/src/services/bricks/_clip_schedule.py` (programmer),
 `api/src/services/bricks/clip_templates.py` (modèle), `api/src/cm/apps/clip/jobs.py` (démarrage d'un projet, empreinte,
-tiroir), `api/src/cm/apps/clip/notify.py` (événements `clip.job.*`), `api/src/services/cm_chain_hooks.py` (mode signé
+tiroir), `api/src/cm/apps/clip/notify.py` (événements `clip.job.*`), `api/src/cm/apps/chain/hooks/service.py` (mode signé
 exigé), `api/src/services/cm_bricks.py` (`Reason.CLIP_BLOCKED`) ; textes des raisons : `shared/cm-core/apps/chain/rules/chain.ts`.
 
 ## 1. Disponibilité

@@ -1,4 +1,4 @@
-"""Plafonds du plan dans Chain Maker (services/cm_chain_limits.py) : règles à la création (site et routine),
+"""Plafonds du plan dans Chain Maker (cm/apps/chain/limits.py) : règles à la création (site et routine),
 exécutions du mois civil de Paris par le tick et par un webhook, compte en SQL sans Redis, verrou par personne,
 exécutions gardées à la suppression d'une règle (annulations comptées seulement si dues à la suppression), ignorées,
 closes puis effacées après le mois civil précédent par le balayage. Vraie base jetable ; briques de test."""

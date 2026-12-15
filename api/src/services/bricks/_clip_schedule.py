@@ -14,7 +14,7 @@ from src.services import cm_bricks as b
 from src.services.bricks.content_publish import editable_account
 from src.cm.apps.content.posts import create as pc
 from src.services.bricks.content_sources import parse_account
-from src.services.cm_chain_vars import VAR_RE, is_to_fill, iso
+from src.cm.apps.chain.vars import VAR_RE, is_to_fill, iso
 
 R = b.Reason
 TZ = "Europe/Paris"

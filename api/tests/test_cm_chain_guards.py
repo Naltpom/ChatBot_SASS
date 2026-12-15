@@ -1,4 +1,4 @@
-"""Garde-fous du moteur de Chain Maker (services/cm_chain_engine.py, services/cm_chain_runner.py) : tiroirs séparés,
+"""Garde-fous du moteur de Chain Maker (cm/apps/chain/engine.py, cm/apps/chain/runner.py) : tiroirs séparés,
 plafond horaire, droits relus, budget du tick, sources scrutées, horloge après une panne, exécutions interrompues,
 état d'attente borné, journal expurgé. Vraie base jetable ; registre de briques de test."""
 import dataclasses

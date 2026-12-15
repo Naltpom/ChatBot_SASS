@@ -1,4 +1,4 @@
-"""Chain Maker, webhooks entrants : gestion (routers/cm_chain_hooks.py, services/cm_chain_hooks.py) et réception
+"""Chain Maker, webhooks entrants : gestion (cm/apps/chain/hooks/router.py, cm/apps/chain/hooks/service.py) et réception
 `POST /api/cm/hooks/{public_id}` jusqu'à l'exécution jouée en tâche de fond. Vraie base jetable."""
 import asyncio
 import hashlib

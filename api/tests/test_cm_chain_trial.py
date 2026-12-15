@@ -1,4 +1,4 @@
-"""Essai de Chain Maker sur 7 jours (services/cm_chain_trial.py) : passages comptés, exemples, aucune écriture hors
+"""Essai de Chain Maker sur 7 jours (cm/apps/chain/trial.py) : passages comptés, exemples, aucune écriture hors
 `last_trial`, déclencheur `Poll` rejoué par `history`, plafond par jour à l'heure de l'événement. Vraie base jetable ;
 registre de briques de test."""
 from datetime import datetime, time, timedelta

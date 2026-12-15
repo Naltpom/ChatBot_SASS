@@ -6,7 +6,7 @@ from typing import Any, Callable, Iterable, Optional
 from src.models.cm import POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_THREAD
 from src.services import cm_bricks as b
 from src.services import platforms
-from src.services.cm_chain_vars import _shown
+from src.cm.apps.chain.vars import _shown
 from src.services.platforms.base import PlatformAdapter
 
 Adapters = tuple[PlatformAdapter, ...]
