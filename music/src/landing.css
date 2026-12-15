@@ -71,3 +71,8 @@
 /* le pied de page commence sous la ligne de flottaison : rien ne bouge quand le contenu arrive */
 .shell > main, .shell > .center { min-height: calc(100svh - 54px); }
 main p a:not(.btn):not(.link-more) { text-decoration: underline; }
+
+/* bouton Google (à la place du bouton de Google tant que son script n'est pas chargé) */
+.gsi-slot { height: 44px; display: flex; justify-content: center; }
+.gsi-facade { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 320px; max-width: 100%; height: 40px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #3c4043; font: 500 14px Roboto, var(--sans); cursor: pointer; }
+.gsi-facade:hover { background: #f8faff; border-color: #d2e3fc; }

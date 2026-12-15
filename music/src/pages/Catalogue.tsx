@@ -69,7 +69,7 @@ export default function CataloguePage() {
         </div>
         <div className="fan" aria-hidden="true">
           {hero.slice(0, 3).map((p, i) => (
-            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].preview} title={p.title} /></div>
+            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].thumb} title={p.title} priority /></div>
           ))}
         </div>
       </section>
@@ -109,7 +109,7 @@ export default function CataloguePage() {
                 return (
                   <Link key={p.slug} to={`/s/${p.slug}`} className="card">
                     <div className="card-tile">
-                      <Paper src={p.sheets[0].preview} title={p.title} />
+                      <Paper src={p.sheets[0].thumb} title={p.title} />
                       <span className="card-tags">
                         {p.is_new && <span className="card-new">{t.isNew}</span>}
                         <span className="card-ins">{p.sheets.map(s => s.instrument_label).join(' · ')}</span>

@@ -11,6 +11,7 @@ from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -81,6 +82,7 @@ def _sheet_public(s: MusicSheet, st, stats: Optional[dict] = None) -> dict:
         "reel_url": s.reel_url,
         "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
         "preview": f"/api/music/sheets/{s.id}/pages/1.png",
+        "thumb": f"/api/music/sheets/{s.id}/thumb.webp",
         "pages_preview": [f"/api/music/sheets/{s.id}/pages/{n}.{'png' if n == 1 else 'jpg'}"
                           for n in range(1, s.pages + 1)],
         "cover": f"/api/music/sheets/{s.id}/cover.jpg" if s.has_cover else None,
@@ -336,6 +338,16 @@ async def sheet_page(sheet_id: int, page: int, ext: str, db: AsyncSession = Depe
         raise HTTPException(404, "Introuvable")
     return FileResponse(path, media_type="image/png" if page == 1 else "image/jpeg",
                         headers={"Cache-Control": f"{'public' if s.published else 'private'}, max-age=3600"})
+
+
+@router.get("/sheets/{sheet_id}/thumb.webp")
+async def sheet_thumb(sheet_id: int, db: AsyncSession = Depends(get_db), user: Optional[User] = Depends(_music_user)):
+    s = await _visible_sheet(db, sheet_id, user)
+    path = await run_in_threadpool(ms.thumb, s.id)
+    if path is None:
+        raise HTTPException(404, "Introuvable")
+    return FileResponse(path, media_type="image/webp",
+                        headers={"Cache-Control": f"{'public' if s.published else 'private'}, max-age=86400"})
 
 
 @router.get("/sheets/{sheet_id}/cover.jpg")

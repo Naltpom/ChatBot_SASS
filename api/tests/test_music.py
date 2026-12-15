@@ -207,6 +207,10 @@ async def test_ingest_publishes_public_domain_only_and_blurs(pg_session, music):
         from PIL import Image
         assert Image.open(BytesIO(two.content)).width <= 620   # floutée et réduite
         assert (await c.http.get(f"/api/music/sheets/{pd['id']}/pages/2.png")).status_code == 404
+        thumb = await c.http.get(f"/api/music/sheets/{pd['id']}/thumb.webp")
+        assert thumb.headers["content-type"] == "image/webp" and Image.open(BytesIO(thumb.content)).width <= 480
+        assert len(thumb.content) < len(one.content)
+        assert (await c.http.get(f"/api/music/sheets/{priv['id']}/thumb.webp")).status_code == 404
         # une seule page : le bas de la page 1 est flouté (sinon l'aperçu donnerait tout)
         r = await _ingest(c.http, "ghost-hands/c", piece="Ave Maria", pages=1)
         one_page = await c.http.get(f"/api/music/sheets/{r.json()['id']}/pages/1.png")
