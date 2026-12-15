@@ -403,7 +403,7 @@ class Adapter(PlatformAdapter):
     async def _send_media(self, db, t, post, token: str, acc, o: dict) -> Optional[str]:
         """Photo, carrousel ou story (images converties en JPEG d'abord) : conteneur créé, rendu ; carrousel :
         conteneurs des éléments rangés dans les options (`children`), le CAROUSEL est créé par le suivi (None)."""
-        from src.services import cm_post_store
+        from src.cm.apps.content.posts import store as cm_post_store
         from src.services import cm_service as cm
         try:
             await cm_post_store.ensure_jpeg_media(db, post)
@@ -432,8 +432,8 @@ class Adapter(PlatformAdapter):
     async def dispatch(self, db, t, post) -> None:
         """Ancien cm_jobs._dispatch_instagram : compte testé AVANT `is_enabled` ; routine -> « à publier par la
         routine » avant tout ; conteneur créé avec le lien signé (Meta télécharge la vidéo), publié au suivi."""
-        from src.services import cm_library
-        from src.services import cm_post_store
+        from src.cm.apps.content.library import service as cm_library
+        from src.cm.apps.content.posts import store as cm_post_store
         from src.services import cm_service as cm
         acc = await db.get(InstagramAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -673,7 +673,7 @@ class Adapter(PlatformAdapter):
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
         # Ancienne branche « sinon » de cm_inbox.capabilities (routine : pas de clé "reconnect").
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         if acc.mode == IG_MODE_ROUTINE:
             return {"read": True, "reply": True, "hide": True, "private_reply": True, "messages": False,
                     "source": "routine", "notice": None}
@@ -699,7 +699,7 @@ class Adapter(PlatformAdapter):
         """Branche instagram de cm_inbox._sync_video : commentaires et leurs réponses incluses (première page) ;
         `deep` : toutes les pages, et toutes les réponses par /{comment-id}/replies quand la liste incluse est
         tronquée. Pas de commit."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         n = 0
         v = video
         comments = await (ig.media_comments(token, v.external_id, max_items=ig.COMMENTS_MAX) if deep
@@ -733,7 +733,7 @@ class Adapter(PlatformAdapter):
     # ---- Messages privés (routers/cm_inbox) ---------------------------------------------------------------
     def dm_check(self, acc) -> None:
         # Partie Instagram de services/cm_inbox_messages.dm_account (après le contrôle d'accès 404 de `account`).
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         if acc.mode == IG_MODE_ROUTINE:
             raise cm_inbox.pending("routine_dm")
         if not ig.has_scope(acc, ig.SCOPE_MESSAGES):
@@ -758,7 +758,7 @@ class Adapter(PlatformAdapter):
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str,
                       attachment: Optional[dict] = None) -> str:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         try:
             token = await ig.valid_token(db, acc)
         except ig.ReconnectRequired:     # = routers/cm_inbox._dm_token et FacebookAdapter.dm_send
@@ -777,7 +777,7 @@ class Adapter(PlatformAdapter):
         return await self.dm_send_raw(db, acc, sender_id, text)
 
     async def dm_first_contact(self, db, acc, author_id: Optional[str]) -> Optional[bool]:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         if not author_id or getattr(acc, "mode", None) != IG_MODE_API \
                 or not cm_inbox.capabilities(self.name, acc).get("messages"):
             return None
@@ -804,7 +804,7 @@ class Adapter(PlatformAdapter):
     async def routine_error(self, db, acc, e, pending_code: str) -> HTTPException:
         """Erreur Instagram d'une route de la routine : à reconnecter ou jeton refusé par Meta -> 409
         `reconnect_required`, permission manquante -> 403 `permission_pending`, le reste -> 502 `platform_error`."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         if isinstance(e, ig.ReconnectRequired):
             return reconnect_required()
         if e.code == "invalid_token":
@@ -817,7 +817,7 @@ class Adapter(PlatformAdapter):
         """Conversation avec la personne `user_id` (id Instagram du commentaire) : messages (du plus ancien au plus
         récent, 50 au plus), fenêtre de 24 h, et si elle suit le compte (None quand Instagram refuse : pas encore de
         consentement, code 230, toute erreur de l'API)."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         from src.services import cm_service as cm
         token = await self.routine_token(db, acc)
         me = str(acc.ig_user_id)
@@ -851,7 +851,7 @@ class Adapter(PlatformAdapter):
     async def media_comment_raw(self, db, acc, media_id: str, text: str, pin: bool) -> dict:
         """Commentaire du compte sous sa publication `media_id` en erreurs brutes (_raw), épinglé si `pin` et accepté,
         enregistré comme écrit par le compte (ignored) -> {comment_id (CmComment), external_id, pinned, message}."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
 
         async def post(token: str) -> tuple[str, bool]:
             cid = await ig.comment_media(token, media_id, text)
@@ -877,7 +877,7 @@ class Adapter(PlatformAdapter):
 
     async def dm_send_to(self, db, acc, recipient_id: str, text: Optional[str], attachment: Optional[dict]) -> str:
         """Envoi par id de la personne : fenêtre de 24 h lue dans sa conversation (aucune : fermée), erreurs HTTP."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         try:
             _cid, msgs = await self.dm_read_with(db, acc, recipient_id)
         except (ig.ReconnectRequired, ig.InstagramError) as e:

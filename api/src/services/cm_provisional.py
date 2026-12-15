@@ -17,7 +17,7 @@ from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLE
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys
-from src.services import cm_post_store
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
 from src.services import cm_temp_storage as temp
 
@@ -274,7 +274,7 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
 
 
 async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
-    from src.services import cm_archive
+    from src.cm.apps.content.archive import service as cm_archive
     from src.services import platforms
 
     temp.move_to_media(post)
@@ -365,7 +365,7 @@ async def _revoke_accounts(db: AsyncSession, user_id: int) -> None:
 
 
 async def delete_user(db: AsyncSession, user_id: int, *, expired: bool = True) -> bool:
-    from src.services import cm_archive
+    from src.cm.apps.content.archive import service as cm_archive
 
     prov = await locked(db, user_id)
     if prov is None or (expired and not is_expired(prov)):

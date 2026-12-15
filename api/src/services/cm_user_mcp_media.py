@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 
 from src.i18n import tr
 from src.models.cm import POST_CANCELLED
-from src.services import cm_post_download, cm_user_mcp_bridge, safe_fetch
+from src.services import cm_user_mcp_bridge, safe_fetch
+from src.cm.apps.content.posts import download as cm_post_download
 from src.services import cm_service as cm
 from src.services.cm_user_mcp import bridge, caller, note, tool
 from src.services.cm_user_mcp_content import (MAX_TARGETS, PostId, References, Rights, RightsNote, TargetSpec,

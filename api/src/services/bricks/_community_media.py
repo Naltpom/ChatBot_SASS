@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from src.models.cm import POST_KIND_STORY, T_PUBLISHED, CmPost, CmTarget
 from src.services import cm_bricks as b
-from src.services import cm_inbox_auto_messages as auto
+from src.cm.apps.community.inbox import auto_messages as auto
 from src.services import platforms
 from src.services.bricks._community_common import Run
 

@@ -462,8 +462,8 @@ async def upsert_video(db: AsyncSession, platform: str, account_id: int, externa
             CmTarget.external_id == external_id).limit(1))).scalar_one_or_none()
         row.target_id = target
     if any(fields.get(k) is not None for k in ("views", "likes", "comments", "shares", "saves")):
-        # Relevé daté (vrai chiffre à 24 h, 72 h, 7 jours des prévisions : services/cm_predictions.py).
-        from src.services import cm_predictions
+        # Relevé daté (vrai chiffre à 24 h, 72 h, 7 jours des prévisions : cm/apps/content/stats/predictions.py).
+        from src.cm.apps.content.stats import predictions as cm_predictions
         await cm_predictions.record_snapshot(db, row)
     return row
 

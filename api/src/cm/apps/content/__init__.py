@@ -4,12 +4,14 @@ from src.cm.core.feature import ACCESS, Feature, everyone
 APP = CmApp(
     id="content", kind="app",
     routers=(
-        "src.routers.cm_stats:router", "src.routers.cm_instagram:router", "src.routers.cm_posts:router",
-        "src.routers.cm_post_uploads:router", "src.routers.cm_post_files:router", "src.routers.cm_drafts:router",
-        "src.routers.cm_targets:router", "src.routers.cm_routine:router", "src.routers.cm_routine_stories:router",
-        "src.routers.cm_library:router", "src.routers.cm_predictions:router", "src.routers.cm_manual:router",
-        "src.routers.cm_exports:router", "src.routers.cm_podcast:router", "src.routers.cm_podcast:public_router",
-        "src.routers.cm_twitch:router", "src.routers.cm_linkedin:router",
+        "src.cm.apps.content.calendar.router:router", "src.routers.cm_instagram:router",
+        "src.cm.apps.content.posts.router:router", "src.cm.apps.content.post_uploads.router:router",
+        "src.cm.apps.content.post_files.router:router", "src.cm.apps.content.drafts.router:router",
+        "src.cm.apps.content.targets.router:router", "src.routers.cm_routine:router",
+        "src.routers.cm_routine_stories:router", "src.cm.apps.content.library.router:router",
+        "src.cm.apps.content.stats.router:router", "src.cm.apps.content.manual.router:router",
+        "src.cm.apps.content.exports.router:router", "src.routers.cm_podcast:router",
+        "src.routers.cm_podcast:public_router", "src.routers.cm_twitch:router", "src.routers.cm_linkedin:router",
     ),
     features=(
         Feature(key="app_content", label="App Content", description="Planning, publication et statistiques des vidéos.",

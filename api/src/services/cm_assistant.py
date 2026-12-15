@@ -694,7 +694,7 @@ TOOLS.update({
 })
 
 
-# KPI prédictifs (services/cm_predictions.py, docs/CM_ROUTINES.md §12) : lire les prévisions d'un jour, en ajouter une.
+# KPI prédictifs (cm/apps/content/stats/predictions.py, docs/CM_ROUTINES.md §12) : lire les prévisions d'un jour, en ajouter une.
 # Une prévision n'est jamais réécrite ni effacée : chaque appel en AJOUTE une (la plus récente fait foi).
 METRIC_FR = {"views": "vues", "likes": "j'aime", "comments": "commentaires", "shares": "partages",
              "saves": "enregistrements", "reach": "comptes touchés", "followers": "abonnés du compte"}
@@ -714,7 +714,7 @@ def _kpi_out(k: dict) -> dict:
 
 async def tool_predictions(db, refs, consent, day: str = "today", account: Optional[str] = None) -> dict:
     """Publications d'un jour (heure de Paris) de MES comptes, avec leur prévision et le réel quand il est connu."""
-    from src.services import cm_predictions as pred
+    from src.cm.apps.content.stats import predictions as pred
     picked = _pick(refs, consent, "stats", account, None)
     if not picked:
         return {"jour": day, "publications": [], "note": "Aucun compte avec les statistiques autorisées."}
@@ -748,7 +748,7 @@ async def tool_predictions(db, refs, consent, day: str = "today", account: Optio
 async def tool_add_prediction(db, user, refs, consent, publication: int = 0, stage: str = "pre",
                               kpis: Optional[list] = None, note: Optional[str] = None) -> dict:
     """Ajoute une prévision à une publication de MES comptes (il faut « Peut publier » sur le compte)."""
-    from src.services import cm_predictions as pred
+    from src.cm.apps.content.stats import predictions as pred
     t = await db.get(CmTarget, int(publication or 0))
     ref = next((r for r in refs if t is not None and r.platform == t.platform and r.id == t.account_id), None)
     if t is None or ref is None or not allowed(ref, consent, "stats"):

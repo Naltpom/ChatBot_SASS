@@ -1,4 +1,4 @@
-"""Publication vidéo programmée depuis un fichier du serveur (services/cm_post_create.py) : mêmes contrôles et mêmes
+"""Publication vidéo programmée depuis un fichier du serveur (cm/apps/content/posts/create.py) : mêmes contrôles et mêmes
 réponses que POST /posts + submit, rien d'écrit après un refus, appel hors requête. Vraie base jetable ; TikTok,
 Google et Meta simulés."""
 import asyncio

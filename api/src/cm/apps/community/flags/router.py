@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.cm import CmComment, CmFlag
-from src.routers.cm_inbox import _with_videos
+from src.cm.apps.community.inbox.router import _with_videos
 from src.services import cm_access
-from src.services import cm_flags as fl
-from src.services import cm_inbox as inbox
+from src.cm.apps.community.flags import service as fl
+from src.cm.apps.community.inbox import service as inbox
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate

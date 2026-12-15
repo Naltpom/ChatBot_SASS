@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import T_FINAL, T_INBOX, T_PUBLISHED, CmDriveLink, CmPost, CmTarget
-from src.services import cm_archive
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_events
 from src.services import cm_media_quota
 from src.services import gdrive_service as gd

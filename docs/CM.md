@@ -94,7 +94,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     plus de 30 jours), relit YouTube Studio et passe la main à `youtube_captions.py` (sous-titres) et
     `youtube_playlists.py` (playlists, premier commentaire). Ces tâches écrivent les options de la cible par
     `services/youtube_target.py` (une modification faite pendant leurs appels à YouTube est gardée) et la terminent
-    par `services/cm_target_state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
+    par `cm/apps/content/targets/state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
     sont contrôlées par `services/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
   - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
     bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
@@ -133,7 +133,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   `shared/cm-core/socle/planning-actions.ts`) : les actions portent sur les cibles DE LA CARTE ; la publication est relue
   (`GET /posts/{id}`, qui donne `hidden_targets` : cibles sur des comptes que la personne ne voit pas) au choix d'une
   action. « Supprimer » (sur toute carte, passée ou à venir) annule chaque cible confirmée pas encore partie, retire
-  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `services/cm_remove.py` :
+  du calendrier ce qui est en ligne (`DELETE /targets/{id}/published`, `DELETE /videos/{id}`, `cm/apps/content/posts/remove.py` :
   rien n'est supprimé chez les plateformes, la publication reste en ligne), puis, si la carte montre toute la publication et qu'il n'en reste rien,
   `DELETE /posts/{id}?only_targets=…` : seules ces cibles peuvent être annulées (une cible ajoutée depuis la
   confirmation reste), `deleted` dit si plus rien n'est à venir (fichier effacé). Fait par une personne, c'est
@@ -169,7 +169,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     `/api/cm/dl/{id}/{kind}/{exp}/{sig}` (`kind` = `video`, `thumbnail` ou `item-<i>` : l'index est signé) ;
     `kind=item` sans `index` : 400, hors bornes : 404. `GET /posts/{id}/thumbnail` ne change pas.
 
-  Miniature en base (`services/cm_post_preview.py`, table `cm_post_previews` : une ligne par publication, octets à
+  Miniature en base (`cm/apps/content/posts/preview.py`, table `cm_post_previews` : une ligne par publication, octets à
   part pour que les listes ne les chargent jamais) : WebP inscrit dans 480×854, qualité 70 baissée jusqu'à 40 puis
   image réduite pour tenir dans 60 Ko, largeur et hauteur gardées. Source : vidéo et story en vidéo, la couverture
   (serveur, archive du Drive, image du dossier de la bibliothèque) sinon l'image de la vidéo du serveur à l'instant
@@ -189,7 +189,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   fichier sans miniature ; résumé « faites / déjà là / sans source » ; relancé, il ne refait rien de ce qui est en
   base).
 - **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
-  `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
+  `cm/apps/content/exports/service.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates
   « 22 novembre » sans année : reconstituées à rebours depuis aujourd'hui), vidéos dans `cm_videos`. **L'API gagne
   toujours** : l'import ne complète que les chiffres que l'API n'a pas donnés (`source` / `stats_source` = `export`), et
@@ -741,7 +741,7 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
   Option « Ranger dans Publié » (robot Éditeur) : vidéo déplacée dans un sous-dossier `Publié` du Drive.
 - Un compte de service n'a pas d'espace de stockage : il peut lire et déplacer, mais pas créer de fichier dans
   « Mon Drive » (seulement dans un Drive partagé Workspace).
-- Routes : `routers/cm_library.py` ; services `gdrive_service.py`, `cm_library.py` ; tests `test_cm_library.py`.
+- Routes : `cm/apps/content/library/router.py` ; services `gdrive_service.py`, `cm_library.py` ; tests `test_cm_library.py`.
 
 ## Navigation et Réglages (web et app, mêmes libellés)
 
@@ -1556,7 +1556,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 
 - Par dossier : **Bibliothèque → ☰ → Brouillons automatiques**. Analyse du rangement : Gemini 2.5 Flash
   (`GEMINI_API_KEY`) reçoit seulement les chemins et noms de fichiers (jamais les vidéos) + la liste des comptes et
-  groupes, et choisit dans des listes fermées (`services/cm_recipe.py`, jamais de regex venue de l'IA) ; sans clé ou
+  groupes, et choisit dans des listes fermées (`cm/apps/content/recipe/service.py`, jamais de regex venue de l'IA) ; sans clé ou
   en erreur : règles déterministes. L'admin vérifie sur 4 vidéos réelles, corrige, active.
 - Recette (`cm_sources.recipe`) : comptes (groupe par défaut du dossier, ou sous-dossier de niveau N → compte/groupe),
   date/heure lues dans les noms (formats `2026-11-24 18h30`, `2026-11-24`, `24-11-2026 18h30`, `24-11-2026`,

@@ -26,7 +26,7 @@ from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_meta_testers
 from src.services import cm_oauth
-from src.services import cm_keywords
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import cm_service as cm
 from src.services import ig_live
 from src.services import facebook_service as fb
@@ -467,7 +467,7 @@ def comment_pages(payload: dict) -> set[str]:
 
 
 async def _sync_page_comments(ids: set[str]) -> None:
-    from src.services import cm_inbox
+    from src.cm.apps.community.inbox import service as cm_inbox
     async with AsyncSessionLocal() as db:
         for acc in (await db.execute(select(FacebookPage).where(FacebookPage.page_id.in_(list(ids)),
                                                                 FacebookPage.revoked_at.is_(None)))).scalars().all():

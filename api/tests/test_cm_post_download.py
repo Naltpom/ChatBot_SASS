@@ -1,4 +1,4 @@
-"""Téléchargement en tâche de fond du fichier d'une publication créée depuis une URL (services/cm_post_download.py) :
+"""Téléchargement en tâche de fond du fichier d'une publication créée depuis une URL (cm/apps/content/posts/download.py) :
 essais de démarrage, raisons d'échec, aucun fichier laissé, publication annulée pendant le transfert, signe de vie.
 Vraie base jetable ; résolution DNS et serveur simulés (getaddrinfo et httpx.MockTransport), aucun réseau réel."""
 import asyncio

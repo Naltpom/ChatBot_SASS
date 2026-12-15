@@ -16,11 +16,11 @@ from src.models.user import User
 from src.services.cm_account_stats import _account_filter
 from src.services import cm_access
 from src.services import cm_service as cm
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_messages as inbox_messages
-from src.services import cm_keywords as kw
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import messages as inbox_messages
+from src.cm.apps.community.keywords import service as kw
 from src.services import cm_paging as paging
 from src.services import platforms
 from src.services.rate_limit import RateLimiter
@@ -61,7 +61,7 @@ async def _with_flags(db: AsyncSession, items: list[dict]) -> list[dict]:
 async def _with_keyword(db: AsyncSession, items: list[dict], comments: list[CmComment]) -> list[dict]:
     """Références de la publication de chaque commentaire (video_refs) et état de la règle de mot-clé qui le concerne
     (keyword : {rule_id, state} | null ; services/cm_keywords.states)."""
-    from src.services import cm_references as refs
+    from src.cm.apps.community.references import service as refs
     values = await refs.resolve(db, comments)
     states = await kw.states(db, comments)
     for c in items:
@@ -477,7 +477,7 @@ async def keyword(word: Optional[str] = Query(None, min_length=2, max_length=40)
                              .limit(limit * 3))).scalars().all()
     flagged = await cm_flags.flagged_with(db, [c.id for c in rows], r.flags or []) if r is not None else set()
     keys = kw.rule_keys(r) if r is not None else []
-    from src.services import cm_references as refs
+    from src.cm.apps.community.references import service as refs
     values = await refs.resolve(db, rows, keys) if keys else {}
     own = {(p, a.id): (getattr(a, "username", None) or "").lstrip("@").lower() for p, a in accounts}
     people: dict = {}
@@ -715,7 +715,7 @@ async def _check_flags(db: AsyncSession, tenant: Tenant, keys: list[str]) -> lis
 
 async def _check_references(db: AsyncSession, tenant: Tenant, r: CmKeywordRule) -> None:
     """Chaque {cle} des messages : « pseudo » ou une référence de l'espace (400 unknown_reference)."""
-    from src.services import cm_references as refs
+    from src.cm.apps.community.references import service as refs
     try:
         await refs.check_templates(db, refs.drawer_of(tenant),
                                    [*(r.messages or []), *(r.public_replies or []), *(r.public_replies_new or [])])

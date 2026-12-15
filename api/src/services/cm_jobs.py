@@ -36,24 +36,24 @@ from src.models.cm import (
 from src.models.cm_media import CmMediaObject
 from src.services import account_purge
 from src.services import cm_ai_connections
-from src.services import cm_archive
+from src.cm.apps.content.archive import service as cm_archive
 from src.cm.apps import registry as cm_registry
 from src.services import cm_diffusion
 from src.services import cm_events
-from src.services import cm_inbox
-from src.services import cm_keywords
+from src.cm.apps.community.inbox import service as cm_inbox
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import cm_launch as launch_service
 from src.services import cm_legal
-from src.services import cm_library
+from src.cm.apps.content.library import service as cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_push
-from src.services import cm_post_receive
-from src.services import cm_post_store
+from src.cm.apps.content.posts import receive as cm_post_receive
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
-from src.services import cm_target_state
+from src.cm.apps.content.targets import state as cm_target_state
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import signup_signals
@@ -484,8 +484,8 @@ async def housekeeping(db: AsyncSession) -> None:
     # « Supprimer les données » : copies masquées arrivées au bout de la durée légale.
     from src.services import cm_account_data
     await cm_account_data.purge_expired(db)
-    # Relevés datés des vidéos (prévisions, services/cm_predictions.py) au-delà de leur durée de conservation.
-    from src.services import cm_predictions
+    # Relevés datés des vidéos (prévisions, cm/apps/content/stats/predictions.py) au-delà de leur durée de conservation.
+    from src.cm.apps.content.stats import predictions as cm_predictions
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await signup_signals.purge(db)

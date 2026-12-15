@@ -618,7 +618,7 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
 
     # Commentaire ancien retrouvé par un rattrapage de la boîte de réception (cm_inbox : vidéos en retard, relecture
     # complète) : rangé « à traiter » sans notification (date de publication au-delà de cm_inbox.FRESH_DAYS).
-    from src.services.cm_inbox import FRESH_DAYS
+    from src.cm.apps.community.inbox.service import FRESH_DAYS
     fresh = utcnow() - timedelta(days=FRESH_DAYS)
     comments = (await db.execute(select(CmComment).where(
         CmComment.status == "new", CmComment.created_at >= since,

@@ -136,7 +136,7 @@ async def erase_collected(db: AsyncSession, platform: str, account_ids: list[int
     if not account_ids:
         return
     from src.models.music import MusicTrackLink
-    from src.services.cm_keywords import TRACK_SOURCE
+    from src.cm.apps.community.keywords.service import TRACK_SOURCE
     codes = select(CmKeywordSend.tracking_code).where(CmKeywordSend.platform == platform,
                                                       CmKeywordSend.account_id.in_(account_ids),
                                                       CmKeywordSend.tracking_code.is_not(None))
@@ -272,7 +272,7 @@ async def preview(db: AsyncSession, platform: str, acc, posts: str) -> dict:
 
 
 async def _trash_drive(db: AsyncSession, post: CmPost) -> int:
-    from src.services import cm_archive
+    from src.cm.apps.content.archive import service as cm_archive
     from src.services import gdrive_service as gd
     a = dict(post.archive or {})
     files = _drive_files(post)
@@ -315,7 +315,7 @@ async def _drop_group(db: AsyncSession, g: CmGroup) -> None:
         if g.id in (asg.get("groups") or []):
             asg["groups"] = [x for x in asg["groups"] if x != g.id]
             link.assign = asg
-    from src.services import cm_flags
+    from src.cm.apps.community.flags import service as cm_flags
     await cm_flags.drop_group(db, g)
     await db.execute(delete(CmGroupShare).where(CmGroupShare.group_id == g.id))
     await db.delete(g)
@@ -377,7 +377,7 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     # Liens suivis de la boutique déclarés par les mots-clés de ce compte (pseudo des personnes) : anonymisés avant que
     # leurs envois (seul lien vers le compte) partent ; le code et son groupe A/B restent pour les statistiques.
     from src.models.music import MusicTrackLink
-    from src.services.cm_keywords import TRACK_SOURCE
+    from src.cm.apps.community.keywords.service import TRACK_SOURCE
     codes = select(CmKeywordSend.tracking_code).where(CmKeywordSend.platform == platform, CmKeywordSend.account_id == acc.id,
                                                       CmKeywordSend.tracking_code.is_not(None))
     await db.execute(update(MusicTrackLink).where(MusicTrackLink.code.in_(codes), MusicTrackLink.source == TRACK_SOURCE)
@@ -391,7 +391,7 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
                                               CmRefValue.media_id.is_not(None)))
     from src.models.cm_assistant import CmAccountAiPermission
     from src.models.cm_mobile import CmAccountRequest
-    from src.services import cm_flags
+    from src.cm.apps.community.flags import service as cm_flags
     await cm_flags.erase_for_account(db, platform, acc)      # réglages de classement ; poses : CASCADE avec les commentaires
     await db.execute(delete(CmAccountAiPermission).where(CmAccountAiPermission.platform == platform,
                                                          CmAccountAiPermission.account_id == acc.id))

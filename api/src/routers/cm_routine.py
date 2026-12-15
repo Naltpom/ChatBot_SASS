@@ -22,10 +22,11 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.models.user import User
-from src.services import cm_access, cm_events, cm_jobs, cm_post_store
+from src.services import cm_access, cm_events, cm_jobs
+from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
 from src.services.cm_deps import cm_router, get_routine_user
-from src.services.cm_post_access import _get_target
+from src.cm.apps.content.posts.access import _get_target
 from src.services.cm_tenant import tenant as _tenant
 from src.services.instagram_service import _clean_username
 

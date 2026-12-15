@@ -17,7 +17,7 @@ from src.core.time import utcnow
 from src.models.cm import CmAsset, CmProposal, CmSource, CmTarget, CmPost
 from src.services import cm_access
 from src.services import platforms
-from src.services.cm_posts import LEAD, free_slots
+from src.cm.apps.content.posts.service import LEAD, free_slots
 
 PARIS = ZoneInfo("Europe/Paris")
 EDIT_ROLES = ("admin", "editor")

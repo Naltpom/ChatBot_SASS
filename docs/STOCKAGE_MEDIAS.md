@@ -2,7 +2,7 @@
 
 Les fichiers des publications de cm (vidéo, image, son, diapos d'un carrousel, couverture) sont rangés dans un
 magasin de médias : un bucket privé OVH Object Storage en production, un dossier local en développement et en CI.
-Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/services/cm_post_store.py`
+Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/cm/apps/content/posts/store.py`
 (fichiers des publications : versement, retrait, conversion, lecture), `api/src/services/cm_media_quota.py`
 (quota, rotation, plafond global, ménage), modèles `api/src/models/cm_media.py`.
 

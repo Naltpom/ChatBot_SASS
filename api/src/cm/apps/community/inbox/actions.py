@@ -14,9 +14,9 @@ from src.core import request_context
 from src.core.time import utcnow
 from src.models.cm import CmComment
 from src.services import cm_access
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_keywords
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import platforms
 from src.services.cm_bricks import Reason as R
 from src.services.cm_tenant import Tenant

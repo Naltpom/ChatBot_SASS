@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 
 from src.models.user import User
 from src.services import cm_features, cm_user_mcp
-from src.services import cm_inbox_actions as actions
-from src.services import cm_keywords as kw
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.keywords import service as kw
 from src.services.cm_user_mcp import bridge, caller, note, tool
 from src.services.cm_user_mcp_bridge import BridgeError
 from src.services.cm_user_mcp_read import Account, Drawer, drawer_of_account, drawers, first_found, params, perimeter

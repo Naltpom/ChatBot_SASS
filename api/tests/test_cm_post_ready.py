@@ -1,4 +1,4 @@
-"""Publication prête sans fichier à envoyer (services/cm_post_ready.py) : vidéo de la bibliothèque ou texte, mêmes
+"""Publication prête sans fichier à envoyer (cm/apps/content/posts/ready.py) : vidéo de la bibliothèque ou texte, mêmes
 contrôles et mêmes refus que POST /posts, essai à blanc sans écriture. Vraie base jetable."""
 from contextlib import asynccontextmanager
 from datetime import timedelta

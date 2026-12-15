@@ -13,7 +13,8 @@ from src.core.time import utcnow
 from src.models.cm_chain import CmChainCursor, CmChainHookCall, CmChainProduced, CmChainRule, CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_chain_limits, cm_chain_runner as runner, cm_events, cm_post_receive
+from src.services import cm_bricks, cm_chain, cm_chain_limits, cm_chain_runner as runner, cm_events
+from src.cm.apps.content.posts import receive as cm_post_receive
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Reason, RunContext
 

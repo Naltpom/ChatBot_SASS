@@ -351,7 +351,7 @@ ACCOUNT_MOVED = "account_moved"     # action_error d'une réponse en file annul�
 
 
 async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: int) -> dict:
-    from src.services import cm_flags          # cm_flags importe ce module
+    from src.cm.apps.community.flags import service as cm_flags  # cm_flags importe ce module
     old_org, old_owner = acc.organization_id, acc.owner_user_id
     old_drawer = (old_owner, None) if old_owner is not None else (None, old_org)
     acc.organization_id = None
@@ -366,7 +366,7 @@ async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: i
     if old_drawer != cm_flags.row_drawer(acc):
         # Une par une (peu nombreuses) : « Traité MCP » de l'agent retiré, envoi d'une règle de mot-clé noté en échec
         # (services/cm_inbox.cancel_queued).
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         queued = (await db.execute(select(CmComment).where(
             *of_acc, func.coalesce(cast(CmComment.pending_action, Text), "null") != "null"))).scalars().all()
         for qc in queued:

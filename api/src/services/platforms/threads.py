@@ -593,7 +593,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         r, m = th.has_scope(acc, th.SCOPE_READ_REPLIES), th.has_scope(acc, th.SCOPE_MANAGE_REPLIES)
         return {"read": r, "reply": m, "hide": m, "private_reply": False, "messages": False, "source": "api",
                 "reconnect": not (r and m), "notice": None if r and m else cm_inbox.PENDING["reconnect_th"]}
@@ -608,7 +608,7 @@ class Adapter(PlatformAdapter):
     async def sync_video_comments(self, db, acc, video, token: str, deep: bool = False) -> int:
         """Ancienne branche threads de cm_inbox._sync_video : réponses (et réponses aux réponses) d'une publication,
         première page ; `deep` : toutes les pages. Pas de commit."""
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         n = 0
         conv = await (th.conversation(token, video.external_id, max_items=th.CONVERSATION_MAX) if deep
                       else th.conversation(token, video.external_id))

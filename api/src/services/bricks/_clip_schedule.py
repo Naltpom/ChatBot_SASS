@@ -12,7 +12,7 @@ from src.services import cm_bricks as b
 # content_publish avant cm_post_create : importé en premier, cm_post_create ouvre le cycle existant
 # cm_post_create → cm_jobs → cm_chain_engine → cm_post_receive → cm_post_create et s'arrête à moitié chargé.
 from src.services.bricks.content_publish import editable_account
-from src.services import cm_post_create as pc
+from src.cm.apps.content.posts import create as pc
 from src.services.bricks.content_sources import parse_account
 from src.services.cm_chain_vars import VAR_RE, is_to_fill, iso
 

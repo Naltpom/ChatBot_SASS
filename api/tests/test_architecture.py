@@ -1,6 +1,7 @@
 """Sens des dépendances de l'API (docs/ARCHITECTURE.md §3) : un service n'importe pas de routeur, un routeur n'importe
 pas un autre routeur, pas d'import dans une fonction, pas d'import entre deux apps de src/cm/apps/.
 
+Un ancien chemin devenu alias (`sys.modules[__name__] = …`) n'est pas lu : il ne fait que renvoyer au module déplacé.
 Les écarts existants sont dans architecture_baseline.json, qui ne peut que diminuer : un écart nouveau fait échouer
 le test, un écart corrigé aussi tant que sa ligne reste dans la baseline.
 """
@@ -30,7 +31,10 @@ def _targets(node: ast.AST, module: str, is_package: bool) -> list[str]:
         prefix = node.module or ""
     if node.module is None or prefix in ("src.routers", "src.services"):
         return [f"{prefix}.{alias.name}" for alias in node.names]
-    return [prefix]
+    # « from src.cm.apps.x.feature import router » importe le module router, pas le paquet.
+    base = SRC.parent.joinpath(*prefix.split("."))
+    return sorted({f"{prefix}.{a.name}" if (base / f"{a.name}.py").exists() or (base / a.name).is_dir() else prefix
+                   for a in node.names})
 
 
 def _is_router(module: str) -> bool:
@@ -68,7 +72,10 @@ def scan() -> dict:
     for path in sorted(SRC.rglob("*.py")):
         rel = path.relative_to(SRC.parent).as_posix()
         module = _module_of(path)
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if "sys.modules[__name__] = " in text:
+            continue
+        tree = ast.parse(text)
         lazy = {id(n) for n in _function_imports(tree)}
         for node in ast.walk(tree):
             if not isinstance(node, (ast.Import, ast.ImportFrom)):

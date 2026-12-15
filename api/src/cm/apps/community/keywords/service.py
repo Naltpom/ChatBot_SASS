@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmGroup, CmGroupAccount, CmKeywordRule, CmKeywordSend
 from src.services import cm_events
-from src.services import cm_inbox as inbox
-from src.services import cm_references as refs_svc
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.references import service as refs_svc
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_tenant import Tenant
@@ -554,7 +554,7 @@ def _own(a, acc, c: CmComment) -> bool:
 
 def sql_trigger(r: CmKeywordRule):
     """Filtre SQL large du déclencheur : contient l'un des mots, OU porte l'une des étiquettes de la règle."""
-    from src.services import cm_flags
+    from src.cm.apps.community.flags import service as cm_flags
     conds = []
     words = r.words or []
     pre = sql_prefilter_exact(words) if (r.match or "word") == "exact" else sql_prefilter(words)
@@ -577,7 +577,7 @@ class Scan:
 
 async def scan(db: AsyncSession, r: CmKeywordRule, limit: int = 100, *,
                comment_ids: Optional[list[int]] = None, targets: Optional[list[tuple]] = None) -> Scan:
-    from src.services import cm_flags
+    from src.cm.apps.community.flags import service as cm_flags
     out = Scan()
     if "comment" not in triggers_of(r):
         return out
@@ -1041,7 +1041,7 @@ def dm_text(r: CmKeywordRule) -> tuple[Optional[str], Optional[str]]:
 
 
 async def _dm_quota(db: AsyncSession, a, drawer_key: str) -> bool:
-    from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
+    from src.cm.apps.community.inbox import actions  # cycle : cm_inbox_actions importe ce module
     left = await daily_left(db, a)
     if left is not None and left <= 0:
         return False
@@ -1087,7 +1087,7 @@ async def _reply_dm(db: AsyncSession, a, rule_id: int, drawer_key: str, acc, sen
         d = e.detail
         err = str((d.get("code") or d.get("message")) if isinstance(d, dict) else d)[:500]
     except Exception as e:
-        from src.services import cm_inbox_actions as actions   # cycle : cm_inbox_actions importe ce module
+        from src.cm.apps.community.inbox import actions  # cycle : cm_inbox_actions importe ce module
         err = actions.platform_error(e)[1]
     if err is not None:
         logger.info("cm : mot-clé %s, réponse au message %s non envoyée (%s)", rule_id, mid, err)

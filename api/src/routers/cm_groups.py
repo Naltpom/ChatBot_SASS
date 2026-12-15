@@ -18,7 +18,8 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.routers.cm_invite_links import link_allows
-from src.services import cm_access, cm_account_data, cm_clients, cm_flags, cm_group_avatars, cm_share, platforms
+from src.services import cm_access, cm_account_data, cm_clients, cm_group_avatars, cm_share, platforms
+from src.cm.apps.community.flags import service as cm_flags
 from src.services import cm_service as cm
 from src.services.cm_deps import cm_router, get_cm_user, get_group
 from src.services.cm_share import GROUP_COLORS, MAX_GROUP_ACCOUNTS, MAX_GROUPS, _visible_groups

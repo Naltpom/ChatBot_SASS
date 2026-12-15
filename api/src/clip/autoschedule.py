@@ -167,7 +167,7 @@ def _when(dt: datetime, tz: ZoneInfo) -> str:
 
 def targets_for(opts: dict, texts: dict, at: datetime, cover_ms: Optional[int], language: Optional[str]) -> list:
     """Une cible par compte choisi, avec les textes de sa plateforme dans ses options."""
-    from src.services.cm_post_create import TargetSpec
+    from src.cm.apps.content.posts.create import TargetSpec
     out = []
     for a in opts["accounts"]:
         p = a["platform"]
@@ -207,7 +207,7 @@ async def _existing_post(job: dict, clip: dict, opts: dict) -> Optional[tuple[in
     déjà programmé."""
     from src.models.cm import CmPost
     from src.models.user import User
-    from src.services import cm_post_create as pc
+    from src.cm.apps.content.posts import create as pc
     from src.services import cm_tenant
 
     async def look(db) -> Optional[tuple[int, float]]:
@@ -228,7 +228,7 @@ async def _existing_post(job: dict, clip: dict, opts: dict) -> Optional[tuple[in
 
 async def _place_and_create(job: dict, clip: dict, opts: dict, texts: dict, video: Path, cover: Optional[Path],
                             cover_ms: Optional[int]) -> dict:
-    from src.services import cm_post_create as pc
+    from src.cm.apps.content.posts import create as pc
     slots = await _with_db(lambda db: free_slots(db, opts, 1, datetime.now(timezone.utc)))
     if not slots:
         return {"state": "failed", "reason": "Aucun créneau libre dans les 400 prochains jours."}

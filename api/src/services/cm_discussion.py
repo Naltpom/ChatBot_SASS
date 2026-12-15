@@ -308,7 +308,7 @@ async def test_comments(db: AsyncSession, user: User, prov: CmProvisional, *, fe
     """Commentaires reçus sous la publication de test. `state` : none (pas d'essai), waiting (pas encore en ligne),
     unsupported (la plateforme ne les donne pas à Chapote), ready. Relit la vidéo par l'API pendant 10 minutes après
     la mise en ligne (`fetch`, limité par la route)."""
-    from src.services import cm_inbox as inbox
+    from src.cm.apps.community.inbox import service as inbox
 
     t = await test_target(db, prov)
     if t is None:
