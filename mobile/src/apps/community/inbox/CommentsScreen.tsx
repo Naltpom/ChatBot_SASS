@@ -15,13 +15,13 @@ import {
 } from '../../../lib/api'
 import { fmtAgo } from '../../../lib/format'
 import { useLoad, useRole, useSession } from '../../../lib/session'
-import { useLegalBannerInset } from '../../../features/LegalBanner'
+import { useLegalBannerInset } from '../../../lib/legal-banner-inset'
 import {
   Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
 } from '../../../ui/kit'
 import { List } from '../../../ui/list'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { useNoAccount } from '../../../features/steps'
+import { useNoAccount } from '../../../lib/own-accounts'
 import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from './CommentCard'
 import { errText, openApp, useListState, usePages } from '../../../lib/list-hooks'
 import { applyChanges, byVideo, dmName, type CommentGroup } from './logic'

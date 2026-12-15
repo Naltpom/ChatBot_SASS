@@ -15,7 +15,7 @@ import { getStorageQuotaImpact, getStorageSeries, type AdminApp, type QuotaUsage
 import type { AdminStorageSeries } from '../../core/socle/types.ts'
 import { STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, sizeText } from '../../core/socle/storage.ts'
 import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue } from './logic'
-import { TwitchLogo } from '../../features/accounts/TwitchLogo'
+import { TwitchLogo } from '../espace/accounts'
 import { adminCall, adminError } from '../espace/settings'
 import { Bar, Pill, StackBar, SwitchRow, useToneColor } from '../../ui/pill'
 import { openOnSite } from '../../lib/web-link'

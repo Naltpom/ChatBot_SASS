@@ -12,7 +12,7 @@ import { countText } from '../ui/AppTabBar'
 import { Icon, Row, Sheet, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { APPS, launcherApps, type AppId } from '../core/socle/apps.ts'
-import { rememberOpenedApp, useAppsPrefs } from '../features/apps/prefs'
+import { rememberOpenedApp, useAppsPrefs } from '../lib/apps-prefs'
 
 /** Ce que fait chaque app, sous son nom. */
 export const APP_HINT: Record<AppId, string> = {

@@ -1,1 +1,1 @@
-export { default } from '../../features/settings/SecurityScreen'
+export { default } from '../../apps/espace/settings/SecurityScreen'

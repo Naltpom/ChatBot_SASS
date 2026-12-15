@@ -14,7 +14,7 @@ import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Divider, Field, Msg, Row, Screen, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { showDialog } from '../../../ui/dialog'
 import { space } from '../../../ui/theme'
-import { useSaved } from '../../../features/settings/parts'
+import { useSaved } from '../../espace/settings'
 import { Bar, Pill, SwitchRow, day, openOnSite, useAdminData } from '../ui'
 import { adminCall, adminError } from '../../espace/settings'
 

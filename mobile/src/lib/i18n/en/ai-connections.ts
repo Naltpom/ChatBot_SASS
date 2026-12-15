@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Réglages → IA & MCP : nom de la rubrique et de ses onglets, onglet MCP, textes de features/ai-connections/logic.ts et
-// de core/socle/mcp-access.ts (passés à t() par variable, contrôlés par lib/ai-connections-i18n.test.ts et
+// Réglages → IA & MCP : nom de la rubrique et de ses onglets, onglet MCP, textes de apps/espace/assistant/logic.ts et
+// de core/socle/mcp-access.ts (passés à t() par variable, contrôlés par apps/espace/assistant/ai-connections-i18n.test.ts et
 // apps/admin/users/mcp-access-i18n.test.ts).
 const EN: Record<string, string> = {
   'IA & MCP': 'AI & MCP',

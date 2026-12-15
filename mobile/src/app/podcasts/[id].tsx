@@ -1,1 +1,1 @@
-export { default } from '../../features/podcasts/PodcastScreen'
+export { default } from '../../apps/espace/accounts/podcasts/PodcastScreen'

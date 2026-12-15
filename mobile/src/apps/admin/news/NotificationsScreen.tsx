@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminNotifType, type Level } from '../api'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Label, Msg, Row, Screen, Seg, Skeleton, Txt } from '../../../ui/kit'
-import { useSaved } from '../../../features/settings/parts'
+import { useSaved } from '../../espace/settings'
 import { Pill, useAdminData } from '../ui'
 import { adminCall, adminError } from '../../espace/settings'
 
