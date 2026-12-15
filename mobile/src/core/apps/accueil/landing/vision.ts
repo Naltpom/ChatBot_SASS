@@ -1,5 +1,5 @@
 // FICHIER COPIÉ depuis shared/cm-core/apps/accueil/landing/vision.ts : ne le modifiez pas ici (node shared/sync.mjs).
-// « Notre vision » (user story 62) : la feuille de route des réseaux que Chapote CM va ajouter, par ordre de priorité.
+// « Notre vision » : la feuille de route des réseaux que Chapote CM va ajouter, par ordre de priorité.
 // Ne modifiez que shared/cm-core/ : `node shared/sync.mjs` recopie ce fichier dans cm/src/core/ et mobile/src/core/.
 // Les données vivent en base (API : GET /api/cm/vision, administration /api/cm/admin/vision, api/src/cm/apps/admin/vision/service.py).
 // Ce module donne leurs types, les libellés des états, le déplacement d'une ligne (administration) et le CONTENU DE

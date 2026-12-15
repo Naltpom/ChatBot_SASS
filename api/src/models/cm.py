@@ -802,8 +802,8 @@ CM_ROLES = ("admin", "editor", "viewer")
 
 
 class CmMemberRole(Base):
-    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Plus lu ni écrit depuis la fusion « une personne = un
-    seul tiroir » (01/12/2026, docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
+    """Ancien rôle cm d'un membre d'équipe (par adresse e-mail). Ni lu ni écrit (« une personne = un seul tiroir »,
+    docs/CM_FUSION.md) : les droits viennent des partages de groupe (cm_group_shares). La
     table, vide après la migration, est gardée (sa suppression est une migration à décider)."""
     __tablename__ = "cm_member_roles"
     __table_args__ = (

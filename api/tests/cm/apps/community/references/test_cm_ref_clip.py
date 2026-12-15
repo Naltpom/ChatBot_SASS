@@ -9,7 +9,7 @@ from src.core.time import utcnow
 from src.models.cm import (POST_CANCELLED, POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, T_SCHEDULED, CmPost,
                            CmTarget)
 from src.models.user import User
-from src.routers import cm_posts as cm_posts_router
+from src.cm.apps.content.posts import router as cm_posts_router
 
 CLIP_REF = "proto-cut/j/c1"
 

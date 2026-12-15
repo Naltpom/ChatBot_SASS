@@ -12,7 +12,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget
 from src.models.youtube import YouTubePost
-from src.services import cm_posts
+from src.cm.apps.content.posts import service as cm_posts
 from src.services import youtube_service as yt
 from src.cm.platforms import ALL
 from src.cm.platforms import get as adapter

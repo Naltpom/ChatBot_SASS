@@ -2,7 +2,7 @@ import pytest
 from src.core.config import settings
 from src.routers import cm_launch as launch_router
 from src.cm.core import launch_reminders
-from src.services import cm_launch as launch_service
+from src.cm.core import launch as launch_service
 
 
 @pytest.fixture

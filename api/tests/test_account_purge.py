@@ -39,7 +39,9 @@ from src.models.tiktok import TikTokAccount
 from src.models.user import Invitation, Membership, Organization, User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
 from src.routers import auth as auth_router
-from src.services import account_purge, cm_archive, cm_group_avatars, cm_jobs, login_alerts
+from src.services import account_purge, cm_jobs, login_alerts
+from src.cm.apps.content.archive import service as cm_archive
+from src.cm.apps.espace.groups import avatars as cm_group_avatars
 from src.services import tiktok_service as tt
 from src.services.crypto import encrypt_secret
 

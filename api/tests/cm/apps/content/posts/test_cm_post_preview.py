@@ -31,8 +31,8 @@ from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
 from src.models.cm_post_preview import CmPostPreview
 from src.models.user import User
 from src.services import background
-from src.services import cm_post_create as pc
-from src.services import cm_post_preview as pp
+from src.cm.apps.content.posts import create as pc
+from src.cm.apps.content.posts import preview as pp
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 

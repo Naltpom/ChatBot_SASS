@@ -2,7 +2,7 @@ import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.core.config import settings
 from src.models.bot import Bot
-from src.services import cm_assistant as ca
+from src.cm.apps.espace.assistant import service as ca
 from src.services import rate_limit
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _account, _org, _user, tiktok  # noqa: F401  (fixture)

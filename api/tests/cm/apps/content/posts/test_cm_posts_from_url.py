@@ -28,7 +28,7 @@ from src.models.cm import POST_CANCELLED, POST_READY, T_DRAFT, T_FAILED, T_SCHED
 from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_jobs
-from src.services import cm_post_receive as receive
+from src.cm.apps.content.posts import receive
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret

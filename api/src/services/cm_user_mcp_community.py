@@ -5,7 +5,8 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, Field
 
 from src.models.user import User
-from src.services import cm_features, cm_user_mcp
+from src.services import cm_user_mcp
+from src.cm.core import features as cm_features
 from src.cm.apps.community.inbox import actions
 from src.cm.apps.community.keywords import service as kw
 from src.services.cm_user_mcp import bridge, caller, note, tool

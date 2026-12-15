@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import STATS_EXPORT, CmAccountStat, CmExportDay, CmVideo
-from src.services import cm_exports
+from src.cm.apps.content.exports import service as cm_exports
 from src.services import cm_service as cm
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)

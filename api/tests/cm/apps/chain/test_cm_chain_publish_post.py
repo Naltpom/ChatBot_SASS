@@ -20,14 +20,16 @@ from src.models.cm_chain import CmChainProduced, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
-from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_jobs, cm_posts, cm_tenant, facebook_service,
-    threads_service, tiktok_service, youtube_service,
-)
+from src.services import cm_bricks, cm_events, cm_jobs, facebook_service, threads_service, tiktok_service, youtube_service
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.apps.content.posts import service as cm_posts
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import content, content_publish
 from src.services.bricks._platform_made import options_from_params
 from src.services.cm_bricks import RunContext
-from src.services.cm_post_create import TargetSpec
+from src.cm.apps.content.posts.create import TargetSpec
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

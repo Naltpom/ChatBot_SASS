@@ -1,5 +1,5 @@
 // Session (compte partagé avec chapote.fr : cookie httpOnly posé par l'API) et périmètre affiché.
-// Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : « Tous » = mes comptes + ceux des groupes
+// Une personne = un tiroir (docs/CM_FUSION_SPEC.md) : « Tous » = mes comptes + ceux des groupes
 // partagés avec moi, ou quelques groupes, ou un seul compte. Gardé dans le navigateur.
 // `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
@@ -71,7 +71,7 @@ interface SessionCtx {
   orgOf: (platform: string, id: number) => number | null
   /** Mon rôle sur un compte. */
   roleOf: (platform: string, id: number) => CmRole
-  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« de Nathan »), sinon null. */
+  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« de Camille »), sinon null. */
   ownerOf: (x: { org_id?: number | null; owner_name?: string | null }) => string | null
   invitations: number
   /** Invitations reçues en attente (même lecture que le compteur) : /bienvenue et l'état « aucun compte ». */
@@ -91,7 +91,7 @@ interface SessionCtx {
 }
 
 const Ctx = createContext<SessionCtx | null>(null)
-// « .v2 » (01/12/2026) : sélections gardées avant « Tous les comptes » remises à zéro une fois. Les numéros de
+// « .v2 » : sélections gardées avant « Tous les comptes » remises à zéro une fois. Les numéros de
 // groupes ne changent pas avec la fusion : la sélection reste valable.
 const SEL_KEY = 'cm.sel.v2'
 // Ancien « espace où agir » gardé par le navigateur : plus lu (mon tiroir par défaut), effacé une fois.

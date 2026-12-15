@@ -21,7 +21,8 @@ from src.main import app
 from src.models.cm import CmAccountStat, CmErasedData, CmGroupAccount, CmTarget, CmVideo
 from src.models.cm_podcast import CmPodcastDownload, CmPodcastEpisode, CmPodcastShow
 from src.models.user import User, UserApp
-from src.services import cm_account_data, cm_jobs
+from src.services import cm_jobs
+from src.cm.core import account_data as cm_account_data
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
 

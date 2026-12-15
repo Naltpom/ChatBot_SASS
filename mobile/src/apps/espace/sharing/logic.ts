@@ -3,7 +3,7 @@
 //
 // - Outils de liste selon le NOMBRE d'éléments (pas la taille d'écran) : ≤ 5 rien ; ≥ 6 pastilles de filtre ;
 //   ≥ 15 recherche ; ≥ 50 regroupement en sections (par groupe) avec « tout cocher » par section.
-// - Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : « Donner accès » choisit des groupes, ou en
+// - Partager = ajouter quelqu'un à un groupe : « Donner accès » choisit des groupes, ou en
 //   crée un avec mes comptes cochés. Un groupe appartient à une personne et ne contient que ses comptes ; photo,
 //   titre et description par défaut : ceux du premier compte (règles communes : ../../core/groups.ts).
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.

@@ -7,10 +7,14 @@ from fastapi import HTTPException
 from app_admins import make_admin
 
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_chain_hooks, cm_features, cm_tenant
+from src.services import cm_bricks
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.core import features as cm_features
+from src.cm.core import tenant as cm_tenant
 from src.cm import platforms
 from src.services.cm_bricks_check import check_template
-from src.services.cm_chain_vars import is_to_fill
+from src.cm.apps.chain.vars import is_to_fill
 
 cm_bricks.discover()
 

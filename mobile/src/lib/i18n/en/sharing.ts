@@ -131,7 +131,7 @@ const EN: Record<string, string> = {
   'Donnez accès à vos comptes à un monteur, un client ou un associé : vous choisissez les comptes et ce qu’il peut faire. Ou rangez vos comptes en groupes (un par client) pour filtrer le planning et les statistiques.': 'Give an editor, a client or a partner access to your accounts: you choose the accounts and what they can do. Or sort your accounts into groups (one per client) to filter the schedule and stats.',
   'Un lien reçu par message ne s’ouvre pas dans l’app ? Collez-le ici.': 'A link you got by message doesn’t open in the app? Paste it here.',
   'J’ai un lien d’invitation': 'I have an invite link',
-  // Fusion cm du 01/12/2026 : une personne = un tiroir, groupes avec photo, titre et description
+  // Une personne = un tiroir, groupes avec photo, titre et description
   'Comptes de': 'Accounts of',
   'Comptes de {name}': '{name}’s accounts',
   'quelqu’un': 'someone',

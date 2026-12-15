@@ -22,7 +22,9 @@ from src.models.cm import (POST_KIND_TEXT, POST_READY, T_CANCELLED, T_DRAFT, T_F
                            ThreadsAccount)
 from src.models.emails import McpAuditLog
 from src.models.tiktok import TikTokAccount
-from src.services import background, cm_features, cm_jobs, cm_post_preview, cm_user_mcp, cm_user_mcp_bridge
+from src.services import background, cm_jobs, cm_user_mcp, cm_user_mcp_bridge
+from src.cm.core import features as cm_features
+from src.cm.apps.content.posts import preview as cm_post_preview
 from src.services import instagram_service as ig
 from src.services import threads_service as th
 from src.services import tiktok_service as tt

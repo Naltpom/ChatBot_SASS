@@ -6,9 +6,9 @@ import pytest
 from fastapi import HTTPException
 
 from src.core.config import Settings, settings
-from src.services import cm_post_create
-from src.services import cm_post_ready
-from src.services import cm_upload_limits as limits
+from src.cm.apps.content.posts import create as cm_post_create
+from src.cm.apps.content.posts import ready as cm_post_ready
+from src.cm.apps.content.post_uploads import limits
 from src.services import instagram_service as ig
 from src.cm import platforms
 

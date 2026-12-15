@@ -12,7 +12,8 @@ from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
 from src.routers.cm_auth import get_cm_admin_user
-from src.services import cm_ai_connections, cm_features, cm_platform_access, cm_quotas, memberships
+from src.services import cm_ai_connections, cm_platform_access, cm_quotas, memberships
+from src.cm.core import features as cm_features
 from src.cm import platforms
 from src.cm.core import launch as cm_launch
 from src.cm.apps.admin.admin import levels as cm_admin_levels
@@ -133,7 +134,7 @@ class DraftIn(BaseModel):
     content_en: Optional[str] = Field(None, max_length=cm_legal.MAX_CONTENT)
     summary: Optional[str] = Field(None, max_length=cm_legal.MAX_SUMMARY)
     summary_en: Optional[str] = Field(None, max_length=cm_legal.MAX_SUMMARY)
-    effective_at: Optional[str] = Field(None, max_length=40)     # « 2027-01-01 » (jour, heure de Paris)
+    effective_at: Optional[str] = Field(None, max_length=40)     # « AAAA-MM-JJ » (jour, heure de Paris)
     requires_acceptance: Optional[bool] = None
     notify: Optional[bool] = None
 

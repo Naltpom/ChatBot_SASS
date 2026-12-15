@@ -13,7 +13,8 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmPost, CmTarget, CmVideo
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.routers import cm_journeys_discussion as discussion_router
-from src.services import cm_discussion, cm_jobs, cm_provisional, cm_temp_storage
+from src.services import cm_discussion, cm_jobs, cm_provisional
+from src.cm.core import temp_storage as cm_temp_storage
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
@@ -382,7 +383,7 @@ async def test_expired_discussion_is_closed_and_its_test_post_refused(pg_session
 async def test_refused_format_leaves_the_test_to_do(pg_session, disc, monkeypatch):
     from fastapi import HTTPException
 
-    from src.routers import cm_posts as cm_posts_router
+    from src.cm.apps.content.posts import router as cm_posts_router
 
     async def refuse(post_id, db, user):
         raise HTTPException(400, "Instagram : un Reel dure de 3 s à 15 min.")

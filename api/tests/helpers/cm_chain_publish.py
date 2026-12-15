@@ -6,9 +6,9 @@ from src.main import app
 from src.models.cm import CmAsset, CmSource, InstagramAccount, ThreadsAccount
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
-from src.services import (
-    cm_bricks, cm_chain_engine, cm_jobs, cm_tenant, facebook_service, threads_service, tiktok_service, youtube_service,
-)
+from src.services import cm_bricks, cm_jobs, facebook_service, threads_service, tiktok_service, youtube_service
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import tenant as cm_tenant
 
 
 KEY = "content.post.publish"

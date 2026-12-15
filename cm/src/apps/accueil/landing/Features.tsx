@@ -1,4 +1,4 @@
-// Page publique /fonctionnalites (user story 51) : ce que Chapote CM sait publier, réseau par réseau, et le comparatif
+// Page publique /fonctionnalites : ce que Chapote CM sait publier, réseau par réseau, et le comparatif
 // daté avec 11 outils de programmation. Mise en page de la maquette Claude Design (Main.dc.html), avec les classes et
 // variables du site (styles.css, apps/accueil/landing/landing.css, apps/accueil/landing/features.css).
 // PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) dans la vue « Aujourd'hui », affichée par défaut.

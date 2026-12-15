@@ -17,11 +17,11 @@ from src.models.cm import CmAsset, CmGroup, CmPost, CmProposal, CmSource, CmTarg
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.services import cm_jobs
-from src.services import cm_post_ready as ready
+from src.cm.apps.content.posts import ready
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
-from src.services.cm_post_create import TargetSpec
-from src.services.cm_tenant import Tenant
+from src.cm.apps.content.posts.create import TargetSpec
+from src.cm.core.tenant import Tenant
 from src.services.crypto import encrypt_secret
 
 EMAIL = "a@t.dev"

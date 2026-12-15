@@ -15,7 +15,8 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.models.user import User
-from src.services import cm_clients, cm_debug, cm_features, cm_platform_access
+from src.services import cm_clients, cm_debug, cm_platform_access
+from src.cm.core import features as cm_features
 from src.cm import platforms
 from src.cm.core import access as cm_access
 from src.cm.core import account_data as cm_account_data

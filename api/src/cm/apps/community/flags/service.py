@@ -74,7 +74,7 @@ _SYSTEM = (
      "Contenu ou proposition à caractère sexuel."),
     ("a_signaler", "À signaler", "moderation", "Raison", "never", 0, "red",
      "Cas délicat à montrer à un humain ; valeur : la raison."),
-    # Neutres (ajoutées le 02/12/2026 : chaque commentaire traité porte au moins une étiquette, plus de « none »).
+    # Neutres : chaque commentaire traité porte au moins une étiquette, jamais « none ».
     ("avis", "Avis ou remarque", "intent", None, "suggest", 0, "slate",
      "Avis, remarque ou réaction sans compliment, question ni demande."),
     ("reponse_video", "Répond à la vidéo", "intent", None, "auto", 0, "teal",
@@ -213,7 +213,7 @@ async def drawer_owner(db: AsyncSession, drawer: tuple) -> Optional[User]:
 async def user_open(db: AsyncSession, user: Optional[User]) -> bool:
     """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » au canal app
     (cm/core/features.py : exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
-    from src.services import cm_features
+    from src.cm.core import features as cm_features
     return await cm_features.has(db, user, "flags", channel=cm_features.APP)
 
 

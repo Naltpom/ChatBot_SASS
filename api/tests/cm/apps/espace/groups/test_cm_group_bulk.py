@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from src.core.time import utcnow
 from src.models.cm import CmGroupAccount
-from src.routers import cm_groups as cm_groups_router
+from src.cm.apps.espace.groups import router as cm_groups_router
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.cm_rights import _shared

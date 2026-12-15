@@ -20,8 +20,13 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm_chain import CmChainRule, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
-from src.services import (cm_bricks, cm_chain, cm_chain_engine, cm_chain_limits, cm_chain_runner, cm_features, cm_plans, cm_tenant,
-                          rate_limit)
+from src.services import cm_bricks, cm_plans, rate_limit
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import limits as cm_chain_limits
+from src.cm.apps.chain import runner as cm_chain_runner
+from src.cm.core import features as cm_features
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import chain as chain_bricks
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

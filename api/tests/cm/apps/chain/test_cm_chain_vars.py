@@ -7,8 +7,9 @@ from datetime import datetime, timezone
 import pytest
 from fastapi import HTTPException
 
-from src.services import cm_bricks, cm_chain
-from src.services.cm_chain_vars import check_params, iso, parse_iso, render, variables
+from src.services import cm_bricks
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain.vars import check_params, iso, parse_iso, render, variables
 
 TRIGGER = cm_bricks.Brick(
     key="test.video.age", kind="trigger", version=1, provider="test", label="Vidéo", label_en="Video",

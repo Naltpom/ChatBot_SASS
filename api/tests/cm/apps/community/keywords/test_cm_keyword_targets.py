@@ -8,7 +8,7 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmGroup, CmGroupAccount, FacebookPage, LinkedInAccount, ThreadsAccount
 from src.models.cm_podcast import CmPodcastShow
 from src.models.youtube import YouTubeAccount
-from src.services import cm_keywords as kw
+from src.cm.apps.community.keywords import service as kw
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.cm import platforms

@@ -1,4 +1,4 @@
-// Page publique /vision, « Notre vision » (user story 62) : les réseaux que Chapote CM va ajouter, dans notre ordre de
+// Page publique /vision, « Notre vision » : les réseaux que Chapote CM va ajouter, dans notre ordre de
 // priorité, sans date promise. Même mise en page et mêmes pastilles que /fonctionnalites (apps/accueil/landing/features.css, avec
 // les variables du site) ; apps/accueil/landing/vision.css n'ajoute que la liste.
 // Données : GET /api/cm/vision (lignes publiques, modifiées seulement depuis l'administration, /admin/vision).

@@ -21,14 +21,17 @@ from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
 from src.cm.apps.clip import config, jobs, notify, pipeline, publications, publish_kit, store
-from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_jobs, cm_post_create, cm_push, cm_tenant,
-    safe_fetch,
-)
+from src.services import cm_bricks, cm_events, cm_jobs, safe_fetch
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain.hooks import service as cm_chain_hooks
+from src.cm.apps.content.posts import create as cm_post_create
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
 from src.services import youtube_service as yt
 from src.services.bricks import _clip_schedule, _clip_start
 from src.services.cm_bricks_check import check_template
-from src.services.cm_chain_vars import iso
+from src.cm.apps.chain.vars import iso
 from src.services.crypto import encrypt_secret
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio,

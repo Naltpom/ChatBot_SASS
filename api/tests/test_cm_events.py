@@ -292,8 +292,8 @@ async def _events(db, key=None) -> list[CmEvent]:
 @pytest.mark.asyncio
 async def test_fail_target_emits_failed_once_per_failure_and_retry_emits_scheduled(pg_session, monkeypatch,
                                                                                     tiktok_keys):
-    from src.services import cm_posts
-    from src.services.cm_tenant import Tenant
+    from src.cm.apps.content.posts import service as cm_posts
+    from src.cm.core.tenant import Tenant
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     db = pg_session
     p = await _post(db)
@@ -340,7 +340,7 @@ async def test_record_published_twice_gives_one_event(pg_session):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_remove_online_emits_removed(pg_session):
-    from src.services import cm_remove
+    from src.cm.apps.content.posts import remove as cm_remove
     db = pg_session
     p = await _post(db)
     t = await _target(db, p)
@@ -356,8 +356,8 @@ async def test_remove_online_emits_removed(pg_session):
 @pytest.mark.asyncio
 async def test_schedule_draft_emits_scheduled(pg_session):
     from src.models.cm import T_DRAFT
-    from src.services import cm_posts
-    from src.services.cm_tenant import Tenant
+    from src.cm.apps.content.posts import service as cm_posts
+    from src.cm.core.tenant import Tenant
     db = pg_session
     p = await _post(db)
     p.draft_at = utcnow()
@@ -466,8 +466,8 @@ async def test_add_targets_emits_scheduled_only_when_ready(pg_session, cmenv, ti
 async def test_create_from_asset_and_text_emit_scheduled_except_drafts(pg_session, cmenv):
     from types import SimpleNamespace
     from src.models.cm import CmAsset, CmSource
-    from src.routers import cm_posts as cm_posts_router
-    from src.services.cm_tenant import Tenant
+    from src.cm.apps.content.posts import router as cm_posts_router
+    from src.cm.core.tenant import Tenant
     u = await _user(pg_session, "a@t.dev")
     acc = await _account(pg_session, owner=u)
     src = CmSource(owner_user_id=u.id, folder_id="f1", provider="gdrive")

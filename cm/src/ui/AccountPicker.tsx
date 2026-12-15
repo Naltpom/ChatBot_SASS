@@ -50,7 +50,7 @@ interface Common {
   /** Comptes seulement (pas d'onglet Groupes), ex. composer un groupe. */
   accountsOnly?: boolean
   footer?: ReactNode
-  /** Propriétaire d'un groupe ou d'un compte partagé avec moi (« Nathan »), sinon null. */
+  /** Propriétaire d'un groupe ou d'un compte partagé avec moi (« Camille »), sinon null. */
   ownerOf?: (x: { org_id?: number | null }) => string | null
 }
 interface Single extends Common {

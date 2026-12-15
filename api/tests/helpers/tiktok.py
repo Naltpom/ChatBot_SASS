@@ -199,7 +199,7 @@ async def _shared_group(db, owner: User, guest: Optional[User], *accounts, role:
     """Groupe du tiroir de `owner` avec ces comptes, partagé avec `guest` (partage accepté par défaut ; sans `guest` :
     groupe seul). Rend le groupe."""
     from src.models.cm import CmGroup, CmGroupAccount, CmGroupShare
-    from src.services.cm_access import MODELS
+    from src.cm.core.access import MODELS
     g = CmGroup(owner_user_id=owner.id, name=name)
     db.add(g)
     await db.flush()

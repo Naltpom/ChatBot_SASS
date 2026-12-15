@@ -10,7 +10,7 @@ export function PlatformLogo({ platform, size = 16, title }: { platform: Platfor
   const gid = `plogo-ig-${useId().replaceAll(/[^a-zA-Z0-9_-]/g, '')}`
   const a11y = title ? { role: 'img', 'aria-label': PLATFORM_LABEL[platform] } : { 'aria-hidden': true as const }
   const common = { width: size, height: size, viewBox: '0 0 24 24', className: `plogo plogo-${platform}`, ...a11y }
-  // Valeur inconnue venue de l'API : globe neutre (avant : le logo TikTok, trompeur ; US #4).
+  // Valeur inconnue venue de l'API : globe neutre, jamais le logo d'une autre plateforme.
   const p = cmPlatform(platform)
   if (p) return p.logo(common, gid)
   return (

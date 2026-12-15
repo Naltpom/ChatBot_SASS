@@ -3,7 +3,7 @@
 // - fiche d'un groupe : photo, titre, description, ses comptes (ajouter les miens, en retirer), ses membres (niveau,
 //   renvoyer, retirer), inviter par e-mail ou par lien ; modifier / supprimer pour sa propriétaire seulement ;
 // - créer un groupe (pour ranger des comptes, sans forcément le partager) : photo et titre du premier compte proposés.
-// Partager = ajouter quelqu'un à un groupe : plus de partage d'un compte seul (fusion du 01/12/2026).
+// Partager = ajouter quelqu'un à un groupe : pas de partage d'un compte seul.
 // Règles : ./groups-logic.ts et ../core/groups.ts (communes avec l'app).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account, type CmRole, type GroupColor, type Platform } from '../../../lib/api'
@@ -355,7 +355,7 @@ export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { grou
       if (photo.kind === 'file') {
         try { g = { ...g, ...await uploadGroupAvatar(g.id, photo.file) } }
         catch (ex) {
-          // Le groupe existe : il apparaît dans les listes, et l'éditeur le modifie désormais (nouvel essai de la photo).
+          // Le groupe existe : il apparaît dans les listes, et l'éditeur passe en modification (nouvel essai de la photo).
           if (!cur) { setCreated(g); reloadGroups().catch(() => {}) }
           setErr(t('Groupe enregistré, mais la photo n’a pas pu être envoyée : {error}', { error: (ex as Error).message })); setBusy(false); return
         }

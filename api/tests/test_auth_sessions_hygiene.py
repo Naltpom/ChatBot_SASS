@@ -11,7 +11,8 @@ from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
-from src.services import auth_sessions, cm_push
+from src.services import auth_sessions
+from src.cm.core import push as cm_push
 
 from helpers.auth_sessions import (  # noqa: F401  (fixtures)
     CHROME_WIN, EDGE_WIN, FIREFOX_MAC, SAFARI_IPHONE, _browser, _login, db_app, mails,

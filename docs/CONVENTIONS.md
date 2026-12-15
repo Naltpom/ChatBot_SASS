@@ -189,11 +189,12 @@ Interdit dans le code :
 Où va l'information : ce qui a changé → message de commit ; pourquoi la décision produit → user story cm ; comportement
 qui fait contrat → `docs/`.
 
-`shared/tools/check-arch.mjs` signale (avertissement) dans les lignes ajoutées d'une PR les commentaires qui contiennent une date
-(`\d{1,2}/\d{1,2}/20\d\d`, `20\d\d-\d\d`), `Nathan`, `US #`, `PR-`, « avant », « depuis le », « désormais », « ancien »,
-« remplacé ».
-Le hook `.claude/hooks/apres-edition.mjs` signale déjà à l'édition les dates, noms, numéros d'US ou de PR et les
-marques d'historique les plus nettes.
+`shared/tools/check-arch.mjs` fait échouer la CI sur tout commentaire du code (`shared/cm-core`, `cm/src`,
+`mobile/src`, `api/src`) qui contient une date (`JJ/MM/AAAA`, `AAAA-MM-JJ`), `Nathan`, un numéro d'US ou de PR, ou
+« désormais », « anciennement », « remplacé par », « depuis le <date> » ; un format de date s'écrit `AAAA-MM-JJ`, un
+exemple de nom prend un prénom quelconque. Dans les lignes ajoutées, « avant », « depuis le », « ancien » et
+« remplacé » ne font qu'avertir : ces mots ont aussi un sens ordinaire. Le hook `.claude/hooks/apres-edition.mjs`
+signale les mêmes motifs à l'édition.
 
 ### Exemples tirés du code
 

@@ -99,7 +99,7 @@ _docs_kwargs = {} if not settings.is_production else dict(
 app = FastAPI(title="ChatBot SaaS API", lifespan=lifespan, **_docs_kwargs)
 cm_user_mcp_bridge.bind(app)
 
-# Contrat d'erreur unifié (PR-09) : normalise TOUTES les réponses d'erreur en
+# Contrat d'erreur unifié : normalise TOUTES les réponses d'erreur en
 # {detail, code, message}. `detail` reste inchangé (rétrocompat). Voir core/errors.py.
 install_error_handlers(app)
 

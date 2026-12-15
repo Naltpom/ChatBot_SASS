@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmPost, CmRefValue, CmTarget, CmVideo
-from src.services import cm_references as refs
+from src.cm.apps.community.references import service as refs
 
 from helpers.cm import _ig_routine, _service, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _user

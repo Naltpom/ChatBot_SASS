@@ -22,7 +22,7 @@ from src.models.user import User, UserApp
 from src.routers import cm_launch as launch_router
 from src.cm.core import launch_reminders
 from src.services import cm_jobs, cm_waitlist_purge
-from src.services import cm_launch as launch_service
+from src.cm.core import launch as launch_service
 
 
 class _Client:

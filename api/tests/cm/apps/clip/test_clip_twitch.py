@@ -30,7 +30,8 @@ from src.models.user import User, UserApp
 from src.cm.apps.clip import (
     config, notify, pipeline, render, source, store, twitch, twitch_copies, twitch_router,
 )
-from src.services import cm_features, safe_fetch
+from src.services import safe_fetch
+from src.cm.core import features as cm_features
 from src.services import twitch_service as tw
 from src.services.crypto import encrypt_secret
 

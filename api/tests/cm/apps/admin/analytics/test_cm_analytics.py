@@ -13,9 +13,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
-from src.routers import cm_analytics as route
-from src.services import cm_analytics as ca
-from src.services import cm_deps
+from src.cm.apps.admin.analytics import router as route
+from src.cm.apps.admin.analytics import service as ca
+from src.cm.core import deps as cm_deps
 
 SECRETS = {"POSTHOG_PERSONAL_API_KEY": "phx_SECRET_posthog_123456", "CLARITY_EXPORT_TOKEN": "clarity_SECRET_987654",
            "GOOGLE_API_KEY": "AIza_SECRET_google_555"}

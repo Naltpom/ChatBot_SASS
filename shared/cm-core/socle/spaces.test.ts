@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { drawerKey, driveAlert, isShared, myDrawer, ownerName, parseDrawer, type SpaceLike } from './spaces.ts'
 import { erasePath, storagePath } from './api-paths.ts'
 
-// Après la fusion du 01/12/2026 : mon tiroir (null) + un tiroir par personne qui m'a partagé un groupe (-N).
+// Mon tiroir (null) + un tiroir par personne qui m'a partagé un groupe (-N).
 const spaces: SpaceLike[] = [
   { org_id: null, name: null, owner: true, accounts: 16, cm_role: 'admin', storage: { state: 'missing' } },
   { org_id: -16, name: 'Comptes de Meta Review', owner: false, owner_name: 'Meta Review', accounts: 1, cm_role: 'editor', storage: { state: 'missing' } },

@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmDriveLink, CmPost, CmTarget
-from src.services import cm_archive
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import gdrive_service as gd
 from src.services.crypto import encrypt_secret
 from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)

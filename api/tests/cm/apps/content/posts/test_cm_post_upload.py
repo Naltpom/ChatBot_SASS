@@ -23,8 +23,10 @@ from src.models.cm import POST_CANCELLED, POST_READY, T_DRAFT, T_FAILED, T_SCHED
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.routers import cm_post_files as cm_post_files_router
-from src.services import cm_ai_connections, cm_features, cm_jobs, cm_post_upload
+from src.cm.apps.content.post_files import router as cm_post_files_router
+from src.services import cm_ai_connections, cm_jobs
+from src.cm.core import features as cm_features
+from src.cm.apps.content.post_uploads import service as cm_post_upload
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import tiktok_service as tt

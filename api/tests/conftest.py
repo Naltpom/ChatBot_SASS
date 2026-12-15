@@ -351,7 +351,7 @@ def _fresh_cm_share_limits():
     Meta et des connexions par compte vidés à chaque test : les tests
     réutilisent les mêmes identifiants (TRUNCATE RESTART IDENTITY), un compteur ne doit pas passer d'un test à
     l'autre (faux 429 selon l'ordre d'exécution)."""
-    from src.routers import cm_team
+    from src.cm.apps.espace.team import router as cm_team
     from src.services import cm_meta_testers
     from src.services.rate_limit import RateLimiter, login_account_limiter
 

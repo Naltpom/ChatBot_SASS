@@ -16,10 +16,10 @@ from src.main import app
 from src.models.cm import CmComment, InstagramAccount
 from src.models.cm_admin import CmFeatureDefault
 from src.models.user import User
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
-from src.services import cm_tenant
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
+from src.cm.core import tenant as cm_tenant
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 

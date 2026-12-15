@@ -15,7 +15,10 @@ from src.models.cm import (
 )
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_features, cm_jobs, cm_tenant
+from src.services import cm_bricks, cm_jobs
+from src.cm.apps.chain import service as cm_chain
+from src.cm.core import features as cm_features
+from src.cm.core import tenant as cm_tenant
 from src.services.cm_bricks_check import check_template
 
 cm_bricks.discover()

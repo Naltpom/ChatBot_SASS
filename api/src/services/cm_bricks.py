@@ -12,7 +12,8 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Literal, Optional, Union, get_args
 
 from src.services import bricks as bricks_pkg
-from src.services import cm_features, memberships
+from src.services import memberships
+from src.cm.core import features as cm_features
 
 if TYPE_CHECKING:
     from src.models.cm_events import CmEvent

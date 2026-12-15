@@ -15,8 +15,9 @@ from src.core.time import utcnow
 from src.models.cm import IG_MODE_ROUTINE, CmKeywordRule, InstagramAccount
 from src.models.cm_events import CmEvent
 from src.models.user import Organization
-from src.services import cm_inbox_actions as actions
-from src.services import cm_push, ig_live
+from src.cm.apps.community.inbox import actions
+from src.services import ig_live
+from src.cm.core import push as cm_push
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 
@@ -391,7 +392,7 @@ async def test_dm_received_at_from_meta_else_reception_never_text(pg_session, cm
 
 
 def test_push_wants_per_account():
-    from src.services.cm_notif_prefs import PersonPrefs
+    from src.cm.core.notif_prefs import PersonPrefs
     p = PersonPrefs({}, accounts={"instagram:9": {"mode": "custom", "off": ["messages"]}})
     assert not p.wants("messages", "phone", "instagram", 9) and p.wants("messages", "phone", "instagram", 10)
     assert p.wants("comments", "phone", "instagram", 9)
@@ -400,7 +401,7 @@ def test_push_wants_per_account():
 
 def test_missing_scopes_offer_reconnect(monkeypatch):
     from types import SimpleNamespace
-    from src.services import cm_inbox as inbox
+    from src.cm.apps.community.inbox import service as inbox
     monkeypatch.setattr(settings, "INSTAGRAM_EXTRA_SCOPES", f"{ig.SCOPE_COMMENTS},{ig.SCOPE_MESSAGES}")
     old = SimpleNamespace(mode="api", scopes=ig.SCOPES)
     assert ig.missing_scopes(old) == [ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES]

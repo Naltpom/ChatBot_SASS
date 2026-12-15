@@ -13,7 +13,7 @@ from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_chain import CmChainRule, CmChainRun
 from src.models.user import Membership, User
 from src.services import cm_bricks as b
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.cm.core import push as cm_push
 from src.cm.apps.chain.vars import VAR_RE, iso
 

@@ -19,7 +19,7 @@ from src.i18n import tr
 from src.main import app
 from src.models.cm_admin import CmVisionEntry
 from src.models.user import User, UserApp
-from src.services import cm_vision
+from src.cm.apps.admin.vision import service as cm_vision
 from helpers.paths import ROOT
 
 SERVICE = "svc-vision-token"

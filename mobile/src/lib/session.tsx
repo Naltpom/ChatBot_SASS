@@ -1,5 +1,5 @@
 // Session de l'app (même rôle que cm/src/lib/session.tsx) : utilisateur, groupes de comptes ou compte affichés,
-// configuration. Une personne = un tiroir (fusion du 01/12/2026, docs/CM_FUSION_SPEC.md) : `org_id` null = le mien,
+// configuration. Une personne = un tiroir (docs/CM_FUSION_SPEC.md) : `org_id` null = le mien,
 // -N = celui de la personne N qui me partage des groupes. Le choix affiché est gardé sur le téléphone.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -47,7 +47,7 @@ interface SessionCtx {
   reloadGroups: () => Promise<void>
   /** Tiroir d'un compte (pour agir sur un élément vu dans « Tous ») ; à défaut le tiroir courant. */
   orgOf: (platform: string, id: number) => number | null
-  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« Nathan »), sinon null. */
+  /** Nom du propriétaire d'un groupe ou d'un compte qui n'est pas à moi (« Camille »), sinon null. */
   ownerOf: (x: { org_id?: number | null; owner_name?: string | null }) => string | null
   scope: Scope
   refresh: () => Promise<void>

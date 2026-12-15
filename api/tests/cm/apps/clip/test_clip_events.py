@@ -10,7 +10,7 @@ from src.core.config import settings
 from src.models.cm_events import CmEvent
 from src.models.user import Organization, User
 from src.cm.apps.clip import jobs, notify
-from src.services import cm_push
+from src.cm.core import push as cm_push
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

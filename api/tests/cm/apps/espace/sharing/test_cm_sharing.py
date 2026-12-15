@@ -13,7 +13,7 @@ from sqlalchemy import select
 from src.models.cm import CmGroupShare, CmProfile
 from src.models.cm_notifications import CmNotification
 from src.models.user import Membership, Organization
-from src.routers import cm_team
+from src.cm.apps.espace.team import router as cm_team
 from src.services.rate_limit import RateLimiter
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)

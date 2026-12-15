@@ -17,8 +17,8 @@ from src.core.time import utcnow
 from src.models.cm import CmPost
 from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
-from src.services import cm_post_download as dl
-from src.services import cm_post_receive as receive
+from src.cm.apps.content.posts import download as dl
+from src.cm.apps.content.posts import receive
 from src.services import cm_service as cm
 from src.services.safe_fetch import FetchError, FetchTimeout, HostNotFound, HttpError, ResponseRefused, Unreachable
 

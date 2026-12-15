@@ -25,12 +25,15 @@ from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.cm_post_download import CmPostDownload
-from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_post_receive, cm_storage, cm_tenant, threads_service,
-)
+from src.services import cm_bricks, cm_events, cm_jobs, threads_service
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.content.posts import receive as cm_post_receive
+from src.cm.core import storage as cm_storage
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import content_publish_url as by_url
 from src.services.cm_bricks import RunContext
-from src.services.cm_chain_vars import iso
+from src.cm.apps.chain.vars import iso
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

@@ -11,7 +11,8 @@ from src.core.security import hash_password
 from src.core.time import utcnow
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
-from src.services import account_deletion, account_purge, cm_archive
+from src.services import account_deletion, account_purge
+from src.cm.apps.content.archive import service as cm_archive
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret

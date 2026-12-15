@@ -11,8 +11,9 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.cm import CmProfile
 from src.models.user import User, UserApp
-from src.services import cm_admin_levels, cm_features
-from src.services import cm_notif_catalog as catalog
+from src.cm.apps.admin.admin import levels as cm_admin_levels
+from src.cm.core import features as cm_features
+from src.cm.core import notif_catalog as catalog
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

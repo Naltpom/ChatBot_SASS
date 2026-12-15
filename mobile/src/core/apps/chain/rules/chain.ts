@@ -59,7 +59,7 @@ export interface Brick {
   version: number
   provider: string
   label: string
-  /** Phrase dans la langue de la personne ; chaque `{param}` est remplacé par la valeur du paramètre. */
+  /** Phrase dans la langue de la personne ; chaque `{param}` reçoit la valeur du paramètre. */
   summary: string
   params: ParamSchema
   outputs: Record<string, string>

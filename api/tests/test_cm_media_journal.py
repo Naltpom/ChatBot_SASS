@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from src.core.time import utcnow
 from src.models.cm_media import CmMediaDaily, CmMediaEvent, CmMediaSettings
-from src.services import cm_media_admin as adm
+from src.cm.apps.admin.storage import service as adm
 from src.services import cm_media_quota as quota
 
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)

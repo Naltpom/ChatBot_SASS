@@ -10,7 +10,7 @@ import pytest
 
 from src.core.config import settings
 from src.models.cm_media import CmMediaEvent, CmMediaObject, CmMediaStorage, CmMediaUserQuota
-from src.services import cm_media_admin as adm
+from src.cm.apps.admin.storage import service as adm
 
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
 from helpers.tiktok import _org

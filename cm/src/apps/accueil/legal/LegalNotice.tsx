@@ -12,7 +12,7 @@ export const EDITOR = {
   address: '1 rue du Danube, 78990 Élancourt, France',
   email: 'legal@chapote.fr',
   privacyEmail: 'rgpd@chapote.fr',      // données personnelles (même adresse que la politique de confidentialité)
-  // TODO(Nathan) : numéro de téléphone, à afficher seulement s'il le confirme.
+  // Numéro de téléphone : affiché seulement une fois confirmé par l'éditeur.
   phone: '',
   // Particulier, pas d'immatriculation (l'ancienne EI de 2020 est cessée : ne pas l'afficher). Le jour où une
   // entreprise existe : son SIREN ici (la ligne apparaît) et `status` à adapter.

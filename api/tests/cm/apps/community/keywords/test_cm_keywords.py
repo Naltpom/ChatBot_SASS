@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmComment, CmKeywordRule, CmKeywordSend, CmPost, CmTarget
-from src.services import cm_keywords as kw
+from src.cm.apps.community.keywords import service as kw
 from src.services import instagram_service as ig
 
 from helpers.cm import _ig_api, cmenv  # noqa: F401  (fixture)
@@ -412,7 +412,7 @@ async def test_flag_trigger_and_never_guard(pg_session, cmenv, monkeypatch):
     """Une règle se déclenche sur ses mots OU une étiquette ; un commentaire « never » (spam…) ne reçoit jamais rien."""
     from types import SimpleNamespace as NS
     from src.models.cm import CmCommentFlag
-    from src.services import cm_flags
+    from src.cm.apps.community.flags import service as cm_flags
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_api(pg_session, u)
     acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
@@ -784,7 +784,7 @@ async def test_music_link_gets_a_tracking_code_per_person(pg_session, cmenv, mon
     assert len((await pg_session.execute(select(MusicTrackLink))).scalars().all()) == 3
     monkeypatch.setattr(pg_session, "commit", real_commit)
     # Données du compte supprimées : les liens déclarés par ses mots-clés perdent le pseudo (code et groupe gardés).
-    from src.services import cm_account_data
+    from src.cm.core import account_data as cm_account_data
     acc = await pg_session.get(type(acc), acc_id)
     acc.revoked_at = utcnow()
     await pg_session.commit()

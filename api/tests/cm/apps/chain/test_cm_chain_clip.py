@@ -14,9 +14,13 @@ from src.core.time import utcnow
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.cm_events import CmEvent
 from src.cm.apps.clip import config, jobs, notify, pipeline, store
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_push, cm_tenant, safe_fetch
+from src.services import cm_bricks, cm_events, safe_fetch
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import _clip_start
-from src.services.cm_chain_vars import iso
+from src.cm.apps.chain.vars import iso
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

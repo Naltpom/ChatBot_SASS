@@ -2,7 +2,7 @@
 // Règles communes des groupes (photo, titre, description, qui peut y mettre quoi), pour le site (cm/) et l'app
 // (mobile/). Source unique : shared/cm-core/ (voir accounts.ts).
 //
-// Depuis la fusion du 01/12/2026 (docs/CM_FUSION_SPEC.md) : partager = ajouter quelqu'un à un groupe ; un groupe
+// docs/CM_FUSION_SPEC.md : partager = ajouter quelqu'un à un groupe ; un groupe
 // appartient à une personne et ne contient que des comptes de cette personne (même tiroir, `org_id`). Titre par défaut :
 // celui du premier compte ; photo : une image envoyée, sinon la photo ACTUELLE du premier compte (le serveur n'en garde
 // jamais de copie : les adresses des plateformes expirent).
@@ -37,7 +37,7 @@ export function isUploadedGroupPhoto(url: string | null | undefined): boolean {
 }
 
 /** Le groupe a une photo à lui (envoyée) : l'éditeur propose alors « Reprendre la photo du compte ». Une adresse
- *  ancienne (copie de la photo d'un compte, d'avant le 01/12/2026) n'en est pas une. */
+ *  qui copie la photo d'un compte n'en est pas une. */
 export const hasOwnGroupPhoto = (g: Pick<GroupPhotoLike, 'avatar_url'> | null | undefined): boolean => isUploadedGroupPhoto(g?.avatar_url)
 
 /** Photos possibles d'un groupe, dans l'ordre où les essayer (si une image ne charge pas, l'interface passe à la

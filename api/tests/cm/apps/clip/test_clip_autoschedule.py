@@ -522,7 +522,8 @@ async def test_guest_schedules_only_where_cm_lets_them_publish(pg_session, admin
     """Personne invitée dans Clip Maker (pas admin de CM) : la programmation automatique suit les droits de cm comme
     POST /posts ; le compte d'une autre personne est refusé, aucun projet créé ; le sien est accepté."""
     from src.cm.apps.clip import store
-    from src.services import cm_features, safe_fetch
+    from src.services import safe_fetch
+    from src.cm.core import features as cm_features
 
     async def public(url):
         return "203.0.113.7"

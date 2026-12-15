@@ -17,8 +17,14 @@ from fastapi import HTTPException
 from chain_helpers import block, make_rule, make_user, runs_of, steps_of, use_bricks
 from src.models.cm_chain import CmChainSecret
 from src.core.time import utcnow
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_secrets, cm_chain_trial, cm_chain_vars
-from src.services import cm_events, cm_tenant, crypto, safe_fetch
+from src.services import cm_bricks
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import secrets as cm_chain_secrets
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.apps.chain import vars as cm_chain_vars
+from src.services import cm_events, crypto, safe_fetch
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import webhook
 from src.services.cm_bricks_check import check, check_template
 

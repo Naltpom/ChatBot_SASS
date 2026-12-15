@@ -15,7 +15,9 @@ from src.models.cm import CmPost, CmTarget
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.tiktok import TikTokPost
 from src.models.user import User
-from src.services import auth_sessions, cm_archive, cm_jobs, cm_journeys, cm_provisional, cm_temp_storage, tiktok_jobs
+from src.services import auth_sessions, cm_jobs, cm_journeys, cm_provisional, tiktok_jobs
+from src.cm.apps.content.archive import service as cm_archive
+from src.cm.core import temp_storage as cm_temp_storage
 from src.services import email_service
 
 from helpers.cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)

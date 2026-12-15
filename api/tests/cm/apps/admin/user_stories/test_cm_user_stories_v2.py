@@ -14,7 +14,7 @@ from src.i18n import tr
 from src.main import app
 from src.models.cm_admin import CmUserStory, CmUserStoryComment, CmUserStoryEvent, CmUserStoryMedia
 from src.models.user import User, UserApp
-from src.services import cm_user_stories
+from src.cm.apps.admin.user_stories import service as cm_user_stories
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

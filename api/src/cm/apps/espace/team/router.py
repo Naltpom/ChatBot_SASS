@@ -159,7 +159,7 @@ CLAIM_REMOVED = ("La reprise d'un compte passe désormais par une demande à son
 @router.post("/accounts/claim")
 async def claim():
     """Retiré : la reprise immédiate d'un compte par preuve OAuth prenait le compte sans prévenir son propriétaire.
-    Une seule règle désormais, la demande (POST /api/cm/account-requests, même jeton de reprise). Aucun client
+    Une seule règle, la demande (POST /api/cm/account-requests, même jeton de reprise). Aucun client
     publié ne l'appelle plus ; 410 pour les clients d'API et les anciennes versions du site restées ouvertes."""
     raise HTTPException(status.HTTP_410_GONE, {"code": "claim_removed", "message": CLAIM_REMOVED})
 

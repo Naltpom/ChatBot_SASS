@@ -9,7 +9,8 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
 from src.models.user import User
-from src.services import cm_ai_connections, cm_features, cm_user_mcp, mcp_oauth, rate_limit
+from src.services import cm_ai_connections, cm_user_mcp, mcp_oauth, rate_limit
+from src.cm.core import features as cm_features
 
 
 BASE = "https://cm.chapote.fr"

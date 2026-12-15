@@ -25,7 +25,8 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.user import User, UserApp
-from src.services import cm_ai_connections, cm_features, cm_platform_access
+from src.services import cm_ai_connections, cm_platform_access
+from src.cm.core import features as cm_features
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret
 

@@ -16,7 +16,7 @@ from src.models.cm import (
 from src.models.user import User
 from src.cm.core import access as cm_access
 from src.services import cm_events
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.cm.apps.content.posts import create as cm_post_create

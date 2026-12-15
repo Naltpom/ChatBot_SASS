@@ -13,7 +13,9 @@ from src.main import app
 from src.models.cm_admin import CmLegalVersion
 from src.models.user import User, UserApp
 from src.routers import cm_auth
-from src.services import cm_legal, cm_vision, memberships
+from src.services import memberships
+from src.cm.apps.admin.legal import service as cm_legal
+from src.cm.apps.admin.vision import service as cm_vision
 
 SERVICE = "service-token-legal"
 OK = {"Authorization": f"Bearer {SERVICE}"}

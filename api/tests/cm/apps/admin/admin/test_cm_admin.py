@@ -14,9 +14,12 @@ from src.core.time import utcnow
 from src.models.cm_admin import CmChangelogEntry, CmLegalAcceptance, CmLegalEmail, CmLegalVersion, CmNotifLevel
 from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
-from src.services import cm_admin_levels, cm_changelog, cm_legal, email_service
-from src.services import cm_notif_catalog as catalog
-from src.services.cm_notif_prefs import prefs_of
+from src.services import email_service
+from src.cm.apps.admin.admin import levels as cm_admin_levels
+from src.cm.apps.admin.changelog import service as cm_changelog
+from src.cm.apps.admin.legal import service as cm_legal
+from src.cm.core import notif_catalog as catalog
+from src.cm.core.notif_prefs import prefs_of
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
@@ -498,7 +501,8 @@ async def test_user_stories_crud_order_and_dashboard(db_app):
 # --------------------------------------------------------------------------
 
 async def test_features_decide_user_then_default_then_auto(db_app):
-    from src.services import cm_features, cm_flags
+    from src.cm.core import features as cm_features
+    from src.cm.apps.community.flags import service as cm_flags
     db = db_app
     boss = await _user(db, "boss@t.dev", superadmin=True)
     listed = await _user(db, "listed@t.dev")
@@ -550,7 +554,7 @@ async def test_features_decide_user_then_default_then_auto(db_app):
 
 async def test_bricks_are_dynamic_features_listed_apart(db_app):
     from src.models.cm_admin import CmFeatureDefault
-    from src.services import cm_features
+    from src.cm.core import features as cm_features
     db = db_app
     boss = await _user(db, "boss@t.dev", superadmin=True)
     anna = await _user(db, "anna@t.dev")
@@ -593,7 +597,8 @@ async def test_bricks_are_dynamic_features_listed_apart(db_app):
 
 
 async def test_failing_brick_producer_leaves_features_and_config_intact(db_app, monkeypatch, caplog):
-    from src.services import cm_bricks, cm_features
+    from src.services import cm_bricks
+    from src.cm.core import features as cm_features
 
     def broken():
         raise RuntimeError("registre externe injoignable")

@@ -328,7 +328,7 @@ async def test_media_comment_pin_and_own(pg_session, cmenv, graph, monkeypatch):
         allc = (await s.get("/api/cm/inbox/comments?status=all")).json()
         assert [x["external_id"] for x in allc] == ["cta-1"] and allc[0]["own"] is True
         # Relu au relevé suivant (Instagram le rend sous la publication) : il reste « Lu », jamais à traiter.
-        from src.services import cm_inbox
+        from src.cm.apps.community.inbox import service as cm_inbox
         await cm_inbox.upsert(pg_session, acc, "instagram", {"id": "cta-1", "text": "Comment SHEET to get the score!",
                                                              "username": "ghosthands.music", "from": {"id": IG_ID, "username": "ghosthands.music"},
                                                              "timestamp": _ts(1)}, media_id="17900000001", title=None, url=None)

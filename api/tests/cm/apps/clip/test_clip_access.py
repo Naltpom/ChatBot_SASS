@@ -17,7 +17,7 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.user import User, UserApp
-from src.services import cm_features
+from src.cm.core import features as cm_features
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
@@ -569,7 +569,7 @@ async def test_costs_total_per_person(pg_session, pc):
 async def test_notification_goes_to_the_owner_with_the_clip_maker_link(monkeypatch):
     """CA28 : avis envoyé au seul propriétaire, lien /clip-maker/<id> ; projet sans propriétaire : rien."""
     from src.cm.apps.clip import notify
-    from src.services import cm_push
+    from src.cm.core import push as cm_push
     sent = []
 
     async def notify_person(db, user_id, kind, **kw):

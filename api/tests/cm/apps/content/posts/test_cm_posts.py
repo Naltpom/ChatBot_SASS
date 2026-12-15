@@ -9,7 +9,7 @@ from src.models.cm import (
     POST_CANCELLED, POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget, CmVideo,
 )
 from src.models.user import User
-from src.services.cm_posts import GAP, LEAD, next_free_slot
+from src.cm.apps.content.posts.service import GAP, LEAD, next_free_slot
 
 PARIS = ZoneInfo("Europe/Paris")
 UTC = ZoneInfo("UTC")

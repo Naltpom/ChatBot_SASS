@@ -80,7 +80,7 @@ export function withForecast<T extends { forecast?: Forecast | null }>(items: T[
   return items.filter((i): i is T & { forecast: Forecast } => !!i.forecast)
 }
 
-// ---- Lecture (Nathan, 04/12/2026 : « je ne comprends pas ce qui est la prévision et le chiffre réel ») ----
+// Lecture : distinguer la prévision du chiffre réel.
 // Le réel est le gros chiffre, coloré : vert mieux que prévu, bleu comme prévu, rouge moins bien. La prévision est en
 // violet : barre de la fourchette, trait du chiffre le plus probable. Avant l'horizon : « dans 2 j », en gris.
 

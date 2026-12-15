@@ -11,7 +11,7 @@ from webauthn.helpers import bytes_to_base64url
 from src.core.config import settings
 from src.core.security import create_twofa_challenge_token
 from src.models.user import User, WebAuthnCredential
-from src.routers import cm_passkey as cp
+from src.cm.apps.espace.passkey import router as cp
 
 from helpers.twofa import _App, _seed_user, _session_cookie, _twofa_local_limits  # noqa: F401  (fixture)
 from helpers.paths import ROOT

@@ -8,7 +8,11 @@ from sqlalchemy import update
 from chain_helpers import NOTE, NOTES, block, brick, make_rule, make_user, runs_of, steps_of, use_bricks
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRun
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant
+from src.services import cm_bricks, cm_events
+from src.cm.apps.chain import service as cm_chain
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import chain as chain_bricks
 
 CHAIN = [b for b in cm_bricks.catalog() if b.provider == "chain"]

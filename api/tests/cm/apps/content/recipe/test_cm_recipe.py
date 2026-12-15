@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmProposal, CmSource
-from src.services import cm_recipe
+from src.cm.apps.content.recipe import service as cm_recipe
 
 from helpers.cm import _ig_routine, cmenv  # noqa: F401  (fixture)
 from helpers.cm_library import FOLDER, _link, drive  # noqa: F401  (fixture)
@@ -92,7 +92,7 @@ async def test_analyze_save_propose_then_use_or_dismiss(pg_session, cmenv, drive
         drive.files["vid4"] = {**drive.files["vid3"], "name": "Prélude.mp4"}
         drive.folders["day2"] = {"name": f"{later} 20h00 — Prélude", "parent": SUB}
         drive.files["vid4"]["parent"] = "day2"
-        from src.services import cm_library as lib
+        from src.cm.apps.content.library import service as lib
         source = await pg_session.get(CmSource, src["id"])
         assert (await lib.scan_source(pg_session, source))["proposed"] == 1
         props = (await h.get("/api/cm/proposals")).json()
@@ -139,7 +139,7 @@ async def test_analyze_without_gemini_uses_rules_and_needs_admin(pg_session, cme
 @pytest.mark.asyncio
 async def test_library_cover_downloaded_with_video(pg_session, cmenv, drive, tiktok):
     from helpers.cm_library import SUB
-    from src.services import cm_library as lib
+    from src.cm.apps.content.library import service as lib
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     await pg_session.commit()

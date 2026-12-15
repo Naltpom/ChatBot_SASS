@@ -19,12 +19,12 @@ from src.main import app
 from src.models.cm import CmComment, CmKeywordRule, InstagramAccount
 from src.models.cm_admin import CmFeatureDefault
 from src.models.user import User
-from src.services import cm_flags
-from src.services import cm_inbox as inbox
-from src.services import cm_inbox_actions as actions
+from src.cm.apps.community.flags import service as cm_flags
+from src.cm.apps.community.inbox import service as inbox
+from src.cm.apps.community.inbox import actions
 from src.services import cm_user_mcp_bridge as bridge
 from src.services import instagram_service as ig
-from src.services.cm_tenant import Tenant
+from src.cm.core.tenant import Tenant
 from src.services.rate_limit import RateLimiter
 
 ACTION = [("POST", "/api/cm/comments/{comment_id}/{action}")]

@@ -20,15 +20,15 @@ from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_post_download import ORIGIN_CHAIN, ORIGIN_DIRECT, CmPostDownload
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
-from src.routers import cm_posts as cm_posts_router
+from src.cm.apps.content.posts import router as cm_posts_router
 from src.services import cm_jobs
-from src.services import cm_post_download as dl
-from src.services import cm_post_ready as ready
-from src.services import cm_post_receive as receive
+from src.cm.apps.content.posts import download as dl
+from src.cm.apps.content.posts import ready
+from src.cm.apps.content.posts import receive
 from src.services import instagram_service as ig
 from src.services import tiktok_service as tt
-from src.services.cm_post_create import DailyLimit, StorageFull, TargetSpec
-from src.services.cm_tenant import Tenant
+from src.cm.apps.content.posts.create import DailyLimit, StorageFull, TargetSpec
+from src.cm.core.tenant import Tenant
 from src.services.crypto import encrypt_secret
 
 EMAIL = "a@t.dev"

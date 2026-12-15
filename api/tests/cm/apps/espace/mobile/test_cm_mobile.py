@@ -20,8 +20,8 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import CmComment, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
-from src.routers.cm_mobile import _check_connect
-from src.services import cm_push
+from src.cm.apps.espace.mobile.router import _check_connect
+from src.cm.core import push as cm_push
 
 from helpers.cm import _ig_routine, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _shared_group, _user  # noqa: F401
@@ -717,7 +717,7 @@ async def test_turnstile_page_without_usable_key(monkeypatch):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_mobile_limiters_ignore_forged_forwarded_for(pg_session, cmenv, monkeypatch):
-    from src.routers import cm_mobile
+    from src.cm.apps.espace.mobile import router as cm_mobile
     monkeypatch.setattr(settings, "CM_PROXY_KEY", "proxy-key-for-tests")
     seen: list[str] = []
 

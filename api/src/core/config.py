@@ -157,7 +157,7 @@ class Settings(BaseSettings):
     YOUTUBE_TMP_DIR: str = "/tmp/chapote_youtube"
     # Envois par espace et par 24 h. Google compte les envois à part (« Video
     # uploads per day » : 100 / jour pour tout le projet) ; le quota de 10 000
-    # unités ne sert presque qu'aux lectures (constaté dans la console, 24/11/2026).
+    # unités ne sert presque qu'aux lectures (constaté dans la console Google).
     YOUTUBE_DAILY_POSTS: int = 50
     # Réponses par mot-clé aux commentaires YouTube, par 24 h pour toute l'instance : une réponse coûte 50 unités
     # du quota de 10 000 par jour, partagé par tout le projet Google.
@@ -491,9 +491,8 @@ class Settings(BaseSettings):
     SMTP_FROM: str | None = None
 
     # --- Stripe / facturation modulaire (spec §6.1) ---
-    # billing_enabled() = bool(SECRET && WEBHOOK) : sortie du « tout-ou-rien
-    # 5 vars ». Les price IDs vivent désormais dans la table `billing_products`
-    # (catalogue seedé), plus en .env. Clés absentes => billing désactivé =>
+    # billing_enabled() = bool(SECRET && WEBHOOK). Les price IDs vivent dans la
+    # table `billing_products` (catalogue seedé), pas en .env. Clés absentes => billing désactivé =>
     # resolver ALL_UNLOCKED (invariant D0 : app 100 % gratuite, 0 gating).
     STRIPE_SECRET_KEY: str | None = None
     STRIPE_WEBHOOK_SECRET: str | None = None

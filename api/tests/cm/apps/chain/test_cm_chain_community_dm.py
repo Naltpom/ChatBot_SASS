@@ -20,9 +20,13 @@ from src.core.config import settings
 from src.main import app
 from src.models.cm_chain import CmChainRule
 from src.models.cm_events import CmEvent
-from src.services import cm_chain_engine, cm_chain_trial, cm_push, cm_tenant, ig_live
-from src.services import cm_inbox_actions as actions
-from src.services import cm_inbox_auto_messages as auto
+from src.services import ig_live
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import trial as cm_chain_trial
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.inbox import auto_messages as auto
 from src.services import instagram_service as ig
 from src.services.rate_limit import RateLimiter
 

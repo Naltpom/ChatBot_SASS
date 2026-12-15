@@ -226,7 +226,7 @@ async def test_caption_mentions_limited_to_20(pg_session, cmenv, meta):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_push_when_account_needs_reconnect(pg_session, cmenv):
-    from src.services import cm_push
+    from src.cm.core import push as cm_push
     from helpers.cm_mobile import _device
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_api(pg_session, u)

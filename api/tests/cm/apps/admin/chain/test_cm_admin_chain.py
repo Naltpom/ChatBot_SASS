@@ -19,7 +19,10 @@ from src.main import app
 from src.models.cm_chain import CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.user import User, UserApp
-from src.services import cm_bricks, cm_chain_admin, cm_chain_limits, cm_features, cm_plans
+from src.services import cm_bricks, cm_plans
+from src.cm.apps.admin.chain import service as cm_chain_admin
+from src.cm.apps.chain import limits as cm_chain_limits
+from src.cm.core import features as cm_features
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 

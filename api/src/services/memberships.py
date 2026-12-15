@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.user import User, UserApp
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.services.user_apps import APPS
 
 ACTIVE, WAITLIST, BLOCKED = "active", "waitlist", "blocked"

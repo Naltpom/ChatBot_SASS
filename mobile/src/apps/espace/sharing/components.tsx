@@ -1,7 +1,7 @@
 // Briques de l'écran Partage (comme cm/src/apps/espace/sharing/groups.tsx) : niveaux expliqués, comptes à cocher (outils selon
 // le nombre), « Donner accès » (à des groupes, ou à un nouveau groupe), créer / modifier un groupe (photo, titre,
-// description), fiche d'un groupe, fiche d'une personne. Partager = ajouter quelqu'un à un groupe (fusion du
-// 01/12/2026) : plus de partage d'un compte seul. Règles communes avec le site : ../../core/groups.ts.
+// description), fiche d'un groupe, fiche d'une personne. Partager = ajouter quelqu'un à un groupe : pas de
+// partage d'un compte seul. Règles communes avec le site : ../../core/groups.ts.
 // Une seule feuille ouverte à la fois (Modal) : modifier remplace la fiche du groupe au lieu de s'y empiler.
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
@@ -311,7 +311,7 @@ export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { grou
       if (photo.kind === 'file') {
         try { g = { ...g, ...await uploadGroupAvatar<Group>(g.id, photo.uri, photo.mime) } }
         catch (e) {
-          // Le groupe existe : il apparaît dans les listes, et l'éditeur le modifie désormais (nouvel essai de la photo).
+          // Le groupe existe : il apparaît dans les listes, et l'éditeur passe en modification (nouvel essai de la photo).
           if (!cur) { setCreated(g); reloadGroups().catch(() => {}) }
           setErr(t('Groupe enregistré, mais la photo n’a pas pu être envoyée : {error}', { error: (e as Error).message })); return
         }

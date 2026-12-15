@@ -68,7 +68,7 @@ class MusicSettings(Base):
     unit_price_cents = Column(Integer, nullable=False, default=199)
     # Prix de toutes les partitions d'un même morceau (≥ 2 instruments) ; NULL = pas de lot.
     bundle_price_cents = Column(Integer, nullable=True, default=299)
-    # Abonnement « toutes les partitions » (test A/B, 22/11/2026) : trois formules, renouvelées automatiquement.
+    # Abonnement « toutes les partitions » (test A/B) : trois formules, renouvelées automatiquement.
     sub_weekly_cents = Column(Integer, nullable=False, default=499)
     sub_monthly_cents = Column(Integer, nullable=False, default=799)
     sub_yearly_cents = Column(Integer, nullable=False, default=4999)

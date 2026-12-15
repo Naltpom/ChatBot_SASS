@@ -11,7 +11,7 @@ from src.services import cm_bricks
 from src.cm import platforms
 from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, publish_kinds
 from src.services.cm_bricks_check import check
-from src.services.cm_chain_vars import check_params, variables
+from src.cm.apps.chain.vars import check_params, variables
 from src.cm.platforms import base
 
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)

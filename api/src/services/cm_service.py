@@ -607,7 +607,7 @@ INSIGHTS_PER_SYNC = 60      # relu à l'appel par les adaptateurs Instagram / Th
 
 def _insight_pick(media: list[dict], known: dict, full: bool) -> set:
     """Publications dont on relit les chiffres détaillés (une requête chacune) : d'abord celles sans chiffre,
-    puis les 15 plus récentes, puis les plus anciennement relevées ; INSIGHTS_PER_SYNC par relevé (sauf `full`)."""
+    puis les 15 plus récentes, puis celles relevées il y a le plus longtemps ; INSIGHTS_PER_SYNC par relevé (sauf `full`)."""
     never = [m["id"] for m in media if not known.get(str(m["id"])) or known[str(m["id"])].views is None]
     newest = [m["id"] for m in media[:15]]
     stale = sorted((m["id"] for m in media),

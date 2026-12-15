@@ -17,7 +17,7 @@ from src.services import cm_bricks, cm_events
 from src.cm import platforms
 from src.services.bricks import account, content_stats
 from src.services.cm_bricks_check import check
-from src.services.cm_tenant import Tenant
+from src.cm.core.tenant import Tenant
 from src.cm.platforms import base
 
 cm_bricks.discover()

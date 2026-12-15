@@ -14,8 +14,8 @@ from src.models.cm import (CmComment, CmGroup, CmGroupAccount, CmKeywordRule, Cm
                            ThreadsAccount)
 from src.models.cm_events import CmEvent
 from src.models.youtube import YouTubeAccount
-from src.services import cm_inbox_actions as actions
-from src.services import cm_keywords as kw
+from src.cm.apps.community.inbox import actions
+from src.cm.apps.community.keywords import service as kw
 from src.services import facebook_service as fb
 from src.services import ig_live
 from src.services import instagram_service as ig
@@ -29,7 +29,7 @@ from helpers.tiktok import _user
 from helpers.cm_keywords_generic import KwfakeAccount, kwfake  # noqa: F401  (fixture)
 from helpers.paths import API_DIR
 
-ENGINE = API_DIR / "src" / "services" / "cm_keywords.py"
+ENGINE = API_DIR / "src" / "cm" / "apps" / "community" / "keywords" / "service.py"
 MIGRATION = next((API_DIR / "alembic" / "versions").glob("*_community_keyword_triggers.py"))
 
 

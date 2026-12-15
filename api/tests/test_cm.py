@@ -624,7 +624,7 @@ async def test_youtube_stats_sync(pg_session, cmenv, google, monkeypatch):
 async def test_refresh_button_reports_failures_instead_of_500(pg_session, cmenv, google, monkeypatch):
     """Bouton Actualiser : une plateforme en erreur, injoignable ou un jeton refusé donnent un relevé en
     erreur (et « à reconnecter »), jamais un 500 (le rollback expirait le compte relu ensuite)."""
-    from src.routers import cm_accounts as cm_accounts_router
+    from src.cm.apps.espace.accounts import router as cm_accounts_router
     monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
     monkeypatch.setattr(cm_accounts_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
     orig = google.handler
@@ -669,8 +669,8 @@ async def _true():
 async def test_instagram_token_invalidated_by_meta(pg_session, cmenv, meta, monkeypatch):
     """Jeton invalidé par Meta (mot de passe changé…) : « à reconnecter », jeton effacé, et les tâches
     planifiées continuent avec les autres comptes (le rollback d'un compte expirait les suivants)."""
-    from src.routers import cm_accounts as cm_accounts_router
-    from src.services import cm_inbox
+    from src.cm.apps.espace.accounts import router as cm_accounts_router
+    from src.cm.apps.community.inbox import service as cm_inbox
     monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
     monkeypatch.setattr(cm_accounts_router.full_sync_limiter, "check", lambda *_a, **_k: _true())
     u = await _user(pg_session, "a@t.dev")
@@ -725,7 +725,7 @@ async def test_tiktok_stats_wait_for_tiktok_approval(pg_session, cmenv, tiktok):
 @pytest.mark.asyncio
 async def test_tiktok_refresh_updates_name_and_photo(pg_session, cmenv, tiktok, monkeypatch):
     """Actualiser relit le nom et la photo TikTok, même sans les autorisations de statistiques."""
-    from src.routers import cm_accounts as cm_accounts_router
+    from src.cm.apps.espace.accounts import router as cm_accounts_router
     monkeypatch.setattr(cm_accounts_router.sync_limiter, "check", lambda *_a, **_k: _true())
     u = await _user(pg_session, "a@t.dev")
     acc = await _tt_account(pg_session, owner=u)
@@ -913,7 +913,7 @@ async def test_routine_reads_user_stories_but_cannot_write(pg_session, cmenv):
     """Carnet des user stories de l'administration : lisible par le jeton de service (même ordre que l'admin,
     recherche ?q=), jamais sans lui ; l'écriture demande en plus un compte de service superadmin."""
     from src.models.cm_admin import CmUserStory
-    from src.services import cm_user_stories
+    from src.cm.apps.admin.user_stories import service as cm_user_stories
     await _user(pg_session, "a@t.dev")
     for title, priority in (("Basse", "low"), ("Haute", "high")):
         s = CmUserStory()
@@ -941,7 +941,7 @@ def test_user_stories_migration_dec_2026_passes_the_admin_checks():
     import importlib.util
     import pathlib
     from src.models.cm_admin import CmUserStory
-    from src.services import cm_user_stories
+    from src.cm.apps.admin.user_stories import service as cm_user_stories
     path = next(pathlib.Path(__file__).parent.parent.glob("alembic/versions/*_c1a0de5e5524_*.py"))
     spec = importlib.util.spec_from_file_location("m5524", path)
     mod = importlib.util.module_from_spec(spec)

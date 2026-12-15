@@ -235,7 +235,7 @@ async def test_migrated_team_drawer_on_chapote_and_cm(pg_session, cmenv, tiktok,
     from src.models.cm import CmMigratedTeam
     from src.models.tiktok import TikTokPost
     from src.models.youtube import YouTubePost
-    from src.services import cm_access
+    from src.cm.core import access as cm_access
     from helpers.tiktok import _shared_group
     from helpers.youtube import _account as _yt
     db = pg_session
@@ -867,7 +867,7 @@ async def test_disconnect_erases_guest_assistant_conversations(pg_session, cmenv
     from src.core.config import settings
     from src.models.bot import Bot
     from src.models.conversation import Conversation
-    from src.services import cm_assistant
+    from src.cm.apps.espace.assistant import service as cm_assistant
     monkeypatch.setattr(settings, "CM_ASSISTANT_TOKEN_KEY", "k" * 32)
     db = pg_session
     owner = await _user(db, "owner@t.dev")
@@ -897,7 +897,7 @@ async def test_disconnect_erases_guest_assistant_conversations(pg_session, cmenv
 async def test_launch_draft_of_a_shared_drawer(pg_session, cmenv, tiktok):
     """« Lancer la programmation » d'un brouillon du tiroir d'une autre personne : programmé dans SON tiroir."""
     from src.models.cm import CmAsset, CmPost, CmProposal, CmSource
-    from src.services.cm_assistant_drafts import launch_sig
+    from src.cm.apps.espace.assistant.drafts import launch_sig
     db = pg_session
     owner = await _user(db, "owner@t.dev")
     guest = await _user(db, "guest@t.dev")

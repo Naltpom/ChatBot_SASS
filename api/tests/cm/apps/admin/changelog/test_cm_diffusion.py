@@ -11,7 +11,9 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget
 from src.models.tiktok import TikTokPost
-from src.services import cm_diffusion, cm_jobs, cm_push
+from src.services import cm_jobs
+from src.cm.apps.admin.changelog import diffusion as cm_diffusion
+from src.cm.core import push as cm_push
 
 from helpers.cm import _tt_target, cmenv  # noqa: F401  (fixture)
 from helpers.cm_admin import _client, db_app  # noqa: F401  (fixture)

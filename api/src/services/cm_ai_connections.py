@@ -16,7 +16,7 @@ from src.models.cm_admin import CmMcpSettings
 from src.models.cm_mobile import CmUserIdentity
 from src.models.emails import McpAuditLog, McpOAuthClient, McpOAuthToken
 from src.models.user import User
-from src.services import cm_features
+from src.cm.core import features as cm_features
 from src.cm.core import identity as cm_identity
 from src.cm.core import launch as cm_launch
 from src.services.mcp_oauth import OAuthApp

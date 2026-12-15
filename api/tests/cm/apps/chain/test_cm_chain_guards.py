@@ -13,7 +13,11 @@ from src.core.time import utcnow
 from src.i18n import LANG
 from src.models.cm_chain import CmChainCursor, CmChainRule, CmChainRun
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain_engine, cm_chain_runner, cm_features, cm_tenant
+from src.services import cm_bricks
+from src.cm.apps.chain import engine as cm_chain_engine
+from src.cm.apps.chain import runner as cm_chain_runner
+from src.cm.core import features as cm_features
+from src.cm.core import tenant as cm_tenant
 from src.services.bricks import chain as chain_bricks
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]

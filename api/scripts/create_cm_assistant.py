@@ -39,7 +39,7 @@ from src.core.database import AsyncSessionLocal
 from src.models.bot import DEFAULT_DESIGN, Bot
 from src.models.kb import KbSource
 from src.models.user import User
-from src.routers.widget_helpers import sanitize_design
+from src.services.widget_helpers import sanitize_design
 from src.services.entitlement_service import PlanState, set_bot_status
 from src.services.kb_service import ingest_source
 from src.services.stripe_service import billing_enabled

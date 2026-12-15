@@ -33,13 +33,13 @@ from src.models.cm_events import CmEvent
 from src.models.cm_media import CmMediaEvent, CmMediaObject, CmMediaStorage, CmMediaUserQuota
 from src.models.cm_notifications import CmNotification
 from src.models.user import User, UserApp
-from src.services import cm_access
-from src.services import cm_analytics as ca
+from src.cm.core import access as cm_access
+from src.cm.apps.admin.analytics import service as ca
 from src.services import cm_jobs
 from src.services import cm_media_quota as quota
 from src.services import cm_media_store as store
-from src.services import cm_notif_email
-from src.services import cm_push
+from src.cm.core import notif_email as cm_notif_email
+from src.cm.core import push as cm_push
 from src.services import cm_service as cm
 from src.services import email_service
 from src.services import instagram_service as ig

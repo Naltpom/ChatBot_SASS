@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification
-from src.services import cm_push
+from src.cm.core import push as cm_push
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.cm_notifications import vapid  # noqa: F401  (fixture)

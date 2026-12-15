@@ -119,7 +119,7 @@ def _tail(text: str, form: str) -> int:
 
 
 def _masked(text: str, forms: list[str], cut: bool) -> str:
-    """Texte sans les secrets (chaque passage remplacé par `***`), puis coupé à RESPONSE_MAX ; `cut` : texte lu en
+    """Texte sans les secrets (chaque passage masqué en `***`), puis coupé à RESPONSE_MAX ; `cut` : texte lu en
     partie, un début de secret à la fin est masqué aussi."""
     hidden = [False] * len(text)
     for form in forms:

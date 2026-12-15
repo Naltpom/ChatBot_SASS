@@ -17,9 +17,9 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmPost, CmSource, CmTarget
 from src.services import cm_jobs
-from src.services import cm_library as lib
+from src.cm.apps.content.library import service as lib
 from src.services import gdrive_service as gd
-from src.routers import cm_library as lib_router
+from src.cm.apps.content.library import router as lib_router
 
 from helpers.cm import SERVICE, _ig_routine, _yt_target, cmenv  # noqa: F401  (fixture)
 from helpers.tiktok import Client, _org, _user, mp4_bytes

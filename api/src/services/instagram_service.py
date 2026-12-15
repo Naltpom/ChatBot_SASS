@@ -70,7 +70,7 @@ HASHTAGS_MAX = 30
 IMAGE_MIME = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 # Carrousel : 2 à 10 éléments (photos et vidéos mélangées ; les Reels n'en sont pas). La documentation récente de
-# Meta parle de 20 : on garde 10, la limite sûre retenue pour cm (user story 48).
+# Meta parle de 20 : on garde 10, la limite sûre retenue pour cm.
 CAROUSEL_MIN, CAROUSEL_MAX = 2, 10
 # Story vidéo : 3 à 60 s, 100 Mo au plus.
 STORY_MIN_SEC = 3

@@ -1,4 +1,4 @@
-// Administration → Vision (/admin/vision, user story 62) : la feuille de route des réseaux que cm va ajouter, telle
+// Administration → Vision (/admin/vision) : la feuille de route des réseaux que cm va ajouter, telle
 // qu'elle paraît sur la page publique /vision. Édition en place : ajouter (au rang voulu), modifier (textes publics en
 // français et en anglais, champs internes : effort, user story, note), réordonner (boutons monter/descendre, ou glisser
 // une ligne sur une autre), afficher ou masquer au public, supprimer après confirmation. Chaque changement est

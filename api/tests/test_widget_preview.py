@@ -29,7 +29,8 @@ from src.models.billing import BotEntitlement
 from src.models.bot import Bot
 from src.models.conversation import Conversation, Message
 from src.models.user import User
-from src.routers import widget, widget_helpers
+from src.routers import widget
+from src.services import widget_helpers
 
 _API_ORIGIN = settings.API_URL  # origine de l'iframe widget-frame (servie par l'API)
 

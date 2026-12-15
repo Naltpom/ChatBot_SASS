@@ -48,7 +48,7 @@ async def public_config():
 async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     # Dictionnaire explicite gardé (contrat du registre, routers/cm:256) : clés par plateforme entrelacées avec
     # leurs limites (ordre JSON lu par le site et l'app), pas une boucle sur le registre.
-    from src.services import cm_features
+    from src.cm.core import features as cm_features
     from src.cm.apps.community.flags import service as cm_flags
     app_states = (await cm_features.states_for(db, [user]))[user.id]
     is_cm_admin = await memberships.is_admin_db(db, user, "cm")
@@ -66,7 +66,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "youtube_keyword_daily_replies": settings.YOUTUBE_KEYWORD_DAILY_REPLIES,
         "instagram_caption_max": ig.CAPTION_MAX,
         "instagram_max_duration_sec": ig.MAX_DURATION_SEC,
-        # Photos, carrousels et stories Instagram (user story 48).
+        # Photos, carrousels et stories Instagram.
         "instagram_image_max_bytes": ig.MAX_IMAGE_SIZE,
         "instagram_carousel_max": ig.CAROUSEL_MAX,
         "instagram_story_max_sec": ig.STORY_MAX_SEC,

@@ -75,7 +75,7 @@ const form = (x: Partial<Record<string, string>> = {}) => ({ title: 'T', story: 
 test('rédaction : la story changée par Claude est suivie champ par champ, l’enregistrement n’envoie que les champs modifiés', () => {
   const before = form()
   const after = form({ status: 'in_progress', title: 'T2' })
-  // Nathan a modifié les détails seulement : l'état et le titre suivent, ses détails restent.
+  // Le superadmin a modifié les détails seulement : l'état et le titre suivent, ses détails restent.
   const mine = form({ details: 'note' })
   const { next, conflicts } = followForm(mine, before, after)
   assert.deepEqual(next, form({ details: 'note', status: 'in_progress', title: 'T2' }))

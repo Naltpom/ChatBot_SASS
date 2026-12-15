@@ -395,7 +395,7 @@ async def backfill(db: AsyncSession) -> dict[str, int]:
 
 async def _main(argv: list[str]) -> int:
     if argv != ["rattrapage"]:
-        print("usage : python -m src.services.cm_post_preview rattrapage", file=sys.stderr)
+        print("usage : python -m src.cm.apps.content.posts.preview rattrapage", file=sys.stderr)
         return 2
     async with AsyncSessionLocal() as db:
         counts = await backfill(db)
