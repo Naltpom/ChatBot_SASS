@@ -10,7 +10,7 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.user import User, UserApp
-from src.clip import config, costs, jobs, notify, pipeline, store
+from src.cm.apps.clip import config, costs, jobs, notify, pipeline, store
 
 BASE = "/api/cm/admin/proto-cut"
 SOURCE = {"kind": "url", "url": "https://www.youtube.com/watch?v=abc", "title": "V"}

@@ -3,8 +3,8 @@ from src.cm.core.feature import ACCESS, Feature, cm_admin
 
 APP = CmApp(
     id="clip", kind="app",
-    routers=("src.clip.router:router",),
-    # app_clip et clip_relay sont aussi exigés par l'API de Proto Cut (src/clip/router.py).
+    routers=("src.cm.apps.clip.router:router",),
+    # app_clip et clip_relay sont aussi exigés par l'API de Proto Cut (src/cm/apps/clip/router.py).
     features=(
         Feature(key="app_clip", label="App Clip",
                 description="Découpe de vidéos, import d'un fichier. La recherche et les liens demandent aussi "

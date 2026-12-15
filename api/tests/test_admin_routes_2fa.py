@@ -4,7 +4,7 @@ import inspect
 from fastapi.routing import APIRoute, iter_route_contexts
 
 from src.main import app
-from src.clip.router import admin_person
+from src.cm.apps.clip.router import admin_person
 from src.routers.cm_analytics import require_lecteur_analytics
 from src.routers.cm_auth import get_cm_admin_or_service
 from src.services import memberships

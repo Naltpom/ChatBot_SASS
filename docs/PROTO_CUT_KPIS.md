@@ -1,7 +1,7 @@
 # Proto Cut — notes, KPI et vues estimées des clips
 
 Chaque clip reçoit une **note du moment** (le contenu), une **note du montage** (la mise en page), une **adéquation par
-plateforme** (TikTok, Reels, Shorts), une **fourchette de vues** et des **conseils**. Code : `api/src/clip/analyze.py`
+plateforme** (TikTok, Reels, Shorts), une **fourchette de vues** et des **conseils**. Code : `api/src/cm/apps/clip/analyze.py`
 (grille du moment), `montage.py` (auto-critique du montage par Claude), `kpis.py` (tout le reste, sans réseau).
 Point d'entrée unique : `kpis.attach(job, baselines=None)`. Tests : `api/tests/test_clip_kpis.py`.
 

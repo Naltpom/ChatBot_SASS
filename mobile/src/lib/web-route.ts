@@ -28,7 +28,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]
 
-/** Identifiant d'un projet Clip Maker (api/src/clip/store.py : lettres, chiffres et tirets). */
+/** Identifiant d'un projet Clip Maker (api/src/cm/apps/clip/store.py : lettres, chiffres et tirets). */
 const CLIP_JOB = /^[A-Za-z0-9-]{1,64}$/
 /** Onglets de la page Clip Maker du site repris par l'écran Clip (« nouveau » est celui par défaut). */
 const CLIP_TABS = new Set(['projets', 'reglages'])

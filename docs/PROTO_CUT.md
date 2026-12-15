@@ -3,13 +3,13 @@
 `cm.chapote.fr/clip-maker` (app Clip Maker), pour qui a l'app Clip (`app_clip`, sur invitation) ; l'API
 (`/api/cm/admin/proto-cut`) suit les mêmes droits, réglages réservés aux admins de CM (voir « Accès et limites »).
 `/admin/proto-cut[/<id>]` redirige vers `/clip-maker[/<id>]`, `?onglet=` gardé. Sert à faire des démos à
-des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/clip/` (API + traitement),
+des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/cm/apps/clip/` (API + traitement),
 `cm/src/apps/clip/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
 aucun réglage dans `core/config.py`.
 
 ## Accès et limites
 
-Code : `api/src/clip/router.py` (dépendances `clip_person`, `relay_person`, `admin_person`), `store.py` (propriétaires,
+Code : `api/src/cm/apps/clip/router.py` (dépendances `clip_person`, `relay_person`, `admin_person`), `store.py` (propriétaires,
 élagage, limites). L'adresse de l'API reste `/api/cm/admin/proto-cut/…`.
 
 - **Trois niveaux, vérifiés par route** :
@@ -147,7 +147,7 @@ Code : `api/src/clip/router.py` (dépendances `clip_person`, `relay_person`, `ad
 6. **HyperFrames** (HeyGen, Apache-2.0) : `hyperframes.zip` par clip (vidéo sans texte + composition HTML/GSAP des
    sous-titres et de l'accroche), fabriqué à la première demande, pour retoucher puis `npx hyperframes render`.
 
-Chaque projet tourne dans un **processus à part** (`python -m src.clip.worker`, `nice 10`), un seul à la fois
+Chaque projet tourne dans un **processus à part** (`python -m src.cm.apps.clip.worker`, `nice 10`), un seul à la fois
 (verrou de fichier) ; « Relancer » reprend à l'étape ratée. Retouche d'un clip (bornes, accroche, style, cadrage) =
 nouveau rendu de ce clip seul ; « Clip à la main » se choisit phrase par phrase dans la transcription.
 
@@ -164,7 +164,7 @@ sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publicati
 
 ## État de publication des clips
 
-Chaque clip montre où il en est dans le planning de cm (`api/src/clip/publications.py`), calculé à chaque lecture
+Chaque clip montre où il en est dans le planning de cm (`api/src/cm/apps/clip/publications.py`), calculé à chaque lecture
 et jamais stocké dans `job.json` : une seule requête SQL pour tous les clips de tous les projets rendus
 (`cm_posts` joint à `cm_targets`), aucune quand il n'y a aucun clip, publications de tous les espaces du propriétaire
 du projet.
@@ -235,7 +235,7 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
   `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `blur`, la vidéo entière sur fond flou, jusqu'à ce
   que le montage réussisse ; rien de l'image n'est coupé tant que les calques ne sont pas placés). Seuls les clips
   `compose` passent au montage par calques.
-- **Facecam sur un écran** (`api/src/clip/framing.py`) : un recadrage garde une bande verticale de la source ;
+- **Facecam sur un écran** (`api/src/cm/apps/clip/framing.py`) : un recadrage garde une bande verticale de la source ;
   `auto` suit le plus grand visage, donc la facecam d'un jeu ou d'un logiciel filmé, et ce dont on parle à l'écran
   sort du cadre. Le signal est vrai si la détection voit une facecam **ou** si Claude le dit (champ `facecam` des
   réglages, booléen ; réponse sans ce champ lue sans erreur : détection seule ; détection des visages en échec :
@@ -296,7 +296,7 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
 
 Option du projet `auto_schedule` (`POST /jobs`, `POST /jobs/{id}/analyze`), envoyée par la case « Programmer
 automatiquement » ; seulement avec `auto_settings` (sinon 422). Absente : aucune programmation. Code :
-`api/src/clip/autoschedule.py` (contrôle, placement, création), `publish_kit.py` (textes, miniature).
+`api/src/cm/apps/clip/autoschedule.py` (contrôle, placement, création), `publish_kit.py` (textes, miniature).
 
 - **Option** : `{org_id, accounts: [{platform, account_id}], per_day, from: "HH:MM", to: "HH:MM", tz, tiktok:
   {privacy_level, allow_comment, allow_duet, allow_stitch, is_aigc}}`. Gardée normalisée dans `job.options`, chaque
@@ -345,7 +345,7 @@ automatiquement » ; seulement avec `auto_settings` (sinon 422). Absente : aucun
 Coupe dans chaque clip les silences, les hésitations, les faux départs et répétitions, et propose ce qui sort du sujet.
 Par clip dans le studio, et au lancement d'un projet (même rythme pour chaque moment trouvé). La vidéo longue n'est
 jamais coupée : transcription, courbe d'audience, chapitres et copie légère gardent leur base de temps. Code :
-`api/src/clip/derush.py` (détection), `cuts.py` (table, coupes, ligne de temps du clip final), `render.py` (rendu).
+`api/src/cm/apps/clip/derush.py` (détection), `cuts.py` (table, coupes, ligne de temps du clip final), `render.py` (rendu).
 
 - **Table des rythmes** (`cuts.RHYTHMS`, recopiée telle quelle dans `shared/cm-core`, mêmes clés) :
 
@@ -413,7 +413,7 @@ jamais coupée : transcription, courbe d'audience, chapitres et copie légère g
 
 ## Twitch : clips de la chaîne et streams récupérés
 
-Code : `api/src/clip/twitch.py` (listes, sources des projets), `twitch_copies.py` (copies des streams,
+Code : `api/src/cm/apps/clip/twitch.py` (listes, sources des projets), `twitch_copies.py` (copies des streams,
 récupération en arrière-plan, plafond, conservation), `twitch_router.py` (routes
 `/twitch/*`, incluses par `router.py`). Connexion de la chaîne : socle (`docs/CM.md`, `services/twitch_service.py`,
 `/api/cm/twitch/*`). Aucune URL de fichier n'est rendue : le lien temporaire d'un clip (Get Clips Download) est
@@ -465,7 +465,7 @@ précédente) ; sans copie, ou si la coupe rate, yt-dlp du serveur ne téléchar
 du PC).
 
 **Copies des streams** (`twitch_copies.py`) : toutes les 15 min (après 2 min), chaque worker de l'API lance un
-tour dans un processus détaché de priorité basse (`nice -n 10 python -m src.clip.twitch_copies`, sortie dans
+tour dans un processus détaché de priorité basse (`nice -n 10 python -m src.cm.apps.clip.twitch_copies`, sortie dans
 `twitch/fetch.log`), sauf si un tour tient déjà le verrou `twitch/.fetch.lock` : un seul tour à la fois, tous
 processus confondus, un téléchargement à la fois. Pour chaque chaîne connectée (pas à reconnecter) d'un **admin de
 CM** (compte ouvert) dont l'interrupteur est allumé (par défaut), les 20 dernières archives terminées et pas encore
@@ -486,7 +486,7 @@ dossier effacé au tour suivant. `PROTO_CUT_TWITCH_FETCH=0` arrête les tours.
 
 ## Projets lancés par une automatisation
 
-Code : `api/src/clip/jobs.py`, partagé par `POST /jobs` (même réponse) et par les automatisations de Chain Maker.
+Code : `api/src/cm/apps/clip/jobs.py`, partagé par `POST /jobs` (même réponse) et par les automatisations de Chain Maker.
 `jobs.defaults()` donne les options d'un projet tirées des réglages ; `jobs.start(db, source, options, owner_user_id,
 …, chain=…)` crée le projet de la personne donnée, pose ses repères de vues, le lance et envoie l'avis « lancé ».
 - **Bloc `chain`** posé dans `job.json` : `{rule_id, run_id, org_id, ref}`, `ref` = référence de l'étape qui crée le
@@ -516,7 +516,7 @@ patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET 
 Type « Clip Maker : projets » du catalogue (qui a l'app Clip, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
 repris après un redémarrage, clips prêts, clips programmés automatiquement (nombre, premier et dernier créneau),
 programmation ratée (clips à revoir ou refusés, avec la raison) ; cloche, téléphone et navigateur de la personne qui a lancé le projet
-(`api/src/clip/notify.py`) ; jamais à une autre personne. Lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
+(`api/src/cm/apps/clip/notify.py`) ; jamais à une autre personne. Lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
 
 ### Événements des projets
 
@@ -625,7 +625,7 @@ ffmpeg simulés, une coupe par le vrai ffmpeg sautée sans lui) et `cm/src/clip/
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
 Un moment peut être composé en calques au lieu d'un simple recadrage : `clip.layout = "compose"` + `clip.composition`
-(format dans `api/src/clip/compose.py`) : un fond (flou, image, couleur) puis des zones de la vidéo (`src`) posées sur
+(format dans `api/src/cm/apps/clip/compose.py`) : un fond (flou, image, couleur) puis des zones de la vidéo (`src`) posées sur
 l'image verticale (`dst`), dans l'ordre d'empilement ; formes carré / arrondi / rond, bordure, fenêtre d'affichage
 (`start`/`end` depuis le début du moment) et effets d'entrée / sortie (net, fondu, glissé, rebond), zoom, taille suivie
 et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
@@ -642,7 +642,7 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
   "quality": 0-1, "method": "face"|"vit"|"flow"|"none"}` (centre et taille de la zone en parts de l'image ; la forme de
   la zone tracée est gardée, seule son échelle suit l'élément). Le calque n'apparaît que dans la fenêtre (rebond à
   l'entrée, fondu à la sortie) ; `montage.fill_tracks` laisse le calque fixe si `quality` < 0,3. ~0,05 s de calcul par
-  seconde de vidéo pour un visage, ~0,1 s sinon (4 cœurs). Modèles dans `api/src/clip/models/` : YuNet
+  seconde de vidéo pour un visage, ~0,1 s sinon (4 cœurs). Modèles dans `api/src/cm/apps/clip/models/` : YuNet
   (`face_detection_yunet_2023mar.onnx`, 227 Ko, MIT) et VitTrack (`object_tracking_vittrack_2023sep.onnx`, 698 Ko,
   Apache-2.0), d'opencv_zoo, licences à côté.
 - **Ce qui bouge** : `reframe.detect_candidates(video, start, end, t=None, max_items=6)` → `[{"kind": "face"|"person"|"motion",
@@ -687,7 +687,7 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
 ## Cadrage Qui parle (`layout: "speaker"`)
 
 Quand plusieurs personnes sont à l'image, le cadre 9:16 montre celle qui parle, et parfois une autre pour ses
-réactions, en plans fixes coupés comme au montage. Calculé au rendu par `api/src/clip/speaker.py`.
+réactions, en plans fixes coupés comme au montage. Calculé au rendu par `api/src/cm/apps/clip/speaker.py`.
 
 - **Valeur** : `speaker` est accepté partout où `layout` l'est (`POST /jobs`, `PUT /settings`, `POST /jobs/{id}/clips`,
   `PATCH /jobs/{id}/clips/{cid}`, `PUT /jobs/{id}/draft`, `POST /finalize`, `POST /clips/{cid}/validate`) ; une valeur

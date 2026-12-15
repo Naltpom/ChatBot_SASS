@@ -28,7 +28,7 @@ FRAME = 1 / FPS
 @pytest.fixture
 def pc(tmp_path, monkeypatch):
     """Proto Cut pointé sur un dossier jetable, sans processus de travail ni notification ni base."""
-    from src.clip import config, notify, pipeline, publications
+    from src.cm.apps.clip import config, notify, pipeline, publications
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
@@ -49,7 +49,7 @@ def pc(tmp_path, monkeypatch):
 @pytest.fixture
 def small(monkeypatch):
     """Image de sortie réduite (216×384) : mêmes graphes, rendus bien plus rapides."""
-    from src.clip import config
+    from src.cm.apps.clip import config
     monkeypatch.setattr(config, "OUT_W", 216)
     monkeypatch.setattr(config, "OUT_H", 384)
 
@@ -80,7 +80,7 @@ class _User:
 
 
 def _client():
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     app = FastAPI()
     app.include_router(router)
 
@@ -122,7 +122,7 @@ def _duration(path, stream="v:0"):
 
 
 def _job(settings=None, **opts):
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings(settings or {})
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "Podcast"},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True, **opts})
@@ -140,7 +140,7 @@ def _untouched(words, found):
 
 
 def test_rhythm_table_and_custom():
-    from src.clip import cuts
+    from src.cm.apps.clip import cuts
     assert cuts.RHYTHMS == {
         "light": {"silence_min": 1.0, "breath": 0.30, "fillers": True, "false_starts": False, "off_topic": False,
                   "keep_reactions": True},
@@ -162,7 +162,7 @@ GAPS = [W("un", 0.0, 0.4), W("deux", 0.7, 1.1), W("trois", 1.8, 2.2), W("quatre"
 @needs_ffmpeg
 def test_silences_reduced_to_breath(pc, tmp_path):
     """CA1 : trous de 0,3, 0,7 et 1,5 s sur un son muet, rythme Normal → 0,7 et 1,5 s ramenés à 0,20 s, 0,3 s gardé."""
-    from src.clip import derush
+    from src.cm.apps.clip import derush
     jid = _job()
     src = _source(tmp_path / "muet.mp4", 6)
     res = derush.compute(jid, {}, GAPS, src, 0.0, 5.0, {"rhythm": "normal"})
@@ -179,7 +179,7 @@ def test_silences_reduced_to_breath(pc, tmp_path):
 @needs_ffmpeg
 def test_loud_gap_kept_with_reactions(pc, tmp_path):
     """CA2 : trou de 1,5 s rempli de bruit (généré par ffmpeg) → gardé avec « garder les rires et réactions », coupé sans."""
-    from src.clip import derush
+    from src.cm.apps.clip import derush
     jid = _job()
     src = _source(tmp_path / "bruit.mp4", 6, audio="0.6*(2*random(0)-1)*between(t,2.25,3.65)")
     keep = derush.compute(jid, {}, GAPS, src, 0.0, 5.0, {"rhythm": "normal"})["cuts"]
@@ -193,7 +193,7 @@ def test_loud_gap_kept_with_reactions(pc, tmp_path):
 
 def test_fillers_and_isolated_bah():
     """CA3 : « euh », « hum », « heu », « um » coupés ; « ben oui » enchaîné gardé ; « bah » isolé par deux pauses coupé."""
-    from src.clip import cuts, derush
+    from src.cm.apps.clip import cuts, derush
     words = chain(["Alors", "euh,", "on", "hum", "va", "Heu", "voir", "um", "ça.", "ben", "oui", "eu"])
     words += [W("bah", 4.8, 5.0), W("voilà", 5.4, 5.8), W("fin", 5.85, 6.2)]
     found = derush.detect(words, 0.0, 6.2, cuts.preset("light"), None, None)
@@ -215,7 +215,7 @@ TALK = chain(["Alors", "on", "a", "on", "a", "vu", "que", "je", "veux", "dire", 
 def test_false_starts_from_claude_and_without_key(pc, monkeypatch, tmp_path):
     """CA4 : deux plages de faux départ rendues par Claude → deux coupes « faux départ » avec leur raison ; sans clé,
     « on va on va » → seule la première occurrence coupée, rien d'autre."""
-    from src.clip import derush
+    from src.cm.apps.clip import derush
     src = _source(tmp_path / "muet.mp4", 20)
     jid = _job({"anthropic_key": KEY, "model_montage": "claude-haiku-5-5"})
     claude = Claude(monkeypatch, {"cuts": [{"from": 1, "to": 2, "kind": "false_start", "reason": "Faux départ : « on a »"},
@@ -243,7 +243,7 @@ def test_false_starts_from_claude_and_without_key(pc, monkeypatch, tmp_path):
 def test_off_topic_proposed_never_applied(pc, monkeypatch, tmp_path):
     """CA5 : proposition « hors sujet » → coupe inactive, absente des passages coupés tant qu'elle n'est pas acceptée ;
     projet en rendu direct → jamais appliquée. Sans clé : hors sujet indisponible, avec un message."""
-    from src.clip import cuts, derush, pipeline, store
+    from src.cm.apps.clip import cuts, derush, pipeline, store
     src = _source(tmp_path / "muet.mp4", 20)
     jid = _job({"anthropic_key": KEY}, derush="nervous", review=False)
     Claude(monkeypatch, {"cuts": [{"from": 13, "to": 16, "kind": "off_topic", "reason": "Aparté sur le chat"}]})
@@ -271,7 +271,7 @@ def test_off_topic_proposed_never_applied(pc, monkeypatch, tmp_path):
 @needs_ffmpeg
 def test_rhythm_change_does_not_call_claude_again(pc, monkeypatch, tmp_path):
     """CA7 : rythme, seuil ou bornes changés à l'intérieur d'une plage déjà analysée → aucun nouvel appel à Claude."""
-    from src.clip import derush
+    from src.cm.apps.clip import derush
     src = _source(tmp_path / "muet.mp4", 20)
     jid = _job({"anthropic_key": KEY})
     claude = Claude(monkeypatch, {"cuts": [{"from": 1, "to": 2, "kind": "false_start", "reason": "Faux départ"}]})
@@ -291,7 +291,7 @@ def test_rhythm_change_does_not_call_claude_again(pc, monkeypatch, tmp_path):
 async def test_route_keeps_decisions_and_records_cost(pc, monkeypatch, tmp_path):
     """POST /jobs/{id}/derush sans clip créé : coupes, durée finale ; une coupe désactivée par la personne le reste
     après un changement de seuil ou de bornes ; un appel à Claude relevé sous l'outil « Dérush »."""
-    from src.clip import costs, store
+    from src.cm.apps.clip import costs, store
     jid = _job({"anthropic_key": KEY})
     words = chain(["Alors", "on", "a", "on", "a", "vu"], t0=10.0) + chain(["ça", "marche", "très", "bien", "voilà", "fin"], t0=13.0)
     store.write_json(jid, "transcript.json", {"words": words})
@@ -327,7 +327,7 @@ async def test_draft_keeps_clears_and_revalidates(pc):
     """CA13 : brouillon sans `derush` ni `cuts` → gardés ; `cuts: []` → effacées ; dérush changé sur un clip créé →
     « à valider » puis nouveau rendu à la validation. CA14 : moins de 3 s après coupes → refus ; coupes hors bornes
     ignorées."""
-    from src.clip import cuts, store
+    from src.cm.apps.clip import cuts, store
     jid = _job()
     cut_list = [{"start": 12.0, "end": 13.0, "kind": "silence", "reason": "Silence de 1,2 s", "active": True}]
     done = {"id": "c1", "start": 10.0, "end": 40.0, "title": "Un", "hook": "", "status": "done", "file": "clip.mp4",
@@ -361,7 +361,7 @@ async def test_draft_keeps_clears_and_revalidates(pc):
 
 def test_kpis_use_final_duration():
     """CA15 : indice de durée et notes par réseau calculés sur la durée finale."""
-    from src.clip import cuts, kpis
+    from src.cm.apps.clip import cuts, kpis
     clip = {"start": 10.0, "end": 85.0, "score": 70, "derush": cuts.preset("normal"),
             "cuts": [{"start": 20.0, "end": 40.0, "kind": "silence", "reason": "", "active": True},
                      {"start": 50.0, "end": 55.0, "kind": "filler", "reason": "", "active": True},
@@ -378,7 +378,7 @@ def test_kpis_use_final_duration():
 @pytest.mark.asyncio
 async def test_launch_option_defaults_from_settings(pc):
     """CA18 (API) : « Dérush des clips » au lancement ; sans choix, le défaut des Réglages."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     async with _client() as c:
         assert (await c.get(f"{BASE}/settings")).json()["derush"] == "none"
         r = await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "derush": "normal"})
@@ -391,7 +391,7 @@ async def test_launch_option_defaults_from_settings(pc):
 
 
 def _launch_job(monkeypatch, rhythm, review):
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     jid = _job({"anthropic_key": KEY}, derush=rhythm, review=review)
     more = chain(["et", "encore", "un", "moment", "pour", "finir", "la", "journée", "tranquille", "voilà"], t0=40.0)
     store.write_json(jid, "transcript.json", {"words": TALK + more})
@@ -407,7 +407,7 @@ def _launch_job(monkeypatch, rhythm, review):
 def test_launch_review_and_direct_render(pc, monkeypatch):
     """CA18 : rythme « Normal » au lancement → en « Je valide avant », chaque moment arrive avec ses coupes ; en rendu
     direct, chaque clip est rendu avec ses coupes actives (hors sujet jamais appliqué)."""
-    from src.clip import costs, cuts, pipeline, render, store
+    from src.cm.apps.clip import costs, cuts, pipeline, render, store
     Claude(monkeypatch, {"cuts": [{"from": 1, "to": 2, "kind": "false_start", "reason": "Faux départ"}]})
     jid = _launch_job(monkeypatch, "normal", True)
     pipeline.run(jid, "full")
@@ -435,7 +435,7 @@ def test_launch_review_and_direct_render(pc, monkeypatch):
 def test_restart_does_not_call_claude_again(pc, monkeypatch):
     """CA19 : reprise après une coupure pendant le dérush → aucun nouvel appel pour les clips déjà traités, ni pour
     celui dont la réponse était arrivée."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     claude = Claude(monkeypatch, {"cuts": []})
     jid = _launch_job(monkeypatch, "normal", True)
     store.update_job(jid, lambda j: j.update(clips=[{"id": "c1", "start": 10.0, "end": 17.0, "title": "Un", "status": "draft"},
@@ -449,7 +449,7 @@ def test_restart_does_not_call_claude_again(pc, monkeypatch):
 
 
 def _render(src, out_dir, clip, words=(), layout="center", media=None, hook=""):
-    from src.clip import render
+    from src.cm.apps.clip import render
     media = media or render.probe_media(src)
     return render.render_clip(src, out_dir, {"hook": hook, **clip}, list(words), media, {}, "karaoke", layout)
 
@@ -476,7 +476,7 @@ def test_cuts_keep_image_and_sound_together(pc, small, tmp_path):
     """CA8 : source de 30 s (éclair et bip chaque seconde), 8 coupes → durée = somme des passages gardés ± 1 image ;
     écart éclair / bip ≤ 40 ms sur chaque seconde, la dernière comprise."""
     import numpy as np
-    from src.clip import cuts
+    from src.cm.apps.clip import cuts
     src = _source(tmp_path / "eclairs.mp4", 30,
                   video="color=c=black:s=160x120:r=25,drawbox=c=white:t=fill:enable='lt(mod(t,1),0.02)'",
                   audio="0.8*sin(2*PI*1000*t)*lt(mod(t,1),0.06)")
@@ -509,7 +509,7 @@ def test_cuts_keep_image_and_sound_together(pc, small, tmp_path):
 def test_cut_frames_match_source_time(pc, small, monkeypatch, tmp_path, layout):
     """CA9 : en calques (un calque suivi, fenêtre 5-10 s) et en cadrage visage, l'image du clip dérushé à l'instant T
     est celle du clip non dérushé au même instant de la source (PSNR ≥ 35 dB, rendu sans texte)."""
-    from src.clip import cuts, reframe
+    from src.cm.apps.clip import cuts, reframe
     src = _source(tmp_path / "mire.mp4", 24, video="testsrc2=s=320x180:r=25")
     monkeypatch.setattr(reframe, "face_centers", lambda video, start, end, step=0.5:
                         [(i * 0.5, 0.3 + 0.4 * (i % 20) / 20) for i in range(int((end - start) * 2))])
@@ -538,7 +538,7 @@ def test_subtitles_hook_and_hyperframes_on_final_time(pc, small, tmp_path):
     """CA10 : aucun mot coupé affiché, chaque mot à son temps recalé ± 0,04 s, accroche de 0,15 à 3,2 s du clip final.
     CA12 : HyperFrames → vidéo de base de même durée que clip.mp4 ± 1 image, mots aux temps recalés."""
     import re
-    from src.clip import cuts, render
+    from src.cm.apps.clip import cuts, render
     src = _source(tmp_path / "parole.mp4", 12)
     words = chain(["Bonjour", "euh", "tout", "le", "monde", "on", "va", "on", "va", "commencer"], t0=1.0, length=0.36, gap=0.04)
     words += [W("ici", 6.0, 6.4), W("fin", 7.2, 7.6)]
@@ -586,8 +586,8 @@ def test_subtitles_hook_and_hyperframes_on_final_time(pc, small, tmp_path):
 def test_no_derush_same_ffmpeg_command(pc, monkeypatch, tmp_path):
     """CA11 : clip sans dérush (job.json sans les champs, rythme « none », coupes vides ou toutes inactives) →
     arguments ffmpeg et sous-titres identiques à ceux d'un rendu sans dérush."""
-    from src.clip import config, cuts, render, subtitles
-    from src.clip.transcribe import words_between
+    from src.cm.apps.clip import config, cuts, render, subtitles
+    from src.cm.apps.clip.transcribe import words_between
     src = _source(tmp_path / "v.mp4", 12)
     media = render.probe_media(src)
     words = chain(["Un", "deux", "trois", "quatre"], t0=2.5)
@@ -615,7 +615,7 @@ def test_no_derush_same_ffmpeg_command(pc, monkeypatch, tmp_path):
 @needs_ffmpeg
 def test_speed(pc, small, tmp_path):
     """CA22 : calcul sans IA d'un moment de 60 s ≤ 2 s ; rendu de 60 s avec 20 coupes ≤ 1,5 × le rendu sans coupe."""
-    from src.clip import cuts, derush
+    from src.cm.apps.clip import cuts, derush
     jid = _job({"anthropic_key": ""})
     src = _source(tmp_path / "long.mp4", 62, video="testsrc2=s=320x180:r=25", audio="0.3*sin(2*PI*220*t)*lt(mod(t,3),2)")
     words = [W(f"mot{i}", 0.5 + i * 0.5, 0.85 + i * 0.5) for i in range(116)]

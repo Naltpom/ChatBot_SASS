@@ -26,7 +26,7 @@ USAGE = SimpleNamespace(input_tokens=1000, output_tokens=100, cache_read_input_t
 @pytest.fixture
 def pc(tmp_path, monkeypatch):
     """Proto Cut pointé sur un dossier jetable, sans processus de travail ni notification."""
-    from src.clip import config, notify, pipeline, publications
+    from src.cm.apps.clip import config, notify, pipeline, publications
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
@@ -68,7 +68,7 @@ class Claude:
 
     @staticmethod
     def kind(system: str) -> str:
-        from src.clip import analyze, review
+        from src.cm.apps.clip import analyze, review
         if system == analyze.SYSTEM:
             return "selection"
         if system == analyze.SETTINGS_SYSTEM:
@@ -86,7 +86,7 @@ class _User:
 
 
 def _client():
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     app = FastAPI()
     app.include_router(router)
 
@@ -116,7 +116,7 @@ def _selection(*bounds):
 
 
 def _auto_job(media_size=(1920, 1080), instructions=""):
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY})
     opts = {"auto_settings": True, "montage": "ai", "clips": 0, "min_sec": 15, "max_sec": 90, "style": "karaoke",
             "layout": "auto", "instructions": instructions, "whisper_model": "base"}
@@ -151,7 +151,7 @@ async def test_auto_settings_needs_a_key_and_montage(pc):
         assert (opts["clips"], opts["min_sec"], opts["max_sec"]) == (0, 15, 90)
         assert opts["instructions"] == "sous-titres sobres"
         jid = r.json()["id"]
-        from src.clip import store
+        from src.cm.apps.clip import store
         store.update_job(jid, lambda j: j.update(status="done", steps={**j["steps"], "transcribe": {"status": "done", "progress": 1}}))
         await c.put(f"{BASE}/settings", json={"anthropic_key": ""})
         r = await c.post(f"{BASE}/jobs/{jid}/analyze", json={"instructions": "autre"})
@@ -170,7 +170,7 @@ async def test_model_review_setting(pc):
 async def test_without_option_nothing_changes(pc, monkeypatch):
     """App d'une version sans la fiche « IA de A à Z » : options sans `auto_settings`, réglages envoyés respectés,
     aucun appel de réglages ni de relecture."""
-    from src.clip import pipeline, render, store
+    from src.cm.apps.clip import pipeline, render, store
     async with _client() as c:
         await c.put(f"{BASE}/settings", json={"anthropic_key": KEY})
         r = await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "montage": "ai", "clips": 3, "min_sec": 20,
@@ -200,7 +200,7 @@ async def test_without_option_nothing_changes(pc, monkeypatch):
 def test_settings_decided_per_clip_with_reasons(pc, monkeypatch):
     """Sélection puis réglages : durée, style, sous-titres, accroche, cadrage et suivi gardés par clip avec leur raison ;
     deux clips de natures différentes ont des réglages différents ; seul le clip « compose » passe au montage."""
-    from src.clip import costs, montage, pipeline, store
+    from src.cm.apps.clip import costs, montage, pipeline, store
     jid = _auto_job()
     monkeypatch.setattr(montage, "frames", lambda v, a, b, n=5: [(a + 1.0, b"\xff\xd8src")])
     claude = Claude(monkeypatch, selection=_selection((10, 40), (100, 160)),
@@ -246,7 +246,7 @@ def test_settings_decided_per_clip_with_reasons(pc, monkeypatch):
 def test_person_instruction_reaches_claude_and_is_applied(pc, monkeypatch):
     """Consigne « sous-titres sobres » : envoyée comme prioritaire à la sélection et aux réglages ; la décision rendue
     (Sobre partout) est posée sur chaque clip ; une valeur hors bornes est ramenée dans les bornes."""
-    from src.clip import analyze, montage, pipeline, store
+    from src.cm.apps.clip import analyze, montage, pipeline, store
     jid = _auto_job(instructions="sous-titres sobres")
     monkeypatch.setattr(montage, "frames", lambda v, a, b, n=5: [(a, b"\xff\xd8")])
     claude = Claude(monkeypatch, selection=_selection((10, 40), (100, 160), (200, 230)),
@@ -264,7 +264,7 @@ def test_person_instruction_reaches_claude_and_is_applied(pc, monkeypatch):
 
 def test_settings_failure_keeps_defaults(pc, monkeypatch):
     """Réglages illisibles : les clips gardent les réglages par défaut, le projet continue."""
-    from src.clip import analyze, montage, pipeline, store
+    from src.cm.apps.clip import analyze, montage, pipeline, store
     jid = _auto_job()
     monkeypatch.setattr(montage, "frames", lambda v, a, b, n=5: [])
 
@@ -292,7 +292,7 @@ def test_burned_text_seen_by_claude_and_kept_clear_of_subtitles(pc, monkeypatch)
     """Source avec un bandeau de texte incrusté entre 60 et 70 % de la hauteur : des images de la source partent dans
     la consigne des réglages ; un clip rendu avec ses sous-titres sur ce bandeau est signalé par la relecture, corrigé
     une fois (sous-titres remontés), et dans le clip.mp4 final aucun sous-titre ne touche plus le bandeau."""
-    from src.clip import analyze, montage, pipeline, store
+    from src.cm.apps.clip import analyze, montage, pipeline, store
     jid = _auto_job(media_size=(1280, 720))
     d = store.job_dir(jid)
     (d / "proxy.mp4").unlink()
@@ -347,7 +347,7 @@ def test_lost_tracking_is_fixed_by_review(pc, monkeypatch, lost_only):
     """Calque suivi dont le suivi est perdu (qualité < 0,3) : noté par fill_tracks, vu par la relecture même si Claude
     ne le signale pas ; la correction retire le calque (ou repasse en recadrage s'il était seul) ; clip final sans zone
     vide et relu bon."""
-    from src.clip import montage, pipeline, reframe, render, store
+    from src.cm.apps.clip import montage, pipeline, reframe, render, store
     monkeypatch.setattr(reframe, "track_object", lambda *a, **k: {"points": [[12.0, 0.7, 0.4]], "window": [10, 20], "quality": 0.2})
     clip = {"id": "c1", "start": 10.0, "end": 20.0}
     comp = montage.fill_tracks(_composed(lost_only), Path("v.mp4"), clip)
@@ -390,7 +390,7 @@ def _facecam_run(monkeypatch, framing, claude_facecam=None, faces=(), fails=0, p
     """Projet auto_settings d'un clip : réglages simulés (cadrage `framing`, champ `facecam` absent si None), visages
     simulés sur chacune des 3 images (`faces` None : le repérage lève), `passes` étapes de montage dont les `fails`
     premiers appels ratent, puis rendu. Rend (clip, montages, layouts rendus)."""
-    from src.clip import analyze, montage, pipeline, render, store
+    from src.cm.apps.clip import analyze, montage, pipeline, render, store
     jid = _auto_job()
 
     def fake_faces(images):
@@ -485,7 +485,7 @@ def test_failed_montage_without_facecam_is_blur_until_a_montage_succeeds(pc, mon
 
 def test_failed_montage_of_a_whole_twitch_clip_is_blur(pc, monkeypatch):
     """Clip Twitch entier (aucun réglage par clip) dont le montage rate : fond flou et trace, jamais « auto »."""
-    from src.clip import analyze, montage, pipeline, store
+    from src.cm.apps.clip import analyze, montage, pipeline, store
     jid = _auto_job()
     store.update_job(jid, lambda j: j.update(source={"kind": "twitch_clip", "duration": 12}, media={"duration": 12}))
 

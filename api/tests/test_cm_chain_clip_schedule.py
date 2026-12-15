@@ -20,7 +20,7 @@ from src.models.cm import CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
-from src.clip import config, jobs, notify, pipeline, publications, publish_kit, store
+from src.cm.apps.clip import config, jobs, notify, pipeline, publications, publish_kit, store
 from src.services import (
     cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_jobs, cm_post_create, cm_push, cm_tenant,
     safe_fetch,

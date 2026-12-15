@@ -45,7 +45,7 @@ BODIES = {
 @pytest.fixture
 def pc(tmp_path, monkeypatch, pg_session):
     """Proto Cut sur un dossier jetable, sans processus de travail ; appels sortants et notifications notés."""
-    from src.clip import analyze, config, montage, notify, pipeline, source
+    from src.cm.apps.clip import analyze, config, montage, notify, pipeline, source
     from src.services import youtube_service
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
@@ -110,7 +110,7 @@ def _client(user: User) -> httpx.AsyncClient:
 
 def _job(owner=None, status="done", clips=True, **source):
     """Projet fini avec un clip rendu, sa transcription, sa copie légère et sa vignette."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     job = store.new_job({"kind": "upload", "title": "V", "duration": 300, **source},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True},
                         owner_user_id=owner.id if owner else None)
@@ -140,7 +140,7 @@ async def _upload(c, data=b"0123456789") -> str:
 
 
 def _routes():
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     for r in router.routes:
         if isinstance(r, APIRoute):
             for m in sorted(r.methods - {"HEAD"}):
@@ -195,7 +195,7 @@ async def test_without_app_clip_every_route_is_refused(pg_session, pc):
 async def test_clip_without_relay_cannot_reach_internet(pg_session, pc):
     """CA3 : app Clip sans « recherche et liens » → recherche, tendances, fiche, projet par lien (avec ou sans fichier)
     et relance d'un lien pas encore téléchargé refusés (403 `clip_relay_off`) ; rien n'est appelé, aucun projet créé."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     old = _job(anna, status="error", kind="url", url="https://x.test/old")
     store.update_job(old, lambda j: j["steps"]["download"].update(status="todo"))
@@ -229,7 +229,7 @@ async def test_clip_without_relay_imports_a_file(pg_session, pc):
 async def test_settings_are_admin_only_and_hidden_from_guests(pg_session, pc, monkeypatch):
     """CA5 : réglages, essais et dépenses refusés à une personne qui a Clip sans être admin ; ses réglages et l'état
     du serveur sans aucun secret, chemin ni modèle ; ce qui lui reste aujourd'hui et ses droits."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY, "pc_url": "https://pc.test", "pc_token": "SECRETPC", "cookies": "# c",
                          "proxy": "http://p.test"})
     anna = await _user(pg_session, "anna@t.dev", "app_clip", "clip_relay")
@@ -254,7 +254,7 @@ async def test_settings_are_admin_only_and_hidden_from_guests(pg_session, pc, mo
 async def test_cm_admin_keeps_everything_and_2fa_guards_settings_only(pg_session, pc, monkeypatch):
     """CA6, CA18 : un admin de CM garde toutes les routes, sans limite (4 projets en file, appels de Claude au-delà de
     la limite des invités) ; la 2FA de l'administration est exigée sur les réglages, pas sur les projets."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     from src.services import memberships
     store.save_settings({"anthropic_key": KEY, "guest_claude_day": 2})
     boss = await _user(pg_session, "boss@t.dev", admin=True)
@@ -284,7 +284,7 @@ async def test_cm_admin_keeps_everything_and_2fa_guards_settings_only(pg_session
 async def test_another_persons_project_is_not_found_on_every_route(pg_session, pc):
     """CA8 : chaque route /jobs/{id}… (liste tirée du routeur) appelée par B sur le projet de A répond 404
     « Projet introuvable. », comme un id inexistant ; job.json et fichiers de A inchangés, rien de lancé ni d'appelé."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY})
     a = await _user(pg_session, "a@t.dev", "app_clip", "clip_relay")
     b = await _user(pg_session, "b@t.dev", "app_clip", "clip_relay")
@@ -326,7 +326,7 @@ async def test_costs_never_attached_to_another_persons_project(pg_session, pc):
     """CA11 : B ne rattache ni une idée de consignes au projet de A (ni à un projet inexistant : coût sans projet,
     pas de 404), ni les coûts de A à son propre projet ; le coût est relevé avec la personne et son montant n'est
     montré qu'aux admins."""
-    from src.clip import costs, store
+    from src.cm.apps.clip import costs, store
     store.save_settings({"anthropic_key": KEY})
     a = await _user(pg_session, "a@t.dev", "app_clip")
     b = await _user(pg_session, "b@t.dev", "app_clip")
@@ -355,7 +355,7 @@ async def test_costs_never_attached_to_another_persons_project(pg_session, pc):
 async def test_pruning_keeps_each_persons_projects(pg_session, pc):
     """CA13 : le 11ᵉ projet de B efface le plus ancien de B, jamais un projet de A, d'un admin ou sans propriétaire,
     même plus anciens."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"guest_projects_day": 50})
     a = await _user(pg_session, "a@t.dev", "app_clip")
     b = await _user(pg_session, "b@t.dev", "app_clip")
@@ -380,7 +380,7 @@ async def test_pruning_keeps_each_persons_projects(pg_session, pc):
 async def test_three_projects_a_day(pg_session, pc):
     """CA14 : 4ᵉ projet du jour refusé (429 `clip_quota`, message qui dit la limite et quand elle se libère) ; effacer
     un projet ne rend rien ; ce qui reste suit les lancements."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     async with _client(anna) as c:
         for left in (2, 1, 0):
@@ -400,7 +400,7 @@ async def test_three_projects_a_day(pg_session, pc):
 
 async def test_one_project_at_a_time(pg_session, pc):
     """CA15 : un projet en file → nouveau projet et relance d'un autre refusés (429) ; une fois fini, c'est possible."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     old = _job(anna, status="error")
     async with _client(anna) as c:
@@ -417,7 +417,7 @@ async def test_one_project_at_a_time(pg_session, pc):
 async def test_simultaneous_launches_let_one_through(pg_session, pc):
     """Deux lancements en même temps (même worker, puis deux fils comme deux workers) : un seul passe la limite « un
     projet à la fois »."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     async with _client(anna) as c:
         uids = [await _upload(c), await _upload(c)]
@@ -446,7 +446,7 @@ async def test_simultaneous_launches_let_one_through(pg_session, pc):
 async def test_minutes_per_video_and_per_day(pg_session, pc, monkeypatch):
     """CA16 : à la création (durée lue sur le fichier importé) : plus de 60 min → 429 ; total du jour au-delà de
     120 min → 429 ; une vidéo refusée ne compte pas."""
-    from src.clip import render, store
+    from src.cm.apps.clip import render, store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     durations = iter([61 * 60, 50 * 60, 50 * 60, 30 * 60])
     monkeypatch.setattr(render, "probe_media", lambda path: {"duration": next(durations), "width": 1920, "height": 1080})
@@ -468,7 +468,7 @@ async def test_minutes_per_video_and_per_day(pg_session, pc, monkeypatch):
 async def test_long_video_blocks_before_transcription(pg_session, pc, monkeypatch):
     """CA16 : durée inconnue au lancement → projet arrêté « bloqué » à la fiche ou au téléchargement, avec la raison,
     sans transcription ; ses minutes ne comptent pas. Projet d'un admin : aucune limite."""
-    from src.clip import config, pipeline, render, store
+    from src.cm.apps.clip import config, pipeline, render, store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     boss = await _user(pg_session, "boss@t.dev", admin=True)
     transcribed = []
@@ -506,7 +506,7 @@ async def test_long_video_blocks_before_transcription(pg_session, pc, monkeypatc
 async def test_claude_calls_a_day(pg_session, pc, monkeypatch):
     """CA17 : 20 appels de Claude à la demande par jour (idées, montage, nouvelle sélection) ; le 21ᵉ → 429, Claude
     jamais appelé ; un appel raté ne compte pas."""
-    from src.clip import analyze, store
+    from src.cm.apps.clip import analyze, store
     store.save_settings({"anthropic_key": KEY})
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     jid = _job(anna)
@@ -551,7 +551,7 @@ async def test_guest_limits_set_by_an_admin_apply_at_once(pg_session, pc):
 
 async def test_costs_total_per_person(pg_session, pc):
     """CA30 : Dépenses IA (admins) : total par personne, avec son nom, en plus des totaux existants."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY})
     boss = await _user(pg_session, "boss@t.dev", admin=True)
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
@@ -568,7 +568,7 @@ async def test_costs_total_per_person(pg_session, pc):
 
 async def test_notification_goes_to_the_owner_with_the_clip_maker_link(monkeypatch):
     """CA28 : avis envoyé au seul propriétaire, lien /clip-maker/<id> ; projet sans propriétaire : rien."""
-    from src.clip import notify
+    from src.cm.apps.clip import notify
     from src.services import cm_push
     sent = []
 
@@ -591,7 +591,7 @@ async def test_derush_counts_as_a_claude_call(pg_session, pc, monkeypatch):
     """CA17 : le dérush d'une plage qui demande Claude (faux départs, hors sujet, avec une clé) compte dans les appels
     du jour ; au-delà → 429, Claude jamais appelé. Réponse gardée, rythme sans Claude ou Claude indisponible : ne
     compte pas."""
-    from src.clip import analyze, derush, store
+    from src.cm.apps.clip import analyze, derush, store
     store.save_settings({"anthropic_key": KEY, "guest_claude_day": 2})
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     jid = _job(anna)
@@ -624,7 +624,7 @@ async def test_renders_wait_for_the_running_project(pg_session, pc):
     """CA15 : un projet en cours → sur un autre projet, ajout d'un clip, retouche qui refait le rendu, validation d'un
     clip et de tous les moments refusés (429 `active`), rien n'est changé ni lancé ; une retouche sans nouveau rendu
     passe. Le rendu des clips validés dans l'éditeur compte comme un projet en cours."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     a = _job(anna, status="running")
     b = _job(anna, status="review")
@@ -651,7 +651,7 @@ async def test_validation_with_ai_review_counts_claude_calls(pg_session, pc):
     """CA17 : avec les réglages choisis par l'IA, chaque clip validé sera relu par Claude : deux appels par clip
     (relecture et seconde relecture possible), refusés au-delà de la limite du jour (429, rien n'est changé ni
     lancé)."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({"anthropic_key": KEY, "guest_claude_day": 3})
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     b = _job(anna, status="review")
@@ -670,7 +670,7 @@ async def test_validation_with_ai_review_counts_claude_calls(pg_session, pc):
 async def test_guest_duration_never_comes_from_the_client(pg_session, pc, monkeypatch):
     """CA16 : la durée d'une fiche envoyée par un invité est ignorée (la fiche est relue par le serveur) ; celle d'un
     admin est gardée. Le téléchargement par yt-dlp est plafonné à ce qui reste à la personne et à `max_source_min`."""
-    from src.clip import pipeline, source, store
+    from src.cm.apps.clip import pipeline, source, store
     from src.services import safe_fetch
 
     async def public(url):
@@ -707,7 +707,7 @@ async def test_guest_duration_never_comes_from_the_client(pg_session, pc, monkey
 async def test_guest_links_must_lead_to_public_addresses(pg_session, pc):
     """Un invité ne fait lire par le serveur (yt-dlp, relais du PC) qu'une adresse publique en https : fiche, projet
     par lien (avec ou sans fichier) et relance d'un lien pas encore téléchargé refusés (422), yt-dlp jamais appelé."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip", "clip_relay")
     bad = ["https://127.0.0.1/v", "https://10.1.2.3/v", "https://169.254.169.254/latest/meta-data/",
            "https://[::1]/v", "http://93.184.215.14/v"]
@@ -726,7 +726,7 @@ async def test_guest_links_must_lead_to_public_addresses(pg_session, pc):
 
 async def test_minutes_of_a_relaunched_project_count_today(pg_session, pc):
     """Un projet créé un autre jour et relancé : ses minutes comptent sur le jour du contrôle."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     jid = store.new_job({"kind": "upload"}, {}, owner_user_id=anna.id, limits=store.limits())["id"]
     store.patch_job(jid, created_at=store.now() - 3 * 86400)
@@ -737,7 +737,7 @@ async def test_minutes_of_a_relaunched_project_count_today(pg_session, pc):
 async def test_resume_stops_a_link_when_the_person_lost_links(pg_session, pc, monkeypatch):
     """Reprise automatique d'un projet limité dont le lien n'est pas encore lu : la personne n'a plus « recherche et
     liens » → projet en erreur avec la raison, rien de relancé ; avec, ou si la vidéo est un fichier importé : repris."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     lim = {**store.limits(), "active": 5}
 
@@ -760,7 +760,7 @@ async def test_resume_stops_a_link_when_the_person_lost_links(pg_session, pc, mo
 async def test_owner_has_relay_reads_the_database(pg_session, pc, monkeypatch):
     """Droits lus en base par le fil de reprise : « recherche et liens » ou admin de CM ; personne inconnue : non."""
     from src.core.config import settings
-    from src.clip import pipeline
+    from src.cm.apps.clip import pipeline
     monkeypatch.setattr(settings, "DATABASE_URL", str(pg_session.bind.url.render_as_string(hide_password=False)))
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     rel = await _user(pg_session, "rel@t.dev", "app_clip", "clip_relay")
@@ -773,7 +773,7 @@ async def test_two_unfinished_imports_at_a_time(pg_session, pc):
     """Un invité a au plus 2 imports pas finis (429 `clip_quota`, `limit: "uploads"`) ; un import fini, ou abandonné
     depuis un jour (alors effacé), libère la place ; un admin n'a pas de limite."""
     import os
-    from src.clip import config
+    from src.cm.apps.clip import config
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     boss = await _user(pg_session, "boss@t.dev", admin=True)
     async with _client(anna) as c:
@@ -795,7 +795,7 @@ async def test_two_unfinished_imports_at_a_time(pg_session, pc):
 
 async def test_chunk_beyond_the_announced_size_is_refused(pg_session, pc):
     """Un morceau qui dépasserait la taille annoncée → 413, rien n'est écrit (le fichier ne grossit pas)."""
-    from src.clip import config
+    from src.cm.apps.clip import config
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     async with _client(anna) as c:
         uid = (await c.post(f"{BASE}/uploads", json={"name": "v.mp4", "size": 10})).json()["upload_id"]
@@ -810,7 +810,7 @@ async def test_chunk_beyond_the_announced_size_is_refused(pg_session, pc):
 
 async def test_stale_render_in_the_editor_no_longer_counts(pg_session, pc):
     """Un rendu dans l'éditeur sans signe de vie depuis plus de 2 min ne compte plus comme un projet en cours."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     b = _job(anna, status="review")
     store.patch_job(b, render_active=True, heartbeat=store.now())
@@ -821,7 +821,7 @@ async def test_stale_render_in_the_editor_no_longer_counts(pg_session, pc):
 
 async def test_relay_lost_on_resume_notifies_the_owner(pg_session, pc, monkeypatch):
     """Projet arrêté à la reprise faute de « recherche et liens » : avis « bloqué » à son propriétaire, avec la raison."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     jid = store.new_job({"kind": "url", "url": "https://x.test/v"}, {}, owner_user_id=anna.id, limits=store.limits())["id"]
     store.patch_job(jid, status="running", heartbeat=store.now() - 1000)
@@ -834,7 +834,7 @@ async def test_old_imports_are_removed_unless_a_project_uses_them(pg_session, pc
     """Un import (fini ou non) sans envoi depuis plus d'un jour est effacé à la création d'un import, sauf s'il sert à
     un projet qui ne l'a pas encore pris ; les imports récents restent."""
     import os
-    from src.clip import config, store
+    from src.cm.apps.clip import config, store
     anna = await _user(pg_session, "anna@t.dev", "app_clip")
     boss = await _user(pg_session, "boss@t.dev", admin=True)
     async with _client(boss) as c:

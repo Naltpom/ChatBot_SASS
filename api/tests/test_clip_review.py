@@ -21,7 +21,7 @@ FACECAM = {"value": True, "reason": "Petit visage au même coin sur 3 images sur
 @pytest.fixture
 def media(pc, monkeypatch):
     """Rendu et images simulés : chaque rendu et chaque image lue sont comptés."""
-    from src.clip import montage, render
+    from src.cm.apps.clip import montage, render
     seen = {"renders": [], "frames": []}
 
     def fake_render(src, out_dir, clip, words, media, source, style, layout, progress=None):
@@ -39,7 +39,7 @@ def media(pc, monkeypatch):
 
 
 def _with_clips(jid, *ids, status="todo", **extra):
-    from src.clip import store
+    from src.cm.apps.clip import store
     clips = [{"id": cid, "start": 10.0 + i * 60, "end": 40.0 + i * 60, "title": cid, "hook": "", "status": status,
               "style": "karaoke", "layout": "auto", "sub_bottom": 0.71, **extra} for i, cid in enumerate(ids)]
     store.update_job(jid, lambda j: j.update(clips=clips))
@@ -49,7 +49,7 @@ def _with_clips(jid, *ids, status="todo", **extra):
 def test_full_run_reviews_each_rendered_clip(pc, monkeypatch, media):
     """Projet complet : après le rendu, chaque clip est relu sur des images de son clip.mp4 (modèle de la relecture) ;
     `ai_review` gardé sur le clip ; coût de chaque relecture rattaché au projet."""
-    from src.clip import costs, pipeline, review, store
+    from src.cm.apps.clip import costs, pipeline, review, store
     jid = _auto_job()
     for name in ("step_source", "step_download", "step_transcribe", "step_montage"):
         monkeypatch.setattr(pipeline, name, lambda job: None)
@@ -76,7 +76,7 @@ def test_one_correction_at_most_then_to_review(pc, monkeypatch, media):
     """Problème signalé : une correction (réglages changés, nouveau rendu de ce clip seul), puis une seconde relecture ;
     encore mauvais : « à revoir » (ok faux, corrigé), jamais un deuxième nouveau rendu ; les autres clips sont bons.
     Une relance ensuite ne relit ni ne rend plus rien."""
-    from src.clip import costs, pipeline, store
+    from src.cm.apps.clip import costs, pipeline, store
     jid = _auto_job()
     _with_clips(jid, "c1", "c2")
     claude = Claude(monkeypatch, relecture=[ON_FACE, STILL_BAD, OK])
@@ -101,7 +101,7 @@ def test_one_correction_at_most_then_to_review(pc, monkeypatch, media):
 
 def test_no_usable_fix_leaves_clip_to_review(pc, monkeypatch, media):
     """Problème sans correction utilisable (tout gardé, valeurs hors bornes, montage absent) : aucun nouveau rendu."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     jid = _auto_job()
     _with_clips(jid, "c1", status="done")
     bad = {"ok": False, "problems": [{"kind": "empty_band", "detail": "Bande noire en bas."}],
@@ -117,7 +117,7 @@ def test_no_usable_fix_leaves_clip_to_review(pc, monkeypatch, media):
 def test_review_resumes_after_cut_without_another_render(pc, monkeypatch, media, status):
     """Coupure pendant la correction (rendu en cours) ou juste après (rendu fini, seconde relecture pas faite) : la
     reprise ne refait que ce qui manque, jamais une seconde correction."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     jid = _auto_job()
     pending = {"ok": False, "problems": ON_FACE["problems"], "fixed": True, "reviews": 1, "pending": True,
                "changes": {"sub_bottom": 0.5}}
@@ -140,7 +140,7 @@ def test_review_resumes_after_cut_without_another_render(pc, monkeypatch, media,
 
 def test_review_failure_keeps_other_clips_going(pc, monkeypatch, media):
     """Relecture impossible (API) : ce clip reste à revoir avec la raison, les autres sont relus."""
-    from src.clip import analyze, pipeline, review, store
+    from src.cm.apps.clip import analyze, pipeline, review, store
     jid = _auto_job()
     _with_clips(jid, "c1", "c2", status="done")
     real = review.ask
@@ -160,7 +160,7 @@ def test_review_failure_keeps_other_clips_going(pc, monkeypatch, media):
 def test_manual_render_drops_old_review_without_new_one(pc, monkeypatch, media):
     """Retouche à la main (« render:<id> ») : nouveau rendu sans relecture, l'ancienne relecture retirée ; sans
     l'option, aucune relecture."""
-    from src.clip import pipeline, store
+    from src.cm.apps.clip import pipeline, store
     jid = _auto_job()
     _with_clips(jid, "c1", status="todo", ai_review={"ok": True, "problems": [], "fixed": False, "reviews": 1})
     claude = Claude(monkeypatch, relecture=OK)
@@ -173,7 +173,7 @@ def test_manual_render_drops_old_review_without_new_one(pc, monkeypatch, media):
 
 
 def test_fix_patch_bounds_and_layers():
-    from src.clip import review
+    from src.cm.apps.clip import review
     comp = {"layers": [{"id": "l1"}, {"id": "l2"}]}
     clip = {"style": "karaoke", "layout": "compose", "composition": comp, "sub_bottom": 0.7, "hook_top": 0.12}
     keep = dict(KEEP)
@@ -191,7 +191,7 @@ def test_fix_patch_bounds_and_layers():
 def test_fix_patch_on_a_facecam_clip():
     """Clip facecam : un recadrage demandé par Claude est ignoré ; dernier calque retiré → cadrage sûr donné (« blur »
     sans lui), jamais « auto », et aucun changement si le clip est déjà sur ce cadrage sûr."""
-    from src.clip import framing, review
+    from src.cm.apps.clip import framing, review
     comp = {"template": "incrustation", "layers": [{"id": "l1", "track": True}, {"id": "l2"}]}
     clip = {"layout": "compose", "composition": comp, "sub_bottom": 0.7, "ai_settings": {"facecam": FACECAM}}
     for crop in framing.GUARDED_FRAMINGS:
@@ -212,7 +212,7 @@ def test_fix_patch_on_a_facecam_clip():
 def test_review_request_has_clip_text_screen_and_facecam(pc, monkeypatch, media):
     """La relecture reçoit ce qui est dit dans le clip (mots gardés par les coupes, en temps du clip), ce qui est affiché
     dans la source et le signal facecam ; la consigne connaît topic_offscreen."""
-    from src.clip import pipeline, review, store
+    from src.cm.apps.clip import pipeline, review, store
     jid = _auto_job()
     cut = {"start": 20.0, "end": 25.0, "kind": "off_topic", "reason": "hors sujet", "active": True}
     _with_clips(jid, "c1", status="done", derush={"rhythm": "normal"}, cuts=[cut], ai_settings={"facecam": FACECAM})
@@ -236,7 +236,7 @@ def test_review_request_has_clip_text_screen_and_facecam(pc, monkeypatch, media)
 def test_topic_offscreen_on_a_crop_is_fixed_without_montage(pc, monkeypatch, media, extra, layout, changes):
     """topic_offscreen sur un clip « auto » : calques du clip s'il en a, sinon cadrage sûr ; nouveau rendu, seconde
     relecture, sans appel de montage ; encore mauvais → à revoir, jamais programmé."""
-    from src.clip import montage, pipeline, store
+    from src.cm.apps.clip import montage, pipeline, store
     jid = _auto_job()
     _with_clips(jid, "c1", status="done", **extra)
     store.update_job(jid, lambda j: j["options"].update(auto_schedule={"tz": "Europe/Paris", "accounts": []}))
@@ -257,7 +257,7 @@ def test_topic_offscreen_on_a_crop_is_fixed_without_montage(pc, monkeypatch, med
 @pytest.mark.asyncio
 async def test_costs_list_new_tools(pc):
     """Réglages → Dépenses IA : les outils « reglages » et « relecture » ont leur libellé et leurs appels."""
-    from src.clip import costs
+    from src.cm.apps.clip import costs
     usage = {"model": "claude-sonnet-5-5", "input_tokens": 1000, "output_tokens": 100, "cache_read": 0, "cache_write": 0,
              "usd": 0.003}
     costs.record("reglages", usage, "job1")

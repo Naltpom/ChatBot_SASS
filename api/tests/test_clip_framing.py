@@ -2,7 +2,7 @@
 signal gardé sur le clip, garde-fou du cadrage décidé par l'IA, cadrage sûr après un montage raté. Fonctions pures."""
 import pytest
 
-from src.clip import analyze, framing
+from src.cm.apps.clip import analyze, framing
 
 FACECAM = [0.82, 0.05, 0.08, 0.12, 0.86, 0.1]       # petit visage en haut à droite (x, y, w, h, nez)
 WIDE = [0.45, 0.3, 0.12, 0.2, 0.51, 0.4]            # visage moyen au centre : plan large
@@ -185,7 +185,7 @@ LOST = [{"kind": "subject_lost", "detail": "Suivi perdu.", "layer": lid} for lid
 def test_topic_offscreen_on_a_clip_leaving_its_layers_takes_the_safe_framing(framing_asked, problems):
     """Clip sans facecam déjà en calques que la correction ramène en recadrage (demandé par Claude, ou suivi perdu de
     tous ses calques) : cadrage sûr, jamais `{"layout": "compose"}` qui le remettrait au même rendu."""
-    from src.clip import review
+    from src.cm.apps.clip import review
     clip = {"layout": "compose", "composition": {"layers": [{"id": "l1"}, {"id": "l2"}]}}
     fix = {"style": "keep", "sub_bottom": -1, "hook_top": -1, "framing": framing_asked, "remove_layers": []}
     blur = framing.safe_framing(None, 16 / 9)

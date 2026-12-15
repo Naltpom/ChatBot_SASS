@@ -8,7 +8,7 @@ export type Layout = 'auto' | 'speaker' | 'center' | 'left' | 'right' | 'blur' |
 export type Shape = 'rect' | 'round' | 'circle' | 'free'
 export type Effect = 'cut' | 'fade' | 'slide' | 'pop'
 export interface Box { x: number; y: number; w: number; h: number }
-/** Calque d'une mise en page « compose » (api/src/clip/compose.py) : zone `src` de la source posée en `dst` sur
+/** Calque d'une mise en page « compose » (api/src/cm/apps/clip/compose.py) : zone `src` de la source posée en `dst` sur
  *  l'image verticale (parts 0-1) ; suivi = centres [t absolu, cx, cy] ; fenêtre `start`/`end` en s depuis le début du moment. */
 export interface Layer {
   id: string; name: string; src: Box; dst: Box; shape: Shape; border: boolean; border_color: string
@@ -111,7 +111,7 @@ export interface DerushResult {
 }
 export type TikTokPrivacy = 'PUBLIC_TO_EVERYONE' | 'MUTUAL_FOLLOW_FRIENDS' | 'FOLLOWER_OF_CREATOR' | 'SELF_ONLY'
 export type AutoPlatform = 'tiktok' | 'youtube' | 'instagram' | 'facebook'
-/** Programmation automatique (api/src/clip/autoschedule.py) : `per_day` créneaux (1 à 24) entre `from` et `to`
+/** Programmation automatique (api/src/cm/apps/clip/autoschedule.py) : `per_day` créneaux (1 à 24) entre `from` et `to`
  *  (« HH:MM », 30 min au moins) dans le fuseau IANA `tz` ; comptes d'un même espace `org_id`. `label` est ajouté par
  *  l'API. `tiktok` est obligatoire avec un compte TikTok. */
 export interface AutoSchedule {
@@ -146,10 +146,10 @@ export interface ClipTexts {
 export interface ClipCover { t: number; text: string; position: 'top' | 'middle' | 'bottom' }
 /** Programmation automatique d'un clip ; `at` ISO UTC. */
 export interface ClipAutoSchedule { state: 'scheduled' | 'already' | 'review' | 'failed'; reason?: string | null; post_id?: number | null; at?: string | null }
-/** Notes d'un moment (0-100) : accroche, rythme, chute, émotion, partage… (api/src/clip/analyze.py). */
+/** Notes d'un moment (0-100) : accroche, rythme, chute, émotion, partage… (api/src/cm/apps/clip/analyze.py). */
 export interface ClipScores { hook?: number; flow?: number; payoff?: number; emotion?: number; share?: number; trend?: number; why?: string; estimated?: boolean }
 export type PlatformId = 'tiktok' | 'reels' | 'shorts'
-/** Indicateurs par réseau (api/src/clip/kpis.py) : adéquation, vues estimées (fourchette), conseils. */
+/** Indicateurs par réseau (api/src/cm/apps/clip/kpis.py) : adéquation, vues estimées (fourchette), conseils. */
 export interface Kpis {
   platforms?: { id: PlatformId; fit: number; why?: string }[]
   views?: Partial<Record<PlatformId, { low: number; mid: number; high: number }>>
@@ -226,7 +226,7 @@ export interface Template { id: string; label: string }
 export interface TrackResult { points: number[][]; window: [number, number] | null; quality?: number; method?: string }
 export interface UploadStart { upload_id: string; chunk: number }
 export interface UploadState { received: number; size: number }
-/** Dépenses de Claude (api/src/clip/costs.py), en dollars. */
+/** Dépenses de Claude (api/src/cm/apps/clip/costs.py), en dollars. */
 export interface CostSummary {
   usd: number; calls: number
   by_model: Record<string, { usd: number; calls: number; input: number; output: number }>
@@ -344,7 +344,7 @@ export const originLabel = (url?: string | null) => /^https?:\/\/([\w-]+\.)*(you
 /** Texte prêt à coller pour publier : légende + hashtags. */
 export const postText = (caption: string, hashtags: string[]) => [caption.trim(), hashtags.join(' ')].filter(Boolean).join('\n\n')
 
-/** Nombre de clips « Auto » (même règle que api/src/clip/analyze.py `auto_count`) : 2 min → 3, 10 min → 6,
+/** Nombre de clips « Auto » (même règle que api/src/cm/apps/clip/analyze.py `auto_count`) : 2 min → 3, 10 min → 6,
  *  30 min → 11, 1 h et plus → 15, sans dépasser ce que la vidéo peut contenir. */
 export function autoClips(duration: number | null | undefined, minSec: number): number {
   const d = duration || 0
@@ -397,7 +397,7 @@ export function fmtUsd(v: number | null | undefined): string {
 }
 
 export const MODEL_LABEL: Record<string, string> = { 'claude-opus-5-5': 'Opus 5.5', 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5' }
-/** Prix publics ($ par million de jetons, entrée / sortie), même table que api/src/clip/costs.py. */
+/** Prix publics ($ par million de jetons, entrée / sortie), même table que api/src/cm/apps/clip/costs.py. */
 export const MODEL_PRICE: Record<string, [number, number]> = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] }
 export const modelOption = (m: string) => `${MODEL_LABEL[m] || m}${MODEL_PRICE[m] ? ` · ${MODEL_PRICE[m][0]} $ / ${MODEL_PRICE[m][1]} $ par M de jetons` : ''}`
 

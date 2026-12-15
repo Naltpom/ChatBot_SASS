@@ -1,4 +1,4 @@
-"""Clip Maker : état de publication de chaque clip, lu dans le planning de cm (api/src/clip/publications.py).
+"""Clip Maker : état de publication de chaque clip, lu dans le planning de cm (api/src/cm/apps/clip/publications.py).
 
 Règle d'état sans base (fonction pure), puis sur une vraie base : routes de Proto Cut, compteurs de la liste, une seule
 requête pour tous les projets, rien d'écrit dans job.json.
@@ -33,7 +33,7 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
-from src.clip import publications
+from src.cm.apps.clip import publications
 
 KEYS = {"state", "published", "scheduled", "failed", "removed", "draft", "manual", "next_at", "published_at", "platforms"}
 BASE = "/api/cm/admin/proto-cut"
@@ -152,7 +152,7 @@ def test_summary_counts_none_only_for_done_clips():
 @pytest_asyncio.fixture
 async def api(pg_session, tmp_path, monkeypatch):
     """Proto Cut sur un dossier jetable, sans processus de travail ; admin de cm (propriétaire de la plateforme)."""
-    from src.clip import config, notify, pipeline
+    from src.cm.apps.clip import config, notify, pipeline
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
@@ -163,7 +163,7 @@ async def api(pg_session, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "launch_review", lambda job_id: None)
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: None)
     admin = await _user(pg_session, "admin@test.dev", is_platform_owner=True)
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     app = FastAPI()
     app.include_router(router)
 
@@ -184,7 +184,7 @@ async def _user(db, email, **kw):
 
 
 def _job(clips, status="done"):
-    from src.clip import store
+    from src.cm.apps.clip import store
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 600, "title": "V"},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True})
 
@@ -379,7 +379,7 @@ async def test_post_id_out_of_int32_is_ignored(api):
 @pytest.mark.asyncio
 async def test_reused_clip_id_inherits_nothing(api):
     """CA22 : publication plus ancienne que le clip ignorée ; clip supprimé puis ajouté (même id) sans état hérité."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     jid = _job([_clip("c1", created_at=store.now())])
     await _post(api.db, api.admin, _ref(jid, "c1"), [("tiktok", T_SCHEDULED)], created_at=utcnow() - timedelta(minutes=5))
     assert (await _clips(api, jid))["c1"]["state"] == "none"
@@ -412,7 +412,7 @@ async def test_one_query_for_all_jobs(api, pg_engine):
         assert len(items) == 10 and len(seen) == 1
         assert sum(i["publications"]["scheduled"] for i in items) == 1
         assert sum(i["publications"]["none"] for i in items) == 99
-        from src.clip import store
+        from src.cm.apps.clip import store
         for jid in jids:
             store.update_job(jid, lambda j: j.update(clips=[]))
         seen.clear()
@@ -426,7 +426,7 @@ async def test_one_query_for_all_jobs(api, pg_engine):
 @pytest.mark.asyncio
 async def test_project_routes_return_publication_never_saved(api):
     """CA15 : PATCH, validate, finalize et scheduled rendent `publication` ; job.json n'en garde rien, `created_at` y est."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     jid = _job([_clip("c1", created_at=store.now() - 60), _clip("c2", status="draft", start=100, created_at=store.now() - 60)],
                status="review")
     await _post(api.db, api.admin, _ref(jid, "c1"), [("tiktok", T_SCHEDULED)])
@@ -462,7 +462,7 @@ async def test_project_routes_return_publication_never_saved(api):
 async def test_only_the_owners_publications_count(api):
     """Une publication d'une autre personne qui recopie la référence d'un clip ne change pas son état, même notée
     dans `scheduled` ; celles du propriétaire comptent."""
-    from src.clip import store
+    from src.cm.apps.clip import store
     jid = _job([_clip("c1"), _clip("c2", start=50)])
     store.patch_job(jid, owner_user_id=api.admin.id)
     other = await _user(api.db, "b@test.dev")

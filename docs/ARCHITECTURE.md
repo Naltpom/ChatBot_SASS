@@ -617,7 +617,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 13 — API, une PR par feature
 
-- Statut : en cours (fait : community, content)
+- Statut : en cours (fait : community, content, clip)
 - Chaque module est déplacé en entier ; son ancien chemin (`src/routers/cm_*.py`, `src/services/cm_*.py`) devient un
   alias (`sys.modules[__name__] = …`), si bien que les imports existants et les `monkeypatch` des tests visent le même
   module. Le code de `api/src` importe les nouveaux chemins (un alias importé au milieu d'un cycle donnerait un module
@@ -643,9 +643,10 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - content : `posts` (`cm_posts`, `cm_post_uploads`, `cm_post_files`, `cm_targets`), `calendar` (`cm_stats`), `drafts`
   (`cm_drafts`) ; `library` (`cm_library`), `manual` (`cm_manual`), `exports` (`cm_exports`), `recipe`
   (`cm_recipe`) ; comptes et groupes vont vers espace.
-- clip : `src/clip` → `src/cm/apps/clip` ; chemin du module worker dans `api/src/clip/pipeline.py`
-  (`-m src.clip.worker`, deux `Popen`) et dans la docstring de `worker.py`, qui passent à
-  `src.cm.apps.clip.worker` ; montage `app.include_router(clip_router)` de `api/src/main.py`.
+- clip : le paquet `src/clip` entier devient `src/cm/apps/clip` (sans alias : un alias de paquet chargerait chaque
+  sous-module deux fois) ; les processus lancés par `-m` (`worker`, `twitch_copies`) prennent le nouveau chemin et
+  leur dossier de travail `parents[4]`. `clip/autoschedule.py` importe la création des publications de content
+  (ligne `app_imports_app` de la baseline, comme sur le site).
 - espace, admin : une PR par sous-dossier de §2.
 - Les tests suivent dans `api/tests/cm/apps/<app>/<feature>/`.
 - Vérification : snapshot des routes, pytest complet à chaque PR.

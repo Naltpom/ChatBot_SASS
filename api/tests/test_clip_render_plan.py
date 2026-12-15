@@ -12,8 +12,8 @@ from fastapi import FastAPI
 
 from src.core.database import get_db
 from src.core.security import get_current_user
-from src.clip import compose, config, notify, pipeline, publications, reframe, render, speaker, store
-from src.clip.router import router
+from src.cm.apps.clip import compose, config, notify, pipeline, publications, reframe, render, speaker, store
+from src.cm.apps.clip.router import router
 
 BASE = "/api/cm/admin/proto-cut"
 MEDIA = {"width": 640, "height": 360, "duration": 60, "has_audio": True}

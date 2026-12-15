@@ -26,7 +26,7 @@ FACE_Y, FACE = 100, 80
 @pytest.fixture
 def pc(tmp_path, monkeypatch):
     """Proto Cut pointé sur un dossier jetable, sans processus de travail ni notification ni base."""
-    from src.clip import config, notify, pipeline, publications
+    from src.cm.apps.clip import config, notify, pipeline, publications
     monkeypatch.setattr(config, "ROOT", tmp_path)
     monkeypatch.setattr(config, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(config, "UPLOADS", tmp_path / "uploads")
@@ -47,7 +47,7 @@ def pc(tmp_path, monkeypatch):
 @pytest.fixture
 def small(monkeypatch):
     """Image de sortie réduite (216×384) : mêmes graphes, rendus bien plus rapides."""
-    from src.clip import config
+    from src.cm.apps.clip import config
     monkeypatch.setattr(config, "OUT_W", 216)
     monkeypatch.setattr(config, "OUT_H", 384)
 
@@ -57,7 +57,7 @@ class _User:
 
 
 def _client():
-    from src.clip.router import router
+    from src.cm.apps.clip.router import router
     app = FastAPI()
     app.include_router(router)
 
@@ -69,7 +69,7 @@ def _client():
 
 
 def _job(clips=(), status="done"):
-    from src.clip import store
+    from src.cm.apps.clip import store
     store.save_settings({})
     job = store.new_job({"kind": "url", "url": "https://x.test/v", "duration": 300, "title": "Interview"},
                         {"clips": 3, "min_sec": 20, "max_sec": 60, "style": "karaoke", "layout": "auto", "review": True})
@@ -133,7 +133,7 @@ def _check_rules(shots, kept, starts):
 
 
 def test_layout_value_accepted_by_routes():
-    from src.clip import router
+    from src.cm.apps.clip import router
     assert "speaker" in router.Layout.__args__
 
 
@@ -167,7 +167,7 @@ async def test_speaker_layout_saved_and_read_back(pc):
 def test_plan_two_people_with_reaction():
     """CA2 : A 0-10 s, B 10-14 s, A 14-30 s → plans ≥ 2 s, coupe vers B à 10 s, retour vers A à 14 s, une réaction de
     2 à 3 s sur B pendant 14-30 s, ni première ni dernière ; A plus longtemps à l'écran que B."""
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     said = [(0.0, 10.0, A), (10.0, 14.0, B), (14.0, 30.0, A)]
     words = _talk(said)
     starts = [w["s"] for w in words]
@@ -189,7 +189,7 @@ def test_plan_two_people_with_reaction():
 
 def test_plan_is_deterministic():
     """CA3 : même entrée → même plan, quel que soit l'ordre des mots ; analyse des mêmes images → mêmes phrases."""
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     said = [(0.0, 9.0, A), (9.0, 21.0, B), (21.0, 24.0, A), (24.0, 45.0, B)]
     starts = [w["s"] for w in _talk(said, step=0.7)]
     first = speaker.cut_plan(said, starts, [(0.0, 45.0)], 2)
@@ -204,7 +204,7 @@ def test_plan_is_deterministic():
 def test_change_shortly_after_cut_waits_for_two_seconds():
     """CA4 : la parole revient à A 1 s après la coupe vers B → coupe vers A au premier début de mot après 2 s de
     plan."""
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     said = [(0.0, 10.0, A), (10.0, 11.0, B), (11.0, 20.0, A)]
     words = _talk(said[:2]) + _talk([(11.0, 20.0, A)], step=0.7)
     starts = [w["s"] for w in words]
@@ -217,7 +217,7 @@ def test_change_shortly_after_cut_waits_for_two_seconds():
 def test_plan_on_final_time_with_derush_cuts():
     """CA5 : coupes actives du dérush → aucun plan de moins de 2 s sur le temps du clip final (un plan de 2,5 s dans
     la source mais 1,7 s une fois coupé est prolongé) ; chaque coupe tombe hors des passages coupés."""
-    from src.clip import cuts, speaker
+    from src.cm.apps.clip import cuts, speaker
     clip = {"start": 0.0, "end": 30.0, "derush": cuts.preset("normal"),
             "cuts": [{"start": 9.5, "end": 10.5, "kind": "silence", "reason": "", "active": True},
                      {"start": 13.0, "end": 13.8, "kind": "silence", "reason": "", "active": True}]}
@@ -236,7 +236,7 @@ def test_plan_on_final_time_with_derush_cuts():
 
 
 def test_no_cut_left_shorter_than_two_seconds_at_the_end():
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     said = [(0.0, 9.0, A), (9.0, 11.0, B), (11.0, 12.5, A)]
     starts = [w["s"] for w in _talk(said)]
     shots = speaker.cut_plan(said, starts, [(0.0, 12.5)], 2)
@@ -245,14 +245,14 @@ def test_no_cut_left_shorter_than_two_seconds_at_the_end():
 
 
 def test_sentences_split_on_segments_and_silences():
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     words = [{"s": 0.0, "e": 0.4, "seg": 0}, {"s": 0.5, "e": 0.9, "seg": 0}, {"s": 1.4, "e": 1.8, "seg": 0},
              {"s": 1.9, "e": 2.2, "seg": 1}, {"s": 2.3, "e": 2.6, "seg": 1}]
     assert speaker.sentences(words) == [(0.0, 0.9), (1.4, 1.8), (1.9, 2.6)]
 
 
 def test_turns_keep_previous_speaker_without_clear_lead():
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     times = [k / 6 for k in range(36)]
     act = [{k: 1.0 for k in range(1, 36)}, {k: (0.1 if k < 18 else 1.2) for k in range(1, 36)}]
     said = speaker.turns([(0.0, 2.8), (3.1, 5.8)], times, act)
@@ -280,7 +280,7 @@ def _mouth_frame(k, moving=(), nodding=(), xs=(0.3, 0.7)):
 def test_mouth_activity_designates_speaker(moving, nodding, expected):
     """CA8 : bouche qui bouge sur une personne, immobile sur l'autre (têtes immobiles, ou l'autre qui hoche la tête
     sans parler) → la personne dont la bouche bouge est désignée sur la phrase."""
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     frames = [(k / 6, _mouth_frame(k, moving, nodding)) for k in range(24)]
     words = _talk([(0.0, 3.5, A)])
     times, people, said = speaker.analyze(iter(frames), Detector(), words)
@@ -292,7 +292,7 @@ def test_mouth_activity_designates_speaker(moving, nodding, expected):
 
 
 def test_rare_face_is_not_a_person():
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
 
     class Flicker(Detector):
         def __init__(self):
@@ -321,7 +321,7 @@ def _fake_frames(build):
 def test_under_two_people_same_as_auto(monkeypatch, xs):
     """CA6 : une seule personne (ou aucune) → mêmes plans et même graphe que le cadrage `auto` sur la même source ;
     `speaker_plan.persons` < 2."""
-    from src.clip import reframe, render
+    from src.cm.apps.clip import reframe, render
     monkeypatch.setattr(reframe, "Faces", lambda *a, **k: Detector(xs))
     monkeypatch.setattr(reframe, "_iter_frames", _fake_frames(lambda k: _mouth_frame(k, (A,), xs=xs)))
     monkeypatch.setattr(reframe, "face_centers", lambda video, start, end, step=0.5:
@@ -336,7 +336,7 @@ def test_under_two_people_same_as_auto(monkeypatch, xs):
 
 
 def test_other_layouts_ignore_words_and_plan(monkeypatch):
-    from src.clip import reframe, render, speaker
+    from src.cm.apps.clip import reframe, render, speaker
 
     def boom(*a, **k):
         raise AssertionError("cadrage « Qui parle » calculé pour un autre cadrage")
@@ -349,7 +349,7 @@ def test_other_layouts_ignore_words_and_plan(monkeypatch):
 
 
 def test_kpis_score_speaker_like_auto():
-    from src.clip import kpis
+    from src.cm.apps.clip import kpis
     base = {"start": 0.0, "end": 30.0, "hook": "Le secret", "score": 70}
     auto = kpis.montage_score({**base, "layout": "auto"}, None, {})
     spk = kpis.montage_score({**base, "layout": "speaker"}, None, {})
@@ -361,7 +361,7 @@ def test_kpis_score_speaker_like_auto():
 async def test_plan_kept_on_clip_and_cleared_on_other_layout(pc, monkeypatch):
     """CA7 (sans ffmpeg) : le plan rendu par render_clip est gardé sur le clip et rendu par GET /jobs/{id} ; un
     nouveau rendu dans un autre cadrage le retire."""
-    from src.clip import pipeline, render, store
+    from src.cm.apps.clip import pipeline, render, store
     plan = {"persons": 2, "shots": [{"start": 10.0, "end": 14.0, "person": 0, "role": "speaker"},
                                     {"start": 14.0, "end": 20.0, "person": 1, "role": "speaker"}]}
 
@@ -406,7 +406,7 @@ async def test_render_speaker_clip(pc, small, monkeypatch):
     """CA7 : rendu d'un moment « Qui parle » (détection simulée, deux personnes à x 0,3 et 0,7) → frame.txt porte
     l'expression crop avec un changement de x à chaque coupe du plan, clip.mp4 produit, `speaker_plan.shots` rendu
     par GET /jobs/{id}."""
-    from src.clip import pipeline, reframe, render, store
+    from src.cm.apps.clip import pipeline, reframe, render, store
     monkeypatch.setattr(reframe, "Faces", lambda *a, **k: Detector())
     said = [(0.0, 9.0, A), (9.0, 13.0, B), (13.0, 30.0, A)]
     words = _talk(said)
@@ -439,7 +439,7 @@ def test_real_faces_and_speed_on_sixty_seconds(tmp_path):
     1280×720 de 60 s, la bouche de A qui s'ouvre et se ferme les 30 premières secondes, celle de B ensuite → deux
     personnes, coupe vers B à 30 s, réactions, et le plan est calculé en moins de 20 s."""
     import cv2
-    from src.clip import speaker
+    from src.cm.apps.clip import speaker
     canvas = np.full((720, 1280, 3), 128, np.uint8)
     face = cv2.resize(cv2.imread(str(Path(__file__).parent / "fixtures" / "visage_nasa.jpg")), (240, 300),
                       interpolation=cv2.INTER_AREA)
