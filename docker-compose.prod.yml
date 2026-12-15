@@ -104,6 +104,8 @@ services:
       - APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
       - APPLE_KEY_ID=${APPLE_KEY_ID:-}
       - APPLE_PRIVATE_KEY=${APPLE_PRIVATE_KEY:-}
+      # Services ID de Sign in with Apple sur le web (bouton Apple du site cm) ; vide = bouton masqué.
+      - APPLE_WEB_SERVICE_ID=${APPLE_WEB_SERVICE_ID:-}
       # Abonnements Google Play de l'app Ghost Hands : compte de service (JSON ou chemin) et jeton des notifications.
       - GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
       - GOOGLE_PLAY_RTDN_TOKEN=${GOOGLE_PLAY_RTDN_TOKEN:-}
