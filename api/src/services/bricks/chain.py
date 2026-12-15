@@ -14,7 +14,7 @@ from src.models.cm_chain import CmChainRule, CmChainRun
 from src.models.user import Membership, User
 from src.services import cm_bricks as b
 from src.services import cm_features, cm_push
-from src.services.cm_chain_vars import VAR_RE, iso
+from src.cm.apps.chain.vars import VAR_RE, iso
 
 PARIS = ZoneInfo("Europe/Paris")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]

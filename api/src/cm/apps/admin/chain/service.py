@@ -9,7 +9,8 @@ from src.models.cm_admin import CmUserFeature
 from src.models.cm_chain import CmChainRule
 from src.models.cm_plans import CmPlan, CmUserPlan
 from src.models.user import User
-from src.services import cm_bricks, cm_chain_limits, cm_features, cm_plans
+from src.services import cm_bricks, cm_features, cm_plans
+from src.cm.apps.chain import limits as cm_chain_limits
 
 
 def _iso(at: Optional[datetime]) -> Optional[str]:

@@ -18,7 +18,7 @@ from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import options_from_params
 from src.services.bricks.content_sources import account_value, parse_account
-from src.services.cm_chain_vars import VAR_RE, is_to_fill, parse_iso
+from src.cm.apps.chain.vars import VAR_RE, is_to_fill, parse_iso
 from src.cm.apps.content.posts.create import CAPTION_MAX, TITLE_MAX, TargetSpec
 
 R = b.Reason

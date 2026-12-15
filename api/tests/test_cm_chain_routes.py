@@ -1,4 +1,4 @@
-"""Routes de Chain Maker (routers/cm_chain.py) : accès, catalogue, automatisations, essai, exécutions, routine.
+"""Routes de Chain Maker (cm/apps/chain/router.py) : accès, catalogue, automatisations, essai, exécutions, routine.
 Vraie base jetable ; registre de briques de test."""
 import sys
 import textwrap

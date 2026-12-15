@@ -1,4 +1,4 @@
-"""Chain Maker : accès, catalogue de la personne, règles et versions (services/cm_chain.py). Vraie base jetable ;
+"""Chain Maker : accès, catalogue de la personne, règles et versions (cm/apps/chain/service.py). Vraie base jetable ;
 registre de briques de test."""
 import dataclasses
 

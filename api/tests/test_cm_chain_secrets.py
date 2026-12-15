@@ -1,4 +1,4 @@
-"""Chain Maker, secrets du tiroir : routes `/api/cm/chain/secrets` (routers/cm_chain_hooks.py) et service
+"""Chain Maker, secrets du tiroir : routes `/api/cm/chain/secrets` (cm/apps/chain/hooks/router.py) et service
 cm_chain_secrets (valeur chiffrée, jamais rendue, source `chain.secrets`). Vraie base jetable."""
 import httpx
 import pytest

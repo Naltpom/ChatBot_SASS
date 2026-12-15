@@ -1,4 +1,4 @@
-"""Moteur de Chain Maker (services/cm_chain_engine.py, services/cm_chain_runner.py) : correspondance des événements,
+"""Moteur de Chain Maker (cm/apps/chain/engine.py, cm/apps/chain/runner.py) : correspondance des événements,
 exécution unique, anti-boucle, garde-fous, briques disparues, changées ou coupées, droits relus. Vraie base jetable ;
 registre de briques de test."""
 import asyncio

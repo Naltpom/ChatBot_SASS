@@ -1,4 +1,4 @@
-"""Chain Maker : paramètres d'un bloc et variables `{{…}}` (services/cm_chain_vars.py), heures et dates des briques
+"""Chain Maker : paramètres d'un bloc et variables `{{…}}` (cm/apps/chain/vars.py), heures et dates des briques
 `chain` vérifiées à l'enregistrement. Aucune base."""
 import asyncio
 import dataclasses

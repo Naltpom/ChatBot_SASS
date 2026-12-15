@@ -13,8 +13,9 @@ from urllib.parse import unquote, urlsplit
 
 from src.core.time import utcnow
 from src.services import cm_bricks as b
-from src.services import cm_chain_secrets, safe_fetch
-from src.services.cm_chain_vars import iso
+from src.services import safe_fetch
+from src.cm.apps.chain import secrets as cm_chain_secrets
+from src.cm.apps.chain.vars import iso
 
 KEY = "webhook.url.call"
 URL_MAX = 2000

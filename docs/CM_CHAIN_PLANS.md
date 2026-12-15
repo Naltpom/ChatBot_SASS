@@ -60,7 +60,7 @@ L'exception d'une personne se pose par `cm_features.set_user(db, user_id, "brick
 
 ## 3. Limites
 
-Code : `api/src/services/cm_chain_limits.py`. Les comptes se font en SQL à chaque décision, sans cache ni Redis ; une
+Code : `api/src/cm/apps/chain/limits.py`. Les comptes se font en SQL à chaque décision, sans cache ni Redis ; une
 personne sans plan, ou dont le plan laisse la limite vide, n'a aucun compte ni verrou.
 
 | limite | compte | au-delà |

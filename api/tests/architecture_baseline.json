@@ -38,6 +38,8 @@
     "src/routers/widget.py -> src.routers.widget_helpers"
   ],
   "app_imports_app": [
+    "src/cm/apps/admin/chain/service.py -> src.cm.apps.chain.limits",
+    "src/cm/apps/chain/engine.py -> src.cm.apps.content.posts.receive",
     "src/cm/apps/clip/autoschedule.py -> src.cm.apps.content.posts.create",
     "src/cm/apps/community/references/router.py -> src.cm.apps.content.posts.access",
     "src/cm/apps/community/references/router.py -> src.cm.apps.content.posts.service",
