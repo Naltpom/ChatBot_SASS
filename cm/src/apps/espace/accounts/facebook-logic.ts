@@ -1,7 +1,7 @@
-// Choix des Pages Facebook au retour de la connexion (pages/Callback.tsx, parcours : pages/journeys/shared.tsx) :
+// Choix des Pages Facebook au retour de la connexion (apps/espace/accounts/Callback.tsx, parcours : pages/journeys/shared.tsx) :
 // logique pure, testée par facebook-logic.test.ts. L'échange du code ne connecte rien : il rend les Pages de la
 // personne ; elle coche celles à connecter, puis /facebook/pages/connect les connecte (et dit celles refusées).
-import { isPlatform, platformDef } from './core/socle/platforms.ts'
+import { isPlatform, platformDef } from '../../../core/socle/platforms.ts'
 
 export interface PageChoiceLike { id: string; can_publish: boolean; connected: boolean }
 

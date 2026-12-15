@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { avatarBadge, backLabel, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
 import { clipMakerPath } from '../apps/clip/manifest.ts'
 import { podcastShowPath } from '../apps/content/manifest.ts'
-import { legacyTarget, SECTIONS } from '../pages/settings/sections.ts'
+import { legacyTarget, SECTIONS } from '../apps/espace/settings/sections.ts'
 import { englishKeys } from '../lib/i18n/english-keys.mjs'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {

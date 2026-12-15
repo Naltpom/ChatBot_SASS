@@ -1,4 +1,4 @@
-// Réglages → IA & MCP, onglet Chatbot (features/ai-connections/AiSettingsScreen.tsx ; comme cm/src/pages/AssistantSettings.tsx, docs/CM_MCP.md
+// Réglages → IA & MCP, onglet Chatbot (features/ai-connections/AiSettingsScreen.tsx ; comme cm/src/apps/espace/settings/AssistantSettings.tsx, docs/CM_MCP.md
 // §3 et §7) : accord IA facultatif, ce que l'assistant peut lire, permissions de chaque compte (modifiables par son
 // possesseur, en lecture seule pour les invités), effacement des conversations. Retirer l'accord : un geste, effet
 // immédiat.

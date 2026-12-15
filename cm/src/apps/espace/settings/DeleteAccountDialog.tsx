@@ -5,14 +5,14 @@
 // pas une « session expirée » (sendWhileLeaving) ; pas pendant la re-vérification, où rien n'est encore fermé.
 import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { deleteAccount } from '../../api'
-import { track } from '../../lib/analytics'
-import { deletionDone, deletionMethod, deletionNeedsPassword, deletionReauthHint, deletionWarning } from '../../core/apps/espace/settings/account-deletion.ts'
-import { stepUpCancelled, useStepUp } from '../../components/StepUp'
-import { Msg, Sheet } from '../../ui/ui'
-import { PasswordInput } from '../auth/fields'
-import { useSession } from '../../lib/session'
-import { t } from '../../lib/i18n'
+import { deleteAccount } from '../../../api'
+import { track } from '../../../lib/analytics'
+import { deletionDone, deletionMethod, deletionNeedsPassword, deletionReauthHint, deletionWarning } from '../../../core/apps/espace/settings/account-deletion.ts'
+import { stepUpCancelled, useStepUp } from './StepUp'
+import { Msg, Sheet } from '../../../ui/ui'
+import { PasswordInput } from '../../../ui/fields'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 import { deletionFailure, sendWhileLeaving, type DeletionFailure } from './delete-account-logic'
 
 export default function DeleteAccountDialog({ onClose }: { onClose: () => void }) {

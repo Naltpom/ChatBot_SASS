@@ -1,7 +1,7 @@
 // Retour après la connexion d'un Google Drive (sans React, testé : drive-return.test.ts) : on revient sur la page
 // qui l'a lancée (Réglages → Stockage, Bibliothèque…), jamais vers une adresse extérieure ni vers /drive/*.
 // Sans origine notée (parcours /bienvenue, qui reprend son étape depuis /bibliotheque) : la Bibliothèque.
-import { safeNextPath } from './next-path.ts'
+import { safeNextPath } from '../../../lib/next-path.ts'
 
 export const DRIVE_RETURN_KEY = 'cm.drive-return'
 export const DRIVE_RETURN_DEFAULT = '/bibliotheque'

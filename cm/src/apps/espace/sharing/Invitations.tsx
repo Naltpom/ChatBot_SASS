@@ -2,11 +2,11 @@
 // l'accès tout de suite ; adresse pas encore confirmée : le serveur refuse, on propose de renvoyer l'e-mail de
 // confirmation à la place du bouton « Accepter » (refuser reste possible).
 import { useEffect, useRef, useState } from 'react'
-import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../api'
-import { useSession } from '../lib/session'
-import { t } from '../lib/i18n'
-import { Msg } from '../ui/ui'
-import { GroupAvatarOf } from '../ui/GroupAvatar'
+import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../../../api'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
+import { Msg } from '../../../ui/ui'
+import { GroupAvatarOf } from '../../../ui/GroupAvatar'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 

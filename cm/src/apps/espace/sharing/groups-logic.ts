@@ -7,9 +7,9 @@
 //   crée un avec mes comptes cochés. Un groupe appartient à une personne et ne contient que ses comptes ; photo,
 //   titre et description par défaut : ceux du premier compte (règles communes : ../core/groups.ts).
 // - Rôles : un niveau reçu sur un groupe ne vaut que pour les comptes de ce groupe.
-import { addableAccounts, myAccounts } from '../core/socle/groups.ts'
+import { addableAccounts, myAccounts } from '../../../core/socle/groups.ts'
 
-import { PLATFORM_IDS, type Platform } from '../core/socle/platforms.ts'
+import { PLATFORM_IDS, type Platform } from '../../../core/socle/platforms.ts'
 
 export type Role = 'admin' | 'editor' | 'viewer'
 export type { Platform }
@@ -131,7 +131,7 @@ export function views(n: { people: number; groups: number; withMe: number; canCr
 }
 
 // Connexion d'un compte directement dans un groupe (fiche du groupe → TikTok, Google, Instagram, Threads ou Facebook) : au retour
-// (pages/Callback.tsx), on revient sur ce groupe dans Partage au lieu de la page Comptes. Drapeau de session de
+// (apps/espace/accounts/Callback.tsx), on revient sur ce groupe dans Partage au lieu de la page Comptes. Drapeau de session de
 // 30 minutes au plus (une connexion abandonnée ne détourne pas la suivante).
 const GROUP_CONNECT = 'cm.partage.connect'
 export const GROUP_CONNECT_TTL = 30 * 60_000

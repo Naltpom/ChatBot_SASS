@@ -4,14 +4,14 @@
 // fiche du compte), sans bouton qui échouerait.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import type { ManagedAccount } from '../api/accounts'
-import { reconnectShow } from '../api/podcasts'
-import { canReconnectAccount, connectsByForm } from '../accounts-logic'
-import { useSession } from '../lib/session'
-import { t } from '../lib/i18n'
-import { Avatar, Msg, Sheet } from '../ui/ui'
-import { upgradeOf } from '../platforms'
+import { PLATFORM_LABEL, startOAuth, type Platform } from '../../../api'
+import type { ManagedAccount } from './api'
+import { reconnectShow } from './podcasts-api'
+import { canReconnectAccount, connectsByForm } from './accounts-logic'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
+import { Avatar, Msg, Sheet } from '../../../ui/ui'
+import { upgradeOf } from '../../../platforms'
 
 export function ReconnectDialog({ platform, accountId, onClose }: { platform: Platform; accountId: number; onClose: () => void }) {
   const { accounts, reloadGroups } = useSession()

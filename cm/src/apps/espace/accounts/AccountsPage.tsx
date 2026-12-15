@@ -12,43 +12,43 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   acceptTransfer, cancelTransfer, declineTransfer, getTransfers, startOAuth, syncAccount,
   PLATFORM_LABEL, type Platform, type Transfer,
-} from '../api'
+} from '../../../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
   type AccountRequest, type ManagedAccount, getAllNetworks,
-} from '../api/accounts'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { MoreMenu } from '../ui/MoreMenu'
-import { SearchBox } from '../ui/list'
-import { short } from '../lib/format'
-import { useLoad, useSession } from '../lib/session'
-import { useChangedOrMount, useNow } from '../lib/hooks'
-import { t } from '../lib/i18n'
+} from './api'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { MoreMenu } from '../../../ui/MoreMenu'
+import { SearchBox } from '../../../ui/list'
+import { short } from '../../../lib/format'
+import { useLoad, useSession } from '../../../lib/session'
+import { useChangedOrMount, useNow } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
 import {
   accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,
-} from '../accounts-logic'
-import { patchNotifSettings } from '../api/notifications'
-import { GiveAccessSheet } from '../components/groups'
-import type { ManagedGroup } from '../api/sharing'
+} from './accounts-logic'
+import { patchNotifSettings } from '../../../api/notifications'
+import { GiveAccessSheet } from '../sharing'
+import type { ManagedGroup } from '../sharing'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'
-import { TwitchLogo } from '../components/TwitchLogo'
+import { TwitchLogo } from './TwitchLogo'
 import {
   TWITCH_CONNECT_HINT, filterNetworkRows, networkChips, networkLabel, networkRows, platformOffMessage, postBlockedLabel, twitchCanReconnect,
   type NetworkFilter, type NetworkRow, type TwitchOffer,
-} from '../core/socle/networks.ts'
-import type { TwitchAccount } from '../core/socle/twitch.ts'
-import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../core/apps/espace/accounts/reconnect.ts'
+} from '../../../core/socle/networks.ts'
+import type { TwitchAccount } from '../../../core/socle/twitch.ts'
+import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../../../core/apps/espace/accounts/reconnect.ts'
 import { loadQueue, saveQueue } from './reconnect-store'
-import { CM_PLATFORMS, upgradeOf } from '../platforms'
-import { reconnectShow, type PodcastShow } from '../api/podcasts'
-import { ShowForm } from './podcasts/ShowForm'
+import { CM_PLATFORMS, upgradeOf } from '../../../platforms'
+import { reconnectShow, type PodcastShow } from './podcasts-api'
+import { ShowForm } from './ShowForm'
 import './accounts.css'
-import { GroupAvatar } from '../ui/GroupAvatar'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
 
 // Aides et libellés de connexion par plateforme : registre du site (platforms.ts).
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null

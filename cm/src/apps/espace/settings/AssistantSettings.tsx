@@ -6,10 +6,10 @@ import { Link } from 'react-router-dom'
 import {
   eraseAiConversations, getAiStatus, PLATFORM_LABEL, putAiConsent, putAiPermissions,
   type AiAccount, type AiKind, type AiStatus,
-} from '../api'
-import { Icon, Msg } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { t } from '../lib/i18n'
+} from '../../../api'
+import { Icon, Msg } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { t } from '../../../lib/i18n'
 
 const KINDS: { id: AiKind; label: string; hint: string }[] = [
   { id: 'stats', label: 'Statistiques', hint: 'Vues, j’aime, partages, enregistrements, abonnés.' },

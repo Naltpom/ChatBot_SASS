@@ -16,7 +16,7 @@ Document de conception, 27/11/2026. Rien n'est encore codé.
 | Contrôles des outils | `api/src/services/cm_assistant.py` : `TOOLS` (l. 602), `META` (l. 731), `run_tool` (l. 775), consentement `consent_active` | Le jeton de 5 min, l'accord IA et le journal sans contenu sont réutilisés tels quels |
 | Assistant de l'app | `routers/widget.py` → `services/mcp_client.py`, consignes dans `api/scripts/cm_assistant/system_prompt.md` et `kb/` | On ajoute la consigne « proposer de signaler » |
 | Avis in-app | `POST /api/cm/mobile/feedback` (`routers/cm_mobile.py` l. 650, `FEEDBACK_CONTEXTS = ("new_post_abandon", "general")`, `feedback_limiter` 20/jour), table `cm_feedback` (`models/cm_mobile.py` l. 87), mail `_mail_feedback` / `_admin_emails` | Deuxième source de signalements |
-| Front | `cm/src/components/FeedbackSheet.tsx`, `mobile/src/app/new.tsx` | On ajoute le choix « bug / idée » et l'écran courant |
+| Front | `cm/src/apps/espace/settings/FeedbackSheet.tsx`, `mobile/src/app/new.tsx` | On ajoute le choix « bug / idée » et l'écran courant |
 | E-mails | `services/email_service.py` → `send_account_email(..., kind=...)` | Résumé quotidien et alertes |
 | Embeddings locaux | `services/embeddings.py` (fastembed, CPU), type `Vector` (`models/kb.py`), pgvector déjà dans la CI | Dédoublonnage par similarité, sans appel extérieur |
 | Tâches de fond | `cm_jobs.start_scheduler()` (boucle asyncio lancée dans `main.py`) | Regroupement, tri, mail quotidien |
@@ -248,7 +248,7 @@ Quand un sujet passe à `livré`, chaque personne avec `notify_ok` reçoit une n
 - `api/src/services/cm_mcp.py` (`report_issue`, `suggest_feature`) et `api/src/services/cm_assistant.py` (`TOOLS`, quotas)
 - `api/scripts/cm_assistant/system_prompt.md` (consigne d'accord explicite)
 - `api/src/routers/cm_mobile.py` (`FeedbackIn` : `bug`, `idea`, `screen`, `app_version`, `platform`, écriture dans `cm_reports`)
-- `cm/src/components/FeedbackSheet.tsx`, `mobile/src/app/new.tsx`, `routers/widget.py` (contexte technique)
+- `cm/src/apps/espace/settings/FeedbackSheet.tsx`, `mobile/src/app/new.tsx`, `routers/widget.py` (contexte technique)
 - `api/src/services/cm_feedback_mail.py` (résumé quotidien sans tri) et `email_service.py` (thèmes)
 - `api/src/services/cm_jobs.py` (regroupement toutes les 10 min, résumé à 8 h 40)
 - tests : `api/tests/test_cm_reports.py`

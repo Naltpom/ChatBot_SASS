@@ -1246,7 +1246,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 - **Web push et déconnexion** : un abonnement du navigateur est lié à sa session ; déconnecter cette session
   (Sécurité, « tous les autres », mot de passe) le supprime. Purge horaire (`cm_jobs.housekeeping`) des sessions et
   appareils de confiance terminés, de la cloche de plus de 30 jours et des réservations d'envoi.
-- **Re-vérification** (web) : `cm/src/components/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
+- **Re-vérification** (web) : `cm/src/apps/espace/settings/StepUp.tsx` (`useStepUp().guard(fn)`) ouvre la fenêtre du second
   facteur sur un 403 `twofa_session_required`, puis rejoue l'appel ; l'administration s'en sert pour toutes ses
   lectures et écritures (une seule fenêtre même si plusieurs appels la demandent).
 

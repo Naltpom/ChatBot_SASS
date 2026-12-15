@@ -1,5 +1,5 @@
 import { getLang, t } from './i18n'
-import { isAuthFlow } from '../security-logic'
+import { isAuthFlow } from './security-logic'
 import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/socle/platforms.ts'
 import type { ScopeArg } from '../core/socle/types-accounts.ts'
 import { cleanPath, track } from './analytics'

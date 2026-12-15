@@ -1,4 +1,4 @@
-// Briques de l'écran Partage (comme cm/src/components/groups.tsx) : niveaux expliqués, comptes à cocher (outils selon
+// Briques de l'écran Partage (comme cm/src/apps/espace/sharing/groups.tsx) : niveaux expliqués, comptes à cocher (outils selon
 // le nombre), « Donner accès » (à des groupes, ou à un nouveau groupe), créer / modifier un groupe (photo, titre,
 // description), fiche d'un groupe, fiche d'une personne. Partager = ajouter quelqu'un à un groupe (fusion du
 // 01/12/2026) : plus de partage d'un compte seul. Règles communes avec le site : ../../core/groups.ts.
@@ -69,7 +69,7 @@ export function RoleSelect({ value, onChange, label, disabled, noAdmin }: { valu
 }
 
 /** « Peut modifier les mots-clés » (réponses automatiques) : en plus de « Peut publier » ; inclus en Admin, jamais
- * en Lecture seule (comme le site, cm/src/components/groups.tsx). */
+ * en Lecture seule (comme le site, cm/src/apps/espace/sharing/groups.tsx). */
 export function KeywordsCheck({ role, value, onChange, disabled, compact }: { role: CmRole; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; compact?: boolean }) {
   if (role === 'viewer') return null
   const admin = role === 'admin'

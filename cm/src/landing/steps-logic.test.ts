@@ -43,7 +43,7 @@ test('chaque texte a sa traduction anglaise', () => {
 test('les écrans de connexion et de premiers pas tutoient', () => {
   const screens = [
     '../pages/Welcome.tsx', '../pages/auth/AuthLayout.tsx', '../pages/auth/Login.tsx', '../pages/auth/Register.tsx',
-    '../pages/auth/Forgot.tsx', '../components/TwoFactor.tsx', '../pages/auth/ConfirmEmail.tsx', '../pages/auth/fields.tsx',
+    '../pages/auth/Forgot.tsx', '../apps/espace/settings/TwoFactor.tsx', '../pages/auth/ConfirmEmail.tsx', '../ui/fields.tsx',
     '../pages/Waitlist.tsx', '../components/TooYoung.tsx', '../components/AppleButton.tsx', '../components/GoogleButton.tsx',
     '../pages/Contact.tsx', '../pages/journeys/shared.tsx', '../pages/journeys/Classic.tsx',
     '../pages/journeys/Schedule.tsx', '../pages/journeys/Discussion.tsx',

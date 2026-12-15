@@ -5,12 +5,12 @@
 // ses fichiers s'affiche) ; sa section n'apparaît que s'il y a des fichiers rangés par Chapote dans un Drive. Toujours confirmé par un code reçu par e-mail : c'est irréversible
 // (api/src/services/cm_account_data.py).
 import { useEffect, useState, type FormEvent } from 'react'
-import { PLATFORM_LABEL } from '../api'
-import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../api/accounts'
-import { Msg, Sheet, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { useChanged } from '../lib/hooks'
-import { t } from '../lib/i18n'
+import { PLATFORM_LABEL } from '../../../api'
+import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from './api'
+import { Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { useChanged } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
 
 export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; onClose: () => void; onDone: (text: string) => void }) {
   const [posts, setPosts] = useState<ErasePosts>('future')

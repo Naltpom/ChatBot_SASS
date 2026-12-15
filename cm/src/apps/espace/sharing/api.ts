@@ -4,11 +4,11 @@
 // ni de partage compte par compte. `org_id` désigne le tiroir d'une personne (null = le mien, -N = celui de la
 // personne N). Les anciennes routes (/shares, PATCH /people, /people/remove) restent sur le serveur pour les
 // anciennes versions de l'app ; le site ne les appelle plus.
-import { call, type CmRole, type Platform } from '../api.ts'
-import { oauthPath, platformDef } from '../core/socle/platforms.ts'
-import { track } from '../lib/analytics'
-import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../core/socle/types-sharing.ts'
-import type { GiveResult, InviteLink, LinkPreview, ManagedGroup } from '../core/socle/types-sharing.ts'
+import { call, type CmRole, type Platform } from '../../../api.ts'
+import { oauthPath, platformDef } from '../../../core/socle/platforms.ts'
+import { track } from '../../../lib/analytics'
+import type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe } from '../../../core/socle/types-sharing.ts'
+import type { GiveResult, InviteLink, LinkPreview, ManagedGroup } from '../../../core/socle/types-sharing.ts'
 export type { GiveResult, InviteLink, LinkPreview, ManagedGroup }
 export type { AccountAccessPerson, GiveBody, PersonGroup, SharePerson, ShareStatus, SharedWithMe }
 

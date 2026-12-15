@@ -14,17 +14,17 @@ import {
   addPasskey, get2fa, getSessions, regenerateCodes, regenerateCodesWithPasskey, removePasskey, revokeOtherSessions,
   revokeSession, revokeTrusted, totpDisable, totpEnable, totpSetup,
   type Passkey, type SessionRow, type TrustedRow, type TwoFAStatus,
-} from '../../api/security'
-import { stepUpCancelled, useStepUp } from '../../components/StepUp'
-import { Icon, Msg, Sheet, Skeleton } from '../../ui/ui'
-import { confirmDialog } from '../../ui/confirm'
-import { passwordSection } from '../../core/socle/sso.ts'
-import { fmtAgo } from '../../lib/format'
-import { locale, t } from '../../lib/i18n'
-import { qrMatrix, qrPath } from '../../lib/qr'
-import { appLabel, shownCount } from '../../security-logic'
-import { useSession } from '../../lib/session'
-import { deviceName, passkeysSupported } from '../../lib/webauthn'
+} from './security-api'
+import { stepUpCancelled, useStepUp } from './StepUp'
+import { Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { passwordSection } from '../../../core/socle/sso.ts'
+import { fmtAgo } from '../../../lib/format'
+import { locale, t } from '../../../lib/i18n'
+import { qrMatrix, qrPath } from '../../../lib/qr'
+import { appLabel, shownCount } from '../../../lib/security-logic'
+import { useSession } from '../../../lib/session'
+import { deviceName, passkeysSupported } from '../../../lib/webauthn'
 import { SetHead } from './shared'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null

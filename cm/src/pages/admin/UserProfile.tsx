@@ -21,7 +21,7 @@ import {
   type ProfileTab,
 } from '../../core/apps/admin/users/admin-profile.ts'
 import { sortAdminNetworks, type AdminNetwork } from '../../core/socle/network-admin.ts'
-import '../settings/notifications.css'
+import '../../ui/notifications.css'
 import { Pill, errorText, useAdmin } from './shared'
 import { size } from './StorageCard'
 import { Avatar, StatusPill, roleText } from './Users'

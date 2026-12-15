@@ -9,25 +9,25 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   addGroupShare, createGroup, deleteGroup, getGroupShares, GROUP_COLORS, PLATFORM_LABEL, removeGroupShare, updateGroup, uploadGroupAvatar,
   type Account, type CmRole, type GroupColor, type GroupShare, type Platform,
-} from '../api'
+} from '../../../api'
 import {
   createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
-} from '../api/sharing'
-import { useLoad, useSession } from '../lib/session'
-import { t } from '../lib/i18n'
+} from './api'
+import { useLoad, useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 import {
   accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './groups-logic'
-import { SearchBox } from '../ui/list'
-import { PlatformLogo } from '../ui/PlatformLogo'
-import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { connectChoices } from '../accounts-logic'
-import { GroupAvatar } from '../ui/GroupAvatar'
+import { SearchBox } from '../../../ui/list'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Avatar, GroupDot, Icon, Msg, Seg, Sheet } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { connectChoices } from '../accounts'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
 import {
   avatarProblem, defaultGroupName, drawerOf, firstPicked, followName, GROUP_AVATAR_TYPES, GROUP_DESCRIPTION_MAX, GROUP_NAME_MAX, groupPatch, hasOwnGroupPhoto, shareableGroups,
-} from '../core/socle/groups.ts'
+} from '../../../core/socle/groups.ts'
 
 export const COLOR_LABEL: Record<GroupColor, string> = { blue: 'Bleu', orange: 'Orange', green: 'Vert', purple: 'Violet', pink: 'Rose', teal: 'Turquoise', amber: 'Ambre', slate: 'Gris',
   red: 'Rouge', indigo: 'Indigo', cyan: 'Cyan', lime: 'Citron vert', rose: 'Framboise', sky: 'Ciel', emerald: 'Émeraude', brown: 'Marron' }

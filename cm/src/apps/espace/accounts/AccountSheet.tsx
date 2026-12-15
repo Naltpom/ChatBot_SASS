@@ -9,20 +9,20 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group, type Platform } from '../api'
-import { canManage, type ManagedAccount } from '../api/accounts'
-import { accountAccess, type AccountAccessPerson } from '../api/sharing'
-import { Avatar, Delta, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { metricWord } from '../core/socle/planning-actions.ts'
-import { cap, fmtDateTime, short } from '../lib/format'
-import { useSession } from '../lib/session'
-import { t } from '../lib/i18n'
-import { accountKey, canReconnectAccount, isDisconnected, profileUrl, stateOf } from '../accounts-logic'
+import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group, type Platform } from '../../../api'
+import { canManage, type ManagedAccount } from './api'
+import { accountAccess, type AccountAccessPerson } from '../sharing'
+import { Avatar, Delta, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { metricWord } from '../../../core/socle/planning-actions.ts'
+import { cap, fmtDateTime, short } from '../../../lib/format'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
+import { accountKey, canReconnectAccount, isDisconnected, profileUrl, stateOf } from './accounts-logic'
 import { EraseAccountSheet } from './EraseAccount'
-import { can, cmPlatform, upgradeOf } from '../platforms'
-import { GroupAvatar } from '../ui/GroupAvatar'
-import { GroupEditor } from '../components/groups'
+import { can, cmPlatform, upgradeOf } from '../../../platforms'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
+import { GroupEditor } from '../sharing'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
@@ -30,7 +30,7 @@ const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture se
  *  `onChanged` : message après un enregistrement (nom ou image du compte changés). */
 type SettingsProps = { id: number; onChanged: (text: string) => void }
 const ACCOUNT_SETTINGS: Partial<Record<Platform, ComponentType<SettingsProps>>> = {
-  podcast: lazy(() => import('./podcasts/PodcastSettings')),
+  podcast: lazy(() => import('./PodcastSettings')),
 }
 
 export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged }: {

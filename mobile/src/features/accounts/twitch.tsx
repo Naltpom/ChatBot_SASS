@@ -1,4 +1,4 @@
-// Chaînes Twitch de Mes réseaux (comme cm/src/pages/AccountsTwitch.tsx), dans la liste de tous les réseaux : Clip Maker
+// Chaînes Twitch de Mes réseaux (comme cm/src/apps/espace/accounts/AccountsTwitch.tsx), dans la liste de tous les réseaux : Clip Maker
 // lit leurs clips et leurs streams, elles ne publient rien (pas de fiche : état, reconnexion et déconnexion sur la
 // ligne). Elles viennent de GET /api/cm/twitch/accounts et de la liste des comptes quand l'API les y met. La connexion
 // se fait dans le navigateur et se termine sur la page de retour du site : la liste se relit quand l'app revient au

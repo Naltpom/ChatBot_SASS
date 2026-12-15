@@ -2,8 +2,8 @@
 // Sur téléphone, le titre est déjà dans la barre du haut (avec la flèche de retour vers le sommaire) : le h1
 // reste pour les lecteurs d'écran (règle .page-head h1 de styles.css).
 import { useEffect, useState, type ReactNode } from 'react'
-import { Icon } from '../../ui/ui'
-import { t } from '../../lib/i18n'
+import { Icon } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 export function SetHead({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="page-head"><div><h1>{title}</h1>{children && <p>{children}</p>}</div></div>

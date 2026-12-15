@@ -21,7 +21,7 @@ import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories
 import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/apps/accueil/landing/features.ts'
 import { APPS } from '../../core/socle/apps.ts'
 import { MCP_NOTE_MAX, mcpGlobalNote, type McpGlobal } from '../../core/socle/mcp-access.ts'
-import '../settings/notifications.css'
+import '../../ui/notifications.css'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
 const TAB_PAGES = ['/admin/utilisateurs/attente', '/admin/chain/plans']

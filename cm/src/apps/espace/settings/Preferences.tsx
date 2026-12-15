@@ -1,9 +1,9 @@
 // Réglages → Préférences : langue, thème, couleur de l'app (mêmes choix que dans l'app). La langue et la couleur
 // sont enregistrées sur le compte (le site et l'app les reprennent) ; le thème ne vaut que pour cet appareil.
 import { useEffect, useState } from 'react'
-import { Seg } from '../../ui/ui'
-import { LANGS, t, type LangPref } from '../../lib/i18n'
-import { getAppearance, PALETTES, setAppearance, THEMES, type Palette, type ThemePref } from '../../lib/palette'
+import { Seg } from '../../../ui/ui'
+import { LANGS, t, type LangPref } from '../../../lib/i18n'
+import { getAppearance, PALETTES, setAppearance, THEMES, type Palette, type ThemePref } from '../../../lib/palette'
 import { SetHead, useSaved } from './shared'
 
 export default function Preferences() {

@@ -9,24 +9,24 @@
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { getInvitations, removeGroupShare } from '../api'
-import { Invitations } from '../components/Invitations'
+import { getInvitations, removeGroupShare } from '../../../api'
+import { Invitations } from './Invitations'
 import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
-} from '../api/sharing'
-import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from '../components/groups'
+} from './api'
+import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from './groups'
 import {
   filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
-} from '../components/groups-logic'
-import { SearchBox } from '../ui/list'
-import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../ui/ui'
-import { confirmDialog } from '../ui/confirm'
-import { useLoad, useSession } from '../lib/session'
-import { useChangedOrMount } from '../lib/hooks'
-import { t } from '../lib/i18n'
-import { GroupAvatar, GroupAvatarOf } from '../ui/GroupAvatar'
-import { canLeaveAll, sharedGroupDescription } from '../core/socle/groups.ts'
+} from './groups-logic'
+import { SearchBox } from '../../../ui/list'
+import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { confirmDialog } from '../../../ui/confirm'
+import { useLoad, useSession } from '../../../lib/session'
+import { useChangedOrMount } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
+import { GroupAvatar, GroupAvatarOf } from '../../../ui/GroupAvatar'
+import { canLeaveAll, sharedGroupDescription } from '../../../core/socle/groups.ts'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
@@ -311,7 +311,7 @@ export default function People() {
   const people = useLoad(() => getSharingPeople(), [])
   const withMe = useLoad(() => getSharedWithMe(), [])
   const inv = useLoad(() => getInvitations(), [])
-  // Retour d'une connexion de compte lancée depuis la fiche d'un groupe (pages/Callback.tsx) : son message.
+  // Retour d'une connexion de compte lancée depuis la fiche d'un groupe (apps/espace/accounts/Callback.tsx) : son message.
   const flash = (useLocation().state as { flash?: string } | null)?.flash
   const [note, setNote] = useState<Note>(flash ? { kind: 'ok', text: flash } : null)
   const [giving, setGiving] = useState<{ group?: number } | null>(null)

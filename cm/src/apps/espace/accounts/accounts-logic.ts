@@ -1,11 +1,11 @@
 // Logique de la page Comptes : les règles communes avec l'app (états, tri, filtres, sections, sélection en lot,
 // groupes) viennent du module partagé (src/core, copie de shared/cm-core) ; ici seulement ce qui est propre au site.
-import type { Platform } from './api'
-import { PLATFORM_ORDER } from './core/socle/accounts.ts'
-import { configEnabled, isOAuth, platformDef, type ConfigFlag } from './core/socle/platforms.ts'
-import { networkClosed, type NetworkConfig } from './core/socle/networks.ts'
+import type { Platform } from '../../../api'
+import { PLATFORM_ORDER } from '../../../core/socle/accounts.ts'
+import { configEnabled, isOAuth, platformDef, type ConfigFlag } from '../../../core/socle/platforms.ts'
+import { networkClosed, type NetworkConfig } from '../../../core/socle/networks.ts'
 
-export * from './core/socle/accounts.ts'
+export * from '../../../core/socle/accounts.ts'
 
 /** Connexion possible d'après /config (drapeau de la plateforme dans le registre commun). */
 export function connectEnabled(config: Partial<Record<ConfigFlag, boolean>> | null | undefined, p: Platform): boolean {

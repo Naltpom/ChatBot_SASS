@@ -5,7 +5,7 @@
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
 import { ownerName } from '../core/socle/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from '../core/socle/sso.ts'
-import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from '../security-logic'
+import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './security-logic'
 import { createContext, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,

@@ -1,14 +1,14 @@
 // Formulaire d'une émission de podcast : sa création connecte le compte de la plateforme Podcast (Mes réseaux →
 // Connecter un compte → Podcast), sa modification règle l'émission depuis la fiche du compte (propriétaire seulement).
-// Règles communes avec l'app et le serveur : core/apps/content/composer/podcast.ts ; appels : api/podcasts.ts.
+// Règles communes avec l'app et le serveur : core/apps/content/composer/podcast.ts ; appels : apps/espace/accounts/podcasts-api.ts.
 import { useState } from 'react'
-import { createShow, putShowImage, updateShow, type ShowInput } from '../../api/podcasts'
-import { Icon, Msg, Sheet } from '../../ui/ui'
+import { createShow, putShowImage, updateShow, type ShowInput } from './podcasts-api'
+import { Icon, Msg, Sheet } from '../../../ui/ui'
 import {
   APPLE_CATEGORIES, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, imageSideOk, showProblems, slugify,
   type Category, type PodcastShow, type ShowType,
-} from '../../core/apps/content/composer/podcast.ts'
-import { getLang, t } from '../../lib/i18n'
+} from '../../../core/apps/content/composer/podcast.ts'
+import { getLang, t } from '../../../lib/i18n'
 import './podcasts.css'
 
 /** Côté réel d'une image choisie (contrôle avant l'envoi : carré de 1 400 à 3 000 px). */

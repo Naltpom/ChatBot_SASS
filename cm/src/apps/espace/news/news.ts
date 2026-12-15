@@ -1,8 +1,8 @@
 // « Quoi de neuf » : nombre de nouveautés pas encore vues (pastille de la ligne du menu de l'avatar). Lu à
 // l'ouverture de l'application puis à chaque retour sur l'onglet ; remis à zéro quand la page /quoi-de-neuf s'ouvre.
 import { useEffect, useState } from 'react'
-import { getNewsUnseen } from './api/admin'
-import { WHATS_NEW_ENABLED } from './lib/features'
+import { getNewsUnseen } from '../../../api/admin'
+import { WHATS_NEW_ENABLED } from '../../../lib/features'
 
 let unseen = 0
 const listeners = new Set<(n: number) => void>()

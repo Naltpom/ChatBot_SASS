@@ -2,11 +2,11 @@
 // de testeur, lien vers la page d'invitation, nouvel essai, et pseudo à envoyer aux admins quand Chapote ne le
 // connaît pas (règles : core/apps/espace/accounts/meta-testers.ts).
 import { useState } from 'react'
-import { PLATFORM_LABEL } from '../api'
-import { reportTesterFailure } from '../api/accounts'
-import { cleanTesterUsername, TESTER_INVITE_URL, TESTER_USERNAME_MAX, type TesterPlatform } from '../core/apps/espace/accounts/meta-testers.ts'
-import { t } from '../lib/i18n'
-import { Msg } from '../ui/ui'
+import { PLATFORM_LABEL } from '../../../api'
+import { reportTesterFailure } from './api'
+import { cleanTesterUsername, TESTER_INVITE_URL, TESTER_USERNAME_MAX, type TesterPlatform } from '../../../core/apps/espace/accounts/meta-testers.ts'
+import { t } from '../../../lib/i18n'
+import { Msg } from '../../../ui/ui'
 
 function Steps({ platform }: { platform: TesterPlatform }) {
   return platform === 'instagram' ? (

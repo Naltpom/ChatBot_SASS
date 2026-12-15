@@ -2,13 +2,13 @@
 // dans l'app mobile). Rubrique présente seulement avec le lanceur (au moins 2 apps).
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../core/socle/apps.ts'
-import { AppMark, useAppsPrefs } from '../../shell/Launcher'
-import { Icon, Msg, Skeleton } from '../../ui/ui'
-import { useSession } from '../../lib/session'
-import { t } from '../../lib/i18n'
+import { APPS, launcherApps, showLauncher, type AppId, type AppsOpen, type AppsPrefs } from '../../../core/socle/apps.ts'
+import { AppMark, useAppsPrefs } from '../../../shell/Launcher'
+import { Icon, Msg, Skeleton } from '../../../ui/ui'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 import { SetHead, useSaved } from './shared'
-import './notifications.css'
+import '../../../ui/notifications.css'
 
 const ACCESS_LABEL = { members: 'Inclus', invited: 'Sur invitation', cm_admins: 'Admins de CM' } as const
 

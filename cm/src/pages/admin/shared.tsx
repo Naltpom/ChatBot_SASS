@@ -1,12 +1,12 @@
 // Pièces communes des pages d'administration : l'accès (superadmin, re-vérification), la navigation entre
 // rubriques, l'en-tête, les pastilles d'état, la bulle « Enregistré » et le réglage MCP des lignes du profil. Toute
 // lecture ou écriture passe par `useAdmin()` : si l'API répond 403 `twofa_session_required` (session ouverte par un
-// appareil de confiance, sans second facteur), la fenêtre de re-vérification commune (components/StepUp.tsx) s'ouvre,
+// appareil de confiance, sans second facteur), la fenêtre de re-vérification commune (apps/espace/settings/StepUp.tsx) s'ouvre,
 // puis l'appel est rejoué. Une seule fenêtre à la fois, même si plusieurs appels la demandent.
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { ApiError } from '../../api'
-import { useStepUp } from '../../components/StepUp'
+import { useStepUp } from '../../apps/espace/settings/StepUp'
 import { Icon, type IconName } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import { APPS } from '../../core/socle/apps.ts'

@@ -7,7 +7,7 @@ import { getAdminLevels, resetAdminLevel, setAdminLevel, type AdminLevels, type 
 import { Msg, Seg, Skeleton } from '../../ui/ui'
 import type { CSSProperties } from 'react'
 import { t } from '../../lib/i18n'
-import { useSaved } from '../settings/shared'
+import { useSaved } from '../../apps/espace/settings/shared'
 import { AdminHead, Pill, errorText, toneColor, useAdmin, type Tone } from './shared'
 
 const LEVEL_TONE: Record<Level, Tone> = { critique: 'danger', important: 'warn', info: 'info' }

@@ -9,12 +9,12 @@
 //
 // Fenêtre fermée : `guard` rejette avec StepUpCancelled (rien à afficher, voir `stepUpCancelled`).
 import { useCallback, useRef, useState, type ReactNode } from 'react'
-import type { ApiError, TwoFAChallenge } from '../api'
-import { stepUp } from '../api/security'
+import type { ApiError, TwoFAChallenge } from '../../../api'
+import { stepUp } from './security-api'
 import { TwoFactor } from './TwoFactor'
-import { needsStepUp } from '../security-logic'
-import { t } from '../lib/i18n'
-import { Sheet } from '../ui/ui'
+import { needsStepUp } from '../../../lib/security-logic'
+import { t } from '../../../lib/i18n'
+import { Sheet } from '../../../ui/ui'
 
 export { needsStepUp }
 

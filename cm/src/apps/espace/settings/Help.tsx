@@ -3,11 +3,11 @@
 // et celle du serveur (GET /api/version).
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getApiVersion } from '../../api'
-import FeedbackSheet from '../../components/FeedbackSheet'
-import { WEB_VERSION } from '../../lib/version'
-import { Icon, type IconName } from '../../ui/ui'
-import { t } from '../../lib/i18n'
+import { getApiVersion } from '../../../api'
+import FeedbackSheet from './FeedbackSheet'
+import { WEB_VERSION } from '../../../lib/version'
+import { Icon, type IconName } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 import { SetHead } from './shared'
 
 /** Date du build (vite.config.ts) : la « version » du site. */

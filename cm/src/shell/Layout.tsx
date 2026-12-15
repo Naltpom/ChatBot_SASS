@@ -8,7 +8,7 @@
 // L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans shell.tsx).
 // À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
-import { StorageGate } from '../components/Storage'
+import { StorageGate } from '../apps/espace/settings/storage-parts'
 import { driveVisible } from '../core/socle/storage.ts'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -24,7 +24,7 @@ import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../lib/features'
 import { avatarBadge, backLabel, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from './nav'
 import { TooYoungScreen } from '../components/TooYoung'
 import LegalBanner from '../components/LegalBanner'
-import { useNewsUnseen } from '../news'
+import { useNewsUnseen } from '../apps/espace/news/news'
 import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../lib/i18n'
 import { AppVersion } from '../components/AppVersion'

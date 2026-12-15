@@ -4,12 +4,12 @@
 // dans « Sécurité et connexion », où l'ancre #2fa redirige.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { changePassword, forgotPasswordFor, saveName } from '../../api'
-import { Icon, Msg } from '../../ui/ui'
-import { passwordSection } from '../../core/socle/sso.ts'
-import { DELETION_DAYS } from '../../core/apps/espace/settings/account-deletion.ts'
-import { useSession } from '../../lib/session'
-import { t } from '../../lib/i18n'
+import { changePassword, forgotPasswordFor, saveName } from '../../../api'
+import { Icon, Msg } from '../../../ui/ui'
+import { passwordSection } from '../../../core/socle/sso.ts'
+import { DELETION_DAYS } from '../../../core/apps/espace/settings/account-deletion.ts'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
 import { SetHead } from './shared'
 import DeleteAccountDialog from './DeleteAccountDialog'
 

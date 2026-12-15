@@ -17,7 +17,7 @@ import privacy from '../../legal/privacy.md?raw'
 import terms from '../../legal/terms.md?raw'
 import privacyEn from '../../legal/privacy.en.md?raw'
 import termsEn from '../../legal/terms.en.md?raw'
-import { useSaved } from '../settings/shared'
+import { useSaved } from '../../apps/espace/settings/shared'
 import { AdminHead, BackTo, Pill, Progress, SectionIcon, errorText, useAdmin, useSaveShortcut } from './shared'
 
 /** Texte d'origine du site (src/legal/*.md), point de départ tant qu'aucune version n'est publiée. */

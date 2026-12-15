@@ -1,7 +1,7 @@
 // « Supprimer mon compte » du site, sans React (testé : delete-account-logic.test.ts) : ce que l'écran affiche après
 // un échec de la suppression.
-import type { Translate } from '../../core/socle/planning-actions.ts'
-import { deletionErrorOutcome, deletionFallback } from '../../core/apps/espace/settings/account-deletion.ts'
+import type { Translate } from '../../../core/socle/planning-actions.ts'
+import { deletionErrorOutcome, deletionFallback } from '../../../core/apps/espace/settings/account-deletion.ts'
 
 export type DeletionFailure =
   | { kind: 'mailto'; text: string; href: string }

@@ -1,9 +1,9 @@
 // « Donner mon avis » : trois questions courtes, toutes facultatives. Les réponses arrivent dans les retours
 // de l'app (liste réservée à l'administration), avec la version du site (le serveur ajoute la sienne et le navigateur).
 import { useState, type FormEvent } from 'react'
-import { sendFeedback } from '../api'
-import { Msg, Sheet } from '../ui/ui'
-import { t } from '../lib/i18n'
+import { sendFeedback } from '../../../api'
+import { Msg, Sheet } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
 
 const QUESTIONS: [string, string, string][] = [
   ['how', 'Comment publiez-vous vos vidéos aujourd’hui ?', 'Ex. 4 comptes, je publie le soir depuis mon téléphone…'],

@@ -11,7 +11,7 @@ import { queryLang } from './public-pages'
 import { isGuidePath } from './guides/guides'
 import { initAnalytics } from './lib/analytics'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
-import { APP_BASE, openAddress } from './app-base'
+import { APP_BASE, openAddress } from './lib/app-base'
 import { canHydrate, legalFileAt, startHydration } from './hydration'
 import { hadSession, isSitePage, loadLayout, preloadSitePage, Shell } from './shell/Shell'
 

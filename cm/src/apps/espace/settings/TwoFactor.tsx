@@ -1,13 +1,13 @@
 // Deuxième étape de la connexion (vérification en deux étapes) : clé d'accès (empreinte, visage, Windows Hello),
 // code de l'application d'authentification ou code de secours. Sert à la connexion (« C'est mon appareil », cochée
 // par défaut : plus rien n'est demandé sur ce navigateur pendant 14 jours) et à la re-vérification d'une session
-// déjà ouverte (components/StepUp.tsx : pas de case, la session reste la même).
+// déjà ouverte (apps/espace/settings/StepUp.tsx : pas de case, la session reste la même).
 import { useState, type FormEvent } from 'react'
-import type { ApiError, Me, TwoFAChallenge } from '../api'
-import { codeLogin, passkeyLogin } from '../api/security'
-import { Icon, Msg } from '../ui/ui'
-import { passkeysSupported } from '../lib/webauthn'
-import { t } from '../lib/i18n'
+import type { ApiError, Me, TwoFAChallenge } from '../../../api'
+import { codeLogin, passkeyLogin } from './security-api'
+import { Icon, Msg } from '../../../ui/ui'
+import { passkeysSupported } from '../../../lib/webauthn'
+import { t } from '../../../lib/i18n'
 
 function codeError(e: unknown): string {
   const ae = e as ApiError

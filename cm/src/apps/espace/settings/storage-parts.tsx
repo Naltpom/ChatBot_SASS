@@ -3,24 +3,24 @@
 // (`driveVisible`, core/socle/storage.ts), et bandeau presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on
 // me partage relèvent du stockage de leur propriétaire (`myDrawer`, core/socle/spaces.ts). Dépôt refusé ou qui demande de
 // faire de la place : `depositError`, `askRotation`.
-import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
+import { driveAlert, myDrawer } from '../../../core/socle/spaces.ts'
 import {
   driveVisible, isRotationCancelled, parseRetentionField, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions,
   retentionValue, rotationList, rotationNotice, storageFullText, storageGauge, type RotationQuestion,
-} from '../core/socle/storage.ts'
+} from '../../../core/socle/storage.ts'
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   addStorage, ApiError, getAccounts, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage,
   type StorageItem, type Storages,
-} from '../api'
-import { useLoad, useSession } from '../lib/session'
-import { Icon, Msg } from '../ui/ui'
-import { routerPath } from '../app-base'
-import { confirmDialog } from '../ui/confirm'
-import { locale, t } from '../lib/i18n'
-import { fmtDayTime } from '../lib/format'
-import { noteDriveReturn } from '../drive-return'
+} from '../../../api'
+import { useLoad, useSession } from '../../../lib/session'
+import { Icon, Msg } from '../../../ui/ui'
+import { routerPath } from '../../../lib/app-base'
+import { confirmDialog } from '../../../ui/confirm'
+import { locale, t } from '../../../lib/i18n'
+import { fmtDayTime } from '../../../lib/format'
+import { noteDriveReturn } from './drive-return'
 
 const GB = 1024 ** 3
 export function bytes(n: number | null | undefined): string {
@@ -55,7 +55,7 @@ const RETENTION: [Retention, string][] = [
 ]
 
 async function connectDrive(org: number | null, setErr: (s: string) => void, name?: string) {
-  // Retour sur cette page après Google (pages/DriveCallback.tsx).
+  // Retour sur cette page après Google (apps/espace/settings/DriveCallback.tsx).
   noteDriveReturn(routerPath(window.location.pathname) + window.location.search)
   try { window.location.assign((await startDriveOAuth(org, name)).authorize_url) } catch (e) { setErr((e as Error).message) }
 }

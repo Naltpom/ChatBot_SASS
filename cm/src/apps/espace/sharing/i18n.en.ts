@@ -1,6 +1,6 @@
-// Traductions anglaises (clé = texte français exact passé à t()) : refonte « partage ».
+// Traductions anglaises (clé = texte français exact passé à t()) : Partage (personnes, groupes, invitations).
 const EN: Record<string, string> = {
-  // Niveaux et règles (components/groups-logic.ts)
+  // Niveaux et règles (apps/espace/sharing/groups-logic.ts)
   'Programme, modifie et annule les publications de ces comptes, et répond aux commentaires.': 'Schedules, edits and cancels posts on these accounts, and replies to comments.',
   'Voit le planning, les publications et les statistiques de ces comptes, sans rien modifier.': 'Sees the schedule, posts and stats of these accounts, without changing anything.',
   'Comme « Peut publier », et invite d’autres personnes sur ce groupe, règle leur niveau, y connecte de nouveaux comptes ou en retire.': 'Like “Can post”, and also invites other people to this group, sets their level, connects new accounts into it or removes accounts from it.',
@@ -162,5 +162,4 @@ const EN: Record<string, string> = {
   'Peut modifier les mots-clés de « {group} ».': 'Can edit the keywords of “{group}”.',
   'Ne peut plus modifier les mots-clés de « {group} ».': 'Can no longer edit the keywords of “{group}”.',
 }
-
 export default EN

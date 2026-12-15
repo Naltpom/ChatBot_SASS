@@ -1,6 +1,6 @@
 // Règles de Réglages → IA & MCP propres au site, sans React (testées : ai-settings-logic.test.ts) : onglets proposés,
 // présence dans le sommaire, ouverture de la page, onglets au clavier. Ordre et choix de l'onglet : core/ai-settings.ts.
-import { aiSettingsTabs, type AiSettingsTab } from '../../core/apps/espace/settings/ai-settings.ts'
+import { aiSettingsTabs, type AiSettingsTab } from '../../../core/apps/espace/settings/ai-settings.ts'
 import { inSummary, sectionGate, type McpStatus } from './ai-connections-logic.ts'
 
 /** `ai` : l'assistant est-il proposé (null : pas encore de réponse). Une lecture du MCP en échec garde son onglet pour

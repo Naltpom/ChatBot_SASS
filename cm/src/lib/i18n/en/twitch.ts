@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Chaînes Twitch de Mes réseaux (pages/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
-// (apps/clip/jobs/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
+// Chaînes Twitch de Mes réseaux (apps/espace/accounts/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
+// (apps/clip/jobs/TwitchSection.tsx), page de retour /twitch/callback (apps/espace/accounts/TwitchCallback.tsx), clips et streams de Nouveau
 // (apps/clip/jobs/Twitch.tsx) et libellés communs de core/socle/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',

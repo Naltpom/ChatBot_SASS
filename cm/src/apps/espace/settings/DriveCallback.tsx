@@ -3,10 +3,10 @@
 // l'adresse.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { exchangeDriveOAuth } from '../api'
-import { Loading, Msg } from '../ui/ui'
-import { t } from '../lib/i18n'
-import { DRIVE_RETURN_DEFAULT, takeDriveReturn } from '../drive-return'
+import { exchangeDriveOAuth } from '../../../api'
+import { Loading, Msg } from '../../../ui/ui'
+import { t } from '../../../lib/i18n'
+import { DRIVE_RETURN_DEFAULT, takeDriveReturn } from './drive-return'
 
 export default function DriveCallback() {
   const [err, setErr] = useState(() => {

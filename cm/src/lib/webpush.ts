@@ -5,7 +5,7 @@
 // l'enregistrement (api/notifications.ts) : notifications et e-mails la reprennent.
 import { deleteWebPush, getWebPushKey, putWebPush } from '../api/notifications'
 import { t } from './i18n'
-import { APP_BASE } from '../app-base'
+import { APP_BASE } from './app-base'
 
 const SW_URL = `/sw-push.js?app=${encodeURIComponent(APP_BASE)}`
 

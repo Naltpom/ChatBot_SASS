@@ -11,21 +11,21 @@
 // API : api/src/routers/cm_notifications.py (GET / PATCH /api/cm/notifications/settings).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { PLATFORM_LABEL, PLATFORMS } from '../../api'
+import { PLATFORM_LABEL, PLATFORMS } from '../../../api'
 import {
   getNotifSettings, patchNotifSettings, type AccountMode, type Channel, type NotifAccount, type NotifSettings, type NotifSettingsPatch, type NotifType,
-} from '../../api/notifications'
-import { PlatformLogo } from '../../ui/PlatformLogo'
-import { Avatar, Icon, Msg, Sheet, Skeleton } from '../../ui/ui'
-import { SearchBox } from '../../ui/list'
-import { fmtAgo } from '../../lib/format'
-import { t } from '../../lib/i18n'
-import { useSession } from '../../lib/session'
-import { disablePush, enablePush, pushPermission, pushSupported, serverKey, syncPush } from '../../lib/webpush'
-import { iosPushHelpHere } from '../../pwa'
+} from '../../../api/notifications'
+import { PlatformLogo } from '../../../ui/PlatformLogo'
+import { Avatar, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
+import { SearchBox } from '../../../ui/list'
+import { fmtAgo } from '../../../lib/format'
+import { t } from '../../../lib/i18n'
+import { useSession } from '../../../lib/session'
+import { disablePush, enablePush, pushPermission, pushSupported, serverKey, syncPush } from '../../../lib/webpush'
+import { iosPushHelpHere } from '../../../lib/pwa'
 import { byCategory, filterAccounts, importantOf, listTools, offCount, parseAccountKey, sectionsByGroup, toggleOff } from './notif-logic'
 import { SetHead, useSaved } from './shared'
-import './notifications.css'
+import '../../../ui/notifications.css'
 
 const CHANNELS: Channel[] = ['phone', 'web', 'email']
 const CHANNEL_LABEL: Record<Channel, string> = { phone: 'Téléphone', web: 'Navigateur', email: 'E-mail' }

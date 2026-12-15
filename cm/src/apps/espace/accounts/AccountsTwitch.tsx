@@ -3,16 +3,16 @@
 // GET /api/cm/twitch/accounts et de la liste des comptes quand l'API les y met. La connexion part chez Twitch et revient
 // par /twitch/callback, qui ramène sur Mes réseaux.
 import { useEffect, useState } from 'react'
-import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../api'
-import { confirmDialog } from '../ui/confirm'
-import { TwitchLogo } from '../components/TwitchLogo'
-import { Avatar } from '../ui/ui'
-import { useSession } from '../lib/session'
-import { t } from '../lib/i18n'
-import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../core/socle/networks.ts'
+import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../../../api'
+import { confirmDialog } from '../../../ui/confirm'
+import { TwitchLogo } from './TwitchLogo'
+import { Avatar } from '../../../ui/ui'
+import { useSession } from '../../../lib/session'
+import { t } from '../../../lib/i18n'
+import { NO_PUBLISHING_LABEL, mergeTwitch, platformOffMessage, twitchOffer, type TwitchOffer } from '../../../core/socle/networks.ts'
 import {
   isTwitchAuthorizeUrl, twitchErrorLabel, twitchName, twitchNeedsReconnect, twitchStatusView, type TwitchAccount, type TwitchAccounts,
-} from '../core/socle/twitch.ts'
+} from '../../../core/socle/twitch.ts'
 
 type Notice = { kind: 'ok' | 'err'; text: string }
 

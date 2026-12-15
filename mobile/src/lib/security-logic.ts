@@ -1,5 +1,5 @@
 // Règles de Réglages → Sécurité et connexion, sans React (testées dans security-logic.test.ts) : où une connexion a
-// été ouverte, combien de lignes d'une liste d'appareils montrer. Mêmes règles que le site (cm/src/security-logic.ts).
+// été ouverte, combien de lignes d'une liste d'appareils montrer. Mêmes règles que le site (cm/src/lib/security-logic.ts).
 
 /** Service d'où vient une connexion (colonne `app` des sessions), en clair (texte français, passé à t()). */
 export function appLabel(app: string | null | undefined, kind: 'web' | 'mobile'): string {

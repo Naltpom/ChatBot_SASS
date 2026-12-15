@@ -4,19 +4,19 @@
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte (une émission
 //   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : core/apps/espace/accounts/reconnect.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import type { ManagedAccount } from '../api/accounts'
-import type { ManagedGroup } from '../api/sharing'
-import { SearchBox } from '../ui/list'
-import { Avatar, Icon, Msg, Seg, Sheet } from '../ui/ui'
-import { useSession } from '../lib/session'
-import { useChangedOrMount } from '../lib/hooks'
-import { t } from '../lib/i18n'
-import { reconnectShow } from '../api/podcasts'
-import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from '../accounts-logic'
-import { defaultGroupName } from '../core/socle/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../core/apps/espace/accounts/reconnect.ts'
-import { GroupAvatar } from '../ui/GroupAvatar'
+import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../../../api'
+import type { ManagedAccount } from './api'
+import type { ManagedGroup } from '../sharing'
+import { SearchBox } from '../../../ui/list'
+import { Avatar, Icon, Msg, Seg, Sheet } from '../../../ui/ui'
+import { useSession } from '../../../lib/session'
+import { useChangedOrMount } from '../../../lib/hooks'
+import { t } from '../../../lib/i18n'
+import { reconnectShow } from './podcasts-api'
+import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './accounts-logic'
+import { defaultGroupName } from '../../../core/socle/groups.ts'
+import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../../../core/apps/espace/accounts/reconnect.ts'
+import { GroupAvatar } from '../../../ui/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */

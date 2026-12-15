@@ -1,5 +1,5 @@
 // Règles de l'écran Notifications, sans React Native (testées : logic.test.ts ; mêmes règles que le site,
-// cm/src/pages/settings/notif-logic.ts) : rubriques des types, résumé
+// cm/src/apps/espace/settings/notif-logic.ts) : rubriques des types, résumé
 // de l'exception d'un compte, outils de la liste des comptes selon leur nombre (règle commune du produit :
 // ≤ 5 la liste seule, ≥ 6 pastilles de filtre, ≥ 15 recherche, ≥ 50 sections par groupe), et ?account=.
 import type { AccountMode, NotifAccount, NotifType } from '../../lib/api-notifications'

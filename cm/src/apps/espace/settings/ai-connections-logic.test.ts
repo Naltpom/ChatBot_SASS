@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MCP_ACCESS_TEXTS, type AiConnections } from '../../core/socle/mcp-access.ts'
-import { AI_SETTINGS_TAB_LABEL } from '../../core/apps/espace/settings/ai-settings.ts'
+import { MCP_ACCESS_TEXTS, type AiConnections } from '../../../core/socle/mcp-access.ts'
+import { AI_SETTINGS_TAB_LABEL } from '../../../core/apps/espace/settings/ai-settings.ts'
 import {
   connectorTexts, inSummary, journalError, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, withoutConnection,
 } from './ai-connections-logic.ts'
-import { englishKeys } from '../../lib/i18n/english-keys.mjs'
+import { englishKeys } from '../../../lib/i18n/english-keys.mjs'
 
 const conn = (id: number, apps: AiConnections['connections'][number]['apps'] = { content: 'read' }) =>
   ({ id, client_name: 'Claude', redirect_host: 'claude.ai', apps, created_at: null, last_used_at: null, expires_at: null })

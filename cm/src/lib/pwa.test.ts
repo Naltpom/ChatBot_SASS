@@ -4,10 +4,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { iosPushHelp, isIosDevice, isIosSafari, isStandalone } from './pwa.ts'
 import { APP_BASE } from './app-base.ts'
 
-const publicDir = new URL('../public/', import.meta.url)
+const publicDir = new URL('../../public/', import.meta.url)
 const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', publicDir), 'utf8'))
-const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+const styles = readFileSync(new URL('../styles.css', import.meta.url), 'utf8')
 const lightBg = styles.match(/:root \{[^}]*?--bg: (#[0-9a-f]{6});/)?.[1]
 
 type Icon = { src: string; sizes: string; type: string; purpose: string }

@@ -1,4 +1,4 @@
-// Fiche d'un compte (comme cm/src/pages/AccountSheet.tsx), key = « <platform>:<id> » : état et reconnexion,
+// Fiche d'un compte (comme cm/src/apps/espace/accounts/AccountSheet.tsx), key = « <platform>:<id> » : état et reconnexion,
 // chiffres, raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications,
 // puis, pour le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par
 // `can_manage`), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
