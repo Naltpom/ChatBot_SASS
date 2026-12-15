@@ -43,6 +43,27 @@ def test_compact_notes_keeps_limbs_sections_and_tempos():
     assert data["time_signature"] == "4/4"
 
 
+def test_compact_notes_keeps_guitar_violin_and_piano_placement():
+    guitar = ms.compact_notes({"instrument": "guitare", "cordes": [64, 59, 55, 50, 45, 40],
+                               "positions": [{"t": 0, "pos": 4}, {"t": 0.5, "pos": 4}, {"t": 1, "pos": 2}],
+                               "notes": [{"t": 0, "d": 1, "p": 52, "v": 54, "main": "G", "role": "instrument",
+                                          "corde": 5, "case": 7, "doigt": 4, "pince": "p"},
+                                         {"t": 0, "d": 1, "p": 40, "v": 50, "role": "fond"}]})
+    assert guitar["notes"][0][6] == [5, 7, 4, 0]
+    assert len(guitar["notes"][1]) == 6
+    assert guitar["hands"] == [[0.0, 4], [1.0, 2]] and guitar["strings"] == [64, 59, 55, 50, 45, 40]
+    violin = ms.compact_notes({"instrument": "violon", "notes": [
+        {"t": 0, "d": 1, "p": 62, "main": "D", "corde": 0, "demi": 7, "doigt": 4, "position": 1, "archet": -1}]})
+    assert violin["notes"][0][6] == [0, 7, 4, 1, -1]
+    piano = ms.compact_notes({"instrument": "piano", "positions": {"D": [{"t": 0, "lo": 41, "hi": 45}]},
+                              "pedales": [{"type": "resonance", "t0": 1, "t1": 30}, {"type": "sourdine", "t0": 0, "t1": 2}],
+                              "notes": [{"t": 0, "d": 1, "p": 73, "main": "D", "doigt": 3},
+                                        {"t": 26, "d": 1, "p": 50, "main": "G"}]})
+    assert piano["notes"][0][6] == [3] and len(piano["notes"][1]) == 6
+    assert piano["hands"] == {"RH": [[0.0, 41, 45]]} and piano["pedals"] == [[1.0, 30.0]]
+    assert ms.preview_notes(piano)["pedals"] == [[1.0, 30.0]]
+
+
 def test_connect_js_asks_the_code_only_for_a_challenge():
     """`twofa_required` vient aussi d'une session ouverte (admin sans 2FA) : sans challenge, la page se recharge."""
     from src.services.music_app_connect import CONNECT_JS
