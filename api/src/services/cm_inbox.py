@@ -613,7 +613,8 @@ async def sync_due(db: AsyncSession, batch: int = 10) -> None:
             try:
                 await sync_account(db, platform, acc, gaps=True)
             except Exception as e:                 # une erreur de compte n'arrête pas les autres
-                logger.info("cm : commentaires %s %s non relus (%s)", platform, acc_id, type(e).__name__)
+                logger.info("cm : commentaires %s %s non relus (%s)", platform, acc_id,
+                            getattr(e, "code", type(e).__name__))
                 await db.rollback()
             done += 1
 
