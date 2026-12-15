@@ -203,6 +203,7 @@ async def test_player_paywall_opens_one_song_per_creator(pg_session, ghapp, monk
     await pg_session.commit()
     async with Client(pg_session) as c:
         ta, tb = await _link(c, a), await _link(c, b)
+        monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "")
         assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
         monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "ghosthands_player")
         r = (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()
