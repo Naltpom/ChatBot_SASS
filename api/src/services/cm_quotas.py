@@ -12,7 +12,7 @@ from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, T_PAUSED, CmPost, CmTarget
 from src.models.cm_admin import CmQuota
 from src.services import cm_features
-from src.services import platforms
+from src.cm import platforms
 
 ALL = "*"
 WINDOW = timedelta(hours=24)

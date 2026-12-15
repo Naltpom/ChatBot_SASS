@@ -28,7 +28,7 @@ from src.services import cm_service as cm
 from src.services.background import spawn_background
 from src.cm.apps.content.posts.download import DOWNLOAD_MAX_MIN, STALE
 from src.cm.apps.content.post_files.service import _cancel, _check_file, _final_path, _reject
-from src.services.cm_tenant import Tenant
+from src.cm.core.tenant import Tenant
 
 if TYPE_CHECKING:
     from src.cm.apps.content.posts.ready import Plan

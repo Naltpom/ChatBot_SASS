@@ -2,7 +2,7 @@ import pytest_asyncio
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, text
 from sqlalchemy.orm import DeclarativeBase
 from src.core.time import utcnow
-from src.services import platforms
+from src.cm import platforms
 from helpers.cm import _ig_api, _ig_routine, cmenv  # noqa: F401  (fixture)
 from helpers.platforms_fake import FakeplatAdapter
 

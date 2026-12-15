@@ -6,8 +6,8 @@ from src.models.cm import T_INBOX, T_PUBLISHING, T_SCHEDULED
 from src.models.tiktok import TikTokAccount, TikTokPost
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
-from src.services.platforms import options as opt
-from src.services.platforms.base import (
+from src.cm.platforms import options as opt
+from src.cm.platforms.base import (
     Fail,
     Later,
     PlatformAdapter,
@@ -178,7 +178,6 @@ class Adapter(PlatformAdapter):
 
     async def dispatch(self, db, t, post) -> None:
         """Ancien cm_jobs._dispatch_tiktok : `is_enabled` testé AVANT le compte ; TikTokError -> Fail sans reconnect."""
-        from src.routers import tiktok as tiktok_router
         from src.services import cm_jobs
         if not tt.is_enabled():
             raise Fail("disabled", "Le module TikTok n'est pas disponible pour le moment.")
@@ -209,7 +208,7 @@ class Adapter(PlatformAdapter):
             # Repli demandé : TikTok ne propose pas cette visibilité (app pas encore auditée) -> brouillon.
             direct = False
             t.notice = DRAFT_FALLBACK_NOTICE
-        if not await tiktok_router.post_limiter.check(tenant.key):
+        if not await tt.post_limiter.check(tenant.key):
             raise Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
         tp = TikTokPost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,

@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import hmac
 import logging
 from datetime import datetime, timedelta
 from typing import Any, Optional
@@ -10,8 +12,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.tiktok import TikTokAccount
+from src.models.tiktok import TikTokAccount, TikTokPost
 from src.services.crypto import decrypt_secret, encrypt_secret
+from src.services.rate_limit import RateLimiter
+
+post_limiter = RateLimiter("rl:tiktokpost:", 30, 86400)
+
+MEDIA_EXT = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"}
+
+
+def media_sig(post: TikTokPost) -> str:
+    created = post.created_at.isoformat() if post.created_at else ""
+    msg = f"tiktok-media:{post.id}:{created}".encode()
+    return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:40]
+
+
+def media_url(post: TikTokPost) -> str:
+    """URL signée que TikTok télécharge (TIKTOK_PULL_BASE_URL/{id}/{sig}.{ext})."""
+    base = settings.TIKTOK_PULL_BASE_URL.strip().rstrip("/")
+    return f"{base}/{post.id}/{media_sig(post)}.{MEDIA_EXT.get(post.mime_type or '', 'mp4')}"
+
 
 logger = logging.getLogger(__name__)
 

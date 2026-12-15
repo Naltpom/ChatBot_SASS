@@ -13,7 +13,7 @@ from src.models.cm_podcast import CmPodcastEpisode
 from src.services import cm_jobs
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
-from src.services.platforms import podcast as podcast_adapter
+from src.cm.platforms import podcast as podcast_adapter
 from helpers.cm_podcast_episodes import (  # noqa: F401  (env : fixture)
     SERVICE,
     SHOW,

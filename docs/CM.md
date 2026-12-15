@@ -18,7 +18,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   traduit pour toujours en son propriétaire (contrat des routines : docs/CM_ROUTINES.md, section 0). Plus aucune
   donnée cm n'est rangée dans une équipe (migration appliquée le 01/12/2026, ménage fait : docs/CM_FUSION.md).
   Le code commun ne connaît aucune plateforme par son nom : il passe par le registre des plateformes (ci-dessous).
-- **Registre des plateformes (API)** `api/src/services/platforms/` :
+- **Registre des plateformes (API)** `api/src/cm/platforms/` :
   - `__init__.py` : le registre. `platforms.get(nom)` (lève `UnknownPlatform`, à la fois `KeyError` et `ValueError`),
     `platforms.find(nom)` (`None` si inconnu), `platforms.ALL` / `platforms.NAMES` (ordre fixe : tiktok, youtube,
     instagram, threads, facebook ; c'est l'ordre des comptes, des relevés, des clés JSON et des messages 422, à ne pas
@@ -50,7 +50,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   - `models/cm.py` garde `PLATFORMS` et `KIND_PLATFORMS` en littéraux (le registre importe les modèles) ; un test
     vérifie qu'ils sont égaux au registre.
 - **Connexion OAuth** : les routes restent dans leur routeur (`routers/tiktok.py`, `youtube.py`, `cm.py` pour
-  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
+  Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `cm/core/oauth.py` :
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
   - `revoke_local` / `disconnect` : déconnexion (jetons effacés, publications à venir annulées, journal) ;
@@ -95,7 +95,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     `youtube_playlists.py` (playlists, premier commentaire). Ces tâches écrivent les options de la cible par
     `services/youtube_target.py` (une modification faite pendant leurs appels à YouTube est gardée) et la terminent
     par `cm/apps/content/targets/state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
-    sont contrôlées par `services/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
+    sont contrôlées par `cm/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
   - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
     bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
     `media_publish` ;
@@ -210,16 +210,16 @@ Exemple : une plateforme `mastodon`. Rien d'autre à toucher que les fichiers ci
 3. **Migration** `api/alembic/versions/…_cm_mastodon.py` : la table du compte (exemple :
    `2026_12_07_c1a0de5e5521_cm_threads_facebook.py`). Les tables communes (`cm_targets`, `cm_comments`…) stockent le
    nom en texte : rien à migrer.
-4. **Adaptateur** `api/src/services/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
+4. **Adaptateur** `api/src/cm/platforms/mastodon.py` : classe `Adapter(PlatformAdapter)` avec les attributs
    d'identité (`name`, `label`, `account_label`, `access_label`, `ext_key`, `name_cols`, `model`, `service`, `kinds`,
    `error_name`, `oauth_state_scope`…) et toutes les méthodes abstraites (`account_name`, `slug_handle`, `avatar`,
    `stats_available`, `can_publish`, `view_extras`, `normalize_options`, `check_video`, `dispatch`, `follow`,
    `sync_stats`, `valid_token`, `inbox_capabilities`). Les autres méthodes ont un défaut documenté dans `base.py`
    (pas de boîte de réception, pas de messages privés, pas de `signed_request`…) : ne surcharger que ce qui change.
-5. **Registre** : ajouter le module à `_MODULES` dans `api/src/services/platforms/__init__.py` (à la fin : l'ordre est
+5. **Registre** : ajouter le module à `_MODULES` dans `api/src/cm/platforms/__init__.py` (à la fin : l'ordre est
    celui de l'affichage).
 6. **Routes de connexion** : dans un routeur (`cm/apps/community/meta/router.py` pour une app Meta, sinon un routeur
-   `routers/mastodon.py` monté dans `main.py`), en passant par `services/cm_oauth.py` (`start`, `verify_state`,
+   `routers/mastodon.py` monté dans `main.py`), en passant par `cm/core/oauth.py` (`start`, `verify_state`,
    `finish_connect`, `disconnect`) pour garder le state signé à usage unique et la déconnexion à l'identique. Si les
    routes ne sont pas sous `/api/cm/`, ajouter leur préfixe au `location ~ ^/api/(cm|tiktok|youtube)/` de
    `cm/nginx.conf`.
@@ -250,7 +250,7 @@ npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n
 
 ## États d'un compte, déconnexion et « Supprimer les données »
 
-`services/cm_account_data.py`, tests `api/tests/test_cm_account_lifecycle.py`.
+`cm/core/account_data.py`, tests `api/tests/test_cm_account_lifecycle.py`.
 - **`status`** de chaque compte (`GET /api/cm/accounts`) : `connected`, `update_permissions` (permission nouvelle à
   donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
 - **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
@@ -459,7 +459,7 @@ compris) tant qu'on ne l'ouvre pas à la main.
 ## Twitch (connexion d'une chaîne pour Clip Maker)
 
 `routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
-`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `services/platforms/`,
+`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `cm/platforms/`,
 du planning, des groupes, des cibles et des statistiques. Les chaînes se connectent, se reconnectent et se
 déconnectent dans Mes réseaux (`/comptes`), dans la même liste que les autres comptes : `GET /api/cm/accounts?twitch=1`
 (mon tiroir, sans groupe) ajoute mes chaînes aux clés des autres comptes (`platform: "twitch"`, `slug`
@@ -505,7 +505,7 @@ Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est conn
 
 Réglages du `.env` de l'API, relus à chaque requête : on change le `.env`, on redémarre l'API
 (`docker compose -f docker-compose.prod.yml up -d api`), et le site comme l'app Android suivent aussitôt.
-Pas de rebuild du site, pas de nouvelle version de l'app. Code : `services/cm_launch.py` (règles et garde),
+Pas de rebuild du site, pas de nouvelle version de l'app. Code : `cm/core/launch.py` (règles et garde),
 `routers/cm_launch.py` (routes), `models/cm_launch.py` + `users.cm_access` (migration `a2c4e6f8b1d3`).
 
 | Variable | Défaut | Effet |
@@ -1090,7 +1090,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   les groupes (plus rien sur Comptes ni dans la feuille « Afficher », qui renvoie vers Partage pour les invitations).
 - **Niveaux** : *Lecture seule* (viewer), *Peut publier* (editor, le défaut), *Admin*. Un niveau reçu sur un groupe
   ne vaut **que pour les comptes de ce groupe** (compte par compte : `account_roles` / `group_roles` dans
-  `services/cm_access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
+  `cm/core/access.py`). Dans le tiroir d'une autre personne, on ne voit que les comptes de ses groupes partagés
   avec soi, et on n'en est jamais administrateur de tout (rôle plafonné à « Peut publier »).
 - **Qui peut quoi** :
   - *Propriétaire du tiroir* : tout, dont créer, renommer et supprimer les groupes (`CmGroup` n'a pas de
@@ -1130,7 +1130,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 ## Notifications : réglages par personne
 
-- **Un catalogue** (`services/cm_notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
+- **Un catalogue** (`cm/core/notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
   (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
   publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
   *published*, *tiktok_inbox* (« À terminer dans TikTok »), *manual_due* (« À publier à la main »), *drafts_ready*,
@@ -1160,7 +1160,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   cloche avec `X-Chapote-App: cm` dans les 2 dernières minutes) ; la cloche et le navigateur la reçoivent. Sauf
   les types marqués `quiet_when_on_site=False` : *new_login* (la personne « sur le site » pourrait être l'intrus),
   *manual_due*, *beta_signup* et *protocut*.
-- **Groupes et fermeture** (`services/cm_push.py`) : un envoi peut porter une clé de groupe `group_key` (une par
+- **Groupes et fermeture** (`cm/core/push.py`) : un envoi peut porter une clé de groupe `group_key` (une par
   vidéo et par cause, 120 caractères au plus). Une personne n'a qu'une ligne ouverte par clé : tant qu'elle est
   ouverte, un nouvel envoi de la même clé ne lui envoie rien (ni cloche, ni téléphone, ni navigateur, ni e-mail).
   Deux envois simultanés de la même clé ne créent qu'une ligne : verrou Postgres par clé
@@ -1183,7 +1183,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   la cloche, le navigateur et l'e-mail (l'e-mail le colle derrière l'adresse de cm), prioritaire sur `data.link` ;
   sans l'un ni l'autre, page par défaut du type. Il part aussi dans les données du push du téléphone, où un
   `data.link` reste prioritaire.
-- **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
+- **E-mails** (`cm/core/notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
   fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min, message
   de mot-clé non envoyé 3 h, automatisation de Chain Maker 3 h). Langue : celle de la personne ; en
   « Automatique », celle que le client envoie (`X-Chapote-Lang`).
@@ -1574,7 +1574,7 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - Recherche et tri **toujours côté API** (jamais en mémoire dans le navigateur) : `q`, `sort`, `order=asc|desc`,
   `limit`, `cursor` sur `/videos`, `/assets`, `/posts` (+ `status`), `/accounts`, `/stats` (tableau par compte),
   `/people`. État dans l'URL de la page (`?q=&tri=&ordre=`).
-- Pages « keyset » (`services/cm_paging.py`) : le curseur contient la dernière valeur triée + l'id ; pas d'OFFSET.
+- Pages « keyset » (`cm/core/paging.py`) : le curseur contient la dernière valeur triée + l'id ; pas d'OFFSET.
   NULL toujours en fin (COALESCE à constantes écrites en dur, mêmes expressions que les index de la migration
   `b5e1a7c9d0f2`). Ancien curseur `o:<offset>` encore lu.
 - Index : pg_trgm (ILIKE « contient ») sur titres / noms / légendes / dossiers ; index d'expression par tri.

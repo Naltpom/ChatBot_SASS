@@ -253,7 +253,7 @@ async def set_user_app(user_id: int, app: Literal["chapote", "cm", "music", "ema
     if target.id == user.id and (body.role in ("member", "service") or (body.status and body.status != "active")):
         raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas vous retirer vous-même l'administration.")
     if app == "cm" and body.status is not None:
-        from src.services import cm_launch
+        from src.cm.core import launch as cm_launch
         if body.status == memberships.ACTIVE:
             await cm_launch.grant(db, target, target.cm_access if target.cm_access in cm_launch.GRANTED else "beta",
                                   user.id)

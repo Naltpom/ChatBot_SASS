@@ -197,7 +197,7 @@ EN = {
     "Jeton de notifications invalide": "Invalid notification token",
     "Les notifications du navigateur ne sont pas activées sur Chapote.": "Browser notifications aren't enabled on Chapote.",
     "Abonnement du navigateur invalide.": "Invalid browser subscription.",
-    # ---- cm_notifications.py : réglages des notifications (services/cm_notif_prefs.py)
+    # ---- cm_notifications.py : réglages des notifications (cm/core/notif_prefs.py)
     "Navigateur": "Browser",
     "Appareil introuvable.": "Device not found.",
     "Type de notification inconnu.": "Unknown notification type.",

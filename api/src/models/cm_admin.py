@@ -162,7 +162,7 @@ class CmUserStoryMedia(Base):
 class CmPlatformSetting(Base):
     __tablename__ = "cm_platform_settings"
 
-    platform = Column(String(20), primary_key=True)     # services/platforms (tiktok, instagram…)
+    platform = Column(String(20), primary_key=True)     # cm/platforms (tiktok, instagram…)
     scheduled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     updated_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, nullable=False)

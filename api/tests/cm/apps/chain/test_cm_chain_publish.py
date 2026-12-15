@@ -15,10 +15,8 @@ from src.main import app
 from src.models.cm import CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced
 from src.models.user import User
-from src.services import (
-    cm_chain, cm_chain_engine, cm_chain_hooks, cm_chain_trial, cm_events, cm_post_ready, cm_posts,
-    cm_storage, platforms, tiktok_service,
-)
+from src.services import cm_chain, cm_chain_engine, cm_chain_hooks, cm_chain_trial, cm_events, cm_post_ready, cm_posts, cm_storage, tiktok_service
+from src.cm import platforms
 from src.services.cm_chain_vars import render
 from src.services.cm_post_create import TargetSpec
 from helpers.cm_chain_publish import KEY, SERVICE, _Space, _brick, _run, env  # noqa: F401  (fixture)

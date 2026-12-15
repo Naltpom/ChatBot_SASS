@@ -41,7 +41,7 @@ export async function callRaw<T>(path: string, init?: RequestInit): Promise<{ bo
   if (res.status === 401 && !isAuthFlow(path)) sessionLost?.()
   if (res.status >= 500) track('erreur_api', { chemin: cleanPath(path), statut: res.status })
   if (!res.ok) {
-    // Bêta privée ou maintenance (services/cm_launch.py) : la session relit l'état et affiche la bonne page.
+    // Bêta privée ou maintenance (cm/core/launch.py) : la session relit l'état et affiche la bonne page.
     const access = res.headers.get('X-Cm-Access')
     if (access && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('cm-access', { detail: access }))
     let message = t('Erreur {status}', { status: res.status })

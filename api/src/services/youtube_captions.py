@@ -34,7 +34,7 @@ from src.models.youtube import (
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
 from src.services import youtube_target
-from src.services.platforms.base import bad
+from src.cm.platforms.base import bad
 
 logger = logging.getLogger(__name__)
 

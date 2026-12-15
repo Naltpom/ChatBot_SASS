@@ -1,4 +1,4 @@
-// Liste d'attente de la bêta privée (CM_APP_AVAILABLE=false, services/cm_launch.py) : ce que voit une personne
+// Liste d'attente de la bêta privée (CM_APP_AVAILABLE=false, cm/core/launch.py) : ce que voit une personne
 // connectée qui n'a pas encore l'accès. La place est réservée dès l'arrivée (numéro côté API, donné une fois l'adresse
 // e-mail confirmée), mais le ticket ne s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story
 // (« Salut Camille. Tu as une minute ? », passe seule à la suite), puis une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon

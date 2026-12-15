@@ -26,8 +26,8 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.services import instagram_service as ig
-from src.services.platforms import options as opt
-from src.services.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, Retry, _bool,
+from src.cm.platforms import options as opt
+from src.cm.platforms.base import (META_DM_WINDOW, META_PRIVATE_REPLY_WINDOW, Fail, PlatformAdapter, Retry, _bool,
                                         _cover_ms, _slugify, _with_hashtags, bad)
 
 # Journaux sous les noms d'origine (mêmes messages, mêmes loggers qu'avant le déplacement).

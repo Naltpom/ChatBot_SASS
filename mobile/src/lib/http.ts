@@ -39,7 +39,7 @@ export const onSignedOut = (fn: () => void) => { signedOutListeners.add(fn); ret
 export const onSessionChange = (fn: () => void) => session.onChange(fn)
 /** Fin de la session courante (ms depuis l'epoch), null sans session. */
 export const sessionExpiresAt = (): number | null => session.expiresAt()
-// Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/services/cm_launch.py) : la session relit l'état.
+// Bêta privée ou maintenance (en-tête X-Cm-Access d'un refus, api/src/cm/core/launch.py) : la session relit l'état.
 const accessListeners = new Set<(access: string) => void>()
 export const onAccessChange = (fn: (access: string) => void) => { accessListeners.add(fn); return () => { accessListeners.delete(fn) } }
 

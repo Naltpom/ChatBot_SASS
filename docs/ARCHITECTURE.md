@@ -222,7 +222,7 @@ et au besoin `jobs.py`, `models.py`.
 - Pas de nouvel import à l'intérieur d'une fonction. Les cycles existants sont dans la baseline, qui ne peut que diminuer.
 - Toute route d'une app garde ses propres contrôles. Noms du socle cible (étapes 4 et 12) : `Depends(launch_gate)`,
   `require_feature('app_<id>')`, `require_admin('cm')`. Aujourd'hui : `Depends(cm_launch_gate)`
-  (`src/services/cm_launch.py: gate`) au niveau du routeur, `memberships.require_admin("cm")` pour l'admin, et la porte
+  (`src/cm/core/launch.py: gate`) au niveau du routeur, `memberships.require_admin("cm")` pour l'admin, et la porte
   propre au module quand il en a une (ex. `cm_flags.require_feature`). L'API ne fait jamais confiance au filtrage du
   front.
 
@@ -443,7 +443,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 - Statut : fait
 - Fichiers : `api/src/cm/apps/{define,registry}.py`, `api/src/cm/apps/*/__init__.py` (référencent les routeurs actuels),
   `api/src/main.py`, `api/src/services/cm_features.py` → `api/src/cm/core/features.py`, `api/src/routers/cm.py`
-  (`/config` seulement), `api/src/services/cm_notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
+  (`/config` seulement), `api/src/cm/core/notif_catalog.py`, `api/alembic/env.py`, `api/tests/cm/core/test_registry.py`.
 - Features `app_content`, `app_community`, `app_clip` et `app_chain` reprises telles quelles de `services/cm_features.py`
   (étape 8) : aucun changement de droits visible.
 - Vérification : mêmes routes dans `routes_snapshot.txt`, regroupées par app ; chaque chemin rejoué contre l'ancien
@@ -610,12 +610,20 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 12 — Socle API
 
-- Statut : à faire
-- Fichiers : `api/src/cm/core/deps.py` (tiré de `services/cm_deps.py`), `api/src/cm/core/tenant.py` (tiré de
-  `routers/tiktok.py`), `api/src/services/platforms/**` → `api/src/cm/platforms/**`, services qui importaient un routeur,
-  cibles de monkeypatch des tests.
-- Modules déplacés en entier, alias de module à l'ancien chemin.
-- Vérification : snapshot des routes inchangé ; pytest complet ; baseline service → routeur vide.
+- Statut : fait.
+- `api/src/cm/core/` : `deps`, `tenant`, `access`, `launch`, `identity`, `push`, `notif_catalog`, `notif_prefs`,
+  `notif_email`, `paging`, `storage`, `temp_storage`, `oauth`, `account_data` (anciens `services/cm_*.py`, alias
+  `sys.modules` aux anciens chemins jusqu'à l'étape 15) ; le code de `api/src` importe les nouveaux chemins.
+- `api/src/services/platforms/` → `api/src/cm/platforms/`, sans alias (un alias de paquet chargerait chaque module
+  deux fois) : imports et cibles de monkeypatch réécrits partout.
+- Plus aucun service n'importe un routeur (baseline vide) : aides du widget dans `services/widget_helpers.py`, passage
+  à un conseiller dans `services/handoff.py`, URL signée et quota d'envoi TikTok dans `tiktok_service`, quota d'envoi
+  YouTube dans `youtube_service`, mail de confirmation d'adresse dans `email_service.send_verify_email`, relances de
+  la liste d'attente dans `cm/core/launch_reminders.py`.
+- Restent dans `services/` et `routers/` (socle partagé, hors des cibles du §2) : `cm_jobs`, `cm_service`, médias,
+  MCP, podcasts, parcours et discussions, briques, et les routeurs `cm*.py` encore montés par `main.py`.
+- Liens entre apps encore listés dans la baseline : à casser au fil des features, sans nouvelle ligne.
+- Vérification : snapshot des routes inchangé ; pytest complet sans écart.
 
 ### Étape 13 — API, une PR par feature
 

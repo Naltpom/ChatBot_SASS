@@ -13,11 +13,12 @@ from src.models.cm import (
 )
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_events, platforms
+from src.services import cm_bricks, cm_events
+from src.cm import platforms
 from src.services.bricks import account, content_stats
 from src.services.cm_bricks_check import check
 from src.services.cm_tenant import Tenant
-from src.services.platforms import base
+from src.cm.platforms import base
 
 cm_bricks.discover()
 _ids = itertools.count(1)

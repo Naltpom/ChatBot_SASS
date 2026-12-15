@@ -6,8 +6,8 @@ from typing import Optional
 from fastapi import HTTPException, status
 
 from src.core.config import settings
-from src.services import cm_oauth
-from src.services import cm_push
+from src.cm.core import oauth as cm_oauth
+from src.cm.core import push as cm_push
 from src.services import memberships
 from src.services.rate_limit import RateLimiter
 

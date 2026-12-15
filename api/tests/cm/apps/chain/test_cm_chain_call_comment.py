@@ -19,7 +19,8 @@ from src.models.cm import (POST_KIND_STORY, POST_KIND_VIDEO, POST_READY, T_CANCE
                            CmTarget)
 from src.models.cm_chain import CmChainProduced
 from src.models.cm_events import CmEvent
-from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant, platforms
+from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant
+from src.cm import platforms
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import cm_inbox_auto_messages as auto
@@ -27,7 +28,7 @@ from src.services import cm_inbox_messages as messages
 from src.services import instagram_service as ig
 from src.services.bricks import _community_media, community
 from src.services.cm_bricks_check import check
-from src.services.platforms import instagram as ig_platform
+from src.cm.platforms import instagram as ig_platform
 from src.services.rate_limit import RateLimiter
 
 cm_bricks.discover()

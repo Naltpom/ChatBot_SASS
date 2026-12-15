@@ -31,7 +31,7 @@ const hideSplash = () => { launchUpdateChecked.then(launchDone).catch(launchDone
 
 export function Gate() {
   const { me, ready, spaces, launch } = useSession()
-  // Bêta privée / maintenance (api/src/services/cm_launch.py) : l'app reste fermée, sauf pour le staff.
+  // Bêta privée / maintenance (api/src/cm/core/launch.py) : l'app reste fermée, sauf pour le staff.
   const closed = me && (launch?.access === 'waitlist' || launch?.access === 'maintenance') ? launch.access : null
   const { c, dark } = useTheme()
   const segments = useSegments()

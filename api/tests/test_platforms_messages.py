@@ -14,10 +14,10 @@ from src.models.cm_events import CmEvent
 from src.services import cm_inbox_actions as actions
 from src.services import ig_live
 from src.services import instagram_service as ig
-from src.services import platforms
+from src.cm import platforms
 from src.services.crypto import encrypt_secret
-from src.services.platforms import base
-from src.services.platforms import instagram as ig_adapter
+from src.cm.platforms import base
+from src.cm.platforms import instagram as ig_adapter
 
 from messages_helpers import IG_ID, FakeGraph, graph_error, ig_account, make_user, message
 

@@ -9,7 +9,10 @@ from src.cm.apps import registry as cm_registry
 from src.core.config import settings
 from src.core.database import get_db
 from src.models.user import User
-from src.services import apple_oauth, cm_access, cm_clients, cm_platform_access, cm_share, cm_storage, memberships, platforms
+from src.services import apple_oauth, cm_clients, cm_platform_access, cm_share, memberships
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import storage as cm_storage
 from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
@@ -20,7 +23,7 @@ from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_account_stats import _metrics
-from src.services.cm_deps import cm_router, get_cm_user
+from src.cm.core.deps import cm_router, get_cm_user
 from src.cm.apps.content.posts.schemas import PostIn
 
 router = cm_router()

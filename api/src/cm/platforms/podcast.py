@@ -7,7 +7,7 @@ from src.models.cm import T_FAILED, T_PUBLISHED, T_PUBLISHING, T_SCHEDULED, CmVi
 from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_stats as listens
-from src.services.platforms.base import Fail, PlatformAdapter, bad
+from src.cm.platforms.base import Fail, PlatformAdapter, bad
 
 VIDEO_MIME = ("video/mp4", "video/quicktime", "video/webm")
 MIN_DURATION_SEC = 1

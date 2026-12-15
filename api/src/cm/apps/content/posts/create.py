@@ -19,7 +19,7 @@ from src.models.cm import (
     CmPost, CmSource, CmTarget,
 )
 from src.models.user import User
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_events
 from src.services import cm_jobs
 from src.services import cm_journeys
@@ -27,16 +27,16 @@ from src.cm.apps.content.posts import preview as cm_post_preview
 from src.services import cm_quotas
 from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
-from src.services import cm_storage
-from src.services import cm_tenant
+from src.cm.core import storage as cm_storage
+from src.cm.core import tenant as cm_tenant
 from src.cm.apps.content.post_uploads import limits
-from src.services import platforms
+from src.cm import platforms
 from src.cm.apps.content.post_files.service import _final_path
 from src.cm.apps.content.posts.service import MAX_TARGETS, _check_daily_posts, _plan_targets
 from src.services.video_probe import ProbeError, probe
 
 if TYPE_CHECKING:
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
 
 TITLE_MAX = 200
 CAPTION_MAX = 5000

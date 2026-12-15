@@ -19,7 +19,7 @@ from sqlalchemy import (
 from src.core.database import Base
 from src.core.time import utcnow
 
-# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
+# Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.cm.platforms
 # (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
 PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin")
 
@@ -923,7 +923,7 @@ class CmProfile(Base):
     theme = Column(String(10), nullable=True)            # system (défaut) | light | dark
     language = Column(String(10), nullable=True)         # system (défaut : langue de l'appareil) | fr | en
     prefs_rev = Column(Integer, nullable=False, default=0, server_default=text("0"))
-    # Notifications, les mêmes sur tous les appareils (services/cm_notif_prefs.py) : réglages qui diffèrent du
+    # Notifications, les mêmes sur tous les appareils (cm/core/notif_prefs.py) : réglages qui diffèrent du
     # défaut {type: {phone|web|email: bool}}, exceptions par compte {"instagram:9": {mode, off}}, langue signalée
     # en dernier par un appareil (langue « Automatique ») et dernière activité sur le site (anti-doublon).
     notif_prefs = Column(JSON, nullable=True)

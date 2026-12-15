@@ -18,15 +18,18 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.cm.apps.espace.invite_links.router import link_allows
-from src.services import cm_access, cm_account_data, cm_clients, cm_share, platforms
+from src.services import cm_clients, cm_share
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import account_data as cm_account_data
 from src.cm.apps.espace.groups import avatars as cm_group_avatars
 from src.cm.apps.community.flags import service as cm_flags
 from src.services import cm_service as cm
-from src.services.cm_deps import cm_router, get_cm_user, get_group
+from src.cm.core.deps import cm_router, get_cm_user, get_group
 from src.services.cm_share import GROUP_COLORS, MAX_GROUP_ACCOUNTS, MAX_GROUPS, _visible_groups
-from src.services.cm_tenant import Tenant
-from src.services.cm_tenant import tenant as _tenant
-from src.services.platforms import PlatformName
+from src.cm.core.tenant import Tenant
+from src.cm.core.tenant import tenant as _tenant
+from src.cm.platforms import PlatformName
 
 router = cm_router()
 

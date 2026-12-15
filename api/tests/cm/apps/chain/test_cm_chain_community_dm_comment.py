@@ -13,7 +13,8 @@ from chain_helpers import block, make_rule, make_user, runs_of, steps_of
 from messages_helpers import IG_ID, FakeGraph, ig_account, message
 from src.core.time import utcnow
 from src.models.cm import CmComment
-from src.services import cm_bricks, cm_chain_engine, cm_tenant, ig_live, platforms
+from src.services import cm_bricks, cm_chain_engine, cm_tenant, ig_live
+from src.cm import platforms
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import cm_inbox_auto_messages as auto

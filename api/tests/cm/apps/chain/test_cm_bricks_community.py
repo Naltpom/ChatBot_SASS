@@ -6,7 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from chain_helpers import block, make_user
-from src.services import cm_bricks, cm_chain, cm_flags, cm_tenant, platforms
+from src.services import cm_bricks, cm_chain, cm_flags, cm_tenant
+from src.cm import platforms
 from src.services.bricks import community
 from src.services.cm_bricks_check import check
 

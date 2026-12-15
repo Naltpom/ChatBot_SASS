@@ -22,7 +22,7 @@ export const getAllNetworks = () => call<(ManagedAccount | TwitchAccountRow)[]>(
 export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
   .then(list => { comptesVus(list); return splitNetworks<ManagedAccount>(list).accounts })
 
-// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
+// « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/cm/core/account_data.py).
 const post = <T>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 export const erasePreview = (a: Pick<Account, 'platform' | 'id' | 'org_id'>, posts: ErasePosts) =>
   call<ErasePreview>(erasePath(a, '', posts))

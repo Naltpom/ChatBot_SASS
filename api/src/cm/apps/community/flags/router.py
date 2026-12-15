@@ -10,15 +10,15 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.models.cm import CmComment, CmFlag
 from src.cm.apps.community.inbox.router import _with_videos
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.cm.apps.community.flags import service as fl
 from src.cm.apps.community.inbox import service as inbox
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm import platforms
+from src.cm.core.launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
-from src.services.cm_deps import capture_account_scope, get_cm_actor, tenant_index
-from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.deps import capture_account_scope, get_cm_actor, tenant_index
+from src.cm.core.tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 logger = logging.getLogger("cm.flags")
 router = APIRouter(prefix="/api/cm", tags=["cm-flags"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])

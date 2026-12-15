@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_current_user
@@ -15,9 +15,9 @@ from src.models.conversation import Conversation
 from src.models.user import User
 from src.cm.apps.espace.assistant import service as ca
 from src.services import cm_clients
-from src.services import platforms
-from src.services.platforms import PlatformName
-from src.services.cm_deps import capture_clients
+from src.cm import platforms
+from src.cm.platforms import PlatformName
+from src.cm.core.deps import capture_clients
 
 router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"],
                    dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])

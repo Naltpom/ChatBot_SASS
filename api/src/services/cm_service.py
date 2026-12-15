@@ -24,19 +24,19 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.services import cm_media_store as store
-from src.services import platforms
+from src.cm import platforms
 # Utilitaires génériques déplacés dans le paquet des plateformes, ré-exportés ici sous leurs anciens noms (mêmes
 # objets) : les adaptateurs, les routeurs et les tests les lisent encore par `cm.<nom>`.
-from src.services.platforms.base import _bool, _cover_ms, _link, _slugify, _utf16_len, _with_hashtags, bad  # noqa: F401
-from src.services.platforms.instagram import (  # noqa: F401
+from src.cm.platforms.base import _bool, _cover_ms, _link, _slugify, _utf16_len, _with_hashtags, bad  # noqa: F401
+from src.cm.platforms.instagram import (  # noqa: F401
     HISTORY_CHUNK_DAYS,
     HISTORY_MAX_DAYS,
     IG_MEDIA_MAX,
     IG_MENTION,
     IG_USERNAME,
 )
-from src.services.platforms.threads import threads_len  # noqa: F401
-from src.services.platforms.youtube import LANG  # noqa: F401
+from src.cm.platforms.threads import threads_len  # noqa: F401
+from src.cm.platforms.youtube import LANG  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +124,7 @@ def account_view(platform: str, acc, stat: Optional[CmAccountStat] = None,
         "name": account_name(platform, acc), "slug": account_slug(platform, acc),
         "avatar_url": account_avatar(platform, acc),
         "needs_reconnect": bool(acc.needs_reconnect),
-        # connected | update_permissions | expired | disconnected (services/cm_account_data.py).
+        # connected | update_permissions | expired | disconnected (cm/core/account_data.py).
         "status": account_status(platform, acc),
         "disconnected_at": iso(acc.revoked_at),
         "can_publish": can_publish(platform, acc) and acc.revoked_at is None,

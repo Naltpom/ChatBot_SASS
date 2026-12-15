@@ -24,7 +24,7 @@ from src.models.user import User, UserApp
 from src.services import cm_diffusion, cm_jobs
 from src.services import cm_podcast as pod
 from src.services import cm_service as cm
-from src.services import platforms
+from src.cm import platforms
 
 SERVICE = "svc-podcast-platform-token"
 APPLE_UA = "AppleCoreMedia/1.0.0.21E236 (iPhone; U; CPU OS 17_4 like Mac OS X; fr_fr)"

@@ -209,7 +209,7 @@ export default function Login() {
         </View>
 
         <View style={{ gap: space.md, marginTop: compact ? 0 : 'auto' }}>
-          {/* Lancement (api/src/services/cm_launch.py) : maintenance (seule l'équipe entre) ou bêta privée. */}
+          {/* Lancement (api/src/cm/core/launch.py) : maintenance (seule l'équipe entre) ou bêta privée. */}
           {launchStatus?.maintenance ? <Msg kind="warn">{t('Maintenance en cours : l’app rouvre bientôt. Seule l’équipe peut se connecter.')}</Msg>
             : launchStatus && !launchStatus.available && !compact ? <Msg kind="info">{t('Bêta privée : créez votre compte pour réserver votre place. Les testeurs Android passent en premier.')}</Msg> : null}
           {error ? <Msg kind="err">{error}</Msg> : null}

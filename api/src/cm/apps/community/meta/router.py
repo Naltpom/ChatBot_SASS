@@ -20,23 +20,23 @@ from src.core.security import _encode, get_current_user
 from src.core.time import utcnow
 from src.models.cm import FacebookPage, IgDeletionRequest
 from src.models.user import User
-from src.services import cm_access
-from src.services import cm_account_data
+from src.cm.core import access as cm_access
+from src.cm.core import account_data as cm_account_data
 from src.services import cm_debug
 from src.services import cm_journeys
 from src.services import cm_meta_testers
-from src.services import cm_oauth
+from src.cm.core import oauth as cm_oauth
 from src.cm.apps.community.keywords import service as cm_keywords
 from src.services import cm_service as cm
 from src.services import ig_live
 from src.services import facebook_service as fb
-from src.services import platforms
+from src.cm import platforms
 from src.services import threads_service as th
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import RateLimiter, SingleUseTokens
-from src.services.cm_deps import capture_account_scope
-from src.services.cm_tenant import Tenant, tenant as _tenant
+from src.cm.core.deps import capture_account_scope
+from src.cm.core.tenant import Tenant, tenant as _tenant
 
 logger = logging.getLogger(__name__)
 

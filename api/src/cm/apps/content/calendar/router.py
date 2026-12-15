@@ -32,21 +32,22 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.models.youtube import YouTubeAccount
-from src.services import cm_access, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.content.posts import service as cm_posts
 from src.cm.apps.content.posts import remove as cm_remove
 from src.cm.apps.content.library import service as lib
-from src.services import cm_paging as paging
+from src.cm.core import paging
 from src.cm.apps.content.stats import predictions as pred
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
 from src.services.cm_account_stats import METRICS, _account_filter, _latest_stats_bulk, _metrics, _sort_rows
-from src.services.cm_deps import cm_router, get_cm_user, tenant_index
+from src.cm.core.deps import cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import _target_out
 from src.services.cm_share import _visible_groups
-from src.services.cm_tenant import Tenant
-from src.services.cm_tenant import tenant as _tenant
-from src.services.platforms import PlatformName
+from src.cm.core.tenant import Tenant
+from src.cm.core.tenant import tenant as _tenant
+from src.cm.platforms import PlatformName
 
 logger = logging.getLogger(__name__)
 _IG = platforms.get("instagram")

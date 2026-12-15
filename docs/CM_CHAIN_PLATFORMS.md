@@ -1,7 +1,7 @@
 # Chain : publication par une automatisation et options des plateformes
 
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (« Briques des plateformes »). Code : `options_schema` de chaque adaptateur
-(`api/src/services/platforms/<plateforme>.py`, constructeurs dans `api/src/services/platforms/options.py`), mise à
+(`api/src/cm/platforms/<plateforme>.py`, constructeurs dans `api/src/cm/platforms/options.py`), mise à
 plat dans `api/src/services/bricks/_platform_made.py`, brique `content.post.publish` produite dans
 `api/src/services/bricks/content.py`, paramètres communs et exécution dans `api/src/services/bricks/content_publish.py`
 (§ 7).

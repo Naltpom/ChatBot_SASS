@@ -26,7 +26,8 @@ from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification
 from src.models.user import User, UserApp
 from src.routers import cm_linkedin
-from src.services import cm_features, cm_push, platforms
+from src.services import cm_features, cm_push
+from src.cm import platforms
 from src.services import cm_service as cm
 from src.services import linkedin_service as li
 from src.services.crypto import decrypt_secret, encrypt_secret

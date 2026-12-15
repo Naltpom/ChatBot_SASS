@@ -18,21 +18,10 @@ from src.models import youtube as yt_models
 from src.models.cm import CmPost, CmTarget
 from src.models.user import User
 from src.models.youtube import YouTubePost
-from src.services import (
-    cm_account_data,
-    cm_diffusion,
-    cm_jobs,
-    cm_media_direct,
-    cm_oauth,
-    cm_platform_access,
-    cm_provisional,
-    cm_service,
-    platforms,
-    youtube_ahead,
-    youtube_jobs,
-)
+from src.services import cm_account_data, cm_diffusion, cm_jobs, cm_media_direct, cm_oauth, cm_platform_access, cm_provisional, cm_service, youtube_ahead, youtube_jobs
+from src.cm import platforms
 from src.services import youtube_service as yt
-from src.services.platforms import youtube as youtube_adapter
+from src.cm.platforms import youtube as youtube_adapter
 from helpers.cm_youtube_guards import (  # noqa: F401  (fixture)
     FULL,
     _ahead,

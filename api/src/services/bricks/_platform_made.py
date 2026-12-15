@@ -5,9 +5,9 @@ from typing import Any, Callable, Iterable, Optional
 
 from src.models.cm import POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_THREAD
 from src.services import cm_bricks as b
-from src.services import platforms
+from src.cm import platforms
 from src.cm.apps.chain.vars import _shown
-from src.services.platforms.base import PlatformAdapter
+from src.cm.platforms.base import PlatformAdapter
 
 Adapters = tuple[PlatformAdapter, ...]
 # Noms réservés aux paramètres communs de la brique : aucune option à plat ne doit se lire comme l'un d'eux.

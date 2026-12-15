@@ -14,7 +14,7 @@ from src.core.errors import install_error_handlers
 import src.models  # noqa: F401 — enregistre les tables sur Base.metadata
 from src.routers import emails, emails_oauth
 from src.routers import admin, admin_billing, admin_music, admin_prospecting, admin_tiktok, auth, billing, bots, cm, embed, inbox, kb, music, orgs, public, stats, tiktok, tiktok_media, tiktok_webhook, tree, twofa, uploads, widget, youtube
-from src.routers.widget_helpers import _HEX_COLOR_RE
+from src.services.widget_helpers import _HEX_COLOR_RE
 from src.routers.external import account as ext_account
 from src.routers.external import oauth as ext_oauth
 from src.routers.external import onboarding as ext_onboarding

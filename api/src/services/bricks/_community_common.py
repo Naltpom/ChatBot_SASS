@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from src.models.cm import CmComment
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_bricks as b
 
 Run = Callable[[b.RunContext, dict], Awaitable[b.Outcome]]

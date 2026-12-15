@@ -17,7 +17,7 @@ from src.services import cm_features, memberships
 if TYPE_CHECKING:
     from src.models.cm_events import CmEvent
     from src.models.user import User
-    from src.services.cm_tenant import Tenant
+    from src.cm.core.tenant import Tenant
 
 logger = logging.getLogger(__name__)
 

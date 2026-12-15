@@ -1,6 +1,6 @@
 """Liste d'attente de cm : seuls les comptes confirmés sont numérotés, comptés et prévenus ; ticket après la
 confirmation, rappel de confirmation deux jours avant l'échéance aux seuls comptes que la purge supprimera
-(services/cm_launch.py, routers/cm_launch.py, services/cm_waitlist_purge.py, services/cm_jobs.waitlist_reminders).
+(cm/core/launch.py, routers/cm_launch.py, services/cm_waitlist_purge.py, services/cm_jobs.waitlist_reminders).
 Vraie base jetable."""
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
@@ -20,6 +20,7 @@ from src.models.cm_launch import CmWaitlist
 from src.models.cm_notifications import CmNotification
 from src.models.user import User, UserApp
 from src.routers import cm_launch as launch_router
+from src.cm.core import launch_reminders
 from src.services import cm_jobs, cm_waitlist_purge
 from src.services import cm_launch as launch_service
 
@@ -86,6 +87,7 @@ def beta(monkeypatch):
     sent = []
     capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
     monkeypatch.setattr(launch_router, "send_account_email", capture)
+    monkeypatch.setattr(launch_reminders, "send_account_email", capture)
     monkeypatch.setattr(launch_service, "send_account_email", capture)
     monkeypatch.setattr(cm_waitlist_purge, "send_account_email", capture)
     return sent
@@ -194,8 +196,8 @@ async def test_unconfirmed_gets_no_reminder_opening_email_or_admin_notice_until_
     later = utcnow() + timedelta(minutes=6)
     bells = lambda: pg_session.execute(select(CmNotification).where(CmNotification.user_id == root.id))  # noqa: E731
 
-    assert await launch_router.remind_unfinished(pg_session) == 0
-    assert await launch_router.notify_admins_due(pg_session, now=later) == 0
+    assert await launch_reminders.remind_unfinished(pg_session) == 0
+    assert await launch_reminders.notify_admins_due(pg_session, now=later) == 0
     assert (await bells()).scalars().all() == []
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
     async with _Client(pg_session) as c:
@@ -204,9 +206,9 @@ async def test_unconfirmed_gets_no_reminder_opening_email_or_admin_notice_until_
 
     async with _Client(pg_session) as c:
         await _confirm(c, u)
-    assert await launch_router.remind_unfinished(pg_session) == 1
-    assert await launch_router.notify_admins_due(pg_session, now=later) == 1
-    assert await launch_router.notify_admins_due(pg_session, now=later) == 0
+    assert await launch_reminders.remind_unfinished(pg_session) == 1
+    assert await launch_reminders.notify_admins_due(pg_session, now=later) == 1
+    assert await launch_reminders.notify_admins_due(pg_session, now=later) == 0
     notes = (await bells()).scalars().all()
     assert len(notes) == 1 and notes[0].kind == "beta_signup"
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
@@ -389,9 +391,9 @@ async def test_a_failing_waitlist_step_does_not_stop_the_next_ones(pg_session, b
     async def record(db, *a, **kw):
         calls.append("ok")
         return 0
-    monkeypatch.setattr(launch_router, "remind_due", boom)
+    monkeypatch.setattr(launch_reminders, "remind_due", boom)
     monkeypatch.setattr(launch_service, "send_tickets_due", boom)
     monkeypatch.setattr(cm_waitlist_purge, "confirm_reminders_due", record)
-    monkeypatch.setattr(launch_router, "notify_admins_due", record)
+    monkeypatch.setattr(launch_reminders, "notify_admins_due", record)
     await cm_jobs.waitlist_reminders(pg_session)
     assert calls == ["ok", "ok"]

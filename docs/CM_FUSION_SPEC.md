@@ -45,7 +45,7 @@ Les clients envoient et reçoivent `org_id` pour désigner un espace. On garde c
 
 Points d'entrée à adapter : `routers/tiktok.py` (`_tenant`, `_tenant_of`, `get_membership` côté cm seulement),
 `routers/cm.py` (`_tenant`, `_tenant_for_row`, `/spaces`, `_annotate_accounts`, sorties de groupes / publications),
-`services/cm_access.py` (`enrich`, `_all_tenants`, `resolve_scope` avec jetons `user:N`/`-N` en plus de `org:N`,
+`cm/core/access.py` (`enrich`, `_all_tenants`, `resolve_scope` avec jetons `user:N`/`-N` en plus de `org:N`,
 `taken_elsewhere`, `owns_account`, `set_connector`, `connect_group`, `home_org` → toujours mon tiroir sauf groupe
 visé), `cm/apps/espace/team/router.py` / `cm_sharing.py` / `cm_invite_links.py` / `services/cm_share.py` (partager un groupe de
 mon tiroir SANS créer d'équipe ni de Membership ; accepter un partage ne crée pas de Membership ;

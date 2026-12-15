@@ -10,7 +10,8 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_KIND_TEXT, POST_KIND_VIDEO, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced, CmChainStep
-from src.services import cm_access, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.content.posts import preview as cm_post_preview
 from src.cm.apps.content.posts import ready as cm_post_ready
 from src.cm.apps.content.posts import service as cm_posts

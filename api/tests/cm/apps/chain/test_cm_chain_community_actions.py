@@ -15,7 +15,8 @@ from src.models.cm import CmComment, InstagramAccount
 from src.models.cm_chain import CmChainProduced, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
 from src.models.youtube import YouTubeAccount
-from src.services import cm_bricks, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant, platforms
+from src.services import cm_bricks, cm_chain_engine, cm_chain_trial, cm_events, cm_tenant
+from src.cm import platforms
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import instagram_service as ig

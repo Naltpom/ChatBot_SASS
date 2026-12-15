@@ -8,7 +8,8 @@ from sqlalchemy import DateTime, Integer, and_, bindparam, func, or_, select, tr
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from src.models.cm import T_CANCELLED, T_DRAFT, CmPost, CmTarget, CmVideo, CmVideoSnapshot
-from src.services import cm_access, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks.content import TARGET_OUTPUTS, target_vars

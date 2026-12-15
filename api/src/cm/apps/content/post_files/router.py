@@ -28,14 +28,14 @@ from src.models.cm import (
     CmVideo,
 )
 from src.models.user import User
-from src.services import platforms
+from src.cm import platforms
 from src.cm.apps.content.library import service as cm_library
 from src.cm.apps.content.posts import preview as cm_post_preview
 from src.cm.apps.content.posts import store as cm_post_store
 from src.cm.apps.content.posts import service as cm_posts
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
-from src.services.cm_deps import cm_router, get_cm_user
+from src.cm.core.deps import cm_router, get_cm_user
 from src.services.media_cmd import media_cmd
 from src.cm.apps.content.posts.access import _get_post, _visible_targets
 

@@ -8,7 +8,8 @@ from typing import Optional
 from sqlalchemy import select
 
 from src.models.cm import CmGroup, CmGroupAccount
-from src.services import cm_access, platforms
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.community.references import service as cm_references
 from src.services import cm_bricks as b
 from src.services import cm_service as cm

@@ -97,7 +97,7 @@ async def test_view(db: AsyncSession, prov: CmProvisional) -> Optional[dict]:
 def platform_limits() -> dict:
     """Taille et durée maximales par plateforme, telles que le code les applique (cm_service.check_video_for)."""
     from src.services import cm_service as cm
-    from src.services import platforms
+    from src.cm import platforms
 
     upload = cm.max_upload_bytes()
     out: dict = {"upload_max_bytes": upload}
@@ -299,7 +299,7 @@ def _own_ids(platform: str, acc) -> tuple[set[str], set[str]]:
     """Identifiants et pseudos du compte lui-même (« c'est vous ! »)."""
     if acc is None:
         return set(), set()
-    from src.services import platforms
+    from src.cm import platforms
     # Plateforme inconnue : ancienne branche « sinon » (ig_user_id / username), défaut de PlatformAdapter.own_ids.
     return (platforms.find(platform) or platforms.get("instagram")).own_ids(acc)
 

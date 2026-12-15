@@ -8,7 +8,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from src.models.cm import CmPost, CmTarget
 from src.services import cm_media_direct
 from src.services import youtube_service as yt
-from src.services.platforms.base import _bool, bad
+from src.cm.platforms.base import _bool, bad
 
 BAD_RECORDING_DATE = "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
 BAD_PUBLISH_AT = "YouTube : date de sortie invalide."

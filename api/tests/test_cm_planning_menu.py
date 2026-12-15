@@ -17,7 +17,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget, CmVideo
 from src.services import cm_account_stats
-from src.services import platforms
+from src.cm import platforms
 
 from helpers.cm import cmenv  # noqa: F401  (fixture)
 from helpers.cm_rights import _shared

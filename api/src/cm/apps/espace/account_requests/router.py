@@ -6,21 +6,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmTransfer
 from src.models.cm_mobile import CmAccountRequest
 from src.models.user import Membership, Organization, User
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_service as cm
-from src.services import platforms
+from src.cm import platforms
 from src.i18n import trf
 from src.services.email_service import SUPPORT_EMAIL, email_languages, send_account_email
 from src.services.rate_limit import RateLimiter
-from src.services.cm_deps import get_cm_user
-from src.services.cm_tenant import tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.deps import get_cm_user
+from src.cm.core.tenant import tenant as _tenant, tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm", tags=["cm-account-requests"], dependencies=[Depends(cm_launch_gate)])
 

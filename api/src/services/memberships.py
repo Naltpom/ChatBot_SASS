@@ -128,7 +128,7 @@ async def _initial_status(db: AsyncSession, user, app: str) -> str:
     if app in ("chapote", "music"):
         return ACTIVE
     if app == "cm":
-        from src.services import cm_launch
+        from src.cm.core import launch as cm_launch
         if is_owner(user) or cm_launch.is_team(user) or cm_launch.available() or await cm_launch.invited(db, user):
             return ACTIVE
         return WAITLIST

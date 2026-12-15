@@ -14,10 +14,8 @@ from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, CmAsset, CmGroup, CmPost, CmSource, CmTarget, ThreadsAccount
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.user import User
-from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_chain_runner, cm_events, cm_jobs, cm_post_ready, cm_posts, cm_tenant,
-    platforms, threads_service,
-)
+from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_chain_runner, cm_events, cm_jobs, cm_post_ready, cm_posts, cm_tenant, threads_service
+from src.cm import platforms
 from src.services.bricks import content_publish
 from src.services.cm_bricks import Emitted, RunContext
 

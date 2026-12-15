@@ -10,7 +10,7 @@ from src.services import cm_post_create
 from src.services import cm_post_ready
 from src.services import cm_upload_limits as limits
 from src.services import instagram_service as ig
-from src.services import platforms
+from src.cm import platforms
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB

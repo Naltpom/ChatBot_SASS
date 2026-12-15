@@ -41,5 +41,5 @@ def cm_admin(user) -> bool:
 
 
 def staff(user) -> bool:
-    from src.services import cm_launch
+    from src.cm.core import launch as cm_launch
     return cm_launch.is_staff(user)

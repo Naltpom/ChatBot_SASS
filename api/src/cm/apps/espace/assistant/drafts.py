@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmProposal, CmSource, CmTarget, CmPost
-from src.services import cm_access
-from src.services import platforms
+from src.cm.core import access as cm_access
+from src.cm import platforms
 from src.cm.apps.content.posts.service import LEAD, free_slots
 
 PARIS = ZoneInfo("Europe/Paris")

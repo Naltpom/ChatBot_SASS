@@ -8,7 +8,8 @@ import threading
 import zlib
 from typing import Optional
 
-from src.services import cm_access, cm_events
+from src.services import cm_events
+from src.cm.core import access as cm_access
 
 log = logging.getLogger(__name__)
 
@@ -115,7 +116,7 @@ async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
     from src.core.config import settings
-    from src.services import cm_push
+    from src.cm.core import push as cm_push
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     try:
         async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as db:

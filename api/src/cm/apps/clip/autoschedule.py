@@ -91,7 +91,9 @@ async def free_slots(db, opts: dict, n: int, now: datetime) -> list[datetime]:
 
 async def check(db, user, raw: Any) -> dict:
     """Option `auto_schedule` vérifiée et normalisée (libellé de chaque compte ajouté) ; Invalid sinon."""
-    from src.services import cm_access, cm_tenant, platforms
+    from src.cm import platforms
+    from src.cm.core import access as cm_access
+    from src.cm.core import tenant as cm_tenant
     from src.services import cm_service as cm
     if not isinstance(raw, dict):
         raise Invalid("Programmation automatique : options illisibles.")
@@ -208,7 +210,7 @@ async def _existing_post(job: dict, clip: dict, opts: dict) -> Optional[tuple[in
     from src.models.cm import CmPost
     from src.models.user import User
     from src.cm.apps.content.posts import create as pc
-    from src.services import cm_tenant
+    from src.cm.core import tenant as cm_tenant
 
     async def look(db) -> Optional[tuple[int, float]]:
         user = await db.get(User, int(job["owner_user_id"]))

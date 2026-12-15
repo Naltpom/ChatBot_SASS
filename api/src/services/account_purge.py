@@ -27,7 +27,9 @@ from src.models.user import (
     User,
     WebAuthnCredential,
 )
-from src.services import cm_account_data, cm_media_store, platforms
+from src.services import cm_media_store
+from src.cm import platforms
+from src.cm.core import account_data as cm_account_data
 from src.cm.apps.espace.groups import avatars as cm_group_avatars
 from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_service as cm

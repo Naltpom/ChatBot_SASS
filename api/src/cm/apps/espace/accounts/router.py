@@ -15,17 +15,20 @@ from src.models.cm import (
     InstagramAccount,
 )
 from src.models.user import User
-from src.services import cm_access, cm_account_data, cm_clients, cm_debug, cm_features, cm_platform_access, platforms
+from src.services import cm_clients, cm_debug, cm_features, cm_platform_access
+from src.cm import platforms
+from src.cm.core import access as cm_access
+from src.cm.core import account_data as cm_account_data
 from src.services import cm_service as cm
 from src.services import instagram_service as ig
 from src.services import tiktok_service as tt
 from src.services import twitch_service as tw
 from src.services.cm_account_stats import _latest_stats_bulk, _sort_rows
-from src.services.cm_deps import ACCOUNT_SCOPE, cm_router, get_cm_user, in_group, only_account, tenant_index
-from src.services.cm_tenant import Tenant
-from src.services.cm_tenant import tenant as _tenant
-from src.services.cm_tenant import tenant_of as _tenant_of
-from src.services.platforms import PlatformName
+from src.cm.core.deps import ACCOUNT_SCOPE, cm_router, get_cm_user, in_group, only_account, tenant_index
+from src.cm.core.tenant import Tenant
+from src.cm.core.tenant import tenant as _tenant
+from src.cm.core.tenant import tenant_of as _tenant_of
+from src.cm.platforms import PlatformName
 from src.services.rate_limit import RateLimiter
 
 router = cm_router()
@@ -320,7 +323,7 @@ async def instagram_copyright(account_id: int, org_id: Optional[int] = Query(Non
     return out
 
 
-# Supprimer les données d'un compte déconnecté (services/cm_account_data.py) : aperçu, code, suppression.
+# Supprimer les données d'un compte déconnecté (cm/core/account_data.py) : aperçu, code, suppression.
 
 class EraseIn(BaseModel):
     posts: Literal["future", "all"] = "future"

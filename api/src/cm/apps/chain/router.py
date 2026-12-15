@@ -9,8 +9,8 @@ from src.i18n import lang_of
 from src.models.user import User
 from src.cm.apps.chain import service as cm_chain
 from src.cm.apps.chain import trial as cm_chain_trial
-from src.services.cm_launch import gate as cm_launch_gate
-from src.services.cm_deps import bearer, get_cm_user, get_routine_user
+from src.cm.core.launch import gate as cm_launch_gate
+from src.cm.core.deps import bearer, get_cm_user, get_routine_user
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
 MOBILE_APP = "cm-mobile"

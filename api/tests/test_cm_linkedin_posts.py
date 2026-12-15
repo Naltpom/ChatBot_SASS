@@ -1,4 +1,4 @@
-"""Adaptateur LinkedIn (services/platforms/linkedin.py) : options d'une cible, contrôles des fichiers, schéma des options,
+"""Adaptateur LinkedIn (cm/platforms/linkedin.py) : options d'une cible, contrôles des fichiers, schéma des options,
 envoi (texte, hashtags cliquables, image, plusieurs images, vidéo, vidéo encore en traitement, création non confirmée
 jamais refaite, cible reprise par un autre envoi, jeton refusé et effacé, profil à reconnecter),
 suivi d'un envoi interrompu, relevé du profil ; puis, sur une vraie base jetable (`real_db`) : GET /config
@@ -21,10 +21,11 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import KIND_PLATFORMS, CmTarget, LinkedInAccount
 from src.models.user import User
-from src.services import cm_jobs, cm_service, platforms
+from src.services import cm_jobs, cm_service
+from src.cm import platforms
 from src.services import linkedin_service as li
 from src.services.crypto import encrypt_secret
-from src.services.platforms.base import Fail, Retry
+from src.cm.platforms.base import Fail, Retry
 
 ACCESS = "acc-tok-SECRET-1"
 AUTHOR = "urn:li:person:abc123"

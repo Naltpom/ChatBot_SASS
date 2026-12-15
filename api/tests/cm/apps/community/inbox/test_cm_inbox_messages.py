@@ -19,7 +19,7 @@ from src.services import cm_inbox_messages as inbox_messages
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret
-from src.services.platforms import instagram as ig_adapter
+from src.cm.platforms import instagram as ig_adapter
 
 from messages_helpers import IG_ID, FakeGraph, graph_error, ig_account, make_user, message
 

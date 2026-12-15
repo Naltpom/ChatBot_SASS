@@ -83,7 +83,7 @@ def clear_marker(response: Response) -> None:
 async def grant_beta(db: AsyncSession, user, journey: str) -> None:
     """Accès bêta donné par un parcours (sans e-mail « vous faites partie de la bêta » : la personne est déjà
     dedans) : membre de cm. Un accès plus large (« actif ») n'est jamais réduit. Pas de commit."""
-    from src.services import cm_launch
+    from src.cm.core import launch as cm_launch
 
     await cm_launch.grant(db, user, user.cm_access if user.cm_access in cm_launch.GRANTED else "beta")
     if not user.cm_signup_journey:

@@ -8,8 +8,8 @@ from src.core.database import get_db
 from src.models.user import User
 from src.services import cm_ai_connections as connections
 from src.services import cm_features, cm_user_mcp_bridge
-from src.services.cm_launch import gate as cm_launch_gate
-from src.services.cm_deps import get_cm_user
+from src.cm.core.launch import gate as cm_launch_gate
+from src.cm.core.deps import get_cm_user
 
 router = APIRouter(prefix="/api/cm/ai-connections", tags=["cm-ai-connections"],
                    dependencies=[Depends(cm_launch_gate)])

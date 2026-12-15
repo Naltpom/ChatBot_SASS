@@ -1,7 +1,7 @@
 // Administration → Niveaux des notifications (/admin/notifications) : le niveau de chaque type (critique,
 // important, info) fixe ses réglages PAR DÉFAUT pour tous les utilisateurs ; chacun garde le dernier mot dans ses
 // propres réglages (seuls ses écarts au défaut sont enregistrés, ils ne bougent pas). Enregistré dès le choix.
-// La liste vient du catalogue de l'API (api/src/services/cm_notif_catalog.py), rangée par catégorie.
+// La liste vient du catalogue de l'API (api/src/cm/core/notif_catalog.py), rangée par catégorie.
 import { useEffect, useState } from 'react'
 import { type AdminLevels, type AdminNotifType } from '../../../lib/admin-public-api'
 import { getAdminLevels, resetAdminLevel, setAdminLevel, type Level } from '../api'

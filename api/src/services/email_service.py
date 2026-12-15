@@ -254,6 +254,13 @@ def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> t
     return (_t("Confirmez votre adresse email", lang), "\n".join(lines))
 
 
+def send_verify_email(user: "User", app: Optional[str], lang: Optional[str], send=None) -> None:
+    """Envoie le mail de confirmation d'adresse (sans attendre), avec le lien vers le site de l'app `app`."""
+    subject, body = build_verify_email(user, verify_email_link(user, app), lang)
+    (send or send_account_email)([user.email], subject, body, kind="verify", lang=lang,
+                                 error_label="Envoi e-mail auth échoué")
+
+
 def build_waitlist_confirm_reminder_email(link: str, lang: Optional[str] = None) -> tuple[str, str]:
     """(sujet, corps) du rappel de confirmation de la liste d'attente de Chapote CM, deux jours avant l'échéance.
     Tutoiement et signature des e-mails de la liste d'attente ; sans prénom (le nom d'un compte e-mail vient souvent
@@ -551,7 +558,7 @@ THEMES: dict[str, EmailTheme] = {
         accent="#C93F17", wash="#FFF1EA", eyebrow="OUVERTURE",
         eyebrow_color="#B23612", cta="Ouvrir Chapote CM",
         layout="hero", product="cm"),
-    # Alertes importantes de Chapote CM (échec, compte à reconnecter, stockage… : services/cm_notif_email.py).
+    # Alertes importantes de Chapote CM (échec, compte à reconnecter, stockage… : cm/core/notif_email.py).
     "cm_alert": EmailTheme(
         accent="#E25549", wash="#FCEAE8", eyebrow="ACTION REQUISE",
         eyebrow_color="#C0392B", cta="Ouvrir Chapote CM",

@@ -8,9 +8,10 @@ import pytest
 
 from src.services import bricks as bricks_pkg
 from src.models.cm_admin import CmFeatureDefault
-from src.services import cm_bricks, cm_features, platforms
+from src.services import cm_bricks, cm_features
+from src.cm import platforms
 from src.services.cm_bricks_check import KEY_MAX, check, check_announcement, check_template
-from src.services.platforms import base
+from src.cm.platforms import base
 
 TEST_MODULE = "chain_test_bricks"
 

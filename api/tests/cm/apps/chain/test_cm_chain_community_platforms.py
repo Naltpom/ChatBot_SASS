@@ -12,7 +12,8 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmComment, FacebookPage, ThreadsAccount
 from src.models.youtube import YouTubeAccount
-from src.services import cm_bricks, cm_chain_engine, cm_tenant, platforms
+from src.services import cm_bricks, cm_chain_engine, cm_tenant
+from src.cm import platforms
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import facebook_service as fb

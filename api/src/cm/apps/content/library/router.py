@@ -9,24 +9,24 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmGroup, CmPost, CmProposal, CmSource
 from src.models.user import User
-from src.services.cm_tenant import _same
-from src.services import cm_access
+from src.cm.core.tenant import _same
+from src.cm.core import access as cm_access
 from src.cm.apps.content.archive import service as cm_archive
 from src.services import cm_service as cm
-from src.services import cm_paging as paging
+from src.cm.core import paging
 from src.cm.apps.content.library import service as lib
 from src.services import gdrive_service as gd
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.rate_limit import RateLimiter, SingleUseTokens
-from src.services.cm_deps import ACCOUNT_SCOPE, capture_account_scope, get_cm_user, tenant_index
-from src.services.cm_tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
+from src.cm.core.deps import ACCOUNT_SCOPE, capture_account_scope, get_cm_user, tenant_index
+from src.cm.core.tenant import Tenant, tenant as _tenant, tenant_of as _tenant_of
 
 router = APIRouter(prefix="/api/cm", tags=["cm-library"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 
@@ -326,7 +326,7 @@ async def library_elsewhere(org_id: Optional[int] = Query(None), db: AsyncSessio
                             user: User = Depends(get_cm_user)):
     """Bibliothèque vide ici : les autres tiroirs que voit la personne (partagés avec elle) qui ont des vidéos
     (identifiant, nombre), pour lui montrer où sont les dossiers Drive au lieu d'un simple « aucune vidéo »."""
-    from src.services import cm_access as acc
+    from src.cm.core import access as acc
     here = await _tenant(db, user, org_id)
     out = []
     for t in await acc._all_tenants(db, user):
@@ -773,7 +773,7 @@ async def drive_oauth_exchange(body: DriveExchangeIn, request: Request, response
 # --------------------------------------------------------------------------
 
 from src.services import cm_media_quota  # noqa: E402
-from src.services import cm_storage  # noqa: E402
+from src.cm.core import storage as cm_storage  # noqa: E402
 
 
 @router.get("/drive/storage")

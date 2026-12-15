@@ -30,7 +30,7 @@ from src.services import cm_media_store as store
 from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
-from src.services import platforms
+from src.cm import platforms
 from src.services.background import spawn_background
 from src.services.safe_fetch import FetchError, download
 

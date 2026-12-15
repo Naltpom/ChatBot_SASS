@@ -23,8 +23,8 @@ from src.models.cm import (
 from src.services import cm_jobs
 from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.platforms import podcast as podcast_adapter
+from src.cm import platforms
+from src.cm.platforms import podcast as podcast_adapter
 from src.services.video_probe import ProbeError, probe
 
 

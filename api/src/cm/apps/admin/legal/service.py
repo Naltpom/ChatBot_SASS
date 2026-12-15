@@ -18,7 +18,7 @@ from src.models.cm_admin import CmLegalAcceptance, CmLegalEmail, CmLegalVersion
 from src.models.cm_mobile import CmMobileDevice, CmUserIdentity
 from src.models.user import User, UserApp
 from src.services import email_service
-from src.services.cm_notif_prefs import resolve_lang
+from src.cm.core.notif_prefs import resolve_lang
 
 logger = logging.getLogger(__name__)
 

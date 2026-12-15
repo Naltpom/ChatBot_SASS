@@ -23,7 +23,9 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
-from src.services import cm_access, cm_clients, cm_user_mcp_bridge, platforms
+from src.services import cm_clients, cm_user_mcp_bridge
+from src.cm import platforms
+from src.cm.core import access as cm_access
 from src.cm.apps.content.archive import service as cm_archive
 from src.cm.apps.content.library import service as cm_library
 from src.cm.apps.content.posts import preview as cm_post_preview
@@ -31,9 +33,9 @@ from src.cm.apps.content.posts import store as cm_post_store
 from src.cm.apps.content.posts import service as cm_posts
 from src.cm.apps.community.references import service as cm_references
 from src.services import cm_service as cm
-from src.services.cm_deps import bearer
+from src.cm.core.deps import bearer
 from src.cm.apps.content.posts.schemas import CANCELLABLE, RIGHTS_WARNING
-from src.services.cm_tenant import Tenant, _tenant_for_row
+from src.cm.core.tenant import Tenant, _tenant_for_row
 
 
 def _target_out(t: CmTarget, names: dict) -> dict:

@@ -18,14 +18,15 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
-from src.services import cm_access, cm_events, cm_jobs, cm_journeys
+from src.services import cm_events, cm_jobs, cm_journeys
+from src.cm.core import access as cm_access
 from src.cm.apps.content.posts import service as cm_posts
 from src.services import cm_service as cm
 from src.services.cm_account_stats import _account_filter
-from src.services.cm_deps import cm_router, get_cm_user, tenant_index
+from src.cm.core.deps import cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import _get_post, _get_target, _only_targets, _post_out, _target_out, _targets_of, _with_files, _with_refs
-from src.services.cm_tenant import Tenant
-from src.services.cm_tenant import tenant as _tenant
+from src.cm.core.tenant import Tenant
+from src.cm.core.tenant import tenant as _tenant
 
 router = cm_router()
 

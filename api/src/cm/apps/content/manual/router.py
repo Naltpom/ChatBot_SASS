@@ -5,17 +5,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services.cm_launch import gate as cm_launch_gate
+from src.cm.core.launch import gate as cm_launch_gate
 from src.core.database import get_db
 from src.models.cm import CmVideo, T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, T_SCHEDULED
 from src.models.user import User
 from src.cm.apps.content.posts.access import _get_target, _target_out, resolve_tiktok_link
 from src.cm.apps.content.posts.schemas import PublishedIn
-from src.services import cm_access
+from src.cm.core import access as cm_access
 from src.services import cm_jobs
 from src.services import cm_service as cm
-from src.services import platforms
-from src.services.cm_deps import capture_account_scope, get_cm_user, tenant_index
+from src.cm import platforms
+from src.cm.core.deps import capture_account_scope, get_cm_user, tenant_index
 
 router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launch_gate), Depends(capture_account_scope)])
 

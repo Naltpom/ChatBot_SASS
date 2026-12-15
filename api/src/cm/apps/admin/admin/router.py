@@ -12,7 +12,9 @@ from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
 from src.routers.cm_auth import get_cm_admin_user
-from src.services import cm_ai_connections, cm_features, cm_launch, cm_platform_access, cm_quotas, memberships, platforms
+from src.services import cm_ai_connections, cm_features, cm_platform_access, cm_quotas, memberships
+from src.cm import platforms
+from src.cm.core import launch as cm_launch
 from src.cm.apps.admin.admin import levels as cm_admin_levels
 from src.cm.apps.admin.admin import users as cm_admin_users
 from src.cm.apps.admin.changelog import service as cm_changelog
@@ -20,7 +22,7 @@ from src.cm.apps.admin.changelog import diffusion as cm_diffusion
 from src.cm.apps.admin.legal import service as cm_legal
 from src.cm.apps.admin.user_stories import service as cm_user_stories
 from src.cm.apps.admin.vision import service as cm_vision
-from src.services.platforms import PlatformName
+from src.cm.platforms import PlatformName
 from src.cm.apps.admin.changelog.service import ChangelogError
 from src.cm.apps.admin.legal.service import LegalError
 from src.cm.apps.admin.user_stories.service import StoryError
@@ -393,7 +395,7 @@ async def rgpd_search(q: str = Query(..., min_length=2, max_length=100), db: Asy
     """Comptes (connectés ou déconnectés) et copies masquées dont le nom, le pseudo ou l'identifiant contient `q`."""
     from sqlalchemy import or_
     from src.models.cm import CmErasedData, CmTarget
-    from src.services import cm_account_data
+    from src.cm.core import account_data as cm_account_data
     from src.services import cm_service as cm
     needle = f"%{q.strip().lstrip('@').lower()}%"
     accounts = []
@@ -430,7 +432,8 @@ def _confirm(body: RgpdEraseIn) -> None:
 async def rgpd_erase_account(platform: PlatformName, account_id: int, body: RgpdEraseIn,
                              db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     _confirm(body)
-    from src.services import cm_account_data, cm_debug
+    from src.services import cm_debug
+    from src.cm.core import account_data as cm_account_data
     acc = await db.get(platforms.get(platform).model, account_id)
     if acc is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
@@ -446,7 +449,8 @@ async def rgpd_erase_archive(archive_id: int, body: RgpdEraseIn, db: AsyncSessio
     (publications passées d'un compte qui n'existe plus)."""
     _confirm(body)
     from src.models.cm import CmErasedData
-    from src.services import cm_account_data, cm_debug
+    from src.services import cm_debug
+    from src.cm.core import account_data as cm_account_data
     row = await db.get(CmErasedData, archive_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Copie introuvable.")

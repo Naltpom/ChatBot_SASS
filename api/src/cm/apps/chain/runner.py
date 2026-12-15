@@ -11,7 +11,9 @@ from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.models.user import User
-from src.services import cm_bricks, cm_push, cm_tenant, memberships
+from src.services import cm_bricks, memberships
+from src.cm.core import push as cm_push
+from src.cm.core import tenant as cm_tenant
 from src.cm.apps.chain import service as cm_chain
 from src.cm.apps.chain import limits as cm_chain_limits
 from src.services.bricks import chain as chain_bricks
