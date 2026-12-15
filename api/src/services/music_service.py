@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+from PIL import Image as PILImage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -307,6 +308,27 @@ def clear_page_path(sheet_id: int, page: int) -> Path:
 
 def cover_path(sheet_id: int) -> Path:
     return sheet_dir(sheet_id) / "cover.jpg"
+
+
+THUMB_WIDTH = 480
+
+
+def thumb(sheet_id: int) -> Optional[Path]:
+    """Vignette WebP de la première page pour les cartes du catalogue (la page entière pèse dix fois plus),
+    refaite quand la page change."""
+    src = page_path(sheet_id, 1)
+    if not src.exists():
+        return None
+    dst = sheet_dir(sheet_id) / "thumb.webp"
+    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+        return dst
+    with PILImage.open(src) as im:
+        im = im.convert("RGB")
+        im.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 2))
+        tmp = dst.with_suffix(".tmp")
+        im.save(tmp, "WEBP", quality=80, method=4)
+    tmp.replace(dst)
+    return dst
 
 
 def render_previews(pdf: bytes, out_dir: Path) -> int:

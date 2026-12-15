@@ -362,7 +362,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.025em; margin: 0; }
 .likes-n { display: inline-flex; align-items: center; gap: 6px; }
 .likes-n svg { width: 18px; height: 18px; color: #ff2d55; }
 .likes-n b { font-size: 16px; font-variant-numeric: tabular-nums; }
-.likes-go { color: var(--blue); font-weight: 500; }
+.likes-go { color: var(--link); font-weight: 500; }
 
 .private-banner { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; padding: 11px 14px; border-radius: 12px; background: #fff4e5; color: #8a4b00; font-size: 14px; line-height: 1.4; border: 1px solid #ffd8a8; }
 .private-banner svg { flex: none; margin-top: 1px; }
@@ -400,7 +400,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.025em; margin: 0; }
 .plan-name { font-size: 12.5px; color: var(--mut); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
 .plan b { font-size: 17px; }
 .plan small { font-size: 12px; color: var(--mut); }
-.plan-best { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #1e8e3e; color: #fff; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 7px; }
+.plan-best { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #176b2e; color: #fff; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 7px; }
 
 .buy-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 14px 0 4px; padding: 4px; background: var(--tile); border-radius: 12px; }
 .buy-tabs button { border: 0; background: none; color: var(--mut); font: inherit; font-weight: 600; font-size: 15px; padding: 10px; border-radius: 9px; cursor: pointer; }
@@ -408,7 +408,7 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.025em; margin: 0; }
 .buy-tabs + .sub-card { margin-top: 10px; }
 
 .plan-total { font-size: 11px !important; }
-.plan-free { font-size: 11px !important; color: #1e8e3e !important; font-weight: 600; }
+.plan-free { font-size: 11px !important; color: #176b2e !important; font-weight: 600; }
 .plans { margin-top: 6px; }
 
 .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; padding: 0; }

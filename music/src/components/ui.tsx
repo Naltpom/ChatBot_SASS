@@ -32,10 +32,14 @@ export const Icon = {
 }
 
 /** Une feuille de partition : l'aperçu réel s'il existe, sinon une portée dessinée. */
-export function Paper({ src, title, alt = '' }: { src?: string | null; title?: string; alt?: string }) {
+export function Paper({ src, title, alt = '', priority }: { src?: string | null; title?: string; alt?: string; priority?: boolean }) {
   const [broken, setBroken] = useState(false)
   if (src && !broken) {
-    return <div className="paper"><img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} /></div>
+    return (
+      <div className="paper">
+        <img src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} {...(priority ? { fetchpriority: 'high' } : {})} onError={() => setBroken(true)} />
+      </div>
+    )
   }
   return (
     <div className="paper paper-drawn" aria-hidden="true">

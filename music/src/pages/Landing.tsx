@@ -66,7 +66,7 @@ export default function LandingPage() {
         </div>
         <div className="fan" aria-hidden="true">
           {sheets.map((p, i) => (
-            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].preview} title={p.title} /></div>
+            <div key={p.slug} className={`fan-sheet f${i}`}><Paper src={p.sheets[0].thumb} title={p.title} /></div>
           ))}
         </div>
       </section>

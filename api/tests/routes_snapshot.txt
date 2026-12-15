@@ -639,6 +639,7 @@ GET /api/music/rates
 GET /api/music/catalog
 GET /api/music/pieces/{slug}
 GET /api/music/sheets/{sheet_id}/pages/{page}.{ext}
+GET /api/music/sheets/{sheet_id}/thumb.webp
 GET /api/music/sheets/{sheet_id}/cover.jpg
 POST /api/music/quote
 POST /api/music/checkout

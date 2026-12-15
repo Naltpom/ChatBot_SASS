@@ -12,6 +12,7 @@ export interface SheetInfo {
   reel_url: string | null
   released_at: string | null
   preview: string
+  thumb: string
   pages_preview: string[]
   cover: string | null
   likes: number | null
