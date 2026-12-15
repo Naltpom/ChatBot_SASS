@@ -1,4 +1,4 @@
-// Réglages → Notifications : un seul écran, le même que sur le site (cm/src/pages/settings/Notifications.tsx).
+// Réglages → Notifications : un seul écran, le même que sur le site (cm/src/apps/espace/settings/Notifications.tsx).
 // 1. Où vous prévenir : « Recevoir ici » pour ce téléphone (permission Android, réglages du téléphone quand elle
 //    est refusée), puis vos autres appareils (téléphones, navigateurs), un interrupteur chacun.
 // 2. Ce qui vous prévient : les types que vos comptes peuvent produire, par rubrique, une pastille par canal

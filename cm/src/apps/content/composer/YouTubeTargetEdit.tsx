@@ -12,7 +12,7 @@ import {
 } from '../../../core/socle/youtube.ts'
 import { Icon, Msg } from '../../../ui/ui'
 import { confirmDialog, type ConfirmOptions } from '../../../ui/confirm'
-import { askRotation, depositError } from '../../../components/Storage'
+import { askRotation, depositError } from '../../espace/settings'
 import { OwnText } from './parts'
 import { FormatField } from './youtube'
 import { YouTubeStudioFields } from './YouTubeStudioFields'

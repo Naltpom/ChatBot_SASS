@@ -1,4 +1,4 @@
-// Briques de l'écran Comptes et de la fiche compte (comme cm/src/pages/Accounts.tsx et AccountSheet.tsx) :
+// Briques de l'écran Comptes et de la fiche compte (comme cm/src/apps/espace/accounts/AccountsPage.tsx et AccountSheet.tsx) :
 // ligne d'un compte, pastilles de filtre, sections (≥ 50 comptes), bloc « À traiter » (comptes à reconnecter,
 // changements de propriétaire proposés, demandes de reprise), changement de propriétaire.
 import { useState } from 'react'

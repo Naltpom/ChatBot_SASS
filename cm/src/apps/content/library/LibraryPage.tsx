@@ -2,7 +2,7 @@
 // a déjà relié un Drive (`driveVisible`) ; sinon retour au planning.
 // Les monteurs déposent dans le Drive ; ici on retrouve chaque vidéo (miniature, durée, légende
 // du .txt du même nom) et on la programme sur les comptes, sans rien renvoyer.
-import { StorageCard } from '../../../components/Storage'
+import { StorageCard } from '../../espace/settings'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { myDrawer } from '../../../core/socle/spaces.ts'

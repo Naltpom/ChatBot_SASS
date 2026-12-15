@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Apps de cm : lanceur (components/Launcher.tsx), portail (pages/AppsPortalPage.tsx), titres de Chain Maker
-// (/chain/new et /chain/:id dans nav.ts), Réglages → Apps (pages/settings/AppsSettingsPage.tsx), menus par app
+// (/chain/new et /chain/:id dans nav.ts), Réglages → Apps (apps/espace/settings/AppsSettingsPage.tsx), menus par app
 // (home-nav.ts, Layout).
 const EN: Record<string, string> = {
   'Tes apps': 'Your apps',

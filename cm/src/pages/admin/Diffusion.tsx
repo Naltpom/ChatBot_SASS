@@ -11,8 +11,8 @@ import { BrandMark, Msg, Skeleton } from '../../ui/ui'
 import { fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { Platform } from '../../api'
-import { useSaved } from '../settings/shared'
-import '../settings/notifications.css'
+import { useSaved } from '../../apps/espace/settings/shared'
+import '../../ui/notifications.css'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 
 /** La notification telle qu'elle arrive sur le téléphone, pour une vidéo d'exemple. */

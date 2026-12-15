@@ -513,7 +513,7 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
 
 ### Étape 9 — Web, une PR par feature
 
-- Statut : en cours (fait : chain, community, content, clip)
+- Statut : en cours (fait : chain, community, content, clip, espace)
 - Écart gardé dans `arch-baseline.json` : la planification des clips (`apps/clip/editor/Schedule.tsx`) reprend les
   formulaires de chaque réseau du compositeur de content (`apps/content/composer/platforms.ts`, `parts.tsx`) ; ces
   formulaires descendront dans un socle commun aux deux apps quand son emplacement sera choisi (pas prévu au §2).

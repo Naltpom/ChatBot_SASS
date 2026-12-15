@@ -16,8 +16,8 @@ import { SearchBox } from '../../ui/list'
 import { Empty, Icon, Msg, Seg, Skeleton } from '../../ui/ui'
 import { confirmDialog } from '../../ui/confirm'
 import { locale, t } from '../../lib/i18n'
-import { NewsBody } from '../WhatsNew'
-import { useSaved } from '../settings/shared'
+import { NewsBody } from '../../apps/espace/news/WhatsNewPage'
+import { useSaved } from '../../apps/espace/settings/shared'
 import { AdminHead, BackTo, Pill, errorText, toneColor, useAdmin, useLocalPref, useSaveShortcut } from './shared'
 import {
   STORY_PRIORITIES as PRIORITIES, STORY_PRIORITY_LABEL as PRIORITY_LABEL, STORY_PRIORITY_TONE as PRIORITY_TONE,

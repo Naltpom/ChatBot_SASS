@@ -8,7 +8,7 @@ import { LiveCount, SearchBox, SortControl, SortTh, useListState, useMorePages }
 import { PlatformLogo } from '../../../ui/PlatformLogo'
 import { PLATFORM_LABEL, type Platform } from '../../../api'
 import { getVideosPage } from '../api'
-import { chipPlatforms } from '../../../accounts-logic'
+import { chipPlatforms } from '../../espace/accounts'
 import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../../../ui/ui'
 import { cap, fmtDate, fmtDuration, num, pct, short } from '../../../lib/format'
 import { METRIC_SHORT, metricWord } from '../../../core/socle/planning-actions.ts'

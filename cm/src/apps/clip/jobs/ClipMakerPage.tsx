@@ -13,7 +13,7 @@ import NewTab from './NewTab'
 import SettingsTab from './Settings'
 import './clip.css'
 import './home.css'
-import '../../../pages/settings/notifications.css'   // interrupteur .nt-switch
+import '../../../ui/notifications.css'   // interrupteur .nt-switch
 
 export default function ClipMaker() {
   const [params] = useSearchParams()

@@ -17,7 +17,7 @@ import {
   FEED_PAGE, FOLLOW_MAX_PAGES, FOLLOW_PAGE, LIVE_POLL_MS, MEDIA_ACCEPT, excerpt, fileProblem, firstEventId, followFrom,
   lastEventId, mergeEvents, previewable, sizeParts, timeline, unseen,
 } from '../../stories-live'
-import { NewsBody } from '../WhatsNew'
+import { NewsBody } from '../../apps/espace/news/WhatsNewPage'
 import { Pill, errorText, useAdmin } from './shared'
 import {
   STORY_PRIORITY_LABEL as PRIORITY_LABEL, STORY_PRIORITY_TONE as PRIORITY_TONE,

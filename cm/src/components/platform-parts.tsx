@@ -6,7 +6,7 @@
 // d'Instagram (`gid`, un par logo).
 import type { SVGProps } from 'react'
 import { setYoutubeAccount } from '../api'
-import type { ManagedAccount } from '../api/accounts'
+import type { ManagedAccount } from '../apps/espace/accounts/api'
 import { t } from '../lib/i18n'
 
 export type LogoSvg = SVGProps<SVGSVGElement>
@@ -74,7 +74,7 @@ export const linkedinLogo: DrawLogo = svg => (
   </svg>
 )
 
-/** Section « Publication » de la fiche d'un compte (pages/AccountSheet.tsx) : ce que la fiche lui passe. */
+/** Section « Publication » de la fiche d'un compte (apps/espace/accounts/AccountSheet.tsx) : ce que la fiche lui passe. */
 export interface SheetPublicationProps {
   a: ManagedAccount; org: number | null; manage: boolean; working: string | null
   run: (id: string, fn: () => Promise<unknown>, ok: string) => void

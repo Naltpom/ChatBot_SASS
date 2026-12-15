@@ -1,4 +1,4 @@
-// Comptes (comme cm/src/pages/Accounts.tsx) : une action principale « Connecter un compte », un bloc
+// Comptes (comme cm/src/apps/espace/accounts/AccountsPage.tsx) : une action principale « Connecter un compte », un bloc
 // « À traiter » seulement s'il y a quelque chose à faire, puis la liste de TOUS mes comptes (le filtre
 // « Afficher » est ignoré), triée : à traiter d'abord, puis plateforme et nom. Les outils de liste apparaissent
 // selon le nombre de comptes (features/accounts/logic.ts). Une ligne ouvre la fiche du compte

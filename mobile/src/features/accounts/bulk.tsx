@@ -1,4 +1,4 @@
-// Actions en lot de l'écran Comptes (à partir de 50 comptes), comme le site (cm/src/pages/AccountsBulk.tsx) :
+// Actions en lot de l'écran Comptes (à partir de 50 comptes), comme le site (cm/src/apps/espace/accounts/AccountsBulk.tsx) :
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte

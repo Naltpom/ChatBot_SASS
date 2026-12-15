@@ -3,7 +3,7 @@ import { Icon } from '../../ui/ui'
 import { t } from '../../lib/i18n'
 import { localPath } from '../../public-links'
 import { useSession } from '../../lib/session'
-import { APP_BASE } from '../../app-base'
+import { APP_BASE } from '../../lib/app-base'
 
 /** Bêta privée (CM_APP_AVAILABLE=false, lu à l'ouverture de la page) : l'inscription réserve une place sur la liste.
  *  Pré-rendu : app ouverte, faute de réponse de l'API. */

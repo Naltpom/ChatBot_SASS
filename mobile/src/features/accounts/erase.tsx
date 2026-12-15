@@ -1,4 +1,4 @@
-// « Supprimer les données » d'un compte déconnecté (propriétaire seulement), comme le site (cm/src/pages/EraseAccount.tsx).
+// « Supprimer les données » d'un compte déconnecté (propriétaire seulement), comme le site (cm/src/apps/espace/accounts/EraseAccount.tsx).
 // Choix : les publications à venir seulement, ou toutes (historique compris). Toujours : chiffres, réglages du compte,
 // liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Les fichiers des publications supprimées
 // quittent le stockage de Chapote au ménage qui suit. Le Google Drive n'est jamais touché, sauf case cochée (la liste de

@@ -1,4 +1,4 @@
-// Partage (comme cm/src/pages/People.tsx, route /partage du site) : qui peut voir ou publier sur mes comptes.
+// Partage (comme cm/src/apps/espace/sharing/PeoplePage.tsx, route /partage du site) : qui peut voir ou publier sur mes comptes.
 // Action principale : « Donner accès ». En haut, seulement s'il y en a : les invitations reçues (?invitation= la met
 // en avant). Puis Personnes · Mes groupes · Partagé avec moi, chaque vue seulement si elle a du contenu.
 // Paramètres : ?group=<id> ouvre un groupe, ?person=<e-mail> une personne, ?view=personnes|groupes|avec-moi.
