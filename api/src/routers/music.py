@@ -40,6 +40,7 @@ from src.models.music import (
     MusicTrackLink,
 )
 from src.models.user import User
+from src.ghosthands.activity import activity
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms
@@ -1663,7 +1664,6 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     gifts = set((await db.execute(select(MusicProGift.user_id).where(MusicProGift.user_id.in_(ids)))).scalars()) if ids else set()
     total = await db.scalar(select(_f.count()).select_from(User).where(
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
-    from src.ghosthands.activity import activity
     seen = await activity(db, ids)
     return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen) for u in users]}
 
@@ -1698,5 +1698,4 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
         gift = None
     await db.commit()
     apps = await memberships.load(db, target, refresh=True)
-    from src.ghosthands.activity import activity
     return _member_out(target, apps, {}, {target.id} if gift is not None else set(), await activity(db, [target.id]))
