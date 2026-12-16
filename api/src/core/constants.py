@@ -72,7 +72,7 @@ METERED_CODE: str = "mtr_ai"
 #
 # MAX_2FA_CHALLENGE_FAILURES : plafond de TENTATIVES (crédits) sur UN challenge 2FA
 # donné (clé = `jti`), toutes IP confondues. Chaque vérification du 2nd facteur
-# décompte 1 crédit ATOMIQUEMENT et AVANT la crypto (cf. _enforce_2fa_verify) ;
+# décompte 1 crédit ATOMIQUEMENT et AVANT la crypto (cf. twofa_login.enforce_verify) ;
 # au-delà du plafond le challenge est INVALIDÉ (marqué consommé via le store
 # single-use). C'est la borne anti-brute-force RÉELLE, indépendante de l'IP — elle
 # ferme la rotation d'IP (impossible de dépasser ~ce nombre d'essais par challenge en

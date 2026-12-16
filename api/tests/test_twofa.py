@@ -609,14 +609,14 @@ async def test_single_use_store_claim_is_atomic():
 @pytest.mark.asyncio
 async def test_challenge_cap_atomic_under_concurrent_multi_ip():
     """(FIX 1) Le cap par-challenge TIENT SOUS CONCURRENCE multi-IP : la barrière
-    amont (`_enforce_2fa_verify`) décompte un crédit du challenge via un INCR ATOMIQUE
+    amont (`twofa_login.enforce_verify`) décompte un crédit du challenge via un INCR ATOMIQUE
     AVANT toute crypto. N requêtes concurrentes (asyncio.gather) depuis des IP
     DIFFÉRENTES sur le MÊME challenge -> au plus MAX franchissent la barrière (les
     autres -> 401 challenge épuisé). Sans atomicité amont, les N passeraient toutes
     `is_used()=False` et la borne réelle serait MAX×(nb d'IP) — la rotation d'IP ne
     serait PAS fermée. Test sans DB : la barrière n'utilise que limiteurs/stores
     (backend mémoire forcé par la fixture autouse)."""
-    from src.routers import twofa as tw
+    from src.services import twofa_login
 
     cap = _challenge_failure_cap()
     challenge_key = "jti-concurrency"
@@ -626,7 +626,7 @@ async def test_challenge_cap_atomic_under_concurrent_multi_ip():
 
     async def _attempt(i: int) -> bool:
         try:
-            await tw._enforce_2fa_verify(_req(i), 1, challenge_key)
+            await twofa_login.enforce_verify(_req(i), 1, challenge_key)
             return True   # a franchi la barrière -> irait vérifier la crypto
         except HTTPException:
             return False

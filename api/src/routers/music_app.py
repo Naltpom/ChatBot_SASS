@@ -11,12 +11,12 @@ import re
 import secrets
 import uuid
 from datetime import timedelta
-from typing import Optional
+from typing import Literal, Optional
 from urllib.parse import urlencode
 
 import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import (
-    _encode, get_current_user, get_optional_user, hash_password, require_verified_session, verify_password,
+    _encode, create_twofa_challenge_token, get_current_user, get_optional_user, hash_password,
+    require_verified_session, user_has_2fa, verify_password,
 )
 from src.core.time import utcnow
 from src.models.music import (
@@ -44,6 +45,7 @@ from src.services import apple_oauth, auth_sessions, google_play
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services.google_accounts import GoogleAuthPayload, google_account, verified_google_claims
 from src.services import music_compositions as mc
+from src.services import twofa_login as tl
 from src.services import music_service as ms
 from src.services.music_app_connect import APPLE_JS, APPLE_LOGO, CONNECT_JS, GSI, page
 from src.services.background import spawn_background
@@ -211,21 +213,47 @@ async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) ->
             "expires_in": int(ACCESS_TTL.total_seconds()), "user": _user_out(user)}
 
 
+async def _open_or_challenge(db: AsyncSession, user: User, platform: Optional[str]):
+    """Session de l'appareil, ou 403 `two_factor_required` pour un compte à second facteur : avec un challenge à
+    usage unique et les méthodes que l'app sait demander (POST /2fa) pour un compte à TOTP, sans challenge pour un
+    compte protégé seulement par clé d'accès, que seule la page de connexion sait vérifier."""
+    if user.totp_enabled:
+        return JSONResponse(status_code=status.HTTP_403_FORBIDDEN, content={
+            "detail": "two_factor_required", "challenge": create_twofa_challenge_token(user.id),
+            "methods": ["totp", "recovery"]})
+    if await user_has_2fa(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
+    return await _open_device(db, user, platform)
+
+
+class TwoFactorIn(BaseModel):
+    challenge: str = Field(..., max_length=2000)
+    code: str = Field(..., max_length=40)
+    kind: Literal["totp", "recovery"] = "totp"
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/2fa")
+async def two_factor(body: TwoFactorIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Second facteur d'une connexion de l'app : code TOTP ou de secours sur le challenge reçu, puis session de
+    l'appareil. Mêmes barrières que le site (limite par IP, challenge à usage unique, échecs limités)."""
+    user = await tl.login_with_code(db, request, body.challenge, body.code, body.kind)
+    return await _open_device(db, user, body.platform)
+
+
 class AppleIn(AppleAuthPayload):
     platform: Optional[str] = Field(None, max_length=20)
 
 
 @router.post("/apple")
 async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depends(get_db)):
-    """Connexion avec Apple native (iOS) : le jeton d'identité ouvre directement la session de l'appareil. Un compte
-    à double authentification passe par la page de connexion, qui demande son code."""
+    """Connexion avec Apple native (iOS) : le jeton d'identité ouvre la session de l'appareil, après le second facteur
+    pour un compte qui en a un (voir _open_or_challenge)."""
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
     user, _ = await apple_account(db, request, body, claims)
-    if user.totp_enabled:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
-    return await _open_device(db, user, body.platform)
+    return await _open_or_challenge(db, user, body.platform)
 
 
 class GoogleIn(GoogleAuthPayload):
@@ -234,16 +262,13 @@ class GoogleIn(GoogleAuthPayload):
 
 @router.post("/google")
 async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = Depends(get_db)):
-    """Connexion Google native (Android) : le jeton d'identité, émis pour le Client ID web du site, ouvre directement
-    la session de l'appareil. Un compte à double authentification passe par la page de connexion, qui demande son
-    code."""
+    """Connexion Google native : le jeton d'identité, émis pour le Client ID web du site, ouvre la session de
+    l'appareil, après le second facteur pour un compte qui en a un (voir _open_or_challenge)."""
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_google_claims(body.credential)
     user, _ = await google_account(db, request, body, claims)
-    if user.totp_enabled:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
-    return await _open_device(db, user, body.platform)
+    return await _open_or_challenge(db, user, body.platform)
 
 
 class RefreshIn(BaseModel):
@@ -327,6 +352,48 @@ async def change_password(body: PasswordIn, session: tuple[User, MusicAppDevice]
             "Hello,\n\nThe password of your Ghost Hands account was just changed from the app. Your other devices "
             "were signed out.\n\nNot you? Reset your password on music.chapote.fr and write to contact@chapote.fr.")
     return {"changed": True}
+
+
+class CodeIn(BaseModel):
+    code: str = Field(..., max_length=40)
+
+
+@router.get("/account/2fa")
+async def two_factor_status(session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                            db: AsyncSession = Depends(get_db)):
+    """État de la double authentification du compte. Une clé d'accès compte comme second facteur mais se gère sur le
+    site."""
+    user, _ = session
+    return {"totp_enabled": user.totp_enabled, "recovery_remaining": len(user.twofa_recovery or []),
+            "enabled": await user_has_2fa(db, user)}
+
+
+@router.post("/account/2fa/totp/setup")
+async def two_factor_setup(session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                           db: AsyncSession = Depends(get_db)):
+    secret, uri = await tl.totp_setup(db, session[0])
+    return {"secret": secret, "otpauth_uri": uri}
+
+
+@router.post("/account/2fa/totp/enable")
+async def two_factor_enable(body: CodeIn, request: Request,
+                            session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                            db: AsyncSession = Depends(get_db)):
+    return {"recovery_codes": await tl.totp_enable(db, request, session[0], body.code)}
+
+
+@router.post("/account/2fa/totp/disable", status_code=204)
+async def two_factor_disable(body: CodeIn, request: Request,
+                             session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                             db: AsyncSession = Depends(get_db)):
+    await tl.totp_disable(db, request, session[0], body.code)
+
+
+@router.post("/account/2fa/recovery")
+async def two_factor_recovery(body: CodeIn, request: Request,
+                              session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                              db: AsyncSession = Depends(get_db)):
+    return {"recovery_codes": await tl.recovery_regenerate(db, request, session[0], body.code)}
 
 
 # --------------------------------------------------------------------------

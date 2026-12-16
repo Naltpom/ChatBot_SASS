@@ -13,9 +13,8 @@ from src.core.security import get_current_user, require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.cm_mobile import CmBiometricKey
 from src.models.user import User, UserOut
-from src.routers.twofa import (
-    _consume_challenge, _enforce_2fa_verify, _issue_dashboard, _reset_2fa_counters, _throttle_2fa_mgmt, _user_by_challenge,
-)
+from src.routers.twofa import _issue_dashboard
+from src.services import twofa_login as tl
 from src.services import twofa_service as tf
 
 router = APIRouter(prefix="/api/cm/mobile/biometric", tags=["cm-mobile-biometric"])
@@ -49,7 +48,7 @@ async def _active(db: AsyncSession, user_id: int) -> list[CmBiometricKey]:
 
 @router.post("/enable")
 async def enable(body: EnableIn, request: Request, user: User = Depends(require_verified_for_enrolment), db: AsyncSession = Depends(get_db)):
-    await _throttle_2fa_mgmt(request, user.id)
+    await tl.throttle_management(request, user.id)
     if len(await _active(db, user.id)) >= MAX_KEYS:
         raise HTTPException(status.HTTP_409_CONFLICT, "Trop de téléphones : retirez-en un dans Réglages → Sécurité.")
     secret = secrets.token_urlsafe(32)
@@ -82,14 +81,14 @@ async def delete_key(key_id: int, user: User = Depends(get_current_user), db: As
 
 @router.post("/login", response_model=UserOut)
 async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    user, challenge_key = await _user_by_challenge(db, body.challenge)
-    await _enforce_2fa_verify(request, user.id, challenge_key)
+    user, challenge_key = await tl.user_by_challenge(db, body.challenge)
+    await tl.enforce_verify(request, user.id, challenge_key)
     k = await db.get(CmBiometricKey, body.key_id)
     ok = k is not None and k.user_id == user.id and k.revoked_at is None \
         and hmac.compare_digest(k.secret_hash, _hash(body.secret))
     if not ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Empreinte non reconnue pour ce compte : réactivez-la dans Réglages.")
     k.last_used_at = utcnow()
-    await _consume_challenge(challenge_key)
-    await _reset_2fa_counters(request, user.id, challenge_key)
+    await tl.consume_challenge(challenge_key)
+    await tl.reset_counters(request, user.id, challenge_key)
     return await _issue_dashboard(db, user, response, request, method="biometric")

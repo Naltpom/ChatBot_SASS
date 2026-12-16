@@ -1,4 +1,3 @@
-import hashlib
 import json
 import uuid
 from datetime import timedelta
@@ -9,12 +8,10 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.constants import MAX_2FA_CHALLENGE_FAILURES
 from src.core.database import get_db
 from src.core.security import (
     _encode,
     decode_token,
-    decode_twofa_challenge_payload,
     get_current_user,
     require_verified_session,
     user_has_2fa,
@@ -23,13 +20,11 @@ from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
 from src.services.user_apps import client_ip
 from src.services import auth_sessions, memberships
+from src.services import twofa_login as tl
 from src.services import twofa_service as tf
-from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import (
     RateLimiter,
-    twofa_challenge_failures,
     twofa_challenge_store,
-    twofa_verify_limiter,
 )
 
 router = APIRouter(prefix="/api/auth/2fa", tags=["2fa"])
@@ -51,56 +46,6 @@ async def _passkeys(db: AsyncSession, user_id: int) -> list[WebAuthnCredential]:
         .order_by(WebAuthnCredential.created_at)
     )
     return list(rows.scalars().all())
-
-
-async def _user_by_challenge(db: AsyncSession, challenge: str) -> tuple[User, str]:
-    payload = decode_twofa_challenge_payload(challenge)
-    user_id = int(payload["sub"])
-    challenge_key = payload.get("jti") or hashlib.sha256(challenge.encode()).hexdigest()
-    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")
-    return user, challenge_key
-
-
-def _ip_key(request: Request, user_id: int) -> str:
-    return f"{user_id}:{client_ip(request)}"
-
-
-async def _throttle_2fa_mgmt(request: Request, user_id: int) -> None:
-    if not await twofa_verify_limiter.check(_ip_key(request, user_id)):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives, réessayez dans quelques minutes")
-
-
-async def _enforce_2fa_verify(request: Request, user_id: int, challenge_key: str) -> None:
-    if not await twofa_verify_limiter.check(_ip_key(request, user_id)):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Trop de tentatives, réessayez dans quelques minutes")
-    if await twofa_challenge_store.is_used(challenge_key):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
-                            "Challenge 2FA déjà utilisé ou expiré.")
-    if await twofa_challenge_failures.incr(challenge_key) > MAX_2FA_CHALLENGE_FAILURES:
-        await twofa_challenge_store.claim(challenge_key)  # challenge épuisé -> invalidé
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
-                            "Challenge 2FA déjà utilisé ou expiré.")
-
-
-async def _reset_2fa_counters(request: Request, user_id: int, challenge_key: str) -> None:
-    """Succès : oublie le throttle par-IP de la source (un usage normal répété
-    depuis la même IP ne lockoute jamais) et le compteur de crédits du challenge (de
-    toute façon consommé via le single-use)."""
-    await twofa_verify_limiter.reset(_ip_key(request, user_id))
-    await twofa_challenge_failures.reset(challenge_key)
-
-
-async def _consume_challenge(challenge_key: str) -> None:
-    """Consomme le challenge de façon ATOMIQUE (claim SET NX) après une vérif
-    réussie. Si un appel concurrent l'a réservé entre le pré-check et ici -> 401
-    (ferme la course TOCTOU : une seule session émise par challenge)."""
-    if not await twofa_challenge_store.claim(challenge_key):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED,
-                            "Challenge 2FA déjà utilisé ou expiré.")
 
 
 async def _require_verified_session(request: Request, db: AsyncSession, user: User) -> None:
@@ -181,13 +126,8 @@ async def totp_setup(request: Request, user: User = Depends(get_current_user), d
     """Génère un secret TOTP *en attente* (chiffré en base). À confirmer via
     /totp/enable avec un 1er code valide. Refusé si TOTP déjà actif."""
     await _require_verified_session(request, db, user)
-    if user.totp_enabled:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "TOTP déjà activé — désactivez-le d'abord pour le régénérer.")
-    secret = tf.new_totp_secret()
-    user.totp_secret = encrypt_secret(secret)
-    await db.commit()
-    return TotpSetupOut(secret=secret, otpauth_uri=tf.totp_provisioning_uri(secret, user.email))
+    secret, uri = await tl.totp_setup(db, user)
+    return TotpSetupOut(secret=secret, otpauth_uri=uri)
 
 
 class TotpEnableOut(BaseModel):
@@ -200,18 +140,7 @@ async def totp_enable(body: CodeBody, request: Request,
                       db: AsyncSession = Depends(get_db)):
     """Confirme l'enrôlement TOTP avec un 1er code, active la 2FA et renvoie les
     codes de secours (affichés UNE seule fois)."""
-    await _throttle_2fa_mgmt(request, user.id)  # anti-bruteforce du code (par-IP)
-    secret = decrypt_secret(user.totp_secret)
-    if not secret:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Aucun enrôlement TOTP en cours — relancez la configuration.")
-    if not tf.verify_totp(secret, body.code):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code invalide. Réessayez.")
-    plain, hashed = tf.new_recovery_codes()
-    user.totp_enabled = True
-    user.twofa_recovery = hashed
-    await db.commit()
-    return TotpEnableOut(recovery_codes=plain)
+    return TotpEnableOut(recovery_codes=await tl.totp_enable(db, request, user, body.code))
 
 
 @router.post("/totp/disable")
@@ -220,22 +149,7 @@ async def totp_disable(body: CodeBody, request: Request,
                        db: AsyncSession = Depends(get_db)):
     """Désactive le TOTP après vérification d'un code TOTP (ou de secours).
     Les passkeys éventuelles restent valides."""
-    await _throttle_2fa_mgmt(request, user.id)  # anti-bruteforce du code (par-IP)
-    if not user.totp_enabled:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "TOTP non activé.")
-    secret = decrypt_secret(user.totp_secret)
-    ok = bool(secret) and tf.verify_totp(secret, body.code)
-    if not ok:
-        matched, remaining = tf.consume_recovery_code(user.twofa_recovery, body.code)
-        ok = matched
-        if matched:
-            user.twofa_recovery = remaining
-    if not ok:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code invalide.")
-    user.totp_enabled = False
-    user.totp_secret = None
-    user.twofa_recovery = None
-    await db.commit()
+    await tl.totp_disable(db, request, user, body.code)
     return {"ok": True}
 
 
@@ -244,14 +158,7 @@ async def recovery_regenerate(body: CodeBody, request: Request,
                               user: User = Depends(get_current_user),
                               db: AsyncSession = Depends(get_db)):
     """Régénère les codes de secours (invalide les anciens) après un code TOTP."""
-    await _throttle_2fa_mgmt(request, user.id)  # anti-bruteforce du code (par-IP)
-    secret = decrypt_secret(user.totp_secret)
-    if not (user.totp_enabled and secret and tf.verify_totp(secret, body.code)):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code TOTP invalide.")
-    plain, hashed = tf.new_recovery_codes()
-    user.twofa_recovery = hashed
-    await db.commit()
-    return TotpEnableOut(recovery_codes=plain)
+    return TotpEnableOut(recovery_codes=await tl.recovery_regenerate(db, request, user, body.code))
 
 
 class PasskeyAssertion(BaseModel):
@@ -278,7 +185,7 @@ async def recovery_regenerate_passkey_complete(body: PasskeyAssertion, request: 
                                                user: User = Depends(get_current_user),
                                                db: AsyncSession = Depends(get_db)):
     """Vérifie la clé d'accès (défi de /begin, usage unique) puis remplace les codes de secours."""
-    await _throttle_2fa_mgmt(request, user.id)
+    await tl.throttle_management(request, user.id)
     if not _challenge_fresh(user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cérémonie expirée — réessayez.")
     challenge = user.webauthn_challenge
@@ -393,14 +300,7 @@ class TotpLogin(BaseModel):
 @router.post("/login/totp", response_model=UserOut)
 async def login_totp(body: TotpLogin, request: Request, response: Response,
                      db: AsyncSession = Depends(get_db)):
-    user, challenge_key = await _user_by_challenge(db, body.challenge)
-    await _enforce_2fa_verify(request, user.id, challenge_key)
-    secret = decrypt_secret(user.totp_secret)
-    if not (user.totp_enabled and secret and tf.verify_totp(secret, body.code)):
-        # Échec : le crédit du challenge a déjà été décompté à la barrière amont.
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code invalide.")
-    await _consume_challenge(challenge_key)  # single-use (claim atomique)
-    await _reset_2fa_counters(request, user.id, challenge_key)  # succès -> reset throttle IP
+    user = await tl.login_with_code(db, request, body.challenge, body.code, "totp")
     return await _issue_dashboard(db, user, response, request, method="totp",
                                   remember_device=body.remember_device)
 
@@ -408,15 +308,7 @@ async def login_totp(body: TotpLogin, request: Request, response: Response,
 @router.post("/login/recovery", response_model=UserOut)
 async def login_recovery(body: TotpLogin, request: Request, response: Response,
                          db: AsyncSession = Depends(get_db)):
-    user, challenge_key = await _user_by_challenge(db, body.challenge)
-    await _enforce_2fa_verify(request, user.id, challenge_key)
-    matched, remaining = tf.consume_recovery_code(user.twofa_recovery, body.code)
-    if not matched:
-        # Échec : le crédit du challenge a déjà été décompté à la barrière amont.
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code de secours invalide.")
-    user.twofa_recovery = remaining
-    await _consume_challenge(challenge_key)  # single-use (claim atomique)
-    await _reset_2fa_counters(request, user.id, challenge_key)  # succès -> reset throttle IP
+    user = await tl.login_with_code(db, request, body.challenge, body.code, "recovery")
     return await _issue_dashboard(db, user, response, request, method="recovery",
                                   remember_device=body.remember_device)
 
@@ -427,7 +319,7 @@ class ChallengeBody(BaseModel):
 
 @router.post("/login/webauthn/begin", response_model=WebAuthnBeginOut)
 async def login_webauthn_begin(body: ChallengeBody, db: AsyncSession = Depends(get_db)):
-    user, _ = await _user_by_challenge(db, body.challenge)
+    user, _ = await tl.user_by_challenge(db, body.challenge)
     creds = await _passkeys(db, user.id)
     if not creds:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Aucune passkey enregistrée.")
@@ -447,8 +339,8 @@ class WebAuthnLoginComplete(BaseModel):
 @router.post("/login/webauthn/complete", response_model=UserOut)
 async def login_webauthn_complete(body: WebAuthnLoginComplete, request: Request,
                                   response: Response, db: AsyncSession = Depends(get_db)):
-    user, challenge_key = await _user_by_challenge(db, body.challenge)
-    await _enforce_2fa_verify(request, user.id, challenge_key)
+    user, challenge_key = await tl.user_by_challenge(db, body.challenge)
+    await tl.enforce_verify(request, user.id, challenge_key)
     if not _challenge_fresh(user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cérémonie expirée — réessayez.")
     cred_id = tf.credential_id_from_assertion(json.dumps(body.credential))
@@ -467,8 +359,8 @@ async def login_webauthn_complete(body: WebAuthnLoginComplete, request: Request,
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Vérification de la passkey échouée.")
     cred.sign_count = new_count
     cred.last_used_at = utcnow()
-    await _consume_challenge(challenge_key)  # single-use (claim atomique)
-    await _reset_2fa_counters(request, user.id, challenge_key)  # succès -> reset throttle IP
+    await tl.consume_challenge(challenge_key)  # single-use (claim atomique)
+    await tl.reset_counters(request, user.id, challenge_key)  # succès -> reset throttle IP
     return await _issue_dashboard(db, user, response, request, method="passkey",
                                   remember_device=body.remember_device)
 
@@ -535,7 +427,7 @@ async def passkey_login_complete(body: PasskeyComplete, request: Request, respon
                                              cred.sign_count, require_user_verification=True)
     except Exception:
         raise refused
-    await _consume_challenge(jti)
+    await tl.consume_challenge(jti)
     cred.sign_count = new_count
     cred.last_used_at = utcnow()
     return await _issue_dashboard(db, user, response, request, method="passkey")
