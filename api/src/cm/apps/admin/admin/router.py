@@ -13,6 +13,7 @@ from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
 from src.routers.cm_auth import get_cm_admin_user
 from src.services import cm_ai_connections, cm_platform_access, cm_quotas, memberships
+from src.services.user_activity import activity
 from src.cm.core import features as cm_features
 from src.cm import platforms
 from src.cm.core import launch as cm_launch
@@ -497,6 +498,7 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
     states = await cm_features.states_for(db, users)
     extras = await cm_admin_users.row_extras(db, ids)
     mcp_on = await cm_features.mcp_enabled_ids(db, ids)
+    seen = await activity(db, ids)
     out = []
     for u in users:
         admin = memberships.is_admin(u, "cm")
@@ -508,7 +510,8 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
                     "role": role, "status": memberships.status_of(u, "cm"),
                     "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
                     "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
-                    "features": states.get(u.id, {}), "mcp_enabled": u.id in mcp_on, **extras[u.id]})
+                    "features": states.get(u.id, {}), "mcp_enabled": u.id in mcp_on, "activity": seen.get(u.id, []),
+                    **extras[u.id]})
     return out
 
 
