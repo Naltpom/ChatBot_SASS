@@ -40,7 +40,7 @@ from src.models.music import (
     MusicTrackLink,
 )
 from src.models.user import User
-from src.ghosthands.activity import activity
+from src.services.user_activity import activity
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms

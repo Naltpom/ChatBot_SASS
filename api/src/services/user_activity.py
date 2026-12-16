@@ -1,5 +1,5 @@
-"""Dernière activité des comptes, par app : sessions web (table commune des sessions, lue seulement) et téléphones de
-l'app Ghost Hands. « En ligne » se déduit côté client de `last_seen_at`."""
+"""Dernière activité des comptes, par app et par plateforme : sessions web et app cm (table commune des sessions),
+téléphones de l'app Ghost Hands. Tout est lu, rien n'est écrit. « En ligne » se déduit côté client de `last_seen_at`."""
 from datetime import timedelta
 
 from sqlalchemy import func, select

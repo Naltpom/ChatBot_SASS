@@ -16,6 +16,7 @@ from src.models.bot import Bot, BotOut
 from src.models.conversation import Message
 from src.models.user import Membership, Organization, User, UserApp
 from src.services import memberships
+from src.services.user_activity import activity
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_superadmin)])
 
@@ -197,7 +198,7 @@ async def _apps_by_user(db: AsyncSession, ids: list[int]) -> dict[int, dict[str,
     return out
 
 
-def _user_row(u: User, apps: dict[str, tuple[str, str]]) -> dict:
+def _user_row(u: User, apps: dict[str, tuple[str, str]], seen: dict[int, list[dict]]) -> dict:
     setattr(u, "_chapote_apps", apps)
     return {
         "id": u.id, "name": u.name, "email": u.email, "nickname": u.nickname,
@@ -211,6 +212,7 @@ def _user_row(u: User, apps: dict[str, tuple[str, str]]) -> dict:
         "last_login": u.last_login.isoformat() if u.last_login else None,
         "member": memberships.is_member(u, "chapote"),
         "memberships": memberships.out(u),
+        "activity": seen.get(u.id, []),
     }
 
 
@@ -228,8 +230,10 @@ async def list_users(scope: Literal["chapote", "all"] = "chapote", q: Optional[s
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like)))
     users = (await db.execute(stmt.order_by(User.created_at))).scalars().all()
-    apps = await _apps_by_user(db, [u.id for u in users])
-    return [_user_row(u, apps.get(u.id, {})) for u in users]
+    ids = [u.id for u in users]
+    apps = await _apps_by_user(db, ids)
+    seen = await activity(db, ids)
+    return [_user_row(u, apps.get(u.id, {}), seen) for u in users]
 
 
 class AppMembershipIn(BaseModel):
@@ -267,4 +271,4 @@ async def set_user_app(user_id: int, app: Literal["chapote", "cm", "music", "ema
     await db.commit()
     await db.refresh(target)
     apps = await _apps_by_user(db, [target.id])
-    return _user_row(target, apps.get(target.id, {}))
+    return _user_row(target, apps.get(target.id, {}), await activity(db, [target.id]))

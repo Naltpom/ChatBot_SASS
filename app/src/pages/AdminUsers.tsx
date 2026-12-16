@@ -34,7 +34,10 @@ interface AdminUser {
   last_login: string | null
   member: boolean // membre de chapote.fr
   memberships: AppMembership[]
+  activity: Activity[]
 }
+
+interface Activity { app: string; platform: string; last_seen_at: string }
 
 type Scope = 'chapote' | 'all'
 
@@ -45,10 +48,42 @@ const STATUS_LABEL: Record<MembershipStatus, string> = {
 }
 const ROLE_LABEL: Record<MembershipRole, string> = { member: 'membre', admin: 'admin', service: 'service' }
 
-function lastLogin(iso: string | null) {
-  if (!iso) return <span style={{ color: 'var(--faint)' }}>jamais</span>
-  // L'API renvoie un datetime UTC naïf : formatFr l'interprète comme UTC.
-  return <>{formatFr(iso)}</>
+const ACTIVITY_APP: Record<string, string> = { chapote: 'chapote.fr', cm: 'cm', music: 'music', ghosthands: 'Ghost Hands' }
+const PLATFORM: Record<string, string> = { web: 'web', ios: 'iOS', android: 'Android', mobile: 'app' }
+// Les sessions notent leur activité toutes les 10 min, l'app Ghost Hands toutes les 5 min.
+const ONLINE_MS = 15 * 60_000
+
+function since(iso: string, now: number): string {
+  const min = Math.floor((now - Date.parse(iso)) / 60_000)
+  if (min < 1) return 'à l\'instant'
+  if (min < 60) return `il y a ${min} min`
+  if (min < 1440) return `il y a ${Math.floor(min / 60)} h`
+  if (min < 7 * 1440) return `il y a ${Math.floor(min / 1440)} j`
+  return formatFr(iso)
+}
+
+// Une ligne par app et plateforme, la plus récente d'abord ; la dernière connexion (toutes apps) en infobulle.
+function ActivityCell({ u }: { u: AdminUser }) {
+  const now = Date.now()
+  const title = `Dernière connexion (toutes les apps) : ${u.last_login ? formatFr(u.last_login) : 'jamais'}`
+  if (u.activity.length === 0) return <span title={title} style={{ color: 'var(--faint)' }}>aucune depuis 90 j</span>
+  return (
+    <div title={title} style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
+      {u.activity.map(a => {
+        const live = now - Date.parse(a.last_seen_at) < ONLINE_MS
+        return (
+          <span key={`${a.app}-${a.platform}`} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', flex: 'none',
+              background: live ? 'var(--go)' : 'var(--border)' }} />
+            <span style={{ color: 'var(--ink)' }}>{ACTIVITY_APP[a.app] ?? a.app} · {PLATFORM[a.platform] ?? a.platform}</span>
+            <span style={{ color: live ? 'var(--go)' : 'var(--mut)', fontWeight: live ? 600 : 400 }}>
+              {live ? 'en ligne' : since(a.last_seen_at, now)}
+            </span>
+          </span>
+        )
+      })}
+    </div>
+  )
 }
 
 function membershipOf(u: AdminUser, app: ChapoteApp): AppMembership | undefined {
@@ -233,12 +268,12 @@ export default function AdminUsers() {
               {scope === 'all' ? (
                 <tr>
                   <th style={{ width: 28 }} /><th>Utilisateur</th><th>Inscrit via</th><th>Statut</th><th>Apps</th>
-                  <th>Dernière connexion</th>
+                  <th>Activité</th>
                 </tr>
               ) : (
                 <tr>
                   <th>Utilisateur</th><th>Authentification</th><th>Rôle sur chapote.fr</th><th>Statut</th><th>Apps</th>
-                  <th>Dernière connexion</th><th />
+                  <th>Activité</th><th />
                 </tr>
               )}
             </thead>
@@ -270,7 +305,7 @@ export default function AdminUsers() {
                                           : <span style={{ color: 'var(--faint)' }}>—</span>}</td>
                         <td>{u.is_active ? <Chip tone="go">Actif</Chip> : <Chip tone="danger">Désactivé</Chip>}</td>
                         <td><AppChips u={u} /></td>
-                        <td style={{ color: 'var(--mut)', whiteSpace: 'nowrap' }}>{lastLogin(u.last_login)}</td>
+                        <td><ActivityCell u={u} /></td>
                       </tr>
                       {open && (
                         <tr>
@@ -295,7 +330,7 @@ export default function AdminUsers() {
                       </td>
                       <td><StatusChip u={u} /></td>
                       <td><AppChips u={u} /></td>
-                      <td style={{ color: 'var(--mut)', whiteSpace: 'nowrap' }}>{lastLogin(u.last_login)}</td>
+                      <td><ActivityCell u={u} /></td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {!u.is_platform_owner && (
                           <Btn small kind={u.is_superadmin ? 'ghost' : 'soft'} disabled={busy}
