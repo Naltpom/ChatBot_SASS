@@ -37,11 +37,12 @@ from src.models.music import (
     MusicCompositionSubmission,
     MusicSheet,
 )
-from src.models.user import User
+from src.models.user import SsoSignupExtras, User
 from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
 from src.services import apple_oauth, auth_sessions, google_play
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
+from src.services.google_accounts import google_account, verified_google_claims
 from src.services import music_compositions as mc
 from src.services import music_service as ms
 from src.services.music_app_connect import APPLE_JS, APPLE_LOGO, CONNECT_JS, GSI, page
@@ -222,6 +223,24 @@ async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depe
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
     user, _ = await apple_account(db, request, body, claims)
+    if user.totp_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
+    return await _open_device(db, user, body.platform)
+
+
+class GoogleIn(SsoSignupExtras):
+    credential: str = Field(..., max_length=4000)
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/google")
+async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Connexion avec Google native : le jeton d'identité (audience : Client ID web du site) ouvre directement la
+    session de l'appareil. Un compte à double authentification passe par la page de connexion, qui demande son code."""
+    if not await token_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    claims = await verified_google_claims(body.credential)
+    user, _ = await google_account(db, request, body, claims)
     if user.totp_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
     return await _open_device(db, user, body.platform)

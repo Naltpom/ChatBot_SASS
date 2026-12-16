@@ -63,6 +63,7 @@ def _local_limits(monkeypatch):
 def google(monkeypatch):
     """Jeton Google accepté pour EMAIL, sans photo ni e-mail d'alerte envoyé."""
     from src.routers import auth as auth_router
+    from src.services import avatar
 
     async def _claims(_credential):
         return {"email": EMAIL, "name": "Victime", "picture": None}
@@ -71,7 +72,7 @@ def google(monkeypatch):
         return None
 
     monkeypatch.setattr(auth_router, "verify_google_id_token", _claims)
-    monkeypatch.setattr(auth_router, "fetch_and_store_avatar", _no_avatar)
+    monkeypatch.setattr(avatar, "fetch_and_store_avatar", _no_avatar)
     monkeypatch.setattr(login_alerts, "send_account_email", lambda *a, **kw: None)
 
 

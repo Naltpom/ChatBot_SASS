@@ -1,4 +1,3 @@
-import secrets
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -48,8 +47,7 @@ from src.services import (
     signup_signals,
 )
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
-from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
-from src.services.avatar import fetch_and_store_avatar
+from src.services.auth_service import AuthenticationError, authenticate
 from src.services.email_service import (
     HELLO_EMAIL,
     HELLO_FROM,
@@ -62,6 +60,7 @@ from src.services.email_service import (
     send_verify_email,
 )
 from src.i18n import LANG
+from src.services.google_accounts import google_account
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.org_service import consume_invitations
 from src.services.rate_limit import auth_limiter, login_account_limiter, password_reset_email_limiter
@@ -305,58 +304,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     except GoogleAuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e))
 
-    email = claims["email"].lower().strip()
-    # Adresse seulement tapée (jamais prouvée) sur un compte provisoire de parcours d'inscription : rendue, Google
-    # vient de prouver qu'elle est à l'appelant (sinon n'importe qui bloquerait sa connexion pendant un parcours).
-    await cm_provisional.release_unproven_claim(db, email)
-    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    created = user is None
-    unproven = False
-    if user is None:
-        # Création perso : aucune org, aucun membership (cf. register perso). Pas
-        # de mot de passe utilisable -> on hash un secret aléatoire (la colonne
-        # est NOT NULL ; la connexion par mot de passe reste donc impossible).
-        name = (claims.get("name") or email.split("@")[0]).strip()[:120] or email
-        avatar = await fetch_and_store_avatar(claims.get("picture"))
-        # email_verified=True : Google a déjà vérifié l'adresse (verify_google_id_token
-        # rejette un email non vérifié) -> pas de bannière de confirmation inutile.
-        record = signup_signals.records_signup(request)
-        guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if record else None
-        user = User(email=email, hashed_password=hash_password(secrets.token_urlsafe(32)),
-                    name=name, auth_source="google", avatar_url=avatar, email_verified=True)
-        db.add(user)
-        await db.flush()
-        if record:
-            await signup_signals.record(db, user, request, KIND_SIGNUP, "google", guard, body.context, claims)
-        # Un nouvel arrivant peut avoir des invitations d'équipe en attente.
-        await consume_invitations(db, user)
-    elif not user.is_active:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Compte désactivé")
-    elif await cm_provisional.is_provisional(db, user.id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, cm_provisional.LOGIN_REFUSED)
-    else:
-        if user.auth_source != "google":
-            # Google vient de prouver que l'appelant contrôle l'adresse d'un compte à mot de passe qu'un autre a pu
-            # créer avant lui : le compte passe en SSO Google et, si l'adresse n'avait jamais été prouvée, perd les
-            # accès posés par son auteur.
-            unproven = await adopt_sso_account(db, user, "google")
-        if not user.avatar_url:
-            # Backfill ponctuel : on récupère la photo une seule fois (compte créé
-            # avant cette feature, ou avatar vide). Pas à chaque login -> évite
-            # d'accumuler des fichiers orphelins. Une photo Google modifiée plus
-            # tard ne se propage donc pas (compromis v1 assumé).
-            user.avatar_url = await fetch_and_store_avatar(claims.get("picture"))
-
-    user.last_login = utcnow()
-    # Adoption et fermeture des sessions partent dans le même commit (revoke_others commite tout ce qui est en
-    # attente), avant _login : sinon défi 2FA au titulaire, ou sessions de l'auteur gardées si la fermeture échouait
-    # seule sans jamais être retentée. request=None : même une session portée par cette requête est fermée.
-    if unproven:
-        await auth_sessions.revoke_api_grants(db, user.id)
-        await auth_sessions.revoke_others(db, user.id, None)
-    else:
-        await db.commit()
-    await db.refresh(user)
+    user, created = await google_account(db, request, body, claims)
     if created:
         await cm_journeys.apply_signup_marker(db, user, request, response)
     # 2FA active (même via SSO Google) -> challenge avant pose du cookie.
