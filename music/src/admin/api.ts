@@ -1,6 +1,7 @@
 // Administration de la boutique : /api/admin/music/* (admin de music, 2FA en production) et les membres
 // (/api/music/admin/members). Chargé avec les pages d'administration seulement.
 import { call } from '../api'
+import type { Activity } from './activity'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -111,6 +112,7 @@ export interface AdminMember {
   id: number; email: string; name: string; nickname: string | null; avatar_url: string | null
   created_at: string | null; last_login: string | null; status: 'active' | 'blocked'; role: 'member' | 'admin'
   owner: boolean; signup_app: string | null; orders: number; spent_cents: number; pro_gift: boolean
+  activity: Activity[]
 }
 export const getMembers = (o: { q?: string; role?: 'admin' }) =>
   call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${qs(o)}`)
