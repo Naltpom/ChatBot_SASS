@@ -143,6 +143,23 @@ async def test_music_admin_members(db_app):
         assert (await c.put(f"/api/music/admin/members/{shop.id}", json={"role": "member"})).status_code == 409
 
 
+async def test_music_admin_members_activity_by_app(db_app):
+    from datetime import timedelta
+    from src.core.time import utcnow
+    from src.models.music import MusicAppDevice
+    shop = await _user(db_app, "shop@music.test", apps={"music": ("active", "admin")})
+    now = utcnow()
+    for app_, ago in (("music", 2), ("music", 50), ("cm-mobile", 30), ("emails", 1)):
+        ua = "CM/1 CFNetwork/1494 Darwin/23" if app_ == "cm-mobile" else "Mozilla/5.0"
+        db_app.add(UserSession(user_id=shop.id, sid=f"s-{app_}-{ago}", created_at=now, expires_at=now + timedelta(days=1),
+                               last_seen_at=now - timedelta(minutes=ago), app=app_, user_agent=ua))
+    db_app.add(MusicAppDevice(user_id=shop.id, token_hash="h" * 64, platform="ios", last_used_at=now - timedelta(minutes=9)))
+    await db_app.commit()
+    async with _client(shop, "music") as c:
+        me = next(i for i in (await c.get("/api/music/admin/members")).json()["items"] if i["id"] == shop.id)
+    assert [(a["app"], a["platform"]) for a in me["activity"]] == [("music", "web"), ("ghosthands", "ios"), ("cm", "ios")]
+
+
 async def test_first_visit_rules_by_app(db_app):
     u = await _user(db_app, "new@chapote.test")
     for app_ in ("chapote", "music", "cm", "emails"):

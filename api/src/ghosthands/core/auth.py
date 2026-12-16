@@ -1,5 +1,6 @@
 """Session de l'app Ghost Hands (jeton d'accès `music_app` lié à un appareil) et droits du compte : abonnement
 créateur (Pro : éditeur, import, remix, tout jouer) ou joueur (tout jouer)."""
+from datetime import timedelta
 from typing import Literal, Optional
 
 import jwt
@@ -17,6 +18,7 @@ from src.models.user import User
 from src.services import google_play
 
 SCOPE = "music_app"
+TOUCH_EVERY = timedelta(minutes=5)   # activité de l'appareil, lue par l'admin (« en ligne » = 15 min)
 Plan = Optional[Literal["creator", "player"]]
 
 
@@ -36,6 +38,9 @@ async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depe
     user = await db.get(User, int(claims["sub"]))
     if dev is None or dev.revoked_at is not None or user is None or not user.is_active or dev.user_id != user.id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    if dev.last_used_at is None or utcnow() - dev.last_used_at > TOUCH_EVERY:
+        dev.last_used_at = utcnow()
+        await db.commit()
     return user, dev
 
 

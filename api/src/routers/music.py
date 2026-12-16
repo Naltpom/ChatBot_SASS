@@ -40,6 +40,7 @@ from src.models.music import (
     MusicTrackLink,
 )
 from src.models.user import User
+from src.services.user_activity import activity
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms
@@ -1616,7 +1617,8 @@ async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
     return user
 
 
-def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: set[int]) -> dict:
+def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: set[int],
+                activity: dict[int, list[dict]]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1627,7 +1629,8 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "status": memberships.status_of(u, "music") or st,
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
-            "orders": n, "spent_cents": cents, "pro_gift": u.id in gifts}
+            "orders": n, "spent_cents": cents, "pro_gift": u.id in gifts,
+            "activity": activity.get(u.id, [])}
 
 
 @router.get("/admin/members")
@@ -1661,7 +1664,8 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     gifts = set((await db.execute(select(MusicProGift.user_id).where(MusicProGift.user_id.in_(ids)))).scalars()) if ids else set()
     total = await db.scalar(select(_f.count()).select_from(User).where(
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts) for u in users]}
+    seen = await activity(db, ids)
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen) for u in users]}
 
 
 class MusicMemberIn(BaseModel):
@@ -1694,4 +1698,4 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
         gift = None
     await db.commit()
     apps = await memberships.load(db, target, refresh=True)
-    return _member_out(target, apps, {}, {target.id} if gift is not None else set())
+    return _member_out(target, apps, {}, {target.id} if gift is not None else set(), await activity(db, [target.id]))

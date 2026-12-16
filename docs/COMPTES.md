@@ -70,9 +70,13 @@ Chaque routeur fixe son app, jamais l'en-tête de la requête :
   (`PUT /api/cm/admin/users/{id}/membership`).
 - **chapote.fr** (Utilisateurs) : les membres de chapote.fr, rendre admin de chapote.fr
   (`PUT /api/admin/users/{id}/apps/chapote`) ; le propriétaire a en plus la console de tous les comptes Chapote
-  (`GET /api/admin/users?scope=all`) et change les adhésions de toute app.
+  (`GET /api/admin/users?scope=all`) et change les adhésions de toute app. Chaque compte y porte aussi `activity`
+  (voir music ci-dessous).
 - **music** (`/admin` de music.chapote.fr) : les comptes de la boutique, leurs achats, rôle admin, accès refusé
-  (`GET/PUT /api/music/admin/members`).
+  (`GET/PUT /api/music/admin/members`), et leur dernière activité par app et par plateforme (`activity` :
+  music, cm et chapote lus dans les sessions web, `cm-mobile` en iOS ou Android d'après le user-agent ; Ghost Hands
+  d'après ses téléphones, notés toutes les 5 min au plus). « En ligne » = activité de moins de 15 min. `last_login` est
+  la dernière saisie d'identifiants, sur n'importe quelle app.
 
 ## Reprise des données (migration)
 
