@@ -1,5 +1,5 @@
-"""API de l'app Ghost Hands (Android, iOS) : connexion par le navigateur (PKCE) ou avec Apple, et jeton d'appareil,
-catalogue des partitions jouables, notes, droit Pro (abonnement Google Play ou App Store, ou abonnement de
+"""API de l'app Ghost Hands (Android, iOS) : connexion par le navigateur (PKCE), avec Google ou avec Apple, et jeton
+d'appareil, catalogue des partitions jouables, notes, droit Pro (abonnement Google Play ou App Store, ou abonnement de
 music.chapote.fr déjà actif), changement du mot de passe."""
 import base64
 import hashlib
@@ -42,6 +42,7 @@ from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
 from src.services import apple_oauth, auth_sessions, google_play
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
+from src.services.google_accounts import GoogleAuthPayload, google_account, verified_google_claims
 from src.services import music_compositions as mc
 from src.services import music_service as ms
 from src.services.music_app_connect import APPLE_JS, APPLE_LOGO, CONNECT_JS, GSI, page
@@ -222,6 +223,24 @@ async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depe
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
     user, _ = await apple_account(db, request, body, claims)
+    if user.totp_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
+    return await _open_device(db, user, body.platform)
+
+
+class GoogleIn(GoogleAuthPayload):
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/google")
+async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Connexion Google native (Android) : le jeton d'identité, émis pour le Client ID web du site, ouvre directement
+    la session de l'appareil. Un compte à double authentification passe par la page de connexion, qui demande son
+    code."""
+    if not await token_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
+    claims = await verified_google_claims(body.credential)
+    user, _ = await google_account(db, request, body, claims)
     if user.totp_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_required")
     return await _open_device(db, user, body.platform)

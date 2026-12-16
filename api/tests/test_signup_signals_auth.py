@@ -87,7 +87,7 @@ def google(monkeypatch):
         email = credential.split(":", 1)[1]
         return {"email": email, "email_verified": True, "name": "Ana", "sub": f"g-{email}", "azp": WEB_CLIENT,
                 "aud": WEB_CLIENT}
-    monkeypatch.setattr("src.routers.auth.verify_google_id_token", verify)
+    monkeypatch.setattr("src.services.google_accounts.verify_google_id_token", verify)
 
 
 @pytest.fixture
