@@ -3,6 +3,7 @@
 import type { AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaRule, QuotaUsage, UsersFilter, UsersSort } from '../../../lib/admin-public-api'
 import type { QuotasQuery, UsersQuery } from '../api'
 import type { AdminStorageMonth, MediaType } from '../../../core/socle/types.ts'
+import type { UserActivity } from '../../../core/socle/types-admin.ts'
 import { mcpChoiceOf, mcpLocked, type McpFeatureState } from '../../../core/socle/mcp-access.ts'
 import { overrideValue, type OverrideChoice } from '../../../core/socle/network-admin.ts'
 
@@ -198,3 +199,10 @@ export function monthlyRows(items: AdminStorageMonth[]): { month: string; byType
   for (const it of items) rows.set(it.month, { ...rows.get(it.month), [it.media_type]: it })
   return [...rows.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, byType]) => ({ month, byType }))
 }
+
+/** Activité par app : « en ligne » = moins de 15 min (les sessions la notent toutes les 10 min, l'app Ghost Hands
+ *  toutes les 5 min). */
+export const ONLINE_MS = 15 * 60_000
+export const isOnline = (a: Pick<UserActivity, 'last_seen_at'>, now: number) => now - Date.parse(a.last_seen_at) < ONLINE_MS
+export const ACTIVITY_APP: Record<string, string> = { cm: 'CM', chapote: 'chapote.fr', music: 'Music', ghosthands: 'Ghost Hands' }
+export const ACTIVITY_PLATFORM: Record<string, string> = { web: 'Web', ios: 'iOS', android: 'Android', mobile: 'App' }

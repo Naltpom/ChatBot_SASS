@@ -152,7 +152,12 @@ export interface AdminUser {
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
   accounts?: { count: number; platforms: string[] }; overrides?: number; mcp_enabled?: boolean
+  activity?: UserActivity[]
 }
+
+/** Dernière activité d'une personne sur une app et une plateforme (la plus récente d'abord) : `app` chapote, cm,
+ *  music ou ghosthands ; `platform` web, ios, android ou mobile (app dont le système n'est pas reconnu). */
+export interface UserActivity { app: string; platform: string; last_seen_at: string }
 
 /** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`) ;
  *  `mcp` : son état au canal mcp (absent : serveur sans canal mcp). */

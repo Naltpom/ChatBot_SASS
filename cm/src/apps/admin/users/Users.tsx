@@ -18,8 +18,8 @@ import { isPlatformFeatureKey } from '../../../core/socle/networks.ts'
 import { MCP_DEFAULT_LABEL, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, type McpDefaultChoice } from '../../../core/socle/mcp-access.ts'
 import { AdminHead, Pill, errorText, useAdmin } from '../shared'
 import {
-  APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
-  featureLabel, globalChoiceOf, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
+  ACTIVITY_APP, ACTIVITY_PLATFORM, APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
+  featureLabel, globalChoiceOf, isOnline, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
 } from './users-logic'
 
 type Tab = 'people' | 'waitlist' | 'quotas'
@@ -282,6 +282,28 @@ const accountsText = (u: AdminUser) => {
 }
 const overridesText = (n: number) => n > 1 ? t('{n} exceptions', { n }) : n === 1 ? t('1 exception') : t('aucune')
 
+/** Une ligne par app et plateforme, la plus récente d'abord ; la dernière connexion (toutes apps) en infobulle. */
+function Activity({ u, max }: { u: AdminUser; max?: number }) {
+  const [now] = useState(Date.now)
+  const list = (u.activity ?? []).slice(0, max)
+  const title = `${t('Dernière connexion (toutes les apps)')} : ${u.last_login ? fmtAgo(u.last_login) : t('Jamais')}`
+  if (list.length === 0) return <span className="tiny muted" title={title}>{t('Aucune activité depuis 90 jours')}</span>
+  return (
+    <span className="adm-activity" title={title}>
+      {list.map(a => {
+        const live = isOnline(a, now)
+        return (
+          <span key={`${a.app}-${a.platform}`} className={`adm-activity-row${live ? ' live' : ''}`}>
+            <i aria-hidden="true" />
+            <span>{ACTIVITY_APP[a.app] ?? a.app} · {ACTIVITY_PLATFORM[a.platform] ?? a.platform}</span>
+            <b>{live ? t('En ligne') : fmtAgo(a.last_seen_at)}</b>
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 /** Lien vers le profil, avec l'adresse de la liste pour le retour. */
 function useProfileLink() {
   const { pathname, search } = useLocation()
@@ -304,9 +326,8 @@ function UserCard({ u, features }: { u: AdminUser; features: AdminFeature[] }) {
       </span>
       <span className="adm-user-bottom">
         <AppPills apps={appsOf(u, features)} />
-        <span className="tiny muted">
-          {[accountsText(u), n ? overridesText(n) : u.last_login ? fmtAgo(u.last_login) : t('Jamais connecté')].join(' · ')}
-        </span>
+        <span className="tiny muted">{n ? [accountsText(u), overridesText(n)].join(' · ') : accountsText(u)}</span>
+        <Activity u={u} max={1} />
       </span>
     </Link>
   )
@@ -327,7 +348,7 @@ function UsersTable({ users, features }: { users: AdminUser[]; features: AdminFe
             <th scope="col">{t('Comptes')}</th>
             <th scope="col">{t('Exceptions')}</th>
             <th scope="col">{t('Inscription')}</th>
-            <th scope="col">{t('Dernière connexion')}</th>
+            <th scope="col">{t('Activité')}</th>
           </tr>
         </thead>
         <tbody>
@@ -350,7 +371,7 @@ function UsersTable({ users, features }: { users: AdminUser[]; features: AdminFe
                 <td className="small">{accountsText(u)}</td>
                 <td className={`small${n ? ' adm-warn-text' : ' muted'}`}>{overridesText(n)}</td>
                 <td className="small muted">{fmtDateTime(u.created_at)}</td>
-                <td className="small muted">{u.last_login ? fmtAgo(u.last_login) : t('Jamais')}</td>
+                <td><Activity u={u} /></td>
               </tr>
             )
           })}
