@@ -5,7 +5,7 @@ from sqlalchemy import select, text
 
 from src.core.security import AUTH_COOKIE_NAME
 from src.models.user import User
-from src.routers import auth as auth_router
+from src.services import google_accounts
 from src.services import account_deletion
 
 from helpers.auth_sessions import _browser
@@ -44,8 +44,8 @@ def google(monkeypatch):
     async def no_avatar(_url):
         return None
 
-    monkeypatch.setattr(auth_router, "verify_google_id_token", claims)
-    monkeypatch.setattr(auth_router, "fetch_and_store_avatar", no_avatar)
+    monkeypatch.setattr(google_accounts, "verify_google_id_token", claims)
+    monkeypatch.setattr(google_accounts, "fetch_and_store_avatar", no_avatar)
 
 
 async def _delete(client, password=None, **headers):

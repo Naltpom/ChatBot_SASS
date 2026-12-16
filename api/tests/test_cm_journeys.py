@@ -432,13 +432,13 @@ async def test_purge_survives_failed_revocations(pg_session, parcours, tiktok, w
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_google_proof_takes_back_an_address_only_typed_by_a_provisional(pg_session, parcours, monkeypatch):
-    from src.routers import auth as auth_router
+    from src.services import google_accounts
     from src.services import google_oauth
 
     def _google(email, name):
         async def _verify(token):
             return {"email": email, "email_verified": True, "name": name, "sub": f"g-{name}"}
-        monkeypatch.setattr(auth_router, "verify_google_id_token", _verify)
+        monkeypatch.setattr(google_accounts, "verify_google_id_token", _verify)
         monkeypatch.setattr(google_oauth, "verify_google_id_token", _verify)
 
     # Quelqu'un tape l'adresse de Vic dans un parcours (sans la prouver) et ne finalise pas.

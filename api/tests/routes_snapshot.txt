@@ -677,6 +677,7 @@ GET /api/music/app/connect
 POST /api/music/app/connect
 POST /api/music/app/token
 POST /api/music/app/apple
+POST /api/music/app/google
 POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
