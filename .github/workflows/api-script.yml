@@ -1,0 +1,40 @@
+# Lance un script de api/scripts/ dans le conteneur api du VPS (chapote.fr).
+# Onglet "Actions" -> "Script API (VPS)" -> "Run workflow". Seuls les scripts de la liste sont proposés.
+name: Script API (VPS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: Script à lancer
+        required: true
+        type: choice
+        options:
+          - seed_ghosthands_demo
+          - seed_ghosthands_demo --remove
+
+concurrency:
+  group: deploy-chapote
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Configurer la clé SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Lancer le script
+        env:
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          # Valeur issue d'une liste fermée, passée par variable : jamais interpolée telle quelle dans le YAML.
+          ssh -i ~/.ssh/id_ed25519 \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "cd /home/ubuntu/apps/ChatBot_SASS && docker compose -f docker-compose.prod.yml exec -T api python -m scripts.$SCRIPT"

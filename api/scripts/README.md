@@ -25,6 +25,15 @@ Pour chapote.fr (chatbot), l'auto-login superadmin de dev reste disponible : `EN
 font que `POST /api/auth/dev-login` connecte `ADMIN_EMAIL` sans mot de passe (le front `app/` l'appelle au chargement).
 Il n'est jamais actif en production (404).
 
+## Communauté de démonstration Ghost Hands (production comprise)
+
+`python -m scripts.seed_ghosthands_demo` crée quatre comptes de démo (@lena.drums, @marco.keys, @sam.strings,
+@jules.beats) avec neuf morceaux publiés (batterie, piano, guitare, violon), des likes, des commentaires et des amitiés,
+et ouvre une conversation avec le compte de vérification Apple (`contact+review@chapote.fr`) s'il existe. Sert à la
+vérification des stores et aux captures. Idempotent ; `--remove` supprime les comptes et ce qu'ils ont publié.
+Adresses en `@example.com`, mot de passe aléatoire non conservé : personne ne peut s'y connecter.
+En production : workflow « Script API (VPS) » de l'onglet Actions.
+
 ## Autres scripts
 
 - `seed_billing_catalog.py` : catalogue de facturation (voir docs/BILLING_IMPLEMENTATION_SPEC.md).
