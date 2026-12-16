@@ -316,8 +316,8 @@ async def change_password(body: PasswordIn, session: tuple[User, MusicAppDevice]
 
 @router.get("/catalog")
 async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(get_db)):
-    """Toutes les partitions qui ont des notes, en vente ou privées."""
-    stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True))
+    """Partitions diffusées qui ont des notes : une partition privée (droits non acquis) n'apparaît pas dans l'app."""
+    stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
@@ -333,7 +333,7 @@ async def sheet_cover(sheet_id: int, db: AsyncSession = Depends(get_db)):
     """Image du morceau, publique comme le catalogue de l'app."""
     s = await db.get(MusicSheet, sheet_id)
     path = ms.cover_path(sheet_id)
-    if s is None or not s.has_notes or not s.has_cover or not path.exists():
+    if s is None or not s.has_notes or not s.published or not s.has_cover or not path.exists():
         raise HTTPException(404, "Introuvable")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800, immutable"})
 
@@ -341,7 +341,7 @@ async def sheet_cover(sheet_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/sheets/{sheet_id}/notes")
 async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
     s = await db.get(MusicSheet, sheet_id)
-    data = ms.load_notes(s.id) if s is not None and s.has_notes else None
+    data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
     if data is None:
         raise HTTPException(404, "not_found")
     full = s.public_domain or (await entitlement(db, user))["plan"] is not None
