@@ -108,20 +108,23 @@ async def test_connect_token_refresh_logout(pg_session, ghapp):
 @pytest.mark.asyncio
 async def test_catalog_and_notes_preview_or_full(pg_session, ghapp):
     free = await _sheet(pg_session, "gh/free", piece="Light Cavalry", instrument="batterie")
-    prot = await _sheet(pg_session, "gh/prot", piece="Master of Puppets", instrument="batterie", published=False)
+    prot = await _sheet(pg_session, "gh/prot", piece="Rights Cleared", instrument="batterie")
     prot.public_domain = False
+    hidden = await _sheet(pg_session, "gh/hidden", piece="Master of Puppets", instrument="batterie", published=False)
+    hidden.public_domain = False
     await _sheet(pg_session, "gh/none", piece="Sans notes", instrument="batterie")
     long_raw = {**RAW, "notes": RAW["notes"] + [{"t": 39.0, "d": 0.1, "p": 38, "v": 90, "element": "caisse_claire",
                                                   "membre": "G"}]}
-    for s in (free, prot):
+    for s in (free, prot, hidden):
         s.has_notes = ms.save_notes(s.id, long_raw)
     u = await _user(pg_session, "pro@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.http.get("/api/music/app/catalog", params={"instrument": "batterie"})
         titles = {s["title"]: s for s in r.json()["sheets"]}
-        assert set(titles) == {"Light Cavalry", "Master of Puppets"}
-        assert titles["Light Cavalry"]["free"] is True and titles["Master of Puppets"]["free"] is False
+        assert set(titles) == {"Light Cavalry", "Rights Cleared"}
+        assert titles["Light Cavalry"]["free"] is True and titles["Rights Cleared"]["free"] is False
+        assert (await c.http.get(f"/api/music/app/sheets/{hidden.id}/notes")).status_code == 404
         r = await c.http.get(f"/api/music/app/sheets/{free.id}/notes")
         assert r.json()["full"] is True and len(r.json()["notes"]) == 5
         r = await c.http.get(f"/api/music/app/sheets/{prot.id}/notes")
@@ -135,6 +138,8 @@ async def test_catalog_and_notes_preview_or_full(pg_session, ghapp):
         assert r.json()["entitlement"]["pro"] is True and r.json()["entitlement"]["source"] == "google"
         r = await c.http.get(f"/api/music/app/sheets/{prot.id}/notes", headers=_bearer(tokens))
         assert r.json()["full"] is True and len(r.json()["notes"]) == 5
+        r = await c.http.get(f"/api/music/app/sheets/{hidden.id}/notes", headers=_bearer(tokens))
+        assert r.status_code == 404
 
 
 @pytest.mark.real_db
