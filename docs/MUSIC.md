@@ -52,10 +52,11 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   téléchargements réels.
 - **Lecteur** : notes de la vidéo (`notes.json` envoyé à l'ingestion), aperçu de 25 s ; complet et pages nettes
   (`/sheets/{id}/clear/{n}.png`) pour l'acheteur (clé de commande ou compte).
-- **Notes compactées** (`/sheets/{id}/notes`, site et app) : `notes = [[t, d, p, v, main, rôle, …]]`. Batterie :
+- **Notes compactées** (`/sheets/{id}/notes`, site et app) : `notes = [[t, d, p, v, main, rôle, …]]`. Main : 0 gauche, 1 droite ;
+  piano à plusieurs pianistes (`main` `G2`, `D2`… de la production) : 2 gauche et 3 droite du 2e, 4 et 5 du 3e… Batterie :
   `[…, élément, membre]`. Piano, guitare, violon : 7e case = placement, liste d'entiers (−1 si inconnu) : piano
   `[doigt]`, guitare `[corde 1-6, case, doigt, pince (0 p, 1 i, 2 m, 3 a)]`, violon `[corde 0-3, demi-tons, doigt,
-  position, archet ±1]`. En plus : `hands` (piano `{RH, LH: [[t, lo, hi]]}` en touches blanches ; guitare et violon
+  position, archet ±1]`. En plus : `hands` (piano `{RH, LH, RH2, LH2…: [[t, lo, hi]]}` en touches blanches ; guitare et violon
   `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
   Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
 - **Réseau social de l'app** : [GHOSTHANDS_SOCIAL.md](GHOSTHANDS_SOCIAL.md).
