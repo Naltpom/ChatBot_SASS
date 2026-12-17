@@ -7,6 +7,7 @@ import { Center } from '../components/ui'
 import { AuthForm } from './Account'
 
 const PLAY_TESTING = 'https://play.google.com/apps/testing/fr.chapote.ghosthands'
+const TESTFLIGHT = 'https://testflight.apple.com/join/BtSnHKxk'
 
 export default function BetaPage() {
   const { t, lang } = useI18n()
@@ -60,8 +61,9 @@ export default function BetaPage() {
         <p className="eyebrow">{L.betaEyebrow}</p>
         <div className="beta-done">
           <h1>{invited ? L.betaInvitedH : L.betaDoneH}</h1>
-          <p>{invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos(me.email)}</p>
+          <p>{invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos}</p>
           {invited && <a className="btn block" href={PLAY_TESTING} target="_blank" rel="noreferrer">{L.betaInstall}</a>}
+          {s.platform === 'ios' && <a className="btn block" href={TESTFLIGHT} target="_blank" rel="noreferrer">{L.betaTestflight}</a>}
         </div>
         <div className="beta-actions">
           <button type="button" className="linkish" onClick={() => setEditing(true)}>{L.betaChange}</button>
@@ -101,7 +103,7 @@ export default function BetaPage() {
             </label>
           </>
         )}
-        {platform === 'ios' && <p className="muted beta-note">{L.betaIosNote(me.email)}</p>}
+        {platform === 'ios' && <p className="muted beta-note">{L.betaIosNote}</p>}
         {err && <div className="msg err" role="alert">{err}</div>}
         <button className="btn block" type="submit" disabled={busy || !platform}>{busy ? '…' : s ? L.betaSave : L.betaSend}</button>
       </form>
