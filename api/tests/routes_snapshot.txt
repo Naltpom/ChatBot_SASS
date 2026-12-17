@@ -759,6 +759,8 @@ PUT /api/music/app/push
 DELETE /api/music/app/push
 GET /api/music/app/notifications
 PUT /api/music/app/notifications
+GET /api/music/app/sheets/{sheet_id}/game
+PUT /api/music/app/sheets/{sheet_id}/game
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
