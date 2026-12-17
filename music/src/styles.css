@@ -624,9 +624,12 @@ main.admin { min-height: 100vh; max-width: 1120px; margin: 0 auto; padding: 32px
 .mbr-apps li.live b::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
 .mbr-facts dt { color: var(--mut); }
 .mbr-facts dd { margin: 0; text-align: right; color: var(--ink2); }
-.mbr-pro { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: var(--tile); border-radius: 14px; padding: 12px 14px; }
-.mbr-pro > span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-.mbr-pro small { color: var(--mut); font-size: 12.5px; line-height: 1.35; }
+.mbr-gift { display: flex; flex-direction: column; gap: 10px; background: var(--tile); border-radius: 14px; padding: 12px 14px; }
+.mbr-gift h3 { margin: 0; }
+.mbr-gift-since { margin: 0; color: var(--mut); font-size: 13px; line-height: 1.35; }
+.mbr-gift-until { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); }
+.mbr-gift-until input { font: inherit; color: var(--ink); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.mbr-gift .chip:not([aria-pressed="true"]) { background: var(--bg); }
 .mbr-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .mbr-confirm { display: flex; flex-direction: column; gap: 10px; }
 .mbr-confirm p { margin: 0; font-size: 14px; color: var(--ink2); }

@@ -15,7 +15,7 @@ from typing import Optional
 from urllib.parse import urlencode
 
 import jwt
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
@@ -38,8 +38,9 @@ from src.models.music import (
     MusicSheet,
 )
 from src.models.user import User
-from src.ghosthands.billing import app_store
-from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
+from src.ghosthands.billing import app_store, offers
+from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, is_player_product, require_app_user
+from src.ghosthands.notify.service import notify
 from src.services import apple_oauth, auth_sessions, google_play
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services.google_accounts import GoogleAuthPayload, google_account, verified_google_claims
@@ -275,7 +276,20 @@ async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
 
 @router.get("/me")
 async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    return {"user": _user_out(user), "entitlement": await entitlement(db, user)}
+    ent = await entitlement(db, user)
+    await offers.maybe_upgrade(db, user.id, ent["plan"], ent["source"])
+    offer = await offers.current(db, user.id)
+    await db.commit()
+    return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer)}
+
+
+@router.post("/offer/dismiss", status_code=204)
+async def offer_dismiss(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Bandeau de l'offre fermé : il ne revient pas, l'offre reste proposée sur l'écran d'abonnement jusqu'à son échéance."""
+    offer = await offers.current(db, user.id)
+    if offer is not None and offer.dismissed_at is None:
+        offer.dismissed_at = utcnow()
+        await db.commit()
 
 
 # --------------------------------------------------------------------------
@@ -546,10 +560,39 @@ def _play_error(exc: google_play.PlayError) -> HTTPException:
     return HTTPException(exc.status, exc.message)
 
 
+def _level(product_id: Optional[str], state: Optional[str]) -> Optional[str]:
+    if state not in offers.PAID_STATES:
+        return None
+    return offers.level_of(product_id, is_player_product(product_id))
+
+
+async def _offer_after(db: AsyncSession, row: MusicAppPurchase, before: Optional[str], info: dict):
+    """Achat fait avec l'offre en cours, ou baisse de niveau qui appelle une offre (si le compte n'a pas gardé ce niveau
+    autrement : autre abonnement, don)."""
+    if row.user_id is None:
+        return None
+    await offers.accept(db, row.user_id, info.get("offer_id"), bool(info.get("yearly")))
+    change = offers.drop(before, _level(row.product_id, row.state))
+    if change is None:
+        return None
+    kind, tier = change
+    owner = await db.get(User, row.user_id)
+    if offers.LEVEL[(await entitlement(db, owner))["plan"]] >= offers.LEVEL[tier]:
+        return None
+    return await offers.create(db, row.user_id, kind, tier)
+
+
+async def _push_offer(db: AsyncSession, background: BackgroundTasks, offer) -> None:
+    if offer is not None:
+        await notify(db, background, offer.user_id, "offer_" + offer.kind, {}, "/pro?offer=1")
+
+
 async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User],
-                          store: str = "google") -> MusicAppPurchase:
+                          store: str = "google"):
+    """Enregistre l'état de l'achat ; rend (ligne, offre créée par une baisse de niveau ou None)."""
     row = (await db.execute(select(MusicAppPurchase).where(
         MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
+    before = _level(row.product_id, row.state) if row is not None else None
     if row is None:
         row = MusicAppPurchase(token_hash=_hash(purchase_token), purchase_token=purchase_token, store=store,
                                user_id=user.id if user else None, state=info["state"])
@@ -568,7 +611,7 @@ async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, use
     row.state, row.expires_at = info["state"], info["expires_at"]
     row.product_id, row.order_id = info.get("product_id") or row.product_id, info.get("order_id") or row.order_id
     row.acknowledged = row.acknowledged or info.get("acknowledged", False)
-    return row
+    return row, await _offer_after(db, row, before, info)
 
 
 class PurchaseIn(BaseModel):
@@ -577,8 +620,8 @@ class PurchaseIn(BaseModel):
 
 
 @router.post("/billing/google")
-async def billing_google(body: PurchaseIn, request: Request, user: User = Depends(require_app_user),
-                         db: AsyncSession = Depends(get_db)):
+async def billing_google(body: PurchaseIn, request: Request, background: BackgroundTasks,
+                         user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     """Achat (ou restauration) fait dans l'app : vérifié auprès de Google, rattaché au compte, acquitté."""
     if not google_play.configured():
         raise HTTPException(503, "Google Play n'est pas configuré")
@@ -588,7 +631,7 @@ async def billing_google(body: PurchaseIn, request: Request, user: User = Depend
         info = await google_play.get_subscription(body.purchase_token)
     except google_play.PlayError as exc:
         raise _play_error(exc)
-    row = await _store_purchase(db, body.purchase_token, info, user)
+    row, offer = await _store_purchase(db, body.purchase_token, info, user)
     if not row.acknowledged and info["state"] == "SUBSCRIPTION_STATE_ACTIVE":
         try:
             await google_play.acknowledge(row.product_id or body.product_id, body.purchase_token)
@@ -596,11 +639,12 @@ async def billing_google(body: PurchaseIn, request: Request, user: User = Depend
         except google_play.PlayError:
             pass
     await db.commit()
+    await _push_offer(db, background, offer)
     return {"entitlement": await entitlement(db, user)}
 
 
 @router.post("/billing/google/rtdn", status_code=204)
-async def billing_rtdn(request: Request, token: str = "", db: AsyncSession = Depends(get_db)):
+async def billing_rtdn(request: Request, background: BackgroundTasks, token: str = "", db: AsyncSession = Depends(get_db)):
     """Notifications Google Play (push Pub/Sub) : l'état de l'abonnement est relu chez Google, jamais pris du message."""
     secret = settings.GOOGLE_PLAY_RTDN_TOKEN
     if not secret or not hmac.compare_digest(token.encode(), secret.encode()):
@@ -629,12 +673,13 @@ async def billing_rtdn(request: Request, token: str = "", db: AsyncSession = Dep
             MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
         owner = await db.get(User, prev.user_id) if prev and prev.user_id else None
     try:
-        await _store_purchase(db, purchase_token, info, owner)
+        _, offer = await _store_purchase(db, purchase_token, info, owner)
     except HTTPException:
         await db.rollback()
         logger.warning("Notification Google Play ignorée : achat rattaché à deux comptes")
         return
     await db.commit()
+    await _push_offer(db, background, offer)
 
 
 
@@ -647,7 +692,7 @@ class AppleTransactionIn(BaseModel):
 
 
 @router.post("/billing/apple")
-async def billing_apple(body: AppleTransactionIn, user: User = Depends(require_app_user),
+async def billing_apple(body: AppleTransactionIn, background: BackgroundTasks, user: User = Depends(require_app_user),
                         db: AsyncSession = Depends(get_db)):
     """Achat (ou restauration) fait sur iPhone : transaction signée par Apple, vérifiée puis rattachée au compte."""
     if not await billing_limiter.check(f"u:{user.id}"):
@@ -656,8 +701,9 @@ async def billing_apple(body: AppleTransactionIn, user: User = Depends(require_a
         info = app_store.transaction(body.signed_transaction)
     except app_store.StoreError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid_transaction")
-    await _store_purchase(db, info["key"], info, user, store="apple")
+    _, offer = await _store_purchase(db, info["key"], info, user, store="apple")
     await db.commit()
+    await _push_offer(db, background, offer)
     return {"entitlement": await entitlement(db, user)}
 
 
@@ -666,7 +712,8 @@ class AppleNotificationIn(BaseModel):
 
 
 @router.post("/billing/apple/notifications", status_code=200)
-async def billing_apple_notifications(body: AppleNotificationIn, db: AsyncSession = Depends(get_db)):
+async def billing_apple_notifications(body: AppleNotificationIn, background: BackgroundTasks,
+                                      db: AsyncSession = Depends(get_db)):
     """Notifications App Store Server (v2) : renouvellement, résiliation, remboursement. Seul ce qu'Apple a signé compte ;
     un abonnement jamais confirmé par l'app est gardé sans compte, comme pour Google Play."""
     try:
@@ -676,9 +723,26 @@ async def billing_apple_notifications(body: AppleNotificationIn, db: AsyncSessio
     if info is None:
         return {}
     try:
-        await _store_purchase(db, info["key"], info, None, store="apple")
+        _, offer = await _store_purchase(db, info["key"], info, None, store="apple")
     except HTTPException:
         await db.rollback()
         return {}
     await db.commit()
+    await _push_offer(db, background, offer)
     return {}
+
+
+class AppleOfferIn(BaseModel):
+    product_id: str = Field(..., min_length=1, max_length=120)
+
+
+@router.post("/billing/apple/offer")
+async def billing_apple_offer(body: AppleOfferIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Signature de l'offre en cours du compte pour un produit de son niveau : sans elle, StoreKit refuse la remise."""
+    if not app_store.offers_configured():
+        raise HTTPException(503, "offers_unavailable")
+    offer = await offers.current(db, user.id)
+    tier = "player" if is_player_product(body.product_id) else "creator"
+    if offer is None or offer.tier != tier or not body.product_id.startswith(settings.GHOSTHANDS_IOS_BUNDLE + "."):
+        raise HTTPException(403, "no_offer")
+    return app_store.offer_signature(body.product_id, offer.kind)

@@ -55,7 +55,7 @@ async def test_push_events_prefs_and_blocks(pg_session, ghapp, expo):
 
         r = await c.http.put(f"{APP}/notifications", headers=_bearer(tb), json={"comments": False})
         assert r.json()["kinds"] == {"likes": True, "comments": False, "friends": True, "messages": True,
-                                     "requests": True, "daily": True}
+                                     "requests": True, "daily": True, "offers": True}
         await c.http.post(f"{APP}/community/{s.id}/comments", headers=_bearer(ta), json={"body": "again"})
         assert len(expo) == 2
 

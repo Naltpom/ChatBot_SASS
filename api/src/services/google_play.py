@@ -72,10 +72,13 @@ def summarize(data: dict) -> dict:
     """Réponse de purchases.subscriptionsv2.get -> {state, expires_at, product_id, order_id, acknowledged, linked}."""
     items = data.get("lineItems") or []
     expiries = [e for e in (_parse_time(i.get("expiryTime")) for i in items) if e]
+    offer = (items[0].get("offerDetails") or {}) if items else {}
     return {
         "state": data.get("subscriptionState") or "SUBSCRIPTION_STATE_UNSPECIFIED",
         "expires_at": max(expiries) if expiries else None,
         "product_id": items[0].get("productId") if items else None,
+        "offer_id": offer.get("offerId"),
+        "yearly": offer.get("basePlanId") == "yearly",
         "order_id": data.get("latestOrderId"),
         "acknowledged": data.get("acknowledgementState") == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
         "linked": data.get("linkedPurchaseToken"),
@@ -88,7 +91,7 @@ def entitled(state: str, expires_at: Optional[datetime]) -> bool:
 
 def _mock(purchase_token: str) -> dict:
     return {"state": "SUBSCRIPTION_STATE_ACTIVE", "expires_at": utcnow() + timedelta(days=30), "product_id": "pro_monthly",
-            "order_id": "GPA.mock", "acknowledged": True, "linked": None}
+            "order_id": "GPA.mock", "acknowledged": True, "linked": None, "offer_id": None, "yearly": False}
 
 
 async def get_subscription(purchase_token: str) -> dict:

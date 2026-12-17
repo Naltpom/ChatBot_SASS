@@ -20,9 +20,10 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
-KINDS = ("likes", "comments", "friends", "messages", "requests", "daily")
+KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offers")
 KIND_OF = {"like": "likes", "like_anon": "likes", "comment": "comments", "friend_request": "friends", "friend_accept": "friends",
-           "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily"}
+           "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily",
+           "offer_downgrade": "offers", "offer_winback": "offers", "offer_upgrade": "offers"}
 LANGS = ("en", "fr")
 BATCH = 100
 _once = SingleUseTokens("rl:ghpush:", 24 * 3600)

@@ -454,6 +454,11 @@ class Settings(BaseSettings):
     # App Store « joueur » sont ceux dont l'identifiant commence par `<bundle>.player.`.
     GHOSTHANDS_IOS_BUNDLE: str = "fr.chapote.ghosthands"
     GHOSTHANDS_IOS_APP_ID: int = 6847712422
+    # Clé d'achat intégré (.p8, contenu PEM ou chemin d'un fichier) et son identifiant, créés dans App Store Connect
+    # (Utilisateurs et accès > Intégrations > Achat intégré) : signent les offres promotionnelles. Vides = pas d'offre
+    # personnelle sur iOS.
+    GHOSTHANDS_IOS_OFFER_KEY_ID: str | None = None
+    GHOSTHANDS_IOS_OFFER_PRIVATE_KEY: str | None = None
     # Service interne de lecture des partitions (omr/, photos et PDF -> notes).
     GHOSTHANDS_OMR_URL: str = "http://omr:8000"
     # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.

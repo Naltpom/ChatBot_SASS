@@ -259,12 +259,35 @@ class MusicAppPurchase(Base):
 
 
 class MusicProGift(Base):
-    """Pro de l'app Ghost Hands offert par un admin de music, sans abonnement, jusqu'à son retrait."""
+    """Abonnement de l'app Ghost Hands offert par un admin de music, sans paiement : Joueur ou Créateur, jusqu'à
+    `ends_at` (sans date : jusqu'à son retrait)."""
     __tablename__ = "music_pro_gifts"
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     granted_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    plan = Column(String(10), nullable=False, default="creator")  # player | creator
+    ends_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+OFFER_KINDS = ("downgrade", "winback", "upgrade")
+
+
+class MusicAppOffer(Base):
+    """Remise personnelle proposée dans l'app Ghost Hands, une seule à la fois par compte. `kind` est aussi l'identifiant
+    de l'offre dans les boutiques : offre « déterminée par le développeur » de Google Play, offre promotionnelle de
+    l'App Store, déclarées sur chaque produit `tier`. Gardée après usage : c'est l'historique qui espace les offres."""
+    __tablename__ = "music_app_offers"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(12), nullable=False)
+    tier = Column(String(10), nullable=False)  # player | creator : niveau que l'offre fait prendre
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    ends_at = Column(DateTime, nullable=False)
+    dismissed_at = Column(DateTime, nullable=True)
+    accepted_at = Column(DateTime, nullable=True)
+    discount_ends_at = Column(DateTime, nullable=True)
 
 BETA_PENDING = "pending"
 BETA_INVITED = "invited"

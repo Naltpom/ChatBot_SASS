@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
@@ -1617,7 +1617,14 @@ async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
     return user
 
 
-def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: set[int],
+def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
+    if g is None:
+        return None
+    return {"plan": g.plan, "ends_at": g.ends_at.isoformat() + "Z" if g.ends_at else None,
+            "since": g.created_at.isoformat() + "Z" if g.created_at else None}
+
+
+def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
                 activity: dict[int, list[dict]]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
@@ -1629,7 +1636,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "status": memberships.status_of(u, "music") or st,
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
-            "orders": n, "spent_cents": cents, "pro_gift": u.id in gifts,
+            "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
             "activity": activity.get(u.id, [])}
 
 
@@ -1661,23 +1668,28 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
             select(MusicOrder.user_id, _f.count(), _f.sum(MusicOrder.amount_cents))
             .where(MusicOrder.user_id.in_(ids), MusicOrder.status == ORDER_PAID)
             .group_by(MusicOrder.user_id))).all()}
-    gifts = set((await db.execute(select(MusicProGift.user_id).where(MusicProGift.user_id.in_(ids)))).scalars()) if ids else set()
+    gifts = {g.user_id: g for g in (await db.execute(select(MusicProGift).where(MusicProGift.user_id.in_(ids)))).scalars()} if ids else {}
     total = await db.scalar(select(_f.count()).select_from(User).where(
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
     seen = await activity(db, ids)
     return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen) for u in users]}
 
 
+class GiftIn(BaseModel):
+    plan: Optional[Literal["player", "creator"]] = None
+    ends_at: Optional[datetime] = None   # sans date : jusqu'au retrait
+
+
 class MusicMemberIn(BaseModel):
     status: Optional[Literal["active", "blocked"]] = None
     role: Optional[Literal["member", "admin"]] = None
-    pro_gift: Optional[bool] = None   # Pro de l'app Ghost Hands offert
+    gift: Optional[GiftIn] = None   # abonnement de l'app Ghost Hands offert ; plan None = retiré
 
 
 @router.put("/admin/members/{user_id}")
 async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession = Depends(get_db),
                            admin: User = Depends(_music_admin)):
-    """Rôle d'un compte sur la boutique (membre / admin), accès refusé, Pro de l'app offert. Le rôle et l'accès du
+    """Rôle d'un compte sur la boutique (membre / admin), accès refusé, abonnement de l'app offert. Le rôle et l'accès du
     propriétaire de la plateforme ne se changent pas ; on ne se retire pas soi-même l'administration."""
     from src.services import memberships
     target = await db.get(User, user_id)
@@ -1690,12 +1702,17 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
     if body.status is not None or body.role is not None:
         await memberships.set_membership(db, target, "music", status=body.status, role=body.role)
     gift = await db.get(MusicProGift, target.id)
-    if body.pro_gift and gift is None:
-        gift = MusicProGift(user_id=target.id, granted_by_user_id=admin.id)
-        db.add(gift)
-    elif body.pro_gift is False and gift is not None:
+    if body.gift is not None and body.gift.plan is None and gift is not None:
         await db.delete(gift)
         gift = None
+    elif body.gift is not None and body.gift.plan is not None:
+        ends = body.gift.ends_at
+        if ends is not None and ends.tzinfo is not None:
+            ends = ends.astimezone(timezone.utc).replace(tzinfo=None)
+        if gift is None:
+            gift = MusicProGift(user_id=target.id)
+            db.add(gift)
+        gift.plan, gift.ends_at, gift.granted_by_user_id = body.gift.plan, ends, admin.id
     await db.commit()
     apps = await memberships.load(db, target, refresh=True)
-    return _member_out(target, apps, {}, {target.id} if gift is not None else set(), await activity(db, [target.id]))
+    return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]))
