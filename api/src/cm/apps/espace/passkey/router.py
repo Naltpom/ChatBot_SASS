@@ -17,10 +17,8 @@ from src.core.database import get_db
 from src.core.security import require_verified_for_enrolment
 from src.core.time import utcnow
 from src.models.user import User, UserOut, WebAuthnCredential
-from src.routers.twofa import (
-    _challenge_fresh, _consume_challenge, _enforce_2fa_verify, _issue_dashboard, _passkeys,
-    _reset_2fa_counters, _throttle_2fa_mgmt, _user_by_challenge,
-)
+from src.routers.twofa import _challenge_fresh, _issue_dashboard, _passkeys
+from src.services import twofa_login as tl
 from src.services import twofa_service as tf
 
 router = APIRouter(prefix="/api/cm/mobile/passkey", tags=["cm-mobile-passkey"])
@@ -117,7 +115,7 @@ async def register_begin(user: User = Depends(require_verified_for_enrolment), d
 @router.post("/register/complete")
 async def register_complete(body: RegisterIn, request: Request, user: User = Depends(require_verified_for_enrolment),
                             db: AsyncSession = Depends(get_db)):
-    await _throttle_2fa_mgmt(request, user.id)
+    await tl.throttle_management(request, user.id)
     if not _challenge_fresh(user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Délai dépassé : recommencez l'activation.")
     try:
@@ -144,7 +142,7 @@ async def register_complete(body: RegisterIn, request: Request, user: User = Dep
 
 @router.post("/login/begin", response_model=BeginOut)
 async def login_begin(body: LoginBeginIn, db: AsyncSession = Depends(get_db)):
-    user, _ = await _user_by_challenge(db, body.challenge)
+    user, _ = await tl.user_by_challenge(db, body.challenge)
     creds = await _passkeys(db, user.id)
     if not creds:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Aucune empreinte enregistrée pour ce compte.")
@@ -156,8 +154,8 @@ async def login_begin(body: LoginBeginIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login/complete", response_model=UserOut)
 async def login_complete(body: LoginCompleteIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    user, challenge_key = await _user_by_challenge(db, body.challenge)
-    await _enforce_2fa_verify(request, user.id, challenge_key)
+    user, challenge_key = await tl.user_by_challenge(db, body.challenge)
+    await tl.enforce_verify(request, user.id, challenge_key)
     if not _challenge_fresh(user):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Délai dépassé : réessayez.")
     cred_id = tf.credential_id_from_assertion(json.dumps(body.credential))
@@ -173,6 +171,6 @@ async def login_complete(body: LoginCompleteIn, request: Request, response: Resp
     except Exception as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"Empreinte non vérifiée : {_why(body.credential, e)}.")
     cred.sign_count, cred.last_used_at = v.new_sign_count, utcnow()
-    await _consume_challenge(challenge_key)
-    await _reset_2fa_counters(request, user.id, challenge_key)
+    await tl.consume_challenge(challenge_key)
+    await tl.reset_counters(request, user.id, challenge_key)
     return await _issue_dashboard(db, user, response, request, method="passkey")

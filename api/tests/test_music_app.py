@@ -61,6 +61,17 @@ def test_compact_notes_keeps_guitar_violin_and_piano_placement():
     assert ms.preview_notes(piano)["pedals"] == [[1.0, 30.0]]
 
 
+def test_compact_notes_numbers_the_hands_of_several_pianists():
+    piano = ms.compact_notes({"instrument": "piano",
+                              "positions": {"D": [{"t": 0, "lo": 41, "hi": 45}], "G2": [{"t": 0, "lo": 14, "hi": 18}],
+                                            "X": [{"t": 0, "lo": 1, "hi": 5}]},
+                              "notes": [{"t": 0, "d": 1, "p": 50, "main": "G"}, {"t": 0.1, "d": 1, "p": 73, "main": "D"},
+                                        {"t": 0.2, "d": 1, "p": 30, "main": "G2"}, {"t": 0.3, "d": 1, "p": 90, "main": "D2"},
+                                        {"t": 0.4, "d": 1, "p": 60, "main": "D3"}, {"t": 0.5, "d": 1, "p": 61, "main": "?"}]})
+    assert [n[4] for n in piano["notes"]] == [0, 1, 2, 3, 5, 0]
+    assert piano["hands"] == {"RH": [[0.0, 41, 45]], "LH2": [[0.0, 14, 18]]}
+
+
 def test_connect_js_asks_the_code_only_for_a_challenge():
     """`twofa_required` vient aussi d'une session ouverte (admin sans 2FA) : sans challenge, la page se recharge."""
     from src.services.music_app_connect import CONNECT_JS

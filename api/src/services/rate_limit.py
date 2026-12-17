@@ -396,7 +396,7 @@ track_limiter = RateLimiter("rl:mtrack:", 300, 600)
 twofa_verify_limiter = RateLimiter("rl:2faverify:", 5, 900)
 #  2) CAP PAR-CHALLENGE ATOMIQUE (clé = `jti`, INDÉPENDANT de l'IP) : compteur de
 #     CRÉDITS atomique (INCR + EX = TTL du challenge), décompté AVANT la vérif crypto
-#     dans _enforce_2fa_verify -> chaque tentative consomme 1 crédit. Au-delà de
+#     dans twofa_login.enforce_verify -> chaque tentative consomme 1 crédit. Au-delà de
 #     MAX_2FA_CHALLENGE_FAILURES (toutes IP confondues), le challenge est invalidé via
 #     le store single-use ci-dessous -> ferme la ROTATION d'IP, et la borne TIENT SOUS
 #     CONCURRENCE (INCR atomique amont). PAS de verrou persistant par compte : pour

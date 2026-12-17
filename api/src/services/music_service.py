@@ -637,17 +637,31 @@ def _changes(rows: list) -> list:
     return out[:5000]
 
 
+HAND_RE = re.compile(r"([DG])([2-9])?")
+
+
+def hand_index(main: object) -> int:
+    """Main de la production -> case main des notes compactées : G 0, D 1, G2 2, D2 3… (2e pianiste et suivants)."""
+    m = HAND_RE.fullmatch(main) if isinstance(main, str) else None
+    if not m:
+        return 0
+    return 2 * (int(m.group(2) or 1) - 1) + (1 if m.group(1) == "D" else 0)
+
+
 def _hand_positions(instrument: str, raw: dict) -> Optional[object]:
-    """Position de la main gauche (ou des deux mains au piano) au fil du morceau."""
+    """Position de la main gauche (ou de chaque main au piano : RH, LH, RH2, LH2…) au fil du morceau."""
     pos = raw.get("positions")
     num = (int, float)
     if instrument == "piano" and isinstance(pos, dict):
         out = {}
-        for hand, key in (("D", "RH"), ("G", "LH")):
+        for hand in sorted(pos, key=lambda h: hand_index(h) if isinstance(h, str) else 99):
+            m = HAND_RE.fullmatch(hand) if isinstance(hand, str) else None
+            if not m:
+                continue
             rows = [[round(float(e["t"]), 3), e["lo"], e["hi"]] for e in pos.get(hand) or []
                     if isinstance(e, dict) and all(isinstance(e.get(k), num) for k in ("t", "lo", "hi"))]
             if rows:
-                out[key] = _changes(rows)
+                out[("RH" if m.group(1) == "D" else "LH") + (m.group(2) or "")] = _changes(rows)
         return out or None
     key = {"guitare": "pos", "violon": "position"}.get(instrument)
     if key and isinstance(pos, list):
@@ -659,7 +673,8 @@ def _hand_positions(instrument: str, raw: dict) -> Optional[object]:
 
 def compact_notes(raw: dict) -> dict:
     """notes.json de la production -> forme compacte servie au lecteur :
-    notes = [[t, d, p, v, main (0 gauche, 1 droite), rôle (1 mélodie/instrument, 0 accompagnement), élément?, membre?]]
+    notes = [[t, d, p, v, main (0 gauche, 1 droite ; piano à plusieurs pianistes : 2 gauche et 3 droite du 2e…),
+              rôle (1 mélodie/instrument, 0 accompagnement), élément?, membre?]]
     (élément et membre LH, RH, LF, RF : batterie seulement). Piano, guitare et violon : 7e case = placement
     (liste d'entiers de PLACEMENT, -1 si absent), plus `hands` (position des mains), `strings` (notes à vide)
     et `pedals` (pédale de résonance du piano). Plus mesure, sections et changements de tempo."""
@@ -673,7 +688,7 @@ def compact_notes(raw: dict) -> dict:
         except (KeyError, TypeError, ValueError):
             continue
         row = [round(t, 3), round(max(0.05, d), 3), p, int(n.get("v") or 80),
-               1 if n.get("main") == "D" else 0, 0 if n.get("role") == "fond" else 1]
+               hand_index(n.get("main")), 0 if n.get("role") == "fond" else 1]
         limb = LIMBS.get(n.get("membre"))
         place = _placement(instrument, n)
         if place is not None:
