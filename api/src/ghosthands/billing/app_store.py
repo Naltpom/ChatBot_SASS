@@ -19,7 +19,7 @@ from src.core.time import utcnow
 
 ROOT_CERT = Path(__file__).with_name("AppleRootCA-G3.cer")
 ACTIVE, GRACE, EXPIRED = "SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_EXPIRED"
-CANCELED = "SUBSCRIPTION_STATE_CANCELED"
+CANCELED, REVOKED = "SUBSCRIPTION_STATE_CANCELED", "SUBSCRIPTION_STATE_REVOKED"
 
 
 class StoreError(Exception):
@@ -54,7 +54,7 @@ def summarize(tx, renewal=None) -> dict:
     expires = _time(tx.expiresDate)
     grace = _time(getattr(renewal, "gracePeriodExpiresDate", None))
     if tx.revocationDate:
-        state = EXPIRED
+        state = REVOKED
     elif expires and expires > utcnow():
         state = CANCELED if renewal is not None and renewal.autoRenewStatus == 0 else ACTIVE
     elif grace and grace > utcnow():

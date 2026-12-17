@@ -1709,6 +1709,8 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
         ends = body.gift.ends_at
         if ends is not None and ends.tzinfo is not None:
             ends = ends.astimezone(timezone.utc).replace(tzinfo=None)
+        if ends is not None and ends <= utcnow():
+            raise HTTPException(400, {"code": "gift_ends_in_past", "message": "La date de fin est passée."})
         if gift is None:
             gift = MusicProGift(user_id=target.id)
             db.add(gift)

@@ -681,6 +681,7 @@ POST /api/music/app/google
 POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
+POST /api/music/app/offer/dismiss
 POST /api/music/app/account/password
 GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/cover.jpg
@@ -700,6 +701,7 @@ POST /api/music/app/billing/google
 POST /api/music/app/billing/google/rtdn
 POST /api/music/app/billing/apple
 POST /api/music/app/billing/apple/notifications
+POST /api/music/app/billing/apple/offer
 GET /api/music/beta
 POST /api/music/beta
 DELETE /api/music/beta

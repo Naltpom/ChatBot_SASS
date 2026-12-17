@@ -12,7 +12,7 @@ from sqlalchemy import select, update
 from src.core.config import settings
 from src.core.time import utcnow
 from src.ghosthands.billing import offers
-from src.models.music import MusicAppOffer, MusicAppPurchase
+from src.models.music import MusicAppOffer, MusicAppPurchase, MusicProGift
 from src.services import google_play
 
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
@@ -88,7 +88,14 @@ async def test_admin_gives_player_or_creator_until_a_date(pg_session, ghapp):
         assert (await give({"plan": "creator", "ends_at": None}))["ends_at"] is None
         e = await ent()
         assert e["plan"] == "creator" and e["pro"] is True and e["expires_at"] is None
-        await give({"plan": "creator", "ends_at": (utcnow() - timedelta(minutes=1)).isoformat() + "Z"})
+        h = c.as_(admin)
+        r = await h.put(f"/api/music/admin/members/{u.id}",
+                        json={"gift": {"plan": "creator", "ends_at": (utcnow() - timedelta(minutes=1)).isoformat() + "Z"}})
+        h.cookies.clear()
+        assert r.status_code == 400
+        await pg_session.execute(update(MusicProGift).where(MusicProGift.user_id == u.id)
+                                 .values(ends_at=utcnow() - timedelta(minutes=1)))
+        await pg_session.commit()
         assert (await ent())["plan"] is None
         assert await give({"plan": None}) is None
         assert (await ent())["plan"] is None
@@ -139,7 +146,6 @@ async def test_downgrade_brings_one_offer_taken_with_the_store_offer(pg_session,
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_no_offer_when_the_level_is_kept_by_a_gift(pg_session, ghapp, monkeypatch):
-    from src.models.music import MusicProGift
     u = await _user(pg_session, "kept@t.dev")
     pg_session.add(MusicProGift(user_id=u.id, plan="creator"))
     await pg_session.commit()
@@ -194,3 +200,45 @@ async def test_app_store_offer_is_signed_only_for_the_current_offer(pg_session, 
         assert r.status_code == 200, r.text
         out = r.json()
         assert out["identifier"] == "winback" and out["keyIdentifier"] == "KEY123" and out["signature"] and out["nonce"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_REVOKED"])
+async def test_no_winback_on_payment_hold_or_refund(pg_session, ghapp, monkeypatch, state):
+    u = await _user(pg_session, f"hold-{state[-6:].lower()}@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        monkeypatch.setattr(google_play, "get_subscription", _sub(CREATOR))
+        r = await c.http.post("/api/music/app/billing/google", headers=_bearer(t),
+                              json={"purchase_token": "mock-hold-1", "product_id": CREATOR})
+        assert r.status_code == 200, r.text
+        monkeypatch.setattr(google_play, "get_subscription", _sub(CREATOR, state=state, days=-1))
+        await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=_rtdn("mock-hold-1"))
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(t))).json()["offer"] is None
+        if state.endswith("ON_HOLD"):
+            monkeypatch.setattr(google_play, "get_subscription", _sub(CREATOR, state="SUBSCRIPTION_STATE_EXPIRED", days=-1))
+            await c.http.post("/api/music/app/billing/google/rtdn", params={"token": "rtdn-secret"}, json=_rtdn("mock-hold-1"))
+            assert (await c.http.get("/api/music/app/me", headers=_bearer(t))).json()["offer"]["kind"] == "winback"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_upgrade_waits_30_days_of_player_not_of_account(pg_session, ghapp, monkeypatch):
+    u = await _user(pg_session, "late@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        monkeypatch.setattr(google_play, "get_subscription", _sub(CREATOR, state="SUBSCRIPTION_STATE_EXPIRED", days=-1))
+        r = await c.http.post("/api/music/app/billing/google", headers=_bearer(t),
+                              json={"purchase_token": "mock-old-creator", "product_id": CREATOR})
+        assert r.status_code == 200, r.text
+        await pg_session.execute(update(MusicAppPurchase).where(MusicAppPurchase.user_id == u.id)
+                                 .values(created_at=utcnow() - timedelta(days=200)))
+        await pg_session.commit()
+        monkeypatch.setattr(google_play, "get_subscription", _sub(PLAYER))
+        r = await c.http.post("/api/music/app/billing/google", headers=_bearer(t),
+                              json={"purchase_token": "mock-new-player", "product_id": PLAYER})
+        assert r.status_code == 200, r.text
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(t))).json()["offer"] is None

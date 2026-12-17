@@ -30,7 +30,7 @@ function Badges({ m }: { m: AdminMember }) {
     <>
       {m.owner ? <span className="mbr-badge owner">{t.owner}</span> : m.role === 'admin' && <span className="mbr-badge admin">{t.roleAdmin}</span>}
       {m.status === 'blocked' && <span className="mbr-badge danger">{t.blocked}</span>}
-      {m.gift && <span className="mbr-badge pro">{m.gift.plan === 'creator' ? t.giftCreator : t.giftPlayer}</span>}
+      {liveGift(m) && <span className="mbr-badge pro">{m.gift!.plan === 'creator' ? t.giftCreator : t.giftPlayer}</span>}
     </>
   )
 }
@@ -38,22 +38,25 @@ function Badges({ m }: { m: AdminMember }) {
 /** Date locale (AAAA-MM-JJ) d'une échéance, et échéance en fin de cette journée locale. */
 const localDay = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
 const endOfDay = (day: string) => new Date(`${day}T23:59:59`).toISOString()
+/** Un don dont l'échéance est passée ne donne plus rien : il s'affiche comme « Aucun » et se redonne sans date. */
+const liveGift = (m: AdminMember) => (m.gift && (!m.gift.ends_at || Date.parse(m.gift.ends_at) > Date.now()) ? m.gift : null)
 
 function GiftEditor({ m, busy, onChange }: { m: AdminMember; busy: boolean; onChange: (gift: { plan: GiftPlan | null; ends_at?: string | null }) => void }) {
   const { t, day } = useAdmin()
-  const plan = m.gift?.plan ?? 'none'
-  const until = m.gift?.ends_at ? localDay(m.gift.ends_at) : ''
+  const gift = liveGift(m)
+  const plan = gift?.plan ?? 'none'
+  const until = gift?.ends_at ? localDay(gift.ends_at) : ''
   return (
     <div className="mbr-gift">
       <h3>{t.giftTitle}</h3>
-      {m.gift && <p className="mbr-gift-since">{t.giftSince(m.gift.plan === 'creator' ? t.giftCreator : t.giftPlayer, day(m.gift.since),
-        m.gift.ends_at ? t.giftEnds(day(m.gift.ends_at)) : t.giftForever)}</p>}
+      {gift && <p className="mbr-gift-since">{t.giftSince(gift.plan === 'creator' ? t.giftCreator : t.giftPlayer, day(gift.since),
+        gift.ends_at ? t.giftEnds(day(gift.ends_at)) : t.giftForever)}</p>}
       <Chips<'none' | GiftPlan> value={plan} options={[['none', t.giftNone], ['player', t.giftPlayer], ['creator', t.giftCreator]]}
-             onChange={v => { if (!busy && v !== plan) onChange(v === 'none' ? { plan: null } : { plan: v, ends_at: m.gift?.ends_at ?? null }) }} />
+             onChange={v => { if (!busy && v !== plan) onChange(v === 'none' ? { plan: null } : { plan: v, ends_at: gift?.ends_at ?? null }) }} />
       <label className="mbr-gift-until">
         <span>{t.giftUntil}</span>
-        <input type="date" value={until} disabled={busy || !m.gift} min={localDay(new Date().toISOString())}
-               onChange={e => m.gift && onChange({ plan: m.gift.plan, ends_at: e.target.value ? endOfDay(e.target.value) : null })} />
+        <input type="date" value={until} disabled={busy || !gift} min={localDay(new Date().toISOString())}
+               onChange={e => gift && onChange({ plan: gift.plan, ends_at: e.target.value ? endOfDay(e.target.value) : null })} />
       </label>
     </div>
   )

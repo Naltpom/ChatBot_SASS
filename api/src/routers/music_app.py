@@ -560,8 +560,8 @@ def _play_error(exc: google_play.PlayError) -> HTTPException:
     return HTTPException(exc.status, exc.message)
 
 
-def _level(product_id: Optional[str], state: Optional[str]) -> Optional[str]:
-    if state not in offers.PAID_STATES:
+def _level(product_id: Optional[str], state: Optional[str], held: bool = False) -> Optional[str]:
+    if state not in offers.PAID_STATES + (offers.HELD_STATES if held else ()):
         return None
     return offers.level_of(product_id, is_player_product(product_id))
 
@@ -576,6 +576,8 @@ async def _offer_after(db: AsyncSession, row: MusicAppPurchase, before: Optional
     if change is None:
         return None
     kind, tier = change
+    if kind == "winback" and row.state != offers.ENDED:
+        return None
     owner = await db.get(User, row.user_id)
     if offers.LEVEL[(await entitlement(db, owner))["plan"]] >= offers.LEVEL[tier]:
         return None
@@ -592,7 +594,7 @@ async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, use
     """Enregistre l'état de l'achat ; rend (ligne, offre créée par une baisse de niveau ou None)."""
     row = (await db.execute(select(MusicAppPurchase).where(
         MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
-    before = _level(row.product_id, row.state) if row is not None else None
+    before = _level(row.product_id, row.state, held=True) if row is not None else None
     if row is None:
         row = MusicAppPurchase(token_hash=_hash(purchase_token), purchase_token=purchase_token, store=store,
                                user_id=user.id if user else None, state=info["state"])

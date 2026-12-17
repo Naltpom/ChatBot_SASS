@@ -4,6 +4,7 @@ entre la fin d'une offre (ou de sa remise) et la suivante, une offre de reconqu�
 affichée est réelle et l'offre ne revient pas aussitôt après."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
+from src.ghosthands.core.auth import is_player_product
 from src.models.music import OFFER_KINDS, MusicAppOffer, MusicAppPurchase
 
 WINDOW = timedelta(hours=48)
@@ -19,7 +21,11 @@ RETENTION_EVERY = timedelta(days=365)
 UPGRADE_AFTER = timedelta(days=30)
 DISCOUNT = {False: timedelta(days=92), True: timedelta(days=365)}  # remise de 3 mois sur le mensuel, d'un an sur l'annuel
 LEVEL = {None: 0, "player": 1, "creator": 2}
+logger = logging.getLogger(__name__)
+
 PAID_STATES = ("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED")
+HELD_STATES = ("SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED")
+ENDED = "SUBSCRIPTION_STATE_EXPIRED"  # fin normale : ni suspension de paiement, ni remboursement (REVOKED)
 
 
 def _free_from(o: MusicAppOffer) -> datetime:
@@ -80,16 +86,22 @@ async def accept(db: AsyncSession, user_id: int, offer_id: Optional[str], yearly
     """Achat fait avec l'offre de la boutique qui porte le nom de l'offre en cours : la remise court à partir de là."""
     if offer_id not in OFFER_KINDS:
         return
-    o = await current(db, user_id)
-    if o is not None and o.kind == offer_id:
-        o.accepted_at = utcnow()
-        o.discount_ends_at = o.accepted_at + DISCOUNT[yearly]
+    now = utcnow()
+    history = [o for o in await _history(db, user_id) if o.kind == offer_id]
+    o = next((o for o in history if is_active(o, now)), None)
+    if o is not None:
+        o.accepted_at = now
+        o.discount_ends_at = now + DISCOUNT[yearly]
+    elif not any(o.accepted_at is not None for o in history):
+        # Google Play renvoie ces offres à tous les acheteurs : seule l'app filtre, la trace sert à repérer un abus.
+        logger.warning("Offre personnelle %s utilisée sans offre en cours (compte %s)", offer_id, user_id)
 
 
 async def maybe_upgrade(db: AsyncSession, user_id: int, plan: Optional[str], source: Optional[str]) -> None:
     if plan != "player" or source not in ("google", "apple"):
         return
-    first = await db.scalar(select(MusicAppPurchase.created_at).where(MusicAppPurchase.user_id == user_id)
-                            .order_by(MusicAppPurchase.created_at).limit(1))
-    if first is not None and first + UPGRADE_AFTER <= utcnow():
+    rows = (await db.execute(select(MusicAppPurchase.product_id, MusicAppPurchase.created_at).where(
+        MusicAppPurchase.user_id == user_id, MusicAppPurchase.state.in_(PAID_STATES)))).all()
+    since = min((at for product, at in rows if is_player_product(product)), default=None)
+    if since is not None and since + UPGRADE_AFTER <= utcnow():
         await create(db, user_id, "upgrade", "creator")

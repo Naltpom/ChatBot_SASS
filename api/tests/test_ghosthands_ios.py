@@ -82,7 +82,7 @@ def test_transaction_verified_against_root_and_summarized(store):
     assert info["product_id"] == f"{BUNDLE}.player.yearly" and info["expires_at"] > utcnow()
     assert app_store.transaction(_tx(env="Production"))["state"] == app_store.ACTIVE
     assert app_store.transaction(_tx(expires_in=timedelta(minutes=-1)))["state"] == app_store.EXPIRED
-    assert app_store.transaction(_tx(revocationDate=int(time.time() * 1000)))["state"] == app_store.EXPIRED
+    assert app_store.transaction(_tx(revocationDate=int(time.time() * 1000)))["state"] == app_store.REVOKED
 
 
 def test_forged_or_foreign_transaction_is_refused(store):
