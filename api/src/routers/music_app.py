@@ -584,7 +584,7 @@ async def _offer_after(db: AsyncSession, row: MusicAppPurchase, before: Optional
 
 async def _push_offer(db: AsyncSession, background: BackgroundTasks, offer) -> None:
     if offer is not None:
-        await notify(db, background, offer.user_id, "offer_" + offer.kind, {}, "/pro?offer=1")
+        await notify(db, background, offer.user_id, "offer_" + offer.kind, {}, "/pro")
 
 
 async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User],
