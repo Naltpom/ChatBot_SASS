@@ -17,14 +17,14 @@ from urllib.parse import urlencode
 import jwt
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import (
-    _encode, create_twofa_challenge_token, get_current_user, get_optional_user, hash_password,
+    _encode, account_fingerprint, create_twofa_challenge_token, get_current_user, get_optional_user, hash_password,
     require_verified_session, user_has_2fa, verify_password,
 )
 from src.core.time import utcnow
@@ -41,7 +41,13 @@ from src.models.music import (
 from src.models.user import User
 from src.ghosthands.billing import app_store
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, require_app_user
-from src.services import apple_oauth, auth_sessions, google_play
+from src.models.apple_identity import AppleIdentity
+from src.models.user import UserRegister
+from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, signup_guard
+from src.services import music_app_codes as codes
+from src.services.auth_service import AuthenticationError, authenticate
+from src.services.org_service import consume_invitations
+from src.services.rate_limit import auth_limiter, login_account_limiter, password_reset_email_limiter
 from src.services.apple_accounts import AppleAuthPayload, apple_account, verified_apple_claims
 from src.services.google_accounts import GoogleAuthPayload, google_account, verified_google_claims
 from src.services import music_compositions as mc
@@ -50,7 +56,7 @@ from src.services import music_service as ms
 from src.services.music_app_connect import APPLE_JS, APPLE_LOGO, CONNECT_JS, GSI, page
 from src.services.background import spawn_background
 from src.services.rate_limit import RateLimiter, SingleUseTokens
-from src.services.user_apps import client_ip
+from src.services.user_apps import client_ip, record_app
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/music/app", tags=["music-app"])
@@ -271,6 +277,151 @@ async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = De
     return await _open_or_challenge(db, user, body.platform)
 
 
+async def _check_ip(request: Request) -> None:
+    if not await auth_limiter.check(client_ip(request)):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in a few minutes.")
+
+
+def _check_new_password(password: str) -> None:
+    if len(password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"At least {PASSWORD_MIN_LENGTH} characters.")
+
+
+def _send_code(to: str, subject: str, intro: str, code: str) -> None:
+    _notify(to, subject, f"Hello,\n\n{intro}\n\n{code}\n\nThis code expires in "
+                         f"{int(codes.CODE_TTL.total_seconds() // 60)} minutes. Not you? Ignore this e-mail.")
+
+
+class LoginIn(BaseModel):
+    email: str = Field(..., max_length=320)
+    password: str = Field(..., max_length=200)
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/login")
+async def email_login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Connexion par e-mail et mot de passe, avec les barrières du site (limite par IP, tentatives par compte rendues
+    si le mot de passe est juste), puis le second facteur s'il y en a un."""
+    await _check_ip(request)
+    email = body.email.lower().strip()
+    slot = await login_account_limiter.take(email)
+    if slot is None:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in a few minutes.")
+    try:
+        user = await authenticate(db, email, body.password)
+    except AuthenticationError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_credentials")
+    await login_account_limiter.give_back(email, slot)
+    if user.auth_source != "local" or await cm_provisional.is_provisional(db, user.id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_credentials")
+    return await _open_or_challenge(db, user, body.platform)
+
+
+class SignupIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(..., max_length=200)
+    website: Optional[str] = Field(None, max_length=200)
+    elapsed_ms: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+
+
+@router.post("/signup")
+async def signup(body: SignupIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Création d'un compte par e-mail : compte actif comme sur le site, adresse prouvée par le code à 6 chiffres
+    envoyé par e-mail (POST /signup/verify), qui ouvre la session de l'appareil."""
+    await _check_ip(request)
+    guard = await signup_guard.evaluate(
+        UserRegister(email=body.email, password=body.password, name=body.name, website=body.website,
+                     elapsed_ms=body.elapsed_ms), "music", client_ip(request))
+    if guard.rejected:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "signup_rejected")
+    email = body.email.lower().strip()
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Name required.")
+    _check_new_password(body.password)
+    if (await db.execute(select(User.id).where(User.email == email))).scalar_one_or_none() is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "email_taken")
+    user = User(email=email, hashed_password=hash_password(body.password), name=name)
+    db.add(user)
+    await db.flush()
+    await record_app(db, user, "music", signup=True)
+    await db.commit()
+    token, code = codes.issue(user.id, "signup")
+    _send_code(email, f"{code} is your Ghost Hands code", "Here is the code to confirm your Ghost Hands account:",
+               code)
+    return {"token": token, "email": email}
+
+
+class EmailCodeIn(BaseModel):
+    token: str = Field(..., max_length=2000)
+    code: str = Field(..., max_length=20)
+    platform: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/signup/verify")
+async def signup_verify(body: EmailCodeIn, request: Request, db: AsyncSession = Depends(get_db)):
+    await _check_ip(request)
+    claims = await codes.check(body.token, body.code, "signup")
+    user = await db.get(User, int(claims["sub"]))
+    if user is None or not user.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
+    if not user.email_verified:
+        user.email_verified = True
+        await consume_invitations(db, user)
+        await db.commit()
+    return await _open_or_challenge(db, user, body.platform)
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(..., max_length=320)
+
+
+@router.post("/password/forgot")
+async def forgot_password(body: ForgotIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Réponse identique que l'adresse ait un compte à mot de passe ou non : un jeton, et le code par e-mail
+    seulement quand un envoi est dû (compte local actif, plafond d'envois par adresse)."""
+    await _check_ip(request)
+    email = body.email.lower().strip()
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if (user is not None and user.is_active and user.auth_source == "local"
+            and not await cm_provisional.is_provisional(db, user.id)
+            and await password_reset_email_limiter.check(email)):
+        token, code = codes.issue(user.id, "reset", fp=account_fingerprint(user.hashed_password))
+        _send_code(email, f"{code} is your Ghost Hands code",
+                   "Here is the code to choose a new Ghost Hands password:", code)
+    else:
+        token, _ = codes.issue(0, "reset")
+    return {"token": token}
+
+
+class ResetIn(EmailCodeIn):
+    new_password: str = Field(..., max_length=200)
+
+
+@router.post("/password/reset")
+async def reset_password(body: ResetIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Nouveau mot de passe après le code : les autres appareils et navigateurs sont déconnectés, puis la connexion
+    de cet appareil (avec le second facteur s'il y en a un)."""
+    await _check_ip(request)
+    _check_new_password(body.new_password)
+    claims = await codes.check(body.token, body.code, "reset")
+    user = await db.get(User, int(claims["sub"]))
+    if (user is None or not user.is_active or user.auth_source != "local"
+            or claims.get("fp") != account_fingerprint(user.hashed_password)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
+    user.hashed_password = hash_password(body.new_password)
+    await db.execute(update(MusicAppDevice).where(
+        MusicAppDevice.user_id == user.id, MusicAppDevice.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    await auth_sessions.revoke_api_grants(db, user.id)
+    await auth_sessions.revoke_others(db, user.id, None)
+    await db.commit()
+    _notify(user.email, "Your Ghost Hands password was changed",
+            "Hello,\n\nThe password of your Ghost Hands account was just reset from the app. Your other devices "
+            "were signed out.\n\nNot you? Write to contact@chapote.fr.")
+    return await _open_or_challenge(db, user, body.platform)
+
+
 class RefreshIn(BaseModel):
     refresh_token: str = Field(..., max_length=200)
 
@@ -394,6 +545,52 @@ async def two_factor_recovery(body: CodeIn, request: Request,
                               session: tuple[User, MusicAppDevice] = Depends(_require_session),
                               db: AsyncSession = Depends(get_db)):
     return {"recovery_codes": await tl.recovery_regenerate(db, request, session[0], body.code)}
+
+
+class DeleteIn(BaseModel):
+    password: Optional[str] = Field(None, max_length=200)
+    google_credential: Optional[str] = Field(None, max_length=4096)
+    apple: Optional[AppleAuthPayload] = None
+
+
+async def _check_deletion_proof(db: AsyncSession, user: User, body: DeleteIn) -> None:
+    """Preuve que la personne est là : son mot de passe, ou une connexion Google ou Apple faite à l'instant avec ce
+    compte. 403 et non 401 : l'app traite 401 comme une session perdue."""
+    refused = HTTPException(status.HTTP_403_FORBIDDEN, "reauth_failed")
+    if account_deletion.needs_password(user):
+        await _check_password(user, body.password or "")
+        return
+    if not await account_limiter.check(f"u:{user.id}"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in a few minutes.")
+    try:
+        if body.google_credential:
+            claims = await verified_google_claims(body.google_credential)
+            if str(claims.get("email", "")).lower().strip() == user.email:
+                return
+        elif body.apple is not None:
+            claims = await verified_apple_claims(body.apple, [settings.GHOSTHANDS_IOS_BUNDLE])
+            owner = (await db.execute(select(AppleIdentity.user_id).where(
+                AppleIdentity.sub == str(claims.get("sub"))))).scalar_one_or_none()
+            if owner == user.id:
+                return
+    except HTTPException:
+        pass
+    raise refused
+
+
+@router.post("/account/delete")
+async def delete_account(body: DeleteIn, session: tuple[User, MusicAppDevice] = Depends(_require_session),
+                         db: AsyncSession = Depends(get_db)):
+    """Suppression du compte depuis l'app, avec les mêmes refus et la même fermeture que le site (compte fermé tout
+    de suite, données effacées sous DELETION_DAYS jours), plus les appareils Ghost Hands du compte."""
+    user, _ = session
+    await _check_deletion_proof(db, user, body)
+    await account_deletion.refuse_if_blocked(db, user)
+    await db.execute(update(MusicAppDevice).where(
+        MusicAppDevice.user_id == user.id, MusicAppDevice.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    await account_deletion.close_account(db, user)
+    await account_deletion.revoke_apple(db, user.id)
+    return {"deleted": True, "purge_within_days": account_deletion.DELETION_DAYS}
 
 
 # --------------------------------------------------------------------------

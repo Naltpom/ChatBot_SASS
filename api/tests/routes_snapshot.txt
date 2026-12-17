@@ -679,6 +679,11 @@ POST /api/music/app/token
 POST /api/music/app/2fa
 POST /api/music/app/apple
 POST /api/music/app/google
+POST /api/music/app/login
+POST /api/music/app/signup
+POST /api/music/app/signup/verify
+POST /api/music/app/password/forgot
+POST /api/music/app/password/reset
 POST /api/music/app/refresh
 POST /api/music/app/logout
 GET /api/music/app/me
@@ -688,6 +693,7 @@ POST /api/music/app/account/2fa/totp/setup
 POST /api/music/app/account/2fa/totp/enable
 POST /api/music/app/account/2fa/totp/disable
 POST /api/music/app/account/2fa/recovery
+POST /api/music/app/account/delete
 GET /api/music/app/catalog
 GET /api/music/app/sheets/{sheet_id}/cover.jpg
 GET /api/music/app/sheets/{sheet_id}/notes
