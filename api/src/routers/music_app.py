@@ -243,7 +243,14 @@ class TwoFactorIn(BaseModel):
 async def two_factor(body: TwoFactorIn, request: Request, db: AsyncSession = Depends(get_db)):
     """Second facteur d'une connexion de l'app : code TOTP ou de secours sur le challenge reçu, puis session de
     l'appareil. Mêmes barrières que le site (limite par IP, challenge à usage unique, échecs limités)."""
-    user = await tl.login_with_code(db, request, body.challenge, body.code, body.kind)
+    try:
+        user = await tl.login_with_code(db, request, body.challenge, body.code, body.kind)
+    except HTTPException as e:
+        if e.status_code != status.HTTP_401_UNAUTHORIZED:
+            raise
+        wrong = e.detail in (tl.WRONG_CODE, tl.WRONG_RECOVERY_CODE)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST if wrong else status.HTTP_401_UNAUTHORIZED,
+                            "wrong_code" if wrong else "challenge_expired")
     return await _open_device(db, user, body.platform)
 
 
@@ -347,10 +354,43 @@ async def signup(body: SignupIn, request: Request, db: AsyncSession = Depends(ge
     await db.flush()
     await record_app(db, user, "music", signup=True)
     await db.commit()
-    token, code = codes.issue(user.id, "signup")
-    _send_code(email, f"{code} is your Ghost Hands code", "Here is the code to confirm your Ghost Hands account:",
+    return {"token": _signup_code(user)}
+
+
+def _signup_code(user: User) -> str:
+    token, code = codes.issue(user.email, "signup", _account_fp(user))
+    _send_code(user.email, f"{code} is your Ghost Hands code", "Here is the code to confirm your Ghost Hands account:",
                code)
-    return {"token": token, "email": email}
+    return token
+
+
+def _account_fp(user: User) -> str:
+    return account_fingerprint(f"{user.id}:{user.hashed_password}")
+
+
+async def _user_for_code(db: AsyncSession, claims: dict) -> User:
+    user = (await db.execute(select(User).where(User.email == claims["sub"]))).scalar_one_or_none()
+    if (user is None or not user.is_active or user.auth_source != "local"
+            or claims.get("fp") != _account_fp(user)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
+    return user
+
+
+class ResendIn(BaseModel):
+    email: str = Field(..., max_length=320)
+
+
+@router.post("/signup/resend")
+async def signup_resend(body: ResendIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Nouveau code de confirmation, réponse identique quelle que soit l'adresse : le code ne part que vers un compte
+    local actif pas encore confirmé, sous le plafond d'envois par adresse."""
+    await _check_ip(request)
+    email = body.email.lower().strip()
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    if (user is not None and user.is_active and user.auth_source == "local" and not user.email_verified
+            and await password_reset_email_limiter.check(email)):
+        return {"token": _signup_code(user)}
+    return {"token": codes.issue(email, "signup")[0]}
 
 
 class EmailCodeIn(BaseModel):
@@ -362,10 +402,7 @@ class EmailCodeIn(BaseModel):
 @router.post("/signup/verify")
 async def signup_verify(body: EmailCodeIn, request: Request, db: AsyncSession = Depends(get_db)):
     await _check_ip(request)
-    claims = await codes.check(body.token, body.code, "signup")
-    user = await db.get(User, int(claims["sub"]))
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
+    user = await _user_for_code(db, await codes.check(body.token, body.code, "signup"))
     if not user.email_verified:
         user.email_verified = True
         await consume_invitations(db, user)
@@ -387,12 +424,11 @@ async def forgot_password(body: ForgotIn, request: Request, db: AsyncSession = D
     if (user is not None and user.is_active and user.auth_source == "local"
             and not await cm_provisional.is_provisional(db, user.id)
             and await password_reset_email_limiter.check(email)):
-        token, code = codes.issue(user.id, "reset", fp=account_fingerprint(user.hashed_password))
+        token, code = codes.issue(email, "reset", _account_fp(user))
         _send_code(email, f"{code} is your Ghost Hands code",
                    "Here is the code to choose a new Ghost Hands password:", code)
-    else:
-        token, _ = codes.issue(0, "reset")
-    return {"token": token}
+        return {"token": token}
+    return {"token": codes.issue(email, "reset")[0]}
 
 
 class ResetIn(EmailCodeIn):
@@ -405,10 +441,8 @@ async def reset_password(body: ResetIn, request: Request, db: AsyncSession = Dep
     de cet appareil (avec le second facteur s'il y en a un)."""
     await _check_ip(request)
     _check_new_password(body.new_password)
-    claims = await codes.check(body.token, body.code, "reset")
-    user = await db.get(User, int(claims["sub"]))
-    if (user is None or not user.is_active or user.auth_source != "local"
-            or claims.get("fp") != account_fingerprint(user.hashed_password)):
+    user = await _user_for_code(db, await codes.check(body.token, body.code, "reset"))
+    if await cm_provisional.is_provisional(db, user.id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
     user.hashed_password = hash_password(body.new_password)
     await db.execute(update(MusicAppDevice).where(
@@ -522,7 +556,12 @@ async def two_factor_status(session: tuple[User, MusicAppDevice] = Depends(_requ
 @router.post("/account/2fa/totp/setup")
 async def two_factor_setup(session: tuple[User, MusicAppDevice] = Depends(_require_session),
                            db: AsyncSession = Depends(get_db)):
-    secret, uri = await tl.totp_setup(db, session[0])
+    user = session[0]
+    # Comme le site, qui n'ajoute une méthode que dans une session passée par le second facteur : un compte déjà
+    # protégé par clé d'accès a pu ouvrir une session de l'app sans la vérifier.
+    if not user.totp_enabled and await user_has_2fa(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "two_factor_on_site")
+    secret, uri = await tl.totp_setup(db, user)
     return {"secret": secret, "otpauth_uri": uri}
 
 

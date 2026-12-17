@@ -1,4 +1,5 @@
 """App Ghost Hands : connexion par e-mail, inscription avec code, mot de passe oublié et suppression du compte."""
+import jwt
 import pyotp
 import pytest
 from sqlalchemy import select
@@ -90,6 +91,10 @@ async def test_signup_with_an_emailed_code(pg_session, mail):
         to, code = mail[-1]
         assert to == "ana@t.dev" and len(code) == 6 and code not in token
 
+        r = await c.http.post("/api/music/app/signup/resend", json={"email": "ana@t.dev"})
+        assert r.status_code == 200 and len(mail) == 2
+        r = await c.http.post("/api/music/app/signup/resend", json={"email": "nobody@t.dev"})
+        assert r.status_code == 200 and r.json()["token"] and len(mail) == 2
         r = await c.http.post("/api/music/app/signup/verify", json={"token": token, "code": _wrong(code)})
         assert r.status_code == 400 and r.json()["detail"] == "wrong_code"
         r = await c.http.post("/api/music/app/signup/verify", json={"token": token, "code": code,
@@ -106,7 +111,7 @@ async def test_signup_with_an_emailed_code(pg_session, mail):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_code_attempts_are_limited(mail):
-    token, code = music_app_codes.issue(1, "signup")
+    token, code = music_app_codes.issue("a@t.dev", "signup")
     for _ in range(music_app_codes.MAX_ATTEMPTS):
         with pytest.raises(Exception) as e:
             await music_app_codes.check(token, _wrong(code), "signup")
@@ -114,7 +119,7 @@ async def test_code_attempts_are_limited(mail):
     with pytest.raises(Exception) as e:
         await music_app_codes.check(token, code, "signup")
     assert e.value.status_code == 429
-    reset_token, _ = music_app_codes.issue(1, "reset")
+    reset_token, _ = music_app_codes.issue("a@t.dev", "reset")
     with pytest.raises(Exception) as e:
         await music_app_codes.check(reset_token, code, "signup")
     assert e.value.detail == "code_expired"
@@ -129,10 +134,13 @@ async def test_forgotten_password(pg_session, mail):
     async with Client(pg_session) as c:
         r = await c.http.post("/api/music/app/login", json={"email": "pw@t.dev", "password": PASSWORD})
         old = r.json()
-        for email in ("ghost@t.dev", "sso@t.dev"):
+        shapes = set()
+        for email in ("ghost@t.dev", "sso@t.dev", "pw@t.dev"):
             r = await c.http.post("/api/music/app/password/forgot", json={"email": email})
-            assert r.status_code == 200 and r.json()["token"]
-        assert mail == []
+            assert r.status_code == 200
+            claims = jwt.decode(r.json()["token"], options={"verify_signature": False})
+            shapes.add((tuple(sorted(claims)), len(claims["fp"]), claims["sub"] == email))
+        assert len(shapes) == 1 and len(mail) == 1
 
         r = await c.http.post("/api/music/app/password/forgot", json={"email": "pw@t.dev"})
         token = r.json()["token"]

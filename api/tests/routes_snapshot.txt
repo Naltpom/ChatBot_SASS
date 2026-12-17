@@ -681,6 +681,7 @@ POST /api/music/app/apple
 POST /api/music/app/google
 POST /api/music/app/login
 POST /api/music/app/signup
+POST /api/music/app/signup/resend
 POST /api/music/app/signup/verify
 POST /api/music/app/password/forgot
 POST /api/music/app/password/reset

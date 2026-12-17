@@ -17,7 +17,6 @@ from src.services.rate_limit import RateLimiter, SingleUseTokens
 
 CODE_TTL = timedelta(minutes=15)
 MAX_ATTEMPTS = 5
-PURPOSES = ("signup", "reset")
 
 attempt_limiter = RateLimiter("rl:ghmailcode:", MAX_ATTEMPTS, int(CODE_TTL.total_seconds()))
 used_codes = SingleUseTokens("rl:ghmailcodeused:", int(CODE_TTL.total_seconds()))
@@ -27,12 +26,14 @@ def _mac(jti: str, code: str) -> str:
     return hmac.new(settings.JWT_SECRET_KEY.encode(), f"{jti}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def issue(user_id: int, purpose: str, **claims: str) -> tuple[str, str]:
-    """(jeton pour l'app, code pour l'e-mail). `user_id` 0 : jeton d'une adresse sans compte, qu'aucun code n'ouvre."""
+def issue(email: str, purpose: str, fingerprint: str | None = None) -> tuple[str, str]:
+    """(jeton pour l'app, code pour l'e-mail). Le jeton se lit en clair : il ne porte que l'adresse, que l'appelant
+    connaît déjà, et une empreinte du compte au même format qu'une valeur aléatoire, pour qu'une adresse sans compte
+    reçoive un jeton qu'on ne distingue pas (et qu'aucun code n'ouvre)."""
     code = f"{secrets.randbelow(10 ** 6):06d}"
     jti = secrets.token_urlsafe(16)
-    token = _encode({"sub": str(user_id), "scope": f"ghosthands_{purpose}", "jti": jti, "ch": _mac(jti, code),
-                     **claims}, CODE_TTL)
+    token = _encode({"sub": email, "scope": f"ghosthands_{purpose}", "jti": jti, "ch": _mac(jti, code),
+                     "fp": fingerprint or secrets.token_hex(8)}, CODE_TTL)
     return token, code
 
 

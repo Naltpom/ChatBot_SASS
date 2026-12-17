@@ -17,6 +17,8 @@ from src.services.user_apps import client_ip
 
 CHALLENGE_SPENT = "Challenge 2FA déjà utilisé ou expiré."
 TOO_MANY = "Trop de tentatives, réessayez dans quelques minutes"
+WRONG_CODE = "Code invalide."
+WRONG_RECOVERY_CODE = "Code de secours invalide."
 
 
 async def user_by_challenge(db: AsyncSession, challenge: str) -> tuple[User, str]:
@@ -71,11 +73,11 @@ async def login_with_code(db: AsyncSession, request: Request, challenge: str, co
     if kind == "totp":
         secret = decrypt_secret(user.totp_secret)
         if not (user.totp_enabled and secret and tf.verify_totp(secret, code)):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code invalide.")
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CODE)
     else:
         matched, remaining = tf.consume_recovery_code(user.twofa_recovery, code)
         if not matched:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code de secours invalide.")
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_RECOVERY_CODE)
         user.twofa_recovery = remaining
     await consume_challenge(challenge_key)
     await reset_counters(request, user.id, challenge_key)

@@ -11,7 +11,7 @@ from src.services.crypto import encrypt_secret
 from src.services.google_oauth import GoogleAuthError
 
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
-from helpers.music_app import _bearer, ghapp  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -78,13 +78,15 @@ async def test_two_factor_is_asked_in_the_app(pg_session, ghapp, google):
         challenge = body["challenge"]
 
         r = await c.http.post("/api/music/app/2fa", json={"challenge": challenge, "code": "000000"})
-        assert r.status_code == 401
+        assert r.status_code == 400 and r.json()["detail"] == "wrong_code"
         r = await c.http.post("/api/music/app/2fa", json={"challenge": challenge, "code": pyotp.TOTP(SECRET).now(),
                                                           "platform": "android"})
         assert r.status_code == 200, r.text
         assert r.json()["user"]["email"] == "otp@t.dev" and r.json()["refresh_token"]
         r = await c.http.post("/api/music/app/2fa", json={"challenge": challenge, "code": pyotp.TOTP(SECRET).now()})
-        assert r.status_code == 401
+        assert r.status_code == 401 and r.json()["detail"] == "challenge_expired"
+        r = await c.http.post("/api/music/app/2fa", json={"challenge": "forged", "code": "000000"})
+        assert r.status_code == 401 and r.json()["detail"] == "challenge_expired"
 
 
 @pytest.mark.real_db
@@ -126,3 +128,16 @@ async def test_two_factor_settings_in_the_app(pg_session, ghapp, google):
         assert r.status_code == 204
         r = await c.http.get("/api/music/app/account/2fa", headers=auth)
         assert r.json()["totp_enabled"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_passkey_account_adds_totp_on_the_site_only(pg_session, ghapp):
+    pk = await _user(pg_session, "key@t.dev", email_verified=True)
+    pg_session.add(WebAuthnCredential(user_id=pk.id, credential_id=bytes_to_base64url(b"\x03\x04"),
+                                      public_key=bytes_to_base64url(b"\x05\x06"), sign_count=0, name="k"))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        auth = _bearer(await _link(c, pk))
+        r = await c.http.post("/api/music/app/account/2fa/totp/setup", headers=auth)
+        assert r.status_code == 403 and r.json()["detail"] == "two_factor_on_site"
