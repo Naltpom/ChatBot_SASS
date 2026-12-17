@@ -166,7 +166,8 @@ async def test_daily_pick_hall_of_fame_and_no_repeat(pg_session, ghapp):
     conf = await pg_session.get(GhSettings, 1)
     conf.daily_auto = True
     await pg_session.commit()
-    tomorrow_evening = datetime.utcnow().replace(hour=19) + timedelta(days=1)
+    tomorrow = daily.today() + timedelta(days=1)
+    tomorrow_evening = datetime(tomorrow.year, tomorrow.month, tomorrow.day, 19)
     assert (await daily.tick(pg_session, tomorrow_evening.replace(hour=5))) is None
     p = await daily.tick(pg_session, tomorrow_evening)
     assert p is not None and p.submission_id == s2.id and p.auto is True
