@@ -60,3 +60,16 @@ Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, id
 | morceau élu du jour | auteur de la publication | `/community/{id}` |
 
 Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bloqué l'autre, ni pour un type coupé.
+
+## Jeu de rythme (`src/ghosthands/game/`)
+
+Sur la fiche d'un morceau du catalogue, l'app ouvre un jeu (tuiles tirées des notes de l'élève). Le classement garde le
+meilleur score de chaque compte par morceau et par niveau (`easy`, `normal`, `hard`), table `gh_game_scores`.
+
+| route | rôle |
+|---|---|
+| `GET /sheets/{id}/game?level=` | `top` (20 premiers : `rank`, `handle`, `score`, `stars`, `mine`) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
+| `PUT /sheets/{id}/game` `{level, score, stars}` | connecté ; garde le meilleur score et renvoie le classement |
+
+Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
+(403 `full_song_required`) ; un score au-delà de 400 points par note jouée est refusé (422 `score_out_of_range`).

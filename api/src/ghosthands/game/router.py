@@ -1,0 +1,85 @@
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.database import get_db
+from src.ghosthands.core.auth import app_user, entitlement, require_app_user
+from src.ghosthands.game.models import GhGameScore
+from src.ghosthands.social.models import GhProfile
+from src.models.music import MusicSheet
+from src.models.user import User
+from src.services import music_service as ms
+
+router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
+
+Level = Literal["easy", "normal", "hard"]
+TOP = 20
+MAX_POINTS_PER_NOTE = 400
+
+
+class ScoreIn(BaseModel):
+    level: Level
+    score: int = Field(..., ge=0)
+    stars: int = Field(..., ge=0, le=3)
+
+
+async def _sheet(db: AsyncSession, sheet_id: int) -> tuple[MusicSheet, dict]:
+    s = await db.get(MusicSheet, sheet_id)
+    data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
+    if data is None:
+        raise HTTPException(404, "not_found")
+    return s, data
+
+
+async def _board(db: AsyncSession, sheet_id: int, level: str, user: Optional[User]) -> dict:
+    ranked = (select(GhGameScore.user_id, GhGameScore.score, GhGameScore.stars, GhProfile.handle,
+                     func.rank().over(order_by=GhGameScore.score.desc()).label("rank"))
+              .join(GhProfile, GhProfile.user_id == GhGameScore.user_id)
+              .where(GhGameScore.sheet_id == sheet_id, GhGameScore.level == level, GhProfile.hidden_at.is_(None))
+              .subquery())
+    rows = (await db.execute(select(ranked).order_by(ranked.c.rank, ranked.c.handle).limit(TOP))).all()
+
+    def entry(r) -> dict:
+        return {"rank": r.rank, "handle": r.handle, "score": r.score, "stars": r.stars,
+                "mine": user is not None and r.user_id == user.id}
+
+    me = None
+    if user is not None:
+        mine = (await db.execute(select(ranked).where(ranked.c.user_id == user.id))).first()
+        if mine is not None:
+            me = entry(mine)
+        else:
+            own = await db.scalar(select(GhGameScore.score).where(
+                GhGameScore.sheet_id == sheet_id, GhGameScore.level == level, GhGameScore.user_id == user.id))
+            me = {"rank": None, "handle": None, "score": own, "stars": None, "mine": True} if own is not None else None
+    return {"level": level, "top": [entry(r) for r in rows], "me": me}
+
+
+@router.get("/sheets/{sheet_id}/game")
+async def leaderboard(sheet_id: int, level: Level = "normal", user: Optional[User] = Depends(app_user),
+                      db: AsyncSession = Depends(get_db)):
+    await _sheet(db, sheet_id)
+    return await _board(db, sheet_id, level, user)
+
+
+@router.put("/sheets/{sheet_id}/game")
+async def submit_score(sheet_id: int, body: ScoreIn, user: User = Depends(require_app_user),
+                       db: AsyncSession = Depends(get_db)):
+    """Garde le meilleur score du compte. Un aperçu (morceau non débloqué) ne compte pas : le classement compare des
+    parties sur le morceau entier."""
+    s, data = await _sheet(db, sheet_id)
+    if not (s.public_domain or (await entitlement(db, user))["plan"] is not None):
+        raise HTTPException(403, "full_song_required")
+    if body.score > MAX_POINTS_PER_NOTE * sum(1 for n in data["notes"] if n[5] == 1):
+        raise HTTPException(422, "score_out_of_range")
+    row = await db.scalar(select(GhGameScore).where(
+        GhGameScore.sheet_id == sheet_id, GhGameScore.level == body.level, GhGameScore.user_id == user.id))
+    if row is None:
+        db.add(GhGameScore(sheet_id=sheet_id, level=body.level, user_id=user.id, score=body.score, stars=body.stars))
+    elif body.score > row.score:
+        row.score, row.stars = body.score, body.stars
+    await db.commit()
+    return await _board(db, sheet_id, body.level, user)
