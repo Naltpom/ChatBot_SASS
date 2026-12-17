@@ -33,6 +33,7 @@ from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
 from src.services.rate_limit import RateLimiter, SingleUseTokens
+from src.services import twofa_login as tl
 
 router = APIRouter(prefix="/api/cm/mobile", tags=["cm-mobile"])
 
@@ -435,9 +436,6 @@ class StepUpIn(BaseModel):
 async def step_up(body: StepUpIn, request: Request, db: AsyncSession = Depends(get_db),
                   user: User = Depends(get_current_user)):
     from src.models.cm_mobile import CmBiometricKey
-    from src.routers.twofa import (
-        _consume_challenge, _enforce_2fa_verify, _reset_2fa_counters, _user_by_challenge,
-    )
     from src.services import twofa_service as tf
     from src.services.crypto import decrypt_secret
 
@@ -445,10 +443,10 @@ async def step_up(body: StepUpIn, request: Request, db: AsyncSession = Depends(g
     did = claims.get("did")
     if claims.get("via") != "mobile" or not did:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Réservé à l'application mobile.")
-    owner, challenge_key = await _user_by_challenge(db, body.challenge)
+    owner, challenge_key = await tl.user_by_challenge(db, body.challenge)
     if owner.id != user.id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Challenge 2FA déjà utilisé ou expiré.")
-    await _enforce_2fa_verify(request, user.id, challenge_key)
+    await tl.enforce_verify(request, user.id, challenge_key)
     key = None
     if body.method == "totp":
         secret = decrypt_secret(user.totp_secret)
@@ -464,8 +462,8 @@ async def step_up(body: StepUpIn, request: Request, db: AsyncSession = Depends(g
         if not (key is not None and key.user_id == user.id and key.revoked_at is None and body.secret
                 and hmac.compare_digest(key.secret_hash, hashlib.sha256(body.secret.encode()).hexdigest())):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Empreinte non reconnue pour ce compte : réactivez-la dans Réglages.")
-    await _consume_challenge(challenge_key)
-    await _reset_2fa_counters(request, user.id, challenge_key)
+    await tl.consume_challenge(challenge_key)
+    await tl.reset_counters(request, user.id, challenge_key)
     if key is not None:
         key.last_used_at = utcnow()
     await db.commit()
