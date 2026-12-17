@@ -3,12 +3,15 @@ hors ligne par la bibliothèque officielle d'Apple contre son certificat racine.
 que les droits se calculent de la même façon."""
 from __future__ import annotations
 
+import time
+import uuid
 from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
 from typing import Optional
 
 from appstoreserverlibrary.models.Environment import Environment
+from appstoreserverlibrary.promotional_offer import PromotionalOfferSignatureCreator
 from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier, VerificationException
 
 from src.core.config import settings
@@ -16,7 +19,7 @@ from src.core.time import utcnow
 
 ROOT_CERT = Path(__file__).with_name("AppleRootCA-G3.cer")
 ACTIVE, GRACE, EXPIRED = "SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_EXPIRED"
-CANCELED = "SUBSCRIPTION_STATE_CANCELED"
+CANCELED, REVOKED = "SUBSCRIPTION_STATE_CANCELED", "SUBSCRIPTION_STATE_REVOKED"
 
 
 class StoreError(Exception):
@@ -51,7 +54,7 @@ def summarize(tx, renewal=None) -> dict:
     expires = _time(tx.expiresDate)
     grace = _time(getattr(renewal, "gracePeriodExpiresDate", None))
     if tx.revocationDate:
-        state = EXPIRED
+        state = REVOKED
     elif expires and expires > utcnow():
         state = CANCELED if renewal is not None and renewal.autoRenewStatus == 0 else ACTIVE
     elif grace and grace > utcnow():
@@ -59,7 +62,8 @@ def summarize(tx, renewal=None) -> dict:
     else:
         state = EXPIRED
     return {"key": f"apple:{tx.originalTransactionId}", "state": state, "expires_at": expires,
-            "product_id": tx.productId, "order_id": tx.transactionId, "acknowledged": True, "linked": None}
+            "product_id": tx.productId, "order_id": tx.transactionId, "acknowledged": True, "linked": None,
+            "offer_id": getattr(tx, "offerIdentifier", None), "yearly": (tx.productId or "").endswith(".yearly")}
 
 
 def transaction(signed_transaction: str) -> dict:
@@ -75,3 +79,18 @@ def notification(signed_payload: str) -> Optional[dict]:
     tx = _decode("verify_and_decode_signed_transaction", data.signedTransactionInfo)
     renewal = _decode("verify_and_decode_renewal_info", data.signedRenewalInfo) if data.signedRenewalInfo else None
     return summarize(tx, renewal)
+
+
+def offers_configured() -> bool:
+    return bool(settings.GHOSTHANDS_IOS_OFFER_KEY_ID and settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY)
+
+
+def offer_signature(product_id: str, offer_id: str) -> dict:
+    """Signature d'une offre promotionnelle pour un achat (StoreKit la vérifie avec la clé enregistrée chez Apple). Sans
+    `appAccountToken` à l'achat, le nom d'utilisateur signé est vide."""
+    raw = settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY.strip()
+    key = raw.encode() if raw.startswith("-----") else Path(raw).read_bytes()
+    nonce, timestamp = uuid.uuid4(), int(time.time() * 1000)
+    signer = PromotionalOfferSignatureCreator(key, settings.GHOSTHANDS_IOS_OFFER_KEY_ID, settings.GHOSTHANDS_IOS_BUNDLE)
+    return {"identifier": offer_id, "keyIdentifier": settings.GHOSTHANDS_IOS_OFFER_KEY_ID, "nonce": str(nonce),
+            "timestamp": timestamp, "signature": signer.create_signature(product_id, offer_id, "", nonce, timestamp)}

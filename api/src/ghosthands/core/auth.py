@@ -61,13 +61,20 @@ def is_player_product(product_id: Optional[str]) -> bool:
 
 
 async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
-    """`pro` = abonnement créateur : offert par un admin, abonnement Google Play hors offre joueur, ou abonnement
-    music.chapote.fr en cours (lu, jamais modifié). `plan` vaut `player` pour la seule offre joueur."""
-    none = {"pro": False, "plan": None, "source": None, "expires_at": None}
+    """`pro` = abonnement créateur : offert par un admin, abonnement des boutiques hors offre joueur, ou abonnement
+    music.chapote.fr en cours (lu, jamais modifié). `plan` vaut `player` pour la seule offre joueur, payée ou offerte ;
+    le plus haut niveau l'emporte."""
+    floor = {"pro": False, "plan": None, "source": None, "expires_at": None}
     if user is None:
-        return none
-    if await db.get(MusicProGift, user.id) is not None:
-        return {"pro": True, "plan": "creator", "source": "gift", "expires_at": None}
+        return floor
+    gift = await db.get(MusicProGift, user.id)
+    if gift is not None and gift.ends_at is not None and gift.ends_at <= utcnow():
+        gift = None
+    if gift is not None:
+        given = {"source": "gift", "expires_at": gift.ends_at.isoformat() + "Z" if gift.ends_at else None}
+        if gift.plan == "creator":
+            return {"pro": True, "plan": "creator", **given}
+        floor = {"pro": False, "plan": "player", **given}
     rows = (await db.execute(select(MusicAppPurchase).where(MusicAppPurchase.user_id == user.id)
                              .order_by(MusicAppPurchase.expires_at.desc().nullslast()))).scalars().all()
     player = None
@@ -86,7 +93,7 @@ async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
         end = sub.current_period_end
         if (end is None and settings.MOCK_BILLING) or (end is not None and end > now):
             return {"pro": True, "plan": "creator", "source": "web", "expires_at": end.isoformat() + "Z" if end else None}
-    return player or none
+    return player or floor
 
 
 async def plan_of(db: AsyncSession, user: Optional[User]) -> Plan:
