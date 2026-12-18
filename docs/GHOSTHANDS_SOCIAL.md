@@ -80,3 +80,13 @@ Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. U
 (403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
 `subscription_required`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée, ou un speedrun
 sous 20 ms par tuile (100 tuiles au plus).
+
+## Favoris (`src/ghosthands/favorites/`)
+
+Un compte connecté met en favori un morceau du catalogue (`sheet`, id de `music_sheets`) ou une publication de la
+communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 409 `too_many_favorites`).
+
+| route | rôle |
+|---|---|
+| `GET /favorites` | `sheets` (ids) et `posts` (comme `/community`), du plus récent ; une cible retirée, masquée ou d'un compte bloqué est omise |
+| `PUT/DELETE /favorites/{sheet\|post}/{id}` | ajouter (404 si la cible n'est pas visible), retirer ; 204 |
