@@ -17,7 +17,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 |---|---|
 | `GET/PUT /profile`, `GET /handles/{h}` | son profil (`handle` 3 à 24 caractères `a-z0-9_.`, `display_name`, `bio`, `allow_requests`, `free_submission_id`) |
 | `GET /users?q=`, `GET /users/{h}` | recherche par début de pseudo ; profil public, `relation` (`self`, `none`, `friends`, `incoming`, `outgoing`), `can_message`, `latest` |
-| `GET /community?sort=top\|new&piece=&author=&instrument=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine` |
+| `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` si `playable`, sinon `preview_notes` (25 premières secondes, pour l'écoute) |
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
@@ -80,3 +80,20 @@ Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. U
 (403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
 `subscription_required`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée, ou un speedrun
 sous 20 ms par tuile (100 tuiles au plus).
+
+## Écoute, images, niveau (`src/ghosthands/catalog/`, `src/ghosthands/images/`)
+
+| route | rôle |
+|---|---|
+| `GET /catalog` | chaque partition a aussi `level` (1 à 5) et `preview_audio` (extrait du son de la vidéo, ou `null`) |
+| `GET /sheets/{id}/notes` | aussi `level`, `audio` (son complet pour un morceau libre ou un abonné, sinon l'extrait ; `null` sans son) et `videos` (`[{platform, url}]`, Instagram, YouTube, TikTok) |
+| `GET /sheets/{id}/preview.mp3`, `GET /sheets/{id}/audio.mp3` | son de la vidéo ; complet : morceau libre ou abonné (403 `plan_required`) |
+| `PUT /compositions/{id}/image` (fichier `file`), `DELETE …/image` | image de la composition (Créateur), recadrée carrée par l'app, ré-encodée en JPEG 768×768 ; suit la publication existante |
+| `GET /images/{nom}` | image, publique, nom nouveau à chaque envoi |
+
+Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, sauts de main), gardé en base
+(`music_sheets.level`, remis à `NULL` par une nouvelle ingestion de notes ; `music_composition_submissions.level`).
+À la publication (`PUT /compositions/{id}/submission`), `level` facultatif : le créateur ajuste le niveau calculé d'un
+cran au plus. La publication garde son image dans `snapshot.image` ; la vérification d'une publication compare
+`snapshot.version` et `snapshot.image`. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
+(`PATCH /api/admin/music/sheets/{id}` `videos`) ; le Reel déclaré par la production compte comme le post Instagram.
