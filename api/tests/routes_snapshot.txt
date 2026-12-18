@@ -763,6 +763,11 @@ GET /api/music/app/notifications
 PUT /api/music/app/notifications
 GET /api/music/app/sheets/{sheet_id}/game
 PUT /api/music/app/sheets/{sheet_id}/game
+GET /api/music/app/sheets/{sheet_id}/preview.mp3
+GET /api/music/app/sheets/{sheet_id}/audio.mp3
+PUT /api/music/app/compositions/{comp_id}/image
+DELETE /api/music/app/compositions/{comp_id}/image
+GET /api/music/app/images/{name}
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners

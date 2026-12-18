@@ -2,6 +2,8 @@
 accords, sauts de la main. Le même calcul sert au catalogue et aux morceaux de la communauté."""
 from typing import Iterable
 
+from src.services.music_compositions import production_notes
+
 LEVELS = (1, 2, 3, 4, 5)
 WINDOW = 2.0
 HOP = 0.5
@@ -84,6 +86,5 @@ def adjusted(auto: int, wanted: int | None) -> int:
 
 def composition_level(snap: dict) -> int:
     """Copie d'une composition de l'app : ses notes telles que la production les lirait."""
-    from src.services.music_compositions import production_notes
     notes = production_notes(snap)["notes"]
     return level(((n["t"], n["p"], 0 if n["main"].startswith("G") else 1) for n in notes), snap["instrument"] != "batterie")

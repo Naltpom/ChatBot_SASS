@@ -122,9 +122,8 @@ def share_url(token: Optional[str]) -> Optional[str]:
 
 
 def composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
-    from src.ghosthands.catalog.difficulty import composition_level
     return {**summary_out(c, s), "notes": c.notes, "created_at": _iso(c.created_at), "share_url": share_url(c.share_token),
-            "remix_of_id": c.remix_of_id, "level_auto": composition_level(snapshot(c))}
+            "remix_of_id": c.remix_of_id}
 
 
 def grid_out(snap: dict) -> dict:

@@ -7,6 +7,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
+from PIL import Image, ImageOps
+
 from src.core.config import settings
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -29,7 +31,6 @@ def url_of(name: Optional[str]) -> Optional[str]:
 
 def to_jpeg(data: bytes) -> bytes:
     """Dimensions lues dans l'en-tête avant tout décodage ; recadrage carré centré si l'app n'a pas recadré."""
-    from PIL import Image, ImageOps
     with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as im:
         w, h = im.size
         if w * h > MAX_PIXELS:

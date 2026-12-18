@@ -710,6 +710,10 @@ async def _composition(db: AsyncSession, user: User, comp_id: int) -> MusicCompo
     return c
 
 
+def _composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
+    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c))}
+
+
 async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
     return (await db.execute(select(MusicCompositionSubmission)
                              .where(MusicCompositionSubmission.composition_id == comp_id))).scalar_one_or_none()
@@ -742,13 +746,13 @@ async def create_composition(body: mc.CompositionIn, user: User = Depends(requir
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c)
+    return _composition_out(c)
 
 
 @router.get("/compositions/{comp_id}")
 async def get_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c = await _composition(db, user, comp_id)
-    return mc.composition_out(c, await _submission(db, c.id))
+    return _composition_out(c, await _submission(db, c.id))
 
 
 @router.put("/compositions/{comp_id}")
@@ -762,7 +766,7 @@ async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: Use
     c.version += 1
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c, await _submission(db, c.id))
+    return _composition_out(c, await _submission(db, c.id))
 
 
 @router.delete("/compositions/{comp_id}", status_code=204)
@@ -865,7 +869,7 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c)
+    return _composition_out(c)
 
 
 # --------------------------------------------------------------------------
