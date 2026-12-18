@@ -45,7 +45,7 @@ async def test_best_scores_ranked_by_handle(pg_session, ghapp):
         assert [(e["rank"], e["handle"], e["score"], e["mine"]) for e in board["top"]] == [(1, "bob", 700, False), (2, "ana", 500, True)]
         assert board["me"]["rank"] == 2 and board["me"]["stars"] == 2
         anon = (await c.http.get(f"{url}?level=hard")).json()
-        assert anon == {"level": "hard", "top": [], "me": None}
+        assert anon == {"level": "hard", "total": 0, "top": [], "around": [], "me": None}
 
 
 @pytest.mark.real_db
@@ -71,3 +71,26 @@ async def test_subscriber_modes_and_speedrun_ranked_by_time(pg_session, ghapp):
         await c.http.put(url, headers=_bearer(tb), json={"level": "speedrun", "score": 4000, "stars": 2})
         board = (await c.http.get(f"{url}?level=speedrun")).json()
         assert [(e["handle"], e["score"]) for e in board["top"]] == [("speedy", 3000), ("slowpoke", 4000)]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_board_shows_top_ten_then_neighbours(pg_session, ghapp):
+    users = [await _user(pg_session, f"n{i}@t.dev") for i in range(16)]
+    s = await _sheet(pg_session, "game-4", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        url = f"{APP}/sheets/{s.id}/game"
+        tokens = []
+        for i, u in enumerate(users):
+            t = await _link(c, u)
+            await _profile(c, t, f"p{i:02d}")
+            await c.http.put(url, headers=_bearer(t), json={"level": "normal", "score": 1000 - i * 10, "stars": 1})
+            tokens.append(t)
+        board = (await c.http.get(url, headers=_bearer(tokens[14]))).json()
+        assert board["total"] == 16
+        assert [e["rank"] for e in board["top"]] == list(range(1, 11))
+        assert [(e["rank"], e["mine"]) for e in board["around"]] == [(12, False), (13, False), (14, False), (15, True), (16, False)]
+        assert (await c.http.get(url, headers=_bearer(tokens[11]))).json()["around"][0]["rank"] == 11
+        assert (await c.http.get(url, headers=_bearer(tokens[3]))).json()["around"] == []

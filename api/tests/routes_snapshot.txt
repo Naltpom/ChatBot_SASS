@@ -743,10 +743,16 @@ POST /api/music/app/reports
 GET /api/music/app/blocks
 PUT /api/music/app/blocks/{handle}
 DELETE /api/music/app/blocks/{handle}
+GET /api/music/app/sanctions
+POST /api/music/app/sanctions/{sanction_id}/appeal
 GET /api/admin/music/social/reports
 PATCH /api/admin/music/social/reports/{report_id}
 GET /api/admin/music/social/members/{user_id}
 POST /api/admin/music/social/members/{user_id}/hide
+GET /api/admin/music/social/reviews
+POST /api/admin/music/social/reviews/{submission_id}
+GET /api/admin/music/social/appeals
+PATCH /api/admin/music/social/appeals/{sanction_id}
 GET /api/music/app/hall-of-fame
 GET /api/admin/music/social/daily
 PUT /api/admin/music/social/daily/settings
@@ -763,6 +769,9 @@ GET /api/music/app/notifications
 PUT /api/music/app/notifications
 GET /api/music/app/sheets/{sheet_id}/game
 PUT /api/music/app/sheets/{sheet_id}/game
+GET /api/music/app/favorites
+PUT /api/music/app/favorites/{kind}/{target_id}
+DELETE /api/music/app/favorites/{kind}/{target_id}
 GET /api/music/app/sheets/{sheet_id}/preview.mp3
 GET /api/music/app/sheets/{sheet_id}/audio.mp3
 PUT /api/music/app/compositions/{comp_id}/image

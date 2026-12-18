@@ -21,7 +21,8 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
-| `POST /reports` | `kind` = `post`, `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` = `spam`, `harassment`, `hate`, `sexual`, `violence`, `copyright`, `impersonation` ou `other` (défaut), `reason` texte libre (300 car.) |
+| `POST /reports` | `kind` = `post`, `image` (l'image d'une publication), `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` parmi ceux du type (422 `motive_not_allowed` sinon) : post `spam sexual hate copyright other`, image `sexual violence hate copyright impersonation other`, commentaire et message `spam harassment hate sexual other`, profil `impersonation spam hate other` ; `reason` texte libre (300 car.) |
+| `GET /sanctions`, `POST /sanctions/{id}/appeal` `{body}` | contenus du compte retirés par la modération (`unseen` ; les lire les marque vus, sauf `?mark=false`) ; une contestation par sanction (409 `already_appealed`) |
 | `GET /blocks`, `PUT/DELETE /blocks/{h}` | bloquer retire l'amitié et cache tout entre les deux comptes |
 | `GET /friends`, `PUT/DELETE /friends/{h}` | demande, acceptation, retrait |
 | `GET /messages`, `GET/POST /messages/{h}`, `PUT /messages/{h}/accept\|decline` | conversations ; `state` = `open`, `incoming`, `outgoing`, `declined`, `none` |
@@ -35,6 +36,15 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 
 - `GET /reports?status=open|hidden|dismissed`, `PATCH /reports/{id}` `{action: hide|dismiss}` : masquer écarte la
   publication, ou cache le commentaire, le message ou le profil, et règle les autres signalements du même contenu.
+- `GET /reviews`, `POST /reviews/{submission_id}` `{action: ok|hide_post|hide_image, motive}` : file de vérification.
+  Une publication est en ligne dès son partage et attend une vérification sous 24 h (`late` au-delà) ; elle revient
+  quand `snapshot.version` ou `snapshot.image` change depuis la dernière (`gh_post_checks`), avec `previous` (ce qui
+  a été vu) et `changed` (`notes`, `image`). Masquer l'image ne la retire que du partage.
+- Masquer (signalement, page membre, file) crée une sanction (`gh_sanctions`) avec le motif et l'aperçu du contenu, et
+  notifie l'auteur (push `sanction`, toujours envoyé, ouvre `/settings/moderation`). Une publication retirée ne se
+  repartage pas (409 `moderated`) sauf contestation acceptée.
+- `GET /appeals?status=pending|upheld|reversed`, `PATCH /appeals/{id}` `{action: uphold|reverse}` : `reverse` remet le
+  contenu en ligne tel qu'il était.
 - `GET /members/{user_id}` : page de modération d'un compte : profil, compteurs (publications, commentaires, messages
   envoyés, amis, bloqué par, signalements reçus et faits), ses 50 dernières publications et commentaires, et ses
   messages privés signalés (jamais les autres). `POST /members/{user_id}/hide` `{kind, target_id}` masque un de ses
@@ -73,13 +83,23 @@ meilleur score de chaque compte par morceau et par mode (`easy`, `normal`, `hard
 
 | route | rôle |
 |---|---|
-| `GET /sheets/{id}/game?level=` | `top` (20 premiers : `rank`, `handle`, `score`, `stars`, `mine`) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
+| `GET /sheets/{id}/game?level=` | `total` (joueurs classés), `top` (10 premiers : `rank`, `handle`, `score`, `stars`, `mine`), `around` (3 places devant le joueur, lui et 1 derrière, s'il est après le top ; sinon vide) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
 | `PUT /sheets/{id}/game` `{level, score, stars}` | connecté ; garde le meilleur score et renvoie le classement |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
 (403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
 `subscription_required`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée, ou un speedrun
 sous 20 ms par tuile (100 tuiles au plus).
+
+## Favoris (`src/ghosthands/favorites/`)
+
+Un compte connecté met en favori un morceau du catalogue (`sheet`, id de `music_sheets`) ou une publication de la
+communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 409 `too_many_favorites`).
+
+| route | rôle |
+|---|---|
+| `GET /favorites` | `sheets` (ids) et `posts` (comme `/community`), du plus récent ; une cible retirée, masquée ou d'un compte bloqué est omise |
+| `PUT/DELETE /favorites/{sheet\|post}/{id}` | ajouter (404 si la cible n'est pas visible), retirer ; 204 |
 
 ## Écoute, images, niveau (`src/ghosthands/catalog/`, `src/ghosthands/images/`)
 

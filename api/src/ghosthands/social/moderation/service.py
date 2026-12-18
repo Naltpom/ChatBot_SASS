@@ -2,7 +2,7 @@
 tout le monde ; l'admin ne lit un message privé que s'il a été signalé."""
 from typing import Literal, Optional
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,12 +10,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.ghosthands.social.common import iso
 from src.ghosthands.social.models import GhBlock, GhComment, GhFriendship, GhMessage, GhProfile, GhReport, GhThread
+from src.ghosthands.social.moderation import sanctions
 from src.ghosthands.social.profiles import service as profiles
-from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote
+from src.models.music import SUBMISSION_DECLINED, SUBMISSION_PENDING, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote
 
-Kind = Literal["post", "comment", "message", "profile"]
+Kind = Literal["post", "image", "comment", "message", "profile"]
 Motive = Literal["spam", "harassment", "hate", "sexual", "violence", "copyright", "impersonation", "other"]
 STATUSES = ("open", "hidden", "dismissed")
+MOTIVES_BY_KIND = {
+    "post": ("spam", "sexual", "hate", "copyright", "other"),
+    "image": ("sexual", "violence", "hate", "copyright", "impersonation", "other"),
+    "comment": ("spam", "harassment", "hate", "sexual", "other"),
+    "message": ("spam", "harassment", "hate", "sexual", "other"),
+    "profile": ("impersonation", "spam", "hate", "other"),
+}
 
 
 class ReportIn(BaseModel):
@@ -32,13 +40,12 @@ class ResolveIn(BaseModel):
 
 
 async def target(db: AsyncSession, kind: str, target_id: int):
-    model = {"post": Sub, "comment": GhComment, "message": GhMessage, "profile": GhProfile}[kind]
+    model = {"post": Sub, "image": Sub, "comment": GhComment, "message": GhMessage, "profile": GhProfile}[kind]
     return await db.get(model, target_id)
 
 
 def author_of(kind: str, t) -> int:
-    return {"post": lambda: t.user_id, "comment": lambda: t.user_id, "message": lambda: t.sender_id,
-            "profile": lambda: t.user_id}[kind]()
+    return t.sender_id if kind == "message" else t.user_id
 
 
 def preview(kind: str, t) -> dict:
@@ -46,16 +53,38 @@ def preview(kind: str, t) -> dict:
         return {"gone": True}
     if kind == "post":
         return {"title": t.snapshot.get("title"), "credit_name": t.credit_name, "status": t.status}
+    if kind == "image":
+        return {"title": t.snapshot.get("title"), "image": t.snapshot.get("image")}
     if kind == "profile":
         return {"handle": t.handle, "display_name": t.display_name, "bio": t.bio}
     return {"body": t.body}
 
 
 def hide(kind: str, t) -> None:
+    """L'image d'une publication est retirée du partage seulement : la composition de l'auteur la garde."""
     if kind == "post":
         t.status = SUBMISSION_DECLINED
+    elif kind == "image":
+        t.snapshot = {**t.snapshot, "image": None}
     else:
         t.hidden_at = utcnow()
+
+
+def is_hidden(kind: str, t) -> bool:
+    if kind == "post":
+        return t.status == SUBMISSION_DECLINED
+    if kind == "image":
+        return not t.snapshot.get("image")
+    return t.hidden_at is not None
+
+
+def unhide(kind: str, t, shown: dict) -> None:
+    if kind == "post":
+        t.status = SUBMISSION_PENDING
+    elif kind == "image":
+        t.snapshot = {**t.snapshot, "image": shown.get("image")}
+    else:
+        t.hidden_at = None
 
 
 async def report(db: AsyncSession, reporter_id: int, body: ReportIn) -> None:
@@ -66,6 +95,8 @@ async def report(db: AsyncSession, reporter_id: int, body: ReportIn) -> None:
         raise HTTPException(404, "not_found")
     if author_of(body.kind, t) == reporter_id:
         raise HTTPException(409, "own_content")
+    if body.motive not in MOTIVES_BY_KIND[body.kind]:
+        raise HTTPException(422, "motive_not_allowed")
     exists = (await db.execute(select(GhReport.id).where(GhReport.reporter_id == reporter_id, GhReport.kind == body.kind,
                                                          GhReport.target_id == body.target_id))).scalar_one_or_none()
     if exists is None:
@@ -82,27 +113,35 @@ async def admin_out(db: AsyncSession, r: GhReport) -> dict:
             "reporter": reporter.handle if reporter else None, "author": author.handle if author else None}
 
 
-async def hide_settled(db: AsyncSession, kind: str, target_id: int, t) -> None:
-    """Masque un contenu et règle ses signalements encore ouverts."""
+async def hide_settled(db: AsyncSession, kind: str, target_id: int, t, motive: Optional[str] = None,
+                       background: Optional[BackgroundTasks] = None) -> None:
+    """Masque un contenu, règle ses signalements encore ouverts et prévient son auteur, qui peut contester. Sans
+    motif donné, celui des signalements le plus cité."""
     now = utcnow()
-    if t is not None:
-        hide(kind, t)
     same = (await db.execute(select(GhReport).where(GhReport.kind == kind, GhReport.target_id == target_id,
                                                     GhReport.status == "open"))).scalars().all()
     for other in same:
         other.status, other.resolved_at = "hidden", now
+    if t is None or is_hidden(kind, t):
+        return
+    if motive is None:
+        cited = [r.motive for r in same]
+        motive = max(set(cited), key=cited.count) if cited else "other"
+    shown = preview(kind, t)
+    hide(kind, t)
+    await sanctions.create(db, author_of(kind, t), kind, target_id, motive, shown, background)
 
 
-async def resolve(db: AsyncSession, r: GhReport, action: str) -> None:
+async def resolve(db: AsyncSession, r: GhReport, action: str, background: Optional[BackgroundTasks] = None) -> None:
     if action == "hide":
-        await hide_settled(db, r.kind, r.target_id, await target(db, r.kind, r.target_id))
+        await hide_settled(db, r.kind, r.target_id, await target(db, r.kind, r.target_id), r.motive, background)
     r.status, r.resolved_at = ("hidden" if action == "hide" else "dismissed"), utcnow()
 
 
 def against(user_id: int):
     """Signalements visant un contenu de `user_id` ou son profil."""
     return or_((GhReport.kind == "profile") & (GhReport.target_id == user_id),
-               (GhReport.kind == "post") & GhReport.target_id.in_(select(Sub.id).where(Sub.user_id == user_id)),
+               GhReport.kind.in_(("post", "image")) & GhReport.target_id.in_(select(Sub.id).where(Sub.user_id == user_id)),
                (GhReport.kind == "comment") & GhReport.target_id.in_(select(GhComment.id).where(GhComment.user_id == user_id)),
                (GhReport.kind == "message") & GhReport.target_id.in_(select(GhMessage.id).where(GhMessage.sender_id == user_id)))
 
@@ -151,7 +190,7 @@ async def member(db: AsyncSession, user_id: int) -> dict:
             "reports_open": int(rep.get("open", 0)), "reports": int(sum(rep.values())),
             "reports_made": await count(select(func.count(GhReport.id)).where(GhReport.reporter_id == user_id)),
         },
-        "posts": [{"id": s.id, "title": s.snapshot.get("title"), "credit_name": s.credit_name,
+        "posts": [{"id": s.id, "title": s.snapshot.get("title"), "credit_name": s.credit_name, "image": s.snapshot.get("image"),
                    "hidden": s.status == SUBMISSION_DECLINED, "votes": int(v or 0), "comments": int(c or 0),
                    "created_at": iso(s.created_at)} for s, v, c in posts],
         "comments": [{"id": c.id, "body": c.body, "hidden": c.hidden_at is not None, "created_at": iso(c.created_at),
@@ -165,9 +204,10 @@ async def member(db: AsyncSession, user_id: int) -> dict:
 class HideIn(BaseModel):
     kind: Kind
     target_id: int
+    motive: Motive = "other"
 
 
-async def hide_of(db: AsyncSession, user_id: int, body: HideIn) -> None:
+async def hide_of(db: AsyncSession, user_id: int, body: HideIn, background: Optional[BackgroundTasks] = None) -> None:
     """Masque un contenu du compte depuis sa page ; un message privé seulement s'il a été signalé."""
     t = await target(db, body.kind, body.target_id)
     if t is None or author_of(body.kind, t) != user_id:
@@ -175,8 +215,17 @@ async def hide_of(db: AsyncSession, user_id: int, body: HideIn) -> None:
     if body.kind == "message" and await db.scalar(select(GhReport.id).where(
             GhReport.kind == "message", GhReport.target_id == t.id).limit(1)) is None:
         raise HTTPException(404, "not_found")
-    await hide_settled(db, body.kind, body.target_id, t)
+    await hide_settled(db, body.kind, body.target_id, t, body.motive, background)
 
 
 def status_filter(status: Optional[str]) -> str:
     return status if status in STATUSES else "open"
+
+
+async def decide_appeal(db: AsyncSession, sanction, action: str) -> None:
+    """Contestation acceptée : le contenu revient tel qu'il était ; refusée : la sanction reste."""
+    if action == "reverse":
+        t = await target(db, sanction.kind, sanction.target_id)
+        if t is not None and is_hidden(sanction.kind, t):
+            unhide(sanction.kind, t, sanction.preview or {})
+    sanctions.decide(sanction, action)
