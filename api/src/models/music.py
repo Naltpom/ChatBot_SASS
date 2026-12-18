@@ -326,6 +326,8 @@ class MusicComposition(Base):
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(80), nullable=False)
     instrument = Column(String(40), nullable=False, default="batterie")
+    # Son choisi par l'auteur parmi ceux de l'instrument ; NULL = son par défaut.
+    sound = Column(String(20), nullable=True)
     bpm = Column(Integer, nullable=False)
     beats_per_bar = Column(Integer, nullable=False, default=4)
     steps_per_beat = Column(Integer, nullable=False, default=4)
