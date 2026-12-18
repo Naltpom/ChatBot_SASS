@@ -1,7 +1,7 @@
 """ghosthands : vérification des publications et sanctions contestables
 
 Revision ID: e7a9c1d3f5b8
-Revises: c4e6a8b0d2f1
+Revises: e8f1a3c5b7d9
 Create Date: 2026-12-18 03:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'e7a9c1d3f5b8'
-down_revision: Union[str, None] = 'c4e6a8b0d2f1'
+down_revision: Union[str, None] = 'e8f1a3c5b7d9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
