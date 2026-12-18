@@ -349,16 +349,21 @@ async def check_session(db: AsyncSession, request: Request, payload: dict) -> No
             if renew:
                 request.state.renewed_session = _token_for(row)
     elif did:
+        from src.models.cm_mobile import CmMobileDevice
+
         state = _cache_get(f"d:{did}")
         if state is None:
-            from src.models.cm_mobile import CmMobileDevice
-
             dev = await db.get(CmMobileDevice, int(did))
             state = _State(dev.user_id if dev is not None else user_id,
-                           dev is not None and dev.revoked_at is None)
+                           dev is not None and dev.revoked_at is None,
+                           last_seen_at=dev.last_used_at if dev is not None else None)
             _cache_put(f"d:{did}", state)
         if not state.active or state.user_id != user_id:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, DEVICE_GONE)
+        if state.last_seen_at is None or now - state.last_seen_at > TOUCH_EVERY:
+            await db.execute(update(CmMobileDevice).where(CmMobileDevice.id == int(did)).values(last_used_at=now))
+            await db.commit()
+            _cache_put(f"d:{did}", _State(state.user_id, True, last_seen_at=now))
 
 
 async def _drop_web_push(db: AsyncSession, user_id: int, *, session_ids: Optional[list[int]] = None,

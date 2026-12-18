@@ -188,6 +188,26 @@ async def test_mobile_revocation_refuses_its_session_token_at_once(db_app, mails
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_mobile_token_marks_the_phone_as_used(db_app, mails):
+    db = db_app
+    await _seed_user(db, email="seen@test.dev")
+    async with _browser() as a, _browser("okhttp/4.12.0", "10.0.0.6", "cm-mobile") as phone:
+        await _login(a, "seen@test.dev")
+        dev = (await a.post("/api/cm/mobile/devices", json={"name": "Pixel", "platform": "android"})).json()
+        phone.cookies.set(AUTH_COOKIE_NAME, dev["session"])
+        did = _claims(phone)["did"]
+        stale = utcnow() - timedelta(days=3)
+        row = await db.get(CmMobileDevice, int(did))
+        row.last_used_at = stale
+        await db.commit()
+        auth_sessions.forget_device(int(did))
+        assert (await phone.get("/api/auth/me")).status_code == 200
+    db.expire_all()
+    assert (await db.get(CmMobileDevice, int(did))).last_used_at > stale + timedelta(days=2)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_password_change_and_reset_sign_out_other_devices(db_app, mails, monkeypatch):
     db = db_app
     from src.routers import auth as auth_router
