@@ -22,7 +22,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
 | `POST /reports` | `kind` = `post`, `image` (l'image d'une publication), `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` parmi ceux du type (422 `motive_not_allowed` sinon) : post `spam sexual hate copyright other`, image `sexual violence hate copyright impersonation other`, commentaire et message `spam harassment hate sexual other`, profil `impersonation spam hate other` ; `reason` texte libre (300 car.) |
-| `GET /sanctions`, `POST /sanctions/{id}/appeal` `{body}` | contenus du compte retirés par la modération (`unseen` ; les lire les marque vus) ; une contestation par sanction (409 `already_appealed`) |
+| `GET /sanctions`, `POST /sanctions/{id}/appeal` `{body}` | contenus du compte retirés par la modération (`unseen` ; les lire les marque vus, sauf `?mark=false`) ; une contestation par sanction (409 `already_appealed`) |
 | `GET /blocks`, `PUT/DELETE /blocks/{h}` | bloquer retire l'amitié et cache tout entre les deux comptes |
 | `GET /friends`, `PUT/DELETE /friends/{h}` | demande, acceptation, retrait |
 | `GET /messages`, `GET/POST /messages/{h}`, `PUT /messages/{h}/accept\|decline` | conversations ; `state` = `open`, `incoming`, `outgoing`, `declined`, `none` |

@@ -44,11 +44,6 @@ async def mine(db: AsyncSession, user_id: int) -> dict:
     return {"items": [out(s) for s in rows], "unseen": sum(1 for s in rows if s.seen_at is None)}
 
 
-async def unseen(db: AsyncSession, user_id: int) -> int:
-    return int(await db.scalar(select(func.count(GhSanction.id)).where(GhSanction.user_id == user_id,
-                                                                        GhSanction.seen_at.is_(None))) or 0)
-
-
 async def mark_seen(db: AsyncSession, user_id: int) -> None:
     for s in (await db.execute(select(GhSanction).where(GhSanction.user_id == user_id,
                                                         GhSanction.seen_at.is_(None)))).scalars():

@@ -277,6 +277,7 @@ async def test_review_queue_sanctions_and_appeals(pg_session, ghapp):
                              json={"action": "hide_post", "motive": "sexual"})).status_code == 204
         h.cookies.clear()
 
+        assert (await c.http.get(f"{APP}/sanctions?mark=false", headers=_bearer(ta))).json()["unseen"] == 2
         mine = (await c.http.get(f"{APP}/sanctions", headers=_bearer(ta))).json()
         assert mine["unseen"] == 2 and [x["kind"] for x in mine["items"]] == ["post", "image"]
         assert mine["items"][1]["preview"]["image"] == "pic1.jpg"

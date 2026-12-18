@@ -50,11 +50,12 @@ async def unblock(handle: str, user: User = Depends(require_app_user), db: Async
 
 
 @router.get("/sanctions")
-async def my_sanctions(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    """Contenus du compte retirés par la modération ; les voir les marque comme lus."""
+async def my_sanctions(mark: bool = True, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Contenus du compte retirés par la modération ; les voir les marque comme lus, sauf `mark=false` (pastille)."""
     out = await sanctions.mine(db, user.id)
-    await sanctions.mark_seen(db, user.id)
-    await db.commit()
+    if mark:
+        await sanctions.mark_seen(db, user.id)
+        await db.commit()
     return out
 
 
