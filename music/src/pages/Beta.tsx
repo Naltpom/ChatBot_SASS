@@ -63,7 +63,15 @@ export default function BetaPage() {
           <h1>{invited ? L.betaInvitedH : L.betaDoneH}</h1>
           <p>{invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos}</p>
           {invited && <a className="btn block" href={PLAY_TESTING} target="_blank" rel="noreferrer">{L.betaInstall}</a>}
-          {s.platform === 'ios' && <a className="btn block" href={TESTFLIGHT} target="_blank" rel="noreferrer">{L.betaTestflight}</a>}
+          {s.platform === 'ios' && (
+            <>
+              <section className="beta-steps" aria-labelledby="beta-steps-h">
+                <h2 id="beta-steps-h">{L.betaIosStepsH}</h2>
+                <ol>{L.betaIosSteps.map(step => <li key={step}>{step}</li>)}</ol>
+              </section>
+              <a className="btn block" href={TESTFLIGHT} target="_blank" rel="noreferrer">{L.betaTestflight}</a>
+            </>
+          )}
         </div>
         <div className="beta-actions">
           <button type="button" className="linkish" onClick={() => setEditing(true)}>{L.betaChange}</button>
