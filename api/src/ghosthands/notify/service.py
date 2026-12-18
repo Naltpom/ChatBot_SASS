@@ -68,10 +68,12 @@ async def save_prefs(db: AsyncSession, user_id: int, changes: dict[str, bool]) -
 
 async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_id: int, event: str, values: dict,
                  url: str, sender_id: Optional[int] = None, once: Optional[str] = None) -> None:
-    """Prévient `user_id` sur ses téléphones, sauf s'il a coupé ce type, s'il est l'auteur de l'action ou si l'un a
+    """Prévient `user_id` sur ses téléphones, sauf s'il a coupé ce type (un événement hors KIND_OF, comme une
+    sanction, ne se coupe pas), s'il est l'auteur de l'action ou si l'un a
     bloqué l'autre. `once` : clé qui n'envoie qu'une fois par jour (un like retiré puis remis). Sans `background`,
     l'envoi est attendu."""
-    if user_id == sender_id or not (await prefs(db, user_id))[KIND_OF[event]]:
+    kind = KIND_OF.get(event)
+    if user_id == sender_id or (kind is not None and not (await prefs(db, user_id))[kind]):
         return
     if sender_id is not None and sender_id in await blocked_ids(db, user_id):
         return

@@ -42,6 +42,7 @@ from src.models.user import User
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, is_player_product, require_app_user
 from src.ghosthands.notify.service import notify
+from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
 from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, signup_guard
@@ -211,6 +212,8 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
 
 
 async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) -> dict:
+    """Toute connexion de l'app fait du compte un membre de music (liste des membres de l'admin)."""
+    await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
                          platform=platform if platform in ("android", "ios") else None)
@@ -266,7 +269,9 @@ async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depe
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
-    user, _ = await apple_account(db, request, body, claims)
+    user, created = await apple_account(db, request, body, claims)
+    await record_app(db, user, "music", signup=created)
+    await db.commit()
     return await _open_or_challenge(db, user, body.platform)
 
 
@@ -281,7 +286,9 @@ async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = De
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_google_claims(body.credential)
-    user, _ = await google_account(db, request, body, claims)
+    user, created = await google_account(db, request, body, claims)
+    await record_app(db, user, "music", signup=created)
+    await db.commit()
     return await _open_or_challenge(db, user, body.platform)
 
 
@@ -778,6 +785,8 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
     s = await _submission(db, c.id)
     if s is not None and s.status == SUBMISSION_SELECTED:
         raise HTTPException(409, "already_selected")
+    if s is not None and s.status == SUBMISSION_DECLINED and await moderated(db, s.id):
+        raise HTTPException(409, "moderated")
     if s is None:
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)

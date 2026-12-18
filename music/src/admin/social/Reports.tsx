@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
 import { Chips, errText, ListState, useAdmin, usePaged } from '../shared'
-import { getReports, resolveReport, type Report, type ReportStatus } from './api'
+import { getReports, imageUrl, resolveReport, type Report, type ReportStatus } from './api'
 import { socialText } from './text'
 
 export default function Reports() {
@@ -24,6 +24,7 @@ export default function Reports() {
   const preview = (r: Report) => {
     const x = r.target
     if (x.gone) return <i className="muted">{s.repGone}</i>
+    if (r.kind === 'image') return x.image ? <img className="chk-img" src={imageUrl(x.image)} alt={x.title ?? ''} loading="lazy" /> : <i className="muted">{s.repGone}</i>
     if (r.kind === 'post') return <b>{x.title} <small className="muted">({x.credit_name})</small></b>
     if (r.kind === 'profile') return <span><b>@{x.handle}</b> {x.display_name} <small className="muted">{x.bio}</small></span>
     return <q>{x.body}</q>

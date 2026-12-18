@@ -17,6 +17,8 @@ TEXTS = {
                 "fr": ("Demande de message", "@{handle} veut vous envoyer un message.")},
     "daily": {"en": ("Song of the day", "The community elected {title}. It becomes a Ghost Hands video."),
               "fr": ("Morceau du jour", "La communauté a élu {title}. Il devient une vidéo Ghost Hands.")},
+    "sanction": {"en": ("Content removed", "One of your contents was removed by moderation. Tap to see why or appeal."),
+                 "fr": ("Contenu retiré", "Un de vos contenus a été retiré par la modération. Touchez pour voir pourquoi ou contester.")},
     "offer_downgrade": {"en": ("Personal offer", "Get Creator back at a lower price. Offer valid for 48 hours."),
                         "fr": ("Offre personnalisée", "Retrouvez Créateur à prix réduit. Offre valable 48 heures.")},
     "offer_winback": {"en": ("Personal offer", "Pick up your subscription at a lower price. Offer valid for 48 hours."),
