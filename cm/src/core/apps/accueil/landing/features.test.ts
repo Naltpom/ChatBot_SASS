@@ -95,13 +95,8 @@ test('comparatif : chaque ligne pointe vers des cases connues, avec au moins une
 
 test('comparatif : un avantage Meta ne compte qu’en vue « En cours de finalisation »', () => {
   const ids = (vue: 'aujourdhui' | 'finalisation') => comparatif(vue).filter(c => c.sens === 'avance').map(c => c.id)
-  assert.deepEqual(ids('aujourdhui'), ['archivage'])
-  // Archivage Drive : réservé aux comptes qui en ont déjà un, donc avantage « en partie » seulement.
-  const archivage = COMPARATIF.find(c => c.id === 'archivage')
-  assert.ok(archivage)
-  for (const vue of VUES) assert.equal(affichage(statutCm(archivage, vue)), 'en_partie', vue)
-  assert.match(archivage.titre, /déjà relié/)
-  assert.deepEqual(ids('finalisation'), ['archivage', 'threads_story', 'sondage_threads', 'mot_cle'])
+  assert.deepEqual(ids('aujourdhui'), [])
+  assert.deepEqual(ids('finalisation'), ['threads_story', 'sondage_threads', 'mot_cle'])
   // « Peu d'outils » : au plus 2 des 11 le prouvent.
   for (const c of COMPARATIF.filter(c => c.sens === 'avance')) assert.ok(c.outils !== undefined && c.outils <= 2, c.id)
   for (const c of comparatif('aujourdhui').filter(c => c.sens === 'avance'))
@@ -183,7 +178,7 @@ test('vue bêta : TikTok disponible, validé dans l’app, tant que l’audit es
 test('comparatif en vue bêta : les avantages Meta faits comptent, chaque case est connue', () => {
   for (const c of COMPARATIF) for (const r of c.cm) assert.ok(vueDe(r, 'beta'), c.id)
   const avance = comparatif('beta').filter(c => c.sens === 'avance').map(c => c.id)
-  assert.ok(avance.includes('archivage'))
+  assert.deepEqual(avance, ['threads_story', 'sondage_threads', 'mot_cle'])
   assert.ok(!comparatif('beta').some(c => c.id === 'instagram_photo'))
 })
 

@@ -15,7 +15,6 @@ datée).
 
 | fonction | cm | concurrents qui le prouvent |
 |---|---|---|
-| Archivage automatique de chaque vidéo publiée dans Google Drive | 🟢 | Repurpose.io seulement (Drive/Dropbox en destination) ; chez les autres, Drive sert à importer |
 | Partage d'un post Threads en story Instagram | 🟢 | Publer seulement |
 | Sondage Threads | 🟢 | **aucun** : premier à le faire |
 | Réponse par mot-clé (commentaire → message privé) avec lien suivi par personne | 🟢 Instagram | Metricool (option Flows payante, sans suivi par personne), Vista Social (80 $/mois), Hootsuite (199 €/mois, mot-clé non précisé) |

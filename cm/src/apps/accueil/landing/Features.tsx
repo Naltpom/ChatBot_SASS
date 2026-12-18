@@ -187,7 +187,7 @@ export default function Features() {
           <div className="fx-cta">
             <div>
               <h2 id="fx-fin">{t('Une vidéo, tous vos comptes, un seul planning')}</h2>
-              <p>{t('Vos vidéos rangées dans votre Google Drive, vos chiffres au même endroit. Et vos retours décident de ce qui arrive ensuite.')}</p>
+              <p>{t('Vos chiffres au même endroit, et vos retours décident de ce qui arrive ensuite.')}</p>
             </div>
             <Link to={localPath('/inscription')} className="lp-cta">{cta}</Link>
           </div>
