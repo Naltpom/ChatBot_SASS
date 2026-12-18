@@ -55,6 +55,7 @@ function Shell() {
         <Route path="/account/:section" element={<AccountPage />} />
         <Route path="/studio" element={<Suspense fallback={<Center>…</Center>}><StudioPage /></Suspense>} />
         <Route path="/admin/:tab?" element={<Suspense fallback={<main className="admin" aria-busy="true" />}><AdminPage /></Suspense>} />
+        <Route path="/admin/members/:memberId" element={<Suspense fallback={<main className="admin" aria-busy="true" />}><AdminPage /></Suspense>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

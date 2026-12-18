@@ -1,6 +1,7 @@
 // Les comptes de music.chapote.fr (adhésion « music ») : une liste à parcourir, une fiche pour agir. Le propriétaire de
 // la plateforme est admin partout, sans action possible sur son rôle ni son accès.
 import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { ApiError } from '../api'
 import { useI18n } from '../i18n'
@@ -8,6 +9,8 @@ import { Modal } from '../components/ui'
 import { getMembers, putMember, type AdminMember, type GiftPlan } from './api'
 import { ago, isOnline, type Activity } from './activity'
 import { Chips, Debounced, errText, eur, Retry, useAdmin } from './shared'
+import MemberModeration from './social/MemberModeration'
+import { socialText } from './social/text'
 
 type Change = { status?: 'active' | 'blocked'; role?: 'member' | 'admin'; gift?: { plan: GiftPlan | null; ends_at?: string | null } }
 type Filter = 'all' | 'online' | 'admin'
@@ -34,6 +37,9 @@ function Badges({ m }: { m: AdminMember }) {
     </>
   )
 }
+
+/** Pseudo de l'app Ghost Hands, sinon surnom du compte Chapote. */
+const pseudo = (m: AdminMember) => m.handle || m.nickname?.replace(/^@/, '') || ''
 
 /** Date locale (AAAA-MM-JJ) d'une échéance, et échéance en fin de cette journée locale. */
 const localDay = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
@@ -63,8 +69,14 @@ function GiftEditor({ m, busy, onChange }: { m: AdminMember; busy: boolean; onCh
 }
 
 export default function Members() {
+  const { memberId } = useParams()
+  return memberId ? <MemberModeration id={Number(memberId)} /> : <MemberList />
+}
+
+function MemberList() {
   const { t, run, day } = useAdmin()
   const { lang } = useI18n()
+  const s = socialText(lang)
   const { me } = useAuth()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -141,7 +153,7 @@ export default function Members() {
                           <Avatar m={m} online={live} />
                           <span className="mbr-id">
                             <span className="mbr-name"><b>{m.name || m.email}</b><Badges m={m} /></span>
-                            <small>{m.nickname ? `@${m.nickname.replace(/^@/, '')} · ` : ''}{m.email}</small>
+                            <small>{pseudo(m) ? `@${pseudo(m)} · ` : ''}{m.email}</small>
                           </span>
                         </span>
                         <span className={`mbr-seen${live ? ' live' : ''}`}>
@@ -167,7 +179,7 @@ export default function Members() {
               <Avatar m={open} online={online(open)} big />
               <div>
                 <span className="mbr-name"><Badges m={open} />{self && <span className="mbr-badge">{t.you}</span>}</span>
-                <small>{open.nickname ? `@${open.nickname.replace(/^@/, '')} · ` : ''}{open.email}</small>
+                <small>{pseudo(open) ? `@${pseudo(open)} · ` : ''}{open.email}</small>
               </div>
             </div>
 
@@ -192,6 +204,8 @@ export default function Members() {
                 <div><dt>{t.colSpent}</dt><dd>{open.orders ? `${eur(open.spent_cents)} · ${t.orders(open.orders)}` : '—'}</dd></div>
               </dl>
             </section>
+
+            <Link to={`/admin/members/${open.id}`} className="btn ghost block">{s.modOpen}</Link>
 
             <section>
               <GiftEditor m={open} busy={busy} onChange={gift => apply(open, { gift })} />

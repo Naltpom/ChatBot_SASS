@@ -15,9 +15,12 @@ from src.services import music_service as ms
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
 
-Level = Literal["easy", "normal", "hard"]
+Level = Literal["easy", "normal", "hard", "deathmatch", "speedrun"]
+SUBSCRIBERS = {"deathmatch", "speedrun"}
+SPEEDRUN_TILES = 100
+MIN_MS_PER_TILE = 20
 TOP = 20
-MAX_POINTS_PER_NOTE = 400
+MAX_POINTS_PER_NOTE = 600
 
 
 class ScoreIn(BaseModel):
@@ -35,8 +38,10 @@ async def _sheet(db: AsyncSession, sheet_id: int) -> tuple[MusicSheet, dict]:
 
 
 async def _board(db: AsyncSession, sheet_id: int, level: str, user: Optional[User]) -> dict:
+    """Classement d'un mode : plus haut score d'abord, plus petit chrono d'abord au speedrun."""
+    order = GhGameScore.score.asc() if level == "speedrun" else GhGameScore.score.desc()
     ranked = (select(GhGameScore.user_id, GhGameScore.score, GhGameScore.stars, GhProfile.handle,
-                     func.rank().over(order_by=GhGameScore.score.desc()).label("rank"))
+                     func.rank().over(order_by=order).label("rank"))
               .join(GhProfile, GhProfile.user_id == GhGameScore.user_id)
               .where(GhGameScore.sheet_id == sheet_id, GhGameScore.level == level, GhProfile.hidden_at.is_(None))
               .subquery())
@@ -69,17 +74,23 @@ async def leaderboard(sheet_id: int, level: Level = "normal", user: Optional[Use
 async def submit_score(sheet_id: int, body: ScoreIn, user: User = Depends(require_app_user),
                        db: AsyncSession = Depends(get_db)):
     """Garde le meilleur score du compte. Un aperçu (morceau non débloqué) ne compte pas : le classement compare des
-    parties sur le morceau entier."""
+    parties sur le morceau entier. Deathmatch et speedrun sont réservés aux abonnés."""
     s, data = await _sheet(db, sheet_id)
-    if not (s.public_domain or (await entitlement(db, user))["plan"] is not None):
+    plan = (await entitlement(db, user))["plan"]
+    if body.level in SUBSCRIBERS and plan is None:
+        raise HTTPException(403, "subscription_required")
+    if not (s.public_domain or plan is not None):
         raise HTTPException(403, "full_song_required")
-    if body.score > MAX_POINTS_PER_NOTE * sum(1 for n in data["notes"] if n[5] == 1):
+    played = sum(1 for n in data["notes"] if n[5] == 1)
+    speedrun = body.level == "speedrun"
+    too_fast = body.score < MIN_MS_PER_TILE * min(played, SPEEDRUN_TILES)
+    if too_fast if speedrun else body.score > MAX_POINTS_PER_NOTE * played:
         raise HTTPException(422, "score_out_of_range")
     row = await db.scalar(select(GhGameScore).where(
         GhGameScore.sheet_id == sheet_id, GhGameScore.level == body.level, GhGameScore.user_id == user.id))
     if row is None:
         db.add(GhGameScore(sheet_id=sheet_id, level=body.level, user_id=user.id, score=body.score, stars=body.stars))
-    elif body.score > row.score:
+    elif body.score < row.score if speedrun else body.score > row.score:
         row.score, row.stars = body.score, body.stars
     await db.commit()
     return await _board(db, sheet_id, body.level, user)

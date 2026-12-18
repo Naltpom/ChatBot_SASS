@@ -21,7 +21,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
-| `POST /reports` | `kind` = `post`, `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) |
+| `POST /reports` | `kind` = `post`, `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` = `spam`, `harassment`, `hate`, `sexual`, `violence`, `copyright`, `impersonation` ou `other` (défaut), `reason` texte libre (300 car.) |
 | `GET /blocks`, `PUT/DELETE /blocks/{h}` | bloquer retire l'amitié et cache tout entre les deux comptes |
 | `GET /friends`, `PUT/DELETE /friends/{h}` | demande, acceptation, retrait |
 | `GET /messages`, `GET/POST /messages/{h}`, `PUT /messages/{h}/accept\|decline` | conversations ; `state` = `open`, `incoming`, `outgoing`, `declined`, `none` |
@@ -35,6 +35,10 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 
 - `GET /reports?status=open|hidden|dismissed`, `PATCH /reports/{id}` `{action: hide|dismiss}` : masquer écarte la
   publication, ou cache le commentaire, le message ou le profil, et règle les autres signalements du même contenu.
+- `GET /members/{user_id}` : page de modération d'un compte : profil, compteurs (publications, commentaires, messages
+  envoyés, amis, bloqué par, signalements reçus et faits), ses 50 dernières publications et commentaires, et ses
+  messages privés signalés (jamais les autres). `POST /members/{user_id}/hide` `{kind, target_id}` masque un de ses
+  contenus (un message seulement s'il a été signalé) et règle ses signalements ouverts.
 - `GET /daily` (réglages, élus, candidats), `PUT /daily/settings` `{daily_auto, daily_hour}`, `POST /daily/pick`,
   `PUT /daily/{jour}/videos`, `DELETE /daily/{jour}`, `GET /daily/{jour}/notes.json` (format de production).
 
@@ -64,7 +68,8 @@ Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bl
 ## Jeu de rythme (`src/ghosthands/game/`)
 
 Sur la fiche d'un morceau du catalogue, l'app ouvre un jeu (tuiles tirées des notes de l'élève). Le classement garde le
-meilleur score de chaque compte par morceau et par niveau (`easy`, `normal`, `hard`), table `gh_game_scores`.
+meilleur score de chaque compte par morceau et par mode (`easy`, `normal`, `hard`, `deathmatch`, `speedrun`), table
+`gh_game_scores`. Au speedrun, `score` est un chrono en millisecondes : le plus petit gagne.
 
 | route | rôle |
 |---|---|
@@ -72,4 +77,6 @@ meilleur score de chaque compte par morceau et par niveau (`easy`, `normal`, `ha
 | `PUT /sheets/{id}/game` `{level, score, stars}` | connecté ; garde le meilleur score et renvoie le classement |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
-(403 `full_song_required`) ; un score au-delà de 400 points par note jouée est refusé (422 `score_out_of_range`).
+(403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
+`subscription_required`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée, ou un speedrun
+sous 20 ms par tuile (100 tuiles au plus).
