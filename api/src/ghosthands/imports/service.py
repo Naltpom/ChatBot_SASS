@@ -1,5 +1,5 @@
-"""File des imports : la demande est enregistrée avec ses pages, une tâche de fond les envoie au service OMR puis
-crée la composition dans « My songs ». Une seule lecture à la fois par compte."""
+"""File des imports : la demande est enregistrée avec ses pages (ou son enregistrement audio), une tâche de fond les
+envoie au service OMR puis crée la composition dans « My songs ». Une seule lecture à la fois par compte."""
 import asyncio
 import logging
 from typing import Optional
@@ -26,6 +26,10 @@ OMR_TIMEOUT_S = 900
 _task: Optional[asyncio.Task] = None
 
 
+def is_audio(content_type: str) -> bool:
+    return content_type.startswith("audio/")
+
+
 def import_out(job: GhImport) -> dict:
     return {"id": job.id, "title": job.title, "instrument": job.instrument, "status": job.status, "error": job.error,
             "composition_id": job.composition_id, "created_at": job.created_at.isoformat() + "Z"}
@@ -40,9 +44,10 @@ async def require_room(db: AsyncSession, user_id: int) -> None:
 
 async def create(db: AsyncSession, user_id: int, title: str, instrument: str,
                  pages: list[tuple[str, bytes]]) -> GhImport:
-    if not 1 <= len(pages) <= MAX_PAGES or any(t not in TYPES or not 0 < len(b) <= MAX_BYTES for t, b in pages):
+    if not 1 <= len(pages) <= MAX_PAGES or any(not (t in TYPES or is_audio(t)) or not 0 < len(b) <= MAX_BYTES
+                                               for t, b in pages):
         raise HTTPException(400, "invalid_files")
-    if len(pages) > 1 and any(t == "application/pdf" for t, _ in pages):
+    if len(pages) > 1 and any(t == "application/pdf" or is_audio(t) for t, _ in pages):
         raise HTTPException(400, "one_pdf")
     busy = (await db.execute(select(GhImport.id).where(GhImport.user_id == user_id,
                                                        GhImport.status.in_((QUEUED, RUNNING))))).first()
@@ -59,9 +64,13 @@ async def create(db: AsyncSession, user_id: int, title: str, instrument: str,
 
 
 async def _read(pages: list[GhImportPage]) -> dict:
-    files = [("files", (f"page{p.position}", p.data, p.content_type)) for p in pages]
+    """Partition lue page par page, ou enregistrement transcrit en une seule partie (brouillon à retoucher)."""
+    if is_audio(pages[0].content_type):
+        path, files = "/transcribe", [("file", ("audio", pages[0].data, pages[0].content_type))]
+    else:
+        path, files = "/read", [("files", (f"page{p.position}", p.data, p.content_type)) for p in pages]
     async with httpx.AsyncClient(timeout=OMR_TIMEOUT_S) as client:
-        r = await client.post(f"{settings.GHOSTHANDS_OMR_URL}/read", files=files)
+        r = await client.post(f"{settings.GHOSTHANDS_OMR_URL}{path}", files=files)
     if r.status_code in (400, 422):
         raise ValueError("unreadable")
     r.raise_for_status()
