@@ -66,7 +66,10 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   l'instrument (piano 21-108, guitare 40-88, violon 55-103). Aux instruments à hauteur, une 4e valeur facultative
   impose la main (1 gauche, 2 droite, 0 automatique ; piano et guitare) et une 5e la durée en pas. Sinon main droite
   (ou mélodie) à partir du do 60 au piano, du mi 52 à la guitare ; une note sans durée tient jusqu'à la suivante de la
-  même main, une mesure au plus (export `notes.json` et app).
+  même main, une mesure au plus (export `notes.json` et app). `sound` : son choisi par l'auteur, `null` pour le son
+  par défaut, sinon un des autres sons de l'instrument (`SOUNDS` de `music_compositions.py` : batterie `power`,
+  `brush` ; piano `electric`, `harpsichord` ; guitare `steel`, `electric` ; violon `pizzicato`, `strings`) ; repris
+  dans les pages partagées, la communauté et les remix.
 - **Pseudo Instagram** facultatif à la commande : `GET /api/music/ingest/instagram-pending` +
   `POST /api/music/ingest/instagram-done`, traités par la production (message privé si la fenêtre de 24 h est ouverte).
 - **IP réelle** : le nginx de music transmet la vraie IP (`X-Music-Client-IP`) signée par la clé partagée `X-Music-Proxy-Key` (= `MUSIC_INGEST_TOKEN`), utilisée par les limiteurs de connexion.

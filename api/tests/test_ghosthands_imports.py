@@ -1,4 +1,5 @@
 """Import de partitions de l'app Ghost Hands (src/ghosthands/imports) : conversion des notes lues et file d'attente."""
+import httpx
 import pytest
 
 from src.ghosthands.imports import grid, service as imports
@@ -45,6 +46,8 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
         assert (await c.http.post(BASE, headers=_bearer(ta), files=[bad])).json()["detail"] == "invalid_files"
         pdf = ("files", ("a.pdf", b"%PDF", "application/pdf"))
         assert (await c.http.post(BASE, headers=_bearer(ta), files=[pdf, png])).json()["detail"] == "one_pdf"
+        audio = ("files", ("rec.m4a", b"m4a", "audio/mp4"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[audio, png])).json()["detail"] == "one_pdf"
         r = await c.http.post(BASE, headers=_bearer(ta), files=[png], data={"title": "Für Elise"})
         assert r.status_code == 202, r.text
         job_id = r.json()["id"]
@@ -70,3 +73,28 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
 async def _fake(pages, reading=READING):
     assert pages and pages[0].content_type == "image/png"
     return reading
+
+
+@pytest.mark.asyncio
+async def test_a_recording_goes_to_the_transcription(monkeypatch):
+    calls = []
+
+    class FakeClient:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, files):
+            calls.append((url.rsplit("/", 1)[-1], [f[0] for f in files]))
+            return httpx.Response(200, json=READING, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(imports.httpx, "AsyncClient", FakeClient)
+    await imports._read([GhImportPage(position=0, content_type="audio/mp4", data=b"a")])
+    await imports._read([GhImportPage(position=0, content_type="image/png", data=b"p"),
+                         GhImportPage(position=1, content_type="image/png", data=b"q")])
+    assert calls == [("transcribe", ["file"]), ("read", ["files", "files"])]
