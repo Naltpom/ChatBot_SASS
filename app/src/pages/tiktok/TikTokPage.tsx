@@ -221,8 +221,8 @@ export default function TikTokPage() {
       </div>
 
       <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
-        <Link to="/legal/tiktok-cgu">{t("Conditions d'utilisation du module TikTok")}</Link>
-        {' · '}<Link to="/legal/tiktok-confidentialite">{t('Politique de confidentialité du module TikTok')}</Link>
+        <Link to="/legal/publisher-cgu">{t("Conditions d'utilisation du module TikTok")}</Link>
+        {' · '}<Link to="/legal/publisher-confidentialite">{t('Politique de confidentialité du module TikTok')}</Link>
       </p>
     </div>
   )

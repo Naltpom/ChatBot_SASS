@@ -49,7 +49,7 @@ En utilisant le module, le client s'engage à :
 
 ## 6. Données personnelles
 
-Le traitement des données est décrit dans la [Politique de confidentialité du module TikTok](/legal/tiktok-confidentialite).
+Le traitement des données est décrit dans la [Politique de confidentialité du module TikTok](/legal/publisher-confidentialite).
 
 ## 7. Droit applicable
 
