@@ -180,6 +180,10 @@ Les `sameAs` du JSON-LD (`cm/src/public-head.ts`), à remplir dans les champs «
 - X : https://x.com/chapotecm
 - LinkedIn (organisation Chapote) : https://www.linkedin.com/company/chapote
 - G2 : https://www.g2.com/products/chapote-cm/reviews
+- Capterra : https://www.capterra.com/p/10297250/Chapote-CM/
+- GetApp : https://www.getapp.com/all-software/a/chapote-cm/
+- Software Advice : https://www.softwareadvice.com/product/804560-Chapote-CM/
+- Trustpilot : https://fr.trustpilot.com/review/cm.chapote.fr
 
 Chaque fiche publiée ci-dessous s'ajoute ensuite à cette liste `sameAs` (tâche d'agent, § 5).
 
