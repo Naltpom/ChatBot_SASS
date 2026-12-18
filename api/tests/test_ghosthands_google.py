@@ -4,7 +4,9 @@ import pyotp
 import pytest
 from webauthn.helpers import bytes_to_base64url
 
-from src.models.user import WebAuthnCredential
+from sqlalchemy import select
+
+from src.models.user import User, UserApp, WebAuthnCredential
 
 from src.services import google_accounts
 from src.services.crypto import encrypt_secret
@@ -44,6 +46,11 @@ async def test_native_google_sign_in_opens_a_device_session(pg_session, ghapp, g
 
         r = await c.http.post("/api/music/app/google", json={"credential": "g:new@t.dev"})
         assert r.status_code == 200 and r.json()["user"]["email"] == "new@t.dev"
+        new_id = r.json()["user"]["id"]
+        apps = dict((await pg_session.execute(select(UserApp.user_id, UserApp.app).where(
+            UserApp.app == "music", UserApp.user_id.in_((known.id, new_id))))).all())
+        assert set(apps) == {known.id, new_id}
+        assert (await pg_session.get(User, new_id, populate_existing=True)).signup_app == "music"
 
         r = await c.http.post("/api/music/app/google", json={"credential": "g:otp@t.dev"})
         assert r.status_code == 403 and r.json()["detail"] == "two_factor_required"
