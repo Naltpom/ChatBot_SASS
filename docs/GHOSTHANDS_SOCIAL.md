@@ -64,7 +64,8 @@ Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bl
 ## Jeu de rythme (`src/ghosthands/game/`)
 
 Sur la fiche d'un morceau du catalogue, l'app ouvre un jeu (tuiles tirées des notes de l'élève). Le classement garde le
-meilleur score de chaque compte par morceau et par niveau (`easy`, `normal`, `hard`), table `gh_game_scores`.
+meilleur score de chaque compte par morceau et par mode (`easy`, `normal`, `hard`, `deathmatch`, `speedrun`), table
+`gh_game_scores`. Au speedrun, `score` est un chrono en millisecondes : le plus petit gagne.
 
 | route | rôle |
 |---|---|
@@ -72,4 +73,6 @@ meilleur score de chaque compte par morceau et par niveau (`easy`, `normal`, `ha
 | `PUT /sheets/{id}/game` `{level, score, stars}` | connecté ; garde le meilleur score et renvoie le classement |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
-(403 `full_song_required`) ; un score au-delà de 400 points par note jouée est refusé (422 `score_out_of_range`).
+(403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
+`subscription_required`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée, ou un speedrun
+sous 20 ms par tuile (100 tuiles au plus).
