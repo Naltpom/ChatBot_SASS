@@ -1,7 +1,7 @@
 """ghosthands : son choisi par l'auteur d'une composition
 
 Revision ID: e2b7c9d1a4f3
-Revises: c4e6a8b0d2f1
+Revises: e8f1a3c5b7d9
 Create Date: 2026-12-18 03:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'e2b7c9d1a4f3'
-down_revision: Union[str, None] = 'c4e6a8b0d2f1'
+down_revision: Union[str, None] = 'e8f1a3c5b7d9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
