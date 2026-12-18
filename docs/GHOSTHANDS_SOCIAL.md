@@ -73,7 +73,7 @@ meilleur score de chaque compte par morceau et par mode (`easy`, `normal`, `hard
 
 | route | rôle |
 |---|---|
-| `GET /sheets/{id}/game?level=` | `top` (20 premiers : `rank`, `handle`, `score`, `stars`, `mine`) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
+| `GET /sheets/{id}/game?level=` | `total` (joueurs classés), `top` (10 premiers : `rank`, `handle`, `score`, `stars`, `mine`), `around` (3 places devant le joueur, lui et 1 derrière, s'il est après le top ; sinon vide) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
 | `PUT /sheets/{id}/game` `{level, score, stars}` | connecté ; garde le meilleur score et renvoie le classement |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
