@@ -41,6 +41,7 @@ from src.models.music import (
 )
 from src.models.user import User
 from src.services.user_activity import activity
+from src.ghosthands.social.models import GhProfile
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms
@@ -1647,7 +1648,6 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     """Les comptes de music.chapote.fr (pas ceux de chapote.fr ou de cm qui n'y sont jamais venus), avec leurs
     achats payés."""
     from sqlalchemy import func as _f, or_ as _or
-    from src.ghosthands.social.models import GhProfile
     from src.models.user import UserApp
     from src.services import memberships
     stmt = select(User).where(memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))
@@ -1681,7 +1681,6 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
 
 async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
     """Pseudos (@handle) du réseau social de l'app Ghost Hands."""
-    from src.ghosthands.social.models import GhProfile
     if not ids:
         return {}
     return dict((await db.execute(select(GhProfile.user_id, GhProfile.handle).where(GhProfile.user_id.in_(ids)))).all())
