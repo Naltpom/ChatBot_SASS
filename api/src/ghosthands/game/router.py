@@ -19,7 +19,8 @@ Level = Literal["easy", "normal", "hard", "deathmatch", "speedrun"]
 SUBSCRIBERS = {"deathmatch", "speedrun"}
 SPEEDRUN_TILES = 100
 MIN_MS_PER_TILE = 20
-TOP = 20
+TOP = 10
+AHEAD, BEHIND = 3, 1
 MAX_POINTS_PER_NOTE = 600
 
 
@@ -38,29 +39,37 @@ async def _sheet(db: AsyncSession, sheet_id: int) -> tuple[MusicSheet, dict]:
 
 
 async def _board(db: AsyncSession, sheet_id: int, level: str, user: Optional[User]) -> dict:
-    """Classement d'un mode : plus haut score d'abord, plus petit chrono d'abord au speedrun."""
+    """Classement d'un mode : le top, puis les voisins du joueur (quelques places devant, une derrière) quand il est
+    plus bas. Plus haut score d'abord, plus petit chrono d'abord au speedrun."""
     order = GhGameScore.score.asc() if level == "speedrun" else GhGameScore.score.desc()
     ranked = (select(GhGameScore.user_id, GhGameScore.score, GhGameScore.stars, GhProfile.handle,
-                     func.rank().over(order_by=order).label("rank"))
+                     func.rank().over(order_by=order).label("rank"),
+                     func.row_number().over(order_by=(order, GhProfile.handle)).label("pos"),
+                     func.count().over().label("total"))
               .join(GhProfile, GhProfile.user_id == GhGameScore.user_id)
               .where(GhGameScore.sheet_id == sheet_id, GhGameScore.level == level, GhProfile.hidden_at.is_(None))
               .subquery())
-    rows = (await db.execute(select(ranked).order_by(ranked.c.rank, ranked.c.handle).limit(TOP))).all()
+    rows = (await db.execute(select(ranked).where(ranked.c.pos <= TOP).order_by(ranked.c.pos))).all()
 
     def entry(r) -> dict:
         return {"rank": r.rank, "handle": r.handle, "score": r.score, "stars": r.stars,
                 "mine": user is not None and r.user_id == user.id}
 
-    me = None
+    me, around = None, []
     if user is not None:
         mine = (await db.execute(select(ranked).where(ranked.c.user_id == user.id))).first()
         if mine is not None:
             me = entry(mine)
+            if mine.pos > TOP:
+                near = await db.execute(select(ranked).where(
+                    ranked.c.pos > TOP, ranked.c.pos.between(mine.pos - AHEAD, mine.pos + BEHIND)).order_by(ranked.c.pos))
+                around = [entry(r) for r in near]
         else:
             own = await db.scalar(select(GhGameScore.score).where(
                 GhGameScore.sheet_id == sheet_id, GhGameScore.level == level, GhGameScore.user_id == user.id))
             me = {"rank": None, "handle": None, "score": own, "stars": None, "mine": True} if own is not None else None
-    return {"level": level, "top": [entry(r) for r in rows], "me": me}
+    total = rows[0].total if rows else 0
+    return {"level": level, "total": total, "top": [entry(r) for r in rows], "around": around, "me": me}
 
 
 @router.get("/sheets/{sheet_id}/game")
