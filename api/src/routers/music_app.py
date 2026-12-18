@@ -41,6 +41,9 @@ from src.models.music import (
 from src.models.user import User
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, is_player_product, require_app_user
+from src.ghosthands.catalog import service as catalog_extra
+from src.ghosthands.catalog.difficulty import adjusted, composition_level
+from src.ghosthands.images import service as images
 from src.ghosthands.notify.service import notify
 from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
@@ -664,10 +667,12 @@ async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(g
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
+    await catalog_extra.fill_levels(db, list(sheets))
     return {"sheets": [{
         "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
         "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover, "cover": ms.app_cover_url(s),
         "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
+        "level": s.level, "preview_audio": catalog_extra.audio_url(s, False),
     } for s in sheets]}
 
 
@@ -691,7 +696,9 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
     if not full:
         data = ms.preview_notes(data)
     data.pop("cursor", None)
-    return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full}
+    await catalog_extra.fill_levels(db, [s])
+    return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full,
+            "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s)}
 
 
 # --------------------------------------------------------------------------
@@ -708,6 +715,10 @@ async def _composition(db: AsyncSession, user: User, comp_id: int) -> MusicCompo
     if c is None or c.owner_id != user.id:
         raise HTTPException(404, "not_found")
     return c
+
+
+def _composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
+    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c))}
 
 
 async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
@@ -742,13 +753,13 @@ async def create_composition(body: mc.CompositionIn, user: User = Depends(requir
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c)
+    return _composition_out(c)
 
 
 @router.get("/compositions/{comp_id}")
 async def get_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c = await _composition(db, user, comp_id)
-    return mc.composition_out(c, await _submission(db, c.id))
+    return _composition_out(c, await _submission(db, c.id))
 
 
 @router.put("/compositions/{comp_id}")
@@ -762,13 +773,18 @@ async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: Use
     c.version += 1
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c, await _submission(db, c.id))
+    return _composition_out(c, await _submission(db, c.id))
 
 
 @router.delete("/compositions/{comp_id}", status_code=204)
 async def delete_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    await db.delete(await _composition(db, user, comp_id))
+    c = await _composition(db, user, comp_id)
+    s = await _submission(db, c.id)
+    files = (c.image, (s.snapshot or {}).get("image") if s is not None else None)
+    await db.delete(c)
     await db.commit()
+    for name in set(files):
+        images.drop(name)
 
 
 @router.put("/compositions/{comp_id}/submission")
@@ -791,7 +807,8 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)
     now = utcnow()
-    s.snapshot = mc.snapshot(c)
+    s.snapshot = {**mc.snapshot(c), "image": c.image}
+    s.level = adjusted(composition_level(s.snapshot), body.level)
     s.credit_name = " ".join(body.credit_name.split())[:80] or (user.name or "Anonymous")
     s.consent_terms = body.terms
     s.consent_at = now
@@ -861,7 +878,7 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return mc.composition_out(c)
+    return _composition_out(c)
 
 
 # --------------------------------------------------------------------------

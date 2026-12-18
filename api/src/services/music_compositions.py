@@ -87,6 +87,7 @@ class CompositionUpdate(CompositionIn):
 
 class SubmissionIn(BaseModel):
     credit_name: str = Field(..., min_length=1, max_length=80)
+    level: Optional[int] = Field(None, ge=1, le=5)
     consent: Literal[True]
     terms: str = Field(..., max_length=20)
 
@@ -114,14 +115,15 @@ def snapshot(c: MusicComposition) -> dict:
 def submission_out(s: Optional[MusicCompositionSubmission]) -> Optional[dict]:
     if s is None:
         return None
-    return {"status": s.status, "credit_name": s.credit_name, "version": s.snapshot.get("version"),
+    return {"status": s.status, "credit_name": s.credit_name, "version": s.snapshot.get("version"), "level": s.level,
             "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at)}
 
 
 def summary_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
     return {"id": c.id, "title": c.title, "instrument": c.instrument, "sound": c.sound, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
             "steps_per_beat": c.steps_per_beat, "bars": c.bars, "note_count": len(c.notes or []),
-            "version": c.version, "updated_at": _iso(c.updated_at), "submission": submission_out(s)}
+            "version": c.version, "updated_at": _iso(c.updated_at), "submission": submission_out(s),
+            "image": f"/api/music/app/images/{c.image}" if c.image else None}
 
 
 def share_url(token: Optional[str]) -> Optional[str]:

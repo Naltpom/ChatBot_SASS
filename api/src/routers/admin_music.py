@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.security import get_current_user
 from src.core.time import utcnow
+from src.ghosthands.catalog.service import clean_videos, videos_of
 from src.models.music import (
     BETA_INVITED,
     BETA_PENDING,
@@ -147,7 +148,7 @@ async def list_sheets(q: Optional[str] = None, instrument: Optional[str] = None,
         "released_at": _iso(s.released_at), "sales": sales.get(s.id, (0, 0))[0],
         "revenue_cents": sales.get(s.id, (0, 0))[1], "url": ms.piece_url(s.piece_slug, s.instrument),
         "preview": f"/api/admin/music/sheets/{s.id}/page1.png", "cover": ms.app_cover_url(s),
-        "likes": s.instagram_likes, "has_notes": s.has_notes,
+        "likes": s.instagram_likes, "has_notes": s.has_notes, "videos": videos_of(s), "level": s.level,
         "owners": owners.get(s.id, 0),
     } for s in sheets]}
 
@@ -274,6 +275,8 @@ async def upload_cover(sheet_id: int, file: UploadFile = File(...), db: AsyncSes
 
 class SheetPatch(BaseModel):
     published: Optional[bool] = None
+    # Posts de la vidéo (Instagram, YouTube, TikTok) montrés dans l'app Ghost Hands ; [] les retire.
+    videos: Optional[list[str]] = Field(None, max_length=6)
     price_cents: Optional[int] = Field(None, ge=0, le=100_000)
     reset_price: bool = False
 
@@ -290,8 +293,10 @@ async def patch_sheet(sheet_id: int, body: SheetPatch, db: AsyncSession = Depend
         s.price_cents = None
     elif body.price_cents is not None:
         s.price_cents = body.price_cents
+    if body.videos is not None:
+        s.videos = clean_videos(body.videos) or None
     await db.commit()
-    return {"id": s.id, "published": s.published, "price_cents": s.price_cents}
+    return {"id": s.id, "published": s.published, "price_cents": s.price_cents, "videos": videos_of(s)}
 
 
 # --------------------------------------------------------------------------

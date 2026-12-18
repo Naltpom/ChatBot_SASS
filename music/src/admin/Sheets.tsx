@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { getOwners, getPricing, getSheets, grantSheet, patchSheet, revokeGrant, uploadCover, type AdminSheet, type Owner } from './api'
+import { SheetVideos } from './SheetVideos'
 import { Chips, Debounced, errText, eur, fromCents, ListState, toCents, useAdmin, usePaged } from './shared'
 
 type Status = 'all' | 'published' | 'private'
@@ -84,6 +85,7 @@ export default function Sheets() {
   const [status, setStatus] = useState<Status>('all')
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<number | null>(null)
+  const [videos, setVideos] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const list = usePaged(offset => getSheets({ q, status: status === 'all' ? undefined : status, offset }), `${status}|${q}`)
   const same = (id: number) => (x: AdminSheet) => x.id === id
@@ -132,7 +134,9 @@ export default function Sheets() {
                     <td>
                       <a href={s.url} target="_blank" rel="noreferrer"><b>{s.piece_title}</b></a> · {s.instrument_label}
                       <small className="muted adm-sub">{s.composer || '—'} · {t.pages(s.pages)}{s.has_notes ? ` · ${t.player}` : ''} · {s.source_ref}
-                        {s.reel_url && <> · <a href={s.reel_url} target="_blank" rel="noreferrer">Reel</a></>}</small>
+                        {s.reel_url && <> · <a href={s.reel_url} target="_blank" rel="noreferrer">Reel</a></>}
+                        {' · '}<button type="button" className="linkish" aria-expanded={videos === s.id}
+                                       onClick={() => setVideos(videos === s.id ? null : s.id)}>{t.videos(s.videos.length)}</button></small>
                     </td>
                     <td data-label={t.colRights}><span className={`adm-tag${s.public_domain ? ' ok' : ''}`}>{s.public_domain ? t.publicDomain : (s.rights || t.protected)}</span></td>
                     <td data-label={t.colOnSale}>
@@ -146,6 +150,7 @@ export default function Sheets() {
                     <td data-label={t.colLikes}>{s.likes ?? '—'}</td>
                     <td data-label={t.colReleased}>{day(s.released_at)}</td>
                   </tr>
+                  {videos === s.id && <tr className="adm-open"><td colSpan={9}><SheetVideos sheet={s} onSaved={v => list.update(same(s.id), { videos: v })} /></td></tr>}
                   {open === s.id && <tr className="adm-open"><td colSpan={9}><Owners sheet={s} onCount={n => list.update(same(s.id), { owners: n })} /></td></tr>}
                 </Fragment>
               ))}

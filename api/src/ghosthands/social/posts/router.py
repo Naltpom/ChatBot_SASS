@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -25,8 +25,10 @@ class PieceIn(BaseModel):
 @router.get("/community")
 async def community(sort: str = "top", offset: int = 0, limit: int = 30, piece: Optional[str] = None,
                     author: Optional[str] = None, instrument: Optional[str] = None,
+                    level: Optional[int] = Query(None, ge=1, le=5),
                     user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
-    return await posts.listing(db, user, sort, offset, limit, piece=piece, author=author, instrument=instrument)
+    return await posts.listing(db, user, sort, offset, limit, piece=piece, author=author, instrument=instrument,
+                               level=level)
 
 
 @router.get("/community/{submission_id}")

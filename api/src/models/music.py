@@ -58,6 +58,10 @@ class MusicSheet(Base):
     stats_updated_at = Column(DateTime, nullable=True)
     # Notes horodatées de la vidéo (lecteur « Play ») : MUSIC_DIR/<id>/notes.json.
     has_notes = Column(Boolean, nullable=False, default=False)
+    # Niveau 1 à 5 calculé depuis les notes (src/ghosthands/catalog/difficulty.py) ; NULL = à calculer.
+    level = Column(Integer, nullable=True)
+    # Posts de la vidéo sur les réseaux : [{"platform": "instagram"|"youtube"|"tiktok", "url": …}].
+    videos = Column(JSON, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -337,6 +341,8 @@ class MusicComposition(Base):
     # Lien de partage (lecture pour tous, remix pour un Pro) ; NULL = non partagée.
     share_token = Column(String(32), nullable=True, unique=True)
     remix_of_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="SET NULL"), nullable=True)
+    # Image du morceau (fichier de src/ghosthands/images, nouveau nom à chaque envoi).
+    image = Column(String(40), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -355,6 +361,8 @@ class MusicCompositionSubmission(Base):
     consent_terms = Column(String(20), nullable=False)
     consent_at = Column(DateTime, nullable=False, default=utcnow)
     status = Column(String(12), nullable=False, default=SUBMISSION_PENDING, index=True)
+    # Niveau 1 à 5 : calculé depuis la copie, ajusté d'un cran au plus par l'auteur ; NULL = à calculer.
+    level = Column(Integer, nullable=True, index=True)
     reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

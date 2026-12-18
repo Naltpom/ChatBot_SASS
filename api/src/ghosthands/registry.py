@@ -1,8 +1,10 @@
 """Routeurs, modèles et tâches de fond de l'app Ghost Hands, branchés par src/main.py et src/services/schedulers.py."""
+from src.ghosthands.catalog import router as catalog
 from src.ghosthands.favorites import models as favorite_models  # noqa: F401
 from src.ghosthands.favorites import router as favorites
 from src.ghosthands.game import models as game_models  # noqa: F401
 from src.ghosthands.game import router as game
+from src.ghosthands.images import router as images
 from src.ghosthands.imports import models as import_models  # noqa: F401
 from src.ghosthands.imports import router as imports, service as imports_service
 from src.ghosthands.notify import models as notify_models  # noqa: F401
@@ -17,7 +19,7 @@ from src.ghosthands.social.posts import router as posts
 from src.ghosthands.social.profiles import router as profiles
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
-                                   daily_admin, imports, notify, game, favorites))
+                                   daily_admin, imports, notify, game, favorites, catalog, images))
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models")
 

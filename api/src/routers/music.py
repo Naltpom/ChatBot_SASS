@@ -796,6 +796,7 @@ async def ingest(meta: str = Form(...), pdf: Optional[UploadFile] = File(None),
     if notes is not None:
         try:
             sheet.has_notes = ms.save_notes(sheet.id, json.loads((await notes.read()).decode("utf-8")))
+            sheet.level = None
         except (ValueError, UnicodeDecodeError) as exc:
             raise HTTPException(422, f"notes.json invalide : {exc}")
     if cursor is not None:
