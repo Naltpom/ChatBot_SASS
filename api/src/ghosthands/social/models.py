@@ -52,6 +52,7 @@ class GhReport(Base):
     reporter_id = Column(Integer, ForeignKey(USERS, ondelete="CASCADE"), nullable=False)
     kind = Column(String(12), nullable=False)
     target_id = Column(Integer, nullable=False)
+    motive = Column(String(16), nullable=False, default="other", server_default="other")
     reason = Column(String(300), nullable=False, default="")
     status = Column(String(12), nullable=False, default="open", index=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)

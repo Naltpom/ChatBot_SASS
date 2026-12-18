@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.ghosthands.social.models import GhReport
 from src.ghosthands.social.moderation import service as moderation
+from src.models.user import User
 from src.services import memberships
 
 router = APIRouter(prefix="/api/admin/music/social", tags=["admin-ghosthands-social"],
@@ -31,3 +32,16 @@ async def resolve_report(report_id: int, body: moderation.ResolveIn, db: AsyncSe
     await moderation.resolve(db, r, body.action)
     await db.commit()
     return await moderation.admin_out(db, r)
+
+
+@router.get("/members/{user_id}")
+async def member(user_id: int, db: AsyncSession = Depends(get_db)):
+    if await db.get(User, user_id) is None:
+        raise HTTPException(404, "not_found")
+    return await moderation.member(db, user_id)
+
+
+@router.post("/members/{user_id}/hide", status_code=204)
+async def hide_of_member(user_id: int, body: moderation.HideIn, db: AsyncSession = Depends(get_db)):
+    await moderation.hide_of(db, user_id, body)
+    await db.commit()

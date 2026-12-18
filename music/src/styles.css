@@ -506,6 +506,10 @@ main.admin { min-height: 100vh; max-width: 1120px; margin: 0 auto; padding: 32px
 .adm-tabs .chip { display: inline-flex; align-items: center; color: var(--ink); }
 .adm-tabs .chip[aria-current="page"] { color: var(--bg); }
 .adm-tools .chips { flex-wrap: wrap; }
+.mod-section { margin-top: 22px; }
+.mod-section h2 { font-size: 17px; margin: 0 0 6px; }
+.mod-section > .muted { margin: 0 0 10px; font-size: 13.5px; }
+.mod-who { margin-bottom: 14px; }
 .adm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .adm-stat { background: var(--tile); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .adm-stat span, .adm-stat small { color: var(--mut); font-size: 13px; }

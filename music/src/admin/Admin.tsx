@@ -32,7 +32,8 @@ export default function AdminPage() {
   const { lang } = useI18n()
   const t = adminText(lang)
   const { me, ready } = useAuth()
-  const { tab = 'overview' } = useParams()
+  const { tab: param = 'overview', memberId } = useParams()
+  const tab = memberId ? 'members' : param
   const [gate, setGate] = useState<Gate | null>(null)
   const [verifying, setVerifying] = useState(false)
   const waiting = useRef<((ok: boolean) => void)[]>([])
@@ -73,7 +74,7 @@ export default function AdminPage() {
   if (!(tab in TABS)) return <Navigate to="/admin" replace />
   if (!ready) return <main className="admin" aria-busy="true" />
   if (!me || gate?.kind === 'auth') return (
-    <Center><p>{t.signInFirst}</p><Link to={`/account?next=/admin/${tab}`} className="btn small">{t.signIn}</Link></Center>
+    <Center><p>{t.signInFirst}</p><Link to={`/account?next=/admin/${memberId ? `members/${memberId}` : tab}`} className="btn small">{t.signIn}</Link></Center>
   )
   if (!me.is_superadmin || gate?.kind === 'reserved') return <Center><p>{t.reserved}</p><Link to="/">{t.backHome}</Link></Center>
   if (gate?.kind === 'setup') return (

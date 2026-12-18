@@ -4,16 +4,17 @@ from typing import Literal, Optional
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.ghosthands.social.common import iso
-from src.ghosthands.social.models import GhComment, GhMessage, GhProfile, GhReport
+from src.ghosthands.social.models import GhBlock, GhComment, GhFriendship, GhMessage, GhProfile, GhReport, GhThread
 from src.ghosthands.social.profiles import service as profiles
-from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission as Sub
+from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote
 
 Kind = Literal["post", "comment", "message", "profile"]
+Motive = Literal["spam", "harassment", "hate", "sexual", "violence", "copyright", "impersonation", "other"]
 STATUSES = ("open", "hidden", "dismissed")
 
 
@@ -22,6 +23,7 @@ class ReportIn(BaseModel):
     kind: Kind
     target_id: Optional[int] = None
     handle: Optional[str] = Field(None, max_length=25)
+    motive: Motive = "other"
     reason: str = Field("", max_length=300)
 
 
@@ -67,30 +69,113 @@ async def report(db: AsyncSession, reporter_id: int, body: ReportIn) -> None:
     exists = (await db.execute(select(GhReport.id).where(GhReport.reporter_id == reporter_id, GhReport.kind == body.kind,
                                                          GhReport.target_id == body.target_id))).scalar_one_or_none()
     if exists is None:
-        db.add(GhReport(reporter_id=reporter_id, kind=body.kind, target_id=body.target_id, reason=body.reason.strip()))
+        db.add(GhReport(reporter_id=reporter_id, kind=body.kind, target_id=body.target_id, motive=body.motive,
+                        reason=body.reason.strip()))
 
 
 async def admin_out(db: AsyncSession, r: GhReport) -> dict:
     t = await target(db, r.kind, r.target_id)
     reporter = await db.get(GhProfile, r.reporter_id)
     author = await db.get(GhProfile, author_of(r.kind, t)) if t is not None else None
-    return {"id": r.id, "kind": r.kind, "target_id": r.target_id, "reason": r.reason, "status": r.status,
+    return {"id": r.id, "kind": r.kind, "target_id": r.target_id, "motive": r.motive, "reason": r.reason, "status": r.status,
             "created_at": iso(r.created_at), "resolved_at": iso(r.resolved_at), "target": preview(r.kind, t),
             "reporter": reporter.handle if reporter else None, "author": author.handle if author else None}
 
 
-async def resolve(db: AsyncSession, r: GhReport, action: str) -> None:
-    """Masquer règle aussi les autres signalements ouverts du même contenu."""
+async def hide_settled(db: AsyncSession, kind: str, target_id: int, t) -> None:
+    """Masque un contenu et règle ses signalements encore ouverts."""
     now = utcnow()
+    if t is not None:
+        hide(kind, t)
+    same = (await db.execute(select(GhReport).where(GhReport.kind == kind, GhReport.target_id == target_id,
+                                                    GhReport.status == "open"))).scalars().all()
+    for other in same:
+        other.status, other.resolved_at = "hidden", now
+
+
+async def resolve(db: AsyncSession, r: GhReport, action: str) -> None:
     if action == "hide":
-        t = await target(db, r.kind, r.target_id)
-        if t is not None:
-            hide(r.kind, t)
-        same = (await db.execute(select(GhReport).where(GhReport.kind == r.kind, GhReport.target_id == r.target_id,
-                                                        GhReport.status == "open"))).scalars().all()
-        for other in same:
-            other.status, other.resolved_at = "hidden", now
-    r.status, r.resolved_at = ("hidden" if action == "hide" else "dismissed"), now
+        await hide_settled(db, r.kind, r.target_id, await target(db, r.kind, r.target_id))
+    r.status, r.resolved_at = ("hidden" if action == "hide" else "dismissed"), utcnow()
+
+
+def against(user_id: int):
+    """Signalements visant un contenu de `user_id` ou son profil."""
+    return or_((GhReport.kind == "profile") & (GhReport.target_id == user_id),
+               (GhReport.kind == "post") & GhReport.target_id.in_(select(Sub.id).where(Sub.user_id == user_id)),
+               (GhReport.kind == "comment") & GhReport.target_id.in_(select(GhComment.id).where(GhComment.user_id == user_id)),
+               (GhReport.kind == "message") & GhReport.target_id.in_(select(GhMessage.id).where(GhMessage.sender_id == user_id)))
+
+
+MEMBER_PAGE = 50
+
+
+async def member(db: AsyncSession, user_id: int) -> dict:
+    """Ce qu'un compte a publié dans l'app (publications, commentaires) et ceux de ses messages privés qui ont été
+    signalés : les autres messages privés restent illisibles pour l'admin."""
+    p = await db.get(GhProfile, user_id)
+    votes = select(func.count(Vote.id)).where(Vote.submission_id == Sub.id).scalar_subquery()
+    comments_n = select(func.count(GhComment.id)).where(GhComment.submission_id == Sub.id).scalar_subquery()
+    posts = (await db.execute(select(Sub, votes, comments_n).where(Sub.user_id == user_id)
+                              .order_by(Sub.id.desc()).limit(MEMBER_PAGE))).all()
+    comments = (await db.execute(select(GhComment, Sub).join(Sub, Sub.id == GhComment.submission_id)
+                                 .where(GhComment.user_id == user_id)
+                                 .order_by(GhComment.id.desc()).limit(MEMBER_PAGE))).all()
+    reported = select(GhReport.target_id, func.count(GhReport.id).label("n"),
+                      func.count(GhReport.id).filter(GhReport.status == "open").label("open")) \
+        .where(GhReport.kind == "message").group_by(GhReport.target_id).subquery()
+    messages = (await db.execute(select(GhMessage, GhThread, reported.c.n, reported.c.open)
+                                 .join(reported, reported.c.target_id == GhMessage.id)
+                                 .join(GhThread, GhThread.id == GhMessage.thread_id)
+                                 .where(GhMessage.sender_id == user_id)
+                                 .order_by(GhMessage.id.desc()).limit(MEMBER_PAGE))).all()
+    to_ids = {t.high_id if t.low_id == user_id else t.low_id for _, t, _, _ in messages}
+    handles = dict((await db.execute(select(GhProfile.user_id, GhProfile.handle)
+                                     .where(GhProfile.user_id.in_(to_ids)))).all()) if to_ids else {}
+
+    async def count(stmt) -> int:
+        return int(await db.scalar(stmt) or 0)
+
+    rep = dict((await db.execute(select(GhReport.status, func.count(GhReport.id)).where(against(user_id))
+                                 .group_by(GhReport.status))).all())
+    return {
+        "profile": p and {"handle": p.handle, "display_name": p.display_name, "bio": p.bio,
+                          "hidden": p.hidden_at is not None, "created_at": iso(p.created_at)},
+        "counts": {
+            "posts": await count(select(func.count(Sub.id)).where(Sub.user_id == user_id)),
+            "comments": await count(select(func.count(GhComment.id)).where(GhComment.user_id == user_id)),
+            "messages": await count(select(func.count(GhMessage.id)).where(GhMessage.sender_id == user_id)),
+            "friends": await count(select(func.count(GhFriendship.id)).where(
+                or_(GhFriendship.low_id == user_id, GhFriendship.high_id == user_id), GhFriendship.status == "accepted")),
+            "blocked_by": await count(select(func.count()).select_from(GhBlock).where(GhBlock.blocked_id == user_id)),
+            "reports_open": int(rep.get("open", 0)), "reports": int(sum(rep.values())),
+            "reports_made": await count(select(func.count(GhReport.id)).where(GhReport.reporter_id == user_id)),
+        },
+        "posts": [{"id": s.id, "title": s.snapshot.get("title"), "credit_name": s.credit_name,
+                   "hidden": s.status == SUBMISSION_DECLINED, "votes": int(v or 0), "comments": int(c or 0),
+                   "created_at": iso(s.created_at)} for s, v, c in posts],
+        "comments": [{"id": c.id, "body": c.body, "hidden": c.hidden_at is not None, "created_at": iso(c.created_at),
+                      "post": {"id": s.id, "title": s.snapshot.get("title")}} for c, s in comments],
+        "messages": [{"id": m.id, "body": m.body, "hidden": m.hidden_at is not None, "created_at": iso(m.created_at),
+                      "to": handles.get(t.high_id if t.low_id == user_id else t.low_id), "reports": int(n),
+                      "reports_open": int(o)} for m, t, n, o in messages],
+    }
+
+
+class HideIn(BaseModel):
+    kind: Kind
+    target_id: int
+
+
+async def hide_of(db: AsyncSession, user_id: int, body: HideIn) -> None:
+    """Masque un contenu du compte depuis sa page ; un message privé seulement s'il a été signalé."""
+    t = await target(db, body.kind, body.target_id)
+    if t is None or author_of(body.kind, t) != user_id:
+        raise HTTPException(404, "not_found")
+    if body.kind == "message" and await db.scalar(select(GhReport.id).where(
+            GhReport.kind == "message", GhReport.target_id == t.id).limit(1)) is None:
+        raise HTTPException(404, "not_found")
+    await hide_settled(db, body.kind, body.target_id, t)
 
 
 def status_filter(status: Optional[str]) -> str:
