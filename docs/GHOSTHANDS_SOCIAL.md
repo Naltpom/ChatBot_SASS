@@ -21,7 +21,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
-| `POST /reports` | `kind` = `post`, `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) |
+| `POST /reports` | `kind` = `post`, `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` = `spam`, `harassment`, `hate`, `sexual`, `violence`, `copyright`, `impersonation` ou `other` (défaut), `reason` texte libre (300 car.) |
 | `GET /blocks`, `PUT/DELETE /blocks/{h}` | bloquer retire l'amitié et cache tout entre les deux comptes |
 | `GET /friends`, `PUT/DELETE /friends/{h}` | demande, acceptation, retrait |
 | `GET /messages`, `GET/POST /messages/{h}`, `PUT /messages/{h}/accept\|decline` | conversations ; `state` = `open`, `incoming`, `outgoing`, `declined`, `none` |
@@ -35,6 +35,10 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 
 - `GET /reports?status=open|hidden|dismissed`, `PATCH /reports/{id}` `{action: hide|dismiss}` : masquer écarte la
   publication, ou cache le commentaire, le message ou le profil, et règle les autres signalements du même contenu.
+- `GET /members/{user_id}` : page de modération d'un compte : profil, compteurs (publications, commentaires, messages
+  envoyés, amis, bloqué par, signalements reçus et faits), ses 50 dernières publications et commentaires, et ses
+  messages privés signalés (jamais les autres). `POST /members/{user_id}/hide` `{kind, target_id}` masque un de ses
+  contenus (un message seulement s'il a été signalé) et règle ses signalements ouverts.
 - `GET /daily` (réglages, élus, candidats), `PUT /daily/settings` `{daily_auto, daily_hour}`, `POST /daily/pick`,
   `PUT /daily/{jour}/videos`, `DELETE /daily/{jour}`, `GET /daily/{jour}/notes.json` (format de production).
 

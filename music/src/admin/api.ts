@@ -111,7 +111,7 @@ export const getTrackDetail = (code: string) => call<TrackDetail>(`${A}/tracking
 export type GiftPlan = 'player' | 'creator'
 export interface Gift { plan: GiftPlan; ends_at: string | null; since: string | null }
 export interface AdminMember {
-  id: number; email: string; name: string; nickname: string | null; avatar_url: string | null
+  id: number; email: string; name: string; nickname: string | null; handle: string | null; avatar_url: string | null
   created_at: string | null; last_login: string | null; status: 'active' | 'blocked'; role: 'member' | 'admin'
   owner: boolean; signup_app: string | null; orders: number; spent_cents: number; gift: Gift | null
   activity: Activity[]

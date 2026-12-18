@@ -7,6 +7,7 @@ from src.core.config import settings
 from src.ghosthands.social.daily import service as daily
 from src.ghosthands.social.models import GhSettings
 from src.models.music import MusicCompositionVote
+from src.models.user import UserApp
 
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.ghosthands import APP, _post, _profile
@@ -192,3 +193,46 @@ async def test_player_paywall_opens_one_song_per_creator(pg_session, ghapp, monk
         await _profile(c, ta, "ana", free_submission_id=second.id)
         assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
         assert (await c.http.get(f"{APP}/community/{first.id}", headers=_bearer(tb))).json()["playable"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_member_page_shows_public_content_and_reported_messages_only(pg_session, ghapp):
+    a, b = await _user(pg_session, "mod-a@t.dev"), await _user(pg_session, "mod-b@t.dev")
+    admin = await _user(pg_session, "mod-boss@t.dev", is_superadmin=True)
+    pg_session.add(UserApp(user_id=b.id, app="music", status="active", role="member"))
+    s = await _post(pg_session, a, "Ana song")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _profile(c, ta, "ana")
+        await _profile(c, tb, "bob")
+        cid = (await c.http.post(f"{APP}/community/{s.id}/comments", headers=_bearer(tb), json={"body": "nice"})).json()["id"]
+        await c.http.post(f"{APP}/messages/ana", headers=_bearer(tb), json={"body": "secret"})
+        await c.http.post(f"{APP}/messages/ana", headers=_bearer(tb), json={"body": "rude"})
+        conv = (await c.http.get(f"{APP}/messages/bob", headers=_bearer(ta))).json()
+        mid = conv["messages"][0]["id"]
+        r = await c.http.post(f"{APP}/reports", headers=_bearer(ta),
+                              json={"kind": "message", "target_id": mid, "motive": "harassment", "reason": "x"})
+        assert r.status_code == 204
+        assert (await c.http.post(f"{APP}/reports", headers=_bearer(ta),
+                                  json={"kind": "comment", "target_id": cid, "motive": "nope"})).status_code == 422
+
+        h = c.as_(admin)
+        rep = (await h.get("/api/admin/music/social/reports")).json()["items"][0]
+        assert rep["motive"] == "harassment" and rep["reason"] == "x"
+        m = (await h.get(f"/api/admin/music/social/members/{b.id}")).json()
+        assert m["profile"]["handle"] == "bob" and m["counts"]["messages"] >= 1 and m["counts"]["reports_open"] == 1
+        assert [x["body"] for x in m["comments"]] == ["nice"] and m["comments"][0]["post"]["title"] == "Ana song"
+        assert len(m["messages"]) == 1 and m["messages"][0]["to"] == "ana" and m["messages"][0]["reports_open"] == 1
+        assert (await h.get(f"/api/admin/music/social/members/{a.id}")).json()["posts"][0]["title"] == "Ana song"
+        assert (await h.post(f"/api/admin/music/social/members/{a.id}/hide",
+                             json={"kind": "comment", "target_id": cid})).status_code == 404
+        assert (await h.post(f"/api/admin/music/social/members/{b.id}/hide",
+                             json={"kind": "message", "target_id": mid})).status_code == 204
+        m = (await h.get(f"/api/admin/music/social/members/{b.id}")).json()
+        assert m["messages"][0]["hidden"] is True and m["counts"]["reports_open"] == 0
+        assert (await h.post(f"/api/admin/music/social/members/{b.id}/hide",
+                             json={"kind": "comment", "target_id": cid})).status_code == 204
+        members = (await h.get("/api/music/admin/members?q=@bob")).json()["items"]
+        assert [x["handle"] for x in members] == ["bob"]

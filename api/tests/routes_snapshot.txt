@@ -745,6 +745,8 @@ PUT /api/music/app/blocks/{handle}
 DELETE /api/music/app/blocks/{handle}
 GET /api/admin/music/social/reports
 PATCH /api/admin/music/social/reports/{report_id}
+GET /api/admin/music/social/members/{user_id}
+POST /api/admin/music/social/members/{user_id}/hide
 GET /api/music/app/hall-of-fame
 GET /api/admin/music/social/daily
 PUT /api/admin/music/social/daily/settings

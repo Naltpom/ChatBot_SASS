@@ -42,7 +42,8 @@ export default function Reports() {
           {items.map(r => (
             <li key={r.id} className="adm-row adm-order">
               <div>{preview(r)}<small className="adm-sub muted">{s.repAuthor(r.author)} · {s.repBy(r.reporter)} · {day(r.created_at)}</small></div>
-              <div className="adm-tags"><span className="adm-tag">{s.repKind[r.kind]}</span></div>
+              <div className="adm-tags"><span className="adm-tag">{s.repKind[r.kind]}</span>
+                <span className={`adm-tag${r.motive === 'other' ? '' : ' danger'}`}>{s.repMotive[r.motive] ?? r.motive}</span></div>
               <div className="adm-facts">{r.reason && <span>{r.reason}</span>}</div>
               {r.status === 'open' && (
                 <div className="adm-actions">

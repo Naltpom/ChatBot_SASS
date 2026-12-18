@@ -1625,12 +1625,13 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
-                activity: dict[int, list[dict]]) -> dict:
+                activity: dict[int, list[dict]], handles: dict[int, str]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
     n, cents = orders.get(u.id, (0, 0))
-    return {"id": u.id, "email": u.email, "name": u.name, "nickname": u.nickname, "avatar_url": u.avatar_url,
+    return {"id": u.id, "email": u.email, "name": u.name, "nickname": u.nickname, "handle": handles.get(u.id),
+            "avatar_url": u.avatar_url,
             "created_at": u.created_at.isoformat() + "Z" if u.created_at else None,
             "last_login": u.last_login.isoformat() + "Z" if u.last_login else None,
             "status": memberships.status_of(u, "music") or st,
@@ -1646,13 +1647,15 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     """Les comptes de music.chapote.fr (pas ceux de chapote.fr ou de cm qui n'y sont jamais venus), avec leurs
     achats payés."""
     from sqlalchemy import func as _f, or_ as _or
+    from src.ghosthands.social.models import GhProfile
     from src.models.user import UserApp
     from src.services import memberships
     stmt = select(User).where(memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))
     if q and q.strip():
-        like = f"%{q.strip().lower()}%"
-        stmt = stmt.where(_or(_f.lower(User.email).like(like), _f.lower(User.name).like(like),
-                              _f.lower(_f.coalesce(User.nickname, "")).like(like)))
+        like = f"%{q.strip().lower().lstrip('@')}%"
+        stmt = stmt.outerjoin(GhProfile, GhProfile.user_id == User.id).where(_or(
+            _f.lower(User.email).like(like), _f.lower(User.name).like(like),
+            _f.lower(_f.coalesce(User.nickname, "")).like(like), _f.lower(_f.coalesce(GhProfile.handle, "")).like(like)))
     if role == "admin":
         stmt = stmt.where(memberships.admin_filter("music"))
     users = list((await db.execute(stmt.order_by(User.created_at.desc()).limit(500))).scalars())
@@ -1672,7 +1675,16 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     total = await db.scalar(select(_f.count()).select_from(User).where(
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
     seen = await activity(db, ids)
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen) for u in users]}
+    handles = await _handles(db, ids)
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles) for u in users]}
+
+
+async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
+    """Pseudos (@handle) du réseau social de l'app Ghost Hands."""
+    from src.ghosthands.social.models import GhProfile
+    if not ids:
+        return {}
+    return dict((await db.execute(select(GhProfile.user_id, GhProfile.handle).where(GhProfile.user_id.in_(ids)))).all())
 
 
 class GiftIn(BaseModel):
@@ -1717,4 +1729,5 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
         gift.plan, gift.ends_at, gift.granted_by_user_id = body.gift.plan, ends, admin.id
     await db.commit()
     apps = await memberships.load(db, target, refresh=True)
-    return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]))
+    return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
+                       await _handles(db, [target.id]))
