@@ -236,3 +236,63 @@ async def test_admin_member_page_shows_public_content_and_reported_messages_only
                              json={"kind": "comment", "target_id": cid})).status_code == 204
         members = (await h.get("/api/music/admin/members?q=@bob")).json()["items"]
         assert [x["handle"] for x in members] == ["bob"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_review_queue_sanctions_and_appeals(pg_session, ghapp):
+    a, b = await _user(pg_session, "rq-a@t.dev"), await _user(pg_session, "rq-b@t.dev")
+    admin = await _user(pg_session, "rq-boss@t.dev", is_superadmin=True)
+    s1 = await _post(pg_session, a, "First")
+    s2 = await _post(pg_session, a, "Second")
+    s2.snapshot = {**s2.snapshot, "image": "pic1.jpg"}
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _profile(c, ta, "ana")
+        await _profile(c, tb, "bob")
+        r = await c.http.post(f"{APP}/reports", headers=_bearer(tb), json={"kind": "post", "target_id": s1.id, "motive": "harassment"})
+        assert r.status_code == 422
+        r = await c.http.post(f"{APP}/reports", headers=_bearer(tb), json={"kind": "image", "target_id": s2.id, "motive": "sexual"})
+        assert r.status_code == 204
+
+        h = c.as_(admin)
+        q = (await h.get("/api/admin/music/social/reviews")).json()
+        assert [i["id"] for i in q["items"]] == [s1.id, s2.id] and q["items"][0]["previous"] is None
+        assert q["items"][1]["current"]["image"] == "pic1.jpg"
+        assert (await h.post(f"/api/admin/music/social/reviews/{s1.id}", json={"action": "ok"})).status_code == 204
+        r = await h.post(f"/api/admin/music/social/reviews/{s2.id}", json={"action": "hide_image", "motive": "sexual"})
+        assert r.status_code == 204
+        assert (await h.get("/api/admin/music/social/reviews")).json()["items"] == []
+        rep = (await h.get("/api/admin/music/social/reports?status=hidden")).json()["items"]
+        assert [x["kind"] for x in rep] == ["image"]
+
+        await pg_session.refresh(s1)
+        s1.snapshot = {**s1.snapshot, "version": 2, "notes": [[0, 1, 90]]}
+        await pg_session.commit()
+        q = (await h.get("/api/admin/music/social/reviews")).json()["items"]
+        assert [i["id"] for i in q] == [s1.id] and q[0]["changed"] == {"notes": True, "image": False}
+        assert q[0]["previous"]["version"] == 1
+        assert (await h.post(f"/api/admin/music/social/reviews/{s1.id}",
+                             json={"action": "hide_post", "motive": "sexual"})).status_code == 204
+        h.cookies.clear()
+
+        mine = (await c.http.get(f"{APP}/sanctions", headers=_bearer(ta))).json()
+        assert mine["unseen"] == 2 and [x["kind"] for x in mine["items"]] == ["post", "image"]
+        assert mine["items"][1]["preview"]["image"] == "pic1.jpg"
+        assert (await c.http.get(f"{APP}/sanctions", headers=_bearer(ta))).json()["unseen"] == 0
+        assert (await c.http.get(f"{APP}/community/{s1.id}")).status_code == 404
+        sid = mine["items"][0]["id"]
+        assert (await c.http.post(f"{APP}/sanctions/{sid}/appeal", headers=_bearer(tb), json={"body": "why?"})).status_code == 404
+        r = await c.http.post(f"{APP}/sanctions/{sid}/appeal", headers=_bearer(ta), json={"body": "It is a real song"})
+        assert r.json()["appeal_status"] == "pending"
+        assert (await c.http.post(f"{APP}/sanctions/{sid}/appeal", headers=_bearer(ta), json={"body": "again"})).status_code == 409
+
+        h = c.as_(admin)
+        ap = (await h.get("/api/admin/music/social/appeals")).json()
+        assert ap["items"][0]["author"] == "ana" and ap["items"][0]["appeal"] == "It is a real song"
+        r = await h.patch(f"/api/admin/music/social/appeals/{sid}", json={"action": "reverse"})
+        assert r.json()["appeal_status"] == "reversed"
+        assert (await h.patch(f"/api/admin/music/social/appeals/{sid}", json={"action": "uphold"})).status_code == 409
+        h.cookies.clear()
+        assert (await c.http.get(f"{APP}/community/{s1.id}")).status_code == 200

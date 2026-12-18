@@ -128,3 +128,35 @@ class GhSettings(Base):
     daily_auto = Column(Boolean, nullable=False, default=False)
     daily_hour = Column(Integer, nullable=False, default=18)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class GhPostCheck(Base):
+    """Dernière vérification d'une publication par un admin : la version de la partition (et de l'image) vue. Une
+    publication dont la version ou l'image a changé depuis revient dans la file de vérification."""
+    __tablename__ = "gh_post_checks"
+
+    submission_id = Column(Integer, ForeignKey(SUBMISSIONS, ondelete="CASCADE"), primary_key=True)
+    version = Column(Integer, nullable=False)
+    image = Column(String(200), nullable=True)
+    snapshot = Column(JSON, nullable=False)
+    checked_by = Column(Integer, ForeignKey(USERS, ondelete="SET NULL"), nullable=True)
+    checked_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class GhSanction(Base):
+    """Contenu d'un compte masqué par la modération, que son auteur voit dans l'app et peut contester une fois.
+    `preview` garde ce qui a été masqué tel qu'il était."""
+    __tablename__ = "gh_sanctions"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey(USERS, ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(12), nullable=False)
+    target_id = Column(Integer, nullable=False)
+    motive = Column(String(16), nullable=False, default="other")
+    preview = Column(JSON, nullable=False, default=dict)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    seen_at = Column(DateTime, nullable=True)
+    appeal = Column(String(500), nullable=True)
+    appeal_at = Column(DateTime, nullable=True)
+    appeal_status = Column(String(10), nullable=True, index=True)
+    decided_at = Column(DateTime, nullable=True)

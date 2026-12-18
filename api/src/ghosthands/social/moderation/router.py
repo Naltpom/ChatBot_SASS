@@ -6,7 +6,7 @@ from src.core.database import get_db
 from src.ghosthands.core.auth import require_app_user
 from src.ghosthands.social.friends import service as friends
 from src.ghosthands.social.models import GhBlock, GhProfile
-from src.ghosthands.social.moderation import service as moderation
+from src.ghosthands.social.moderation import sanctions, service as moderation
 from src.ghosthands.social.profiles import service as profiles
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
@@ -47,3 +47,20 @@ async def unblock(handle: str, user: User = Depends(require_app_user), db: Async
     other = await profiles.by_handle(db, handle)
     await db.execute(delete(GhBlock).where(GhBlock.blocker_id == user.id, GhBlock.blocked_id == other.user_id))
     await db.commit()
+
+
+@router.get("/sanctions")
+async def my_sanctions(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Contenus du compte retirés par la modération ; les voir les marque comme lus."""
+    out = await sanctions.mine(db, user.id)
+    await sanctions.mark_seen(db, user.id)
+    await db.commit()
+    return out
+
+
+@router.post("/sanctions/{sanction_id}/appeal")
+async def appeal(sanction_id: int, body: sanctions.AppealIn, user: User = Depends(require_app_user),
+                 db: AsyncSession = Depends(get_db)):
+    s = await sanctions.appeal(db, user.id, sanction_id, body)
+    await db.commit()
+    return sanctions.out(s)

@@ -42,6 +42,7 @@ from src.models.user import User
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, is_player_product, require_app_user
 from src.ghosthands.notify.service import notify
+from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
 from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, signup_guard
@@ -778,6 +779,8 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
     s = await _submission(db, c.id)
     if s is not None and s.status == SUBMISSION_SELECTED:
         raise HTTPException(409, "already_selected")
+    if s is not None and s.status == SUBMISSION_DECLINED and await moderated(db, s.id):
+        raise HTTPException(409, "moderated")
     if s is None:
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)
