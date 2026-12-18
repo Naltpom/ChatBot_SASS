@@ -172,9 +172,10 @@ export function AppRoutes() {
       <Route path="/legal/cgv" element={<LegalPage md={cgvMd} />} />
       <Route path="/legal/confidentialite" element={<LegalPage md={confidMd} />} />
       {/* Module TikTok « Chapote Publisher » de l'Espace client : pages légales
-          (CGU + confidentialité) référencées par l'app TikTok. */}
-      <Route path="/legal/tiktok-confidentialite" element={<LegalPage md={tiktokConfidMd} />} />
-      <Route path="/legal/tiktok-cgu" element={<LegalPage md={tiktokCguMd} />} />
+          (CGU + confidentialité) référencées par l'app TikTok, dont la revue refuse
+          une URL contenant « TikTok », « Tik » ou « Tok ». */}
+      <Route path="/legal/publisher-confidentialite" element={<LegalPage md={tiktokConfidMd} />} />
+      <Route path="/legal/publisher-cgu" element={<LegalPage md={tiktokCguMd} />} />
       {/* Module YouTube (Shorts) : pages légales référencées par l'écran de consentement Google. */}
       <Route path="/legal/youtube-confidentialite" element={<LegalPage md={youtubeConfidMd} />} />
       <Route path="/legal/youtube-cgu" element={<LegalPage md={youtubeCguMd} />} />
@@ -184,6 +185,8 @@ export function AppRoutes() {
       <Route path="/cgu" element={<Navigate to="/legal/cgu" replace />} />
       <Route path="/cgv" element={<Navigate to="/legal/cgv" replace />} />
       <Route path="/confidentialite" element={<Navigate to="/legal/confidentialite" replace />} />
+      <Route path="/legal/tiktok-confidentialite" element={<Navigate to="/legal/publisher-confidentialite" replace />} />
+      <Route path="/legal/tiktok-cgu" element={<Navigate to="/legal/publisher-cgu" replace />} />
       {/* Éditeurs embarqués du plugin WordPress (HORS Protected/Layout, lazy()).
           Auth par Bearer embed_token porté dans le fragment d'URL (jamais de
           cookie/chrome dashboard). Non prérendus (chunk @xyflow isolé). */}

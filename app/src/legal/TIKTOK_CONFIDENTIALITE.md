@@ -74,4 +74,4 @@ L'utilisation de TikTok reste soumise aux conditions et à la politique de confi
 - [Conditions d'utilisation de TikTok](https://www.tiktok.com/legal/terms-of-service) ;
 - [Politique de confidentialité de TikTok](https://www.tiktok.com/legal/privacy-policy).
 
-Voir aussi les [Conditions d'utilisation du module TikTok](/legal/tiktok-cgu).
+Voir aussi les [Conditions d'utilisation du module TikTok](/legal/publisher-cgu).
