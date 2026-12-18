@@ -62,7 +62,6 @@ Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contrair
 - **Réponse automatique par mot-clé sur Instagram** : chez Hootsuite, elle arrive avec le forfait Professional, à 199 $ par utilisateur et par mois.
 - **Podcasts** : un flux RSS hébergé pour ton émission ; les podcasts ne figurent pas parmi les réseaux listés par Hootsuite ([FAQ](https://www.hootsuite.com/faq)).
 - **Sondages Threads** : aucune page publique de Hootsuite ne les montrait au relevé du 4 décembre 2026.
-- **Archivage dans Google Drive** de chaque vidéo publiée, pour les comptes qui ont déjà relié un Drive.
 - **Serveurs et fichiers des publications chez OVHcloud, en France**, si c'est un critère pour toi ou pour tes clients.
 
 Ce que fait Chapote CM, format par format, est sur [/types-de-publication](/types-de-publication).

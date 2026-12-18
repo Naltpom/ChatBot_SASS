@@ -62,7 +62,6 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 - **Instagram keyword auto-reply**: at Hootsuite it comes with the Professional plan, $199 per user per month.
 - **Podcasts**: a hosted RSS feed for your show; podcasts are not among the networks Hootsuite lists ([FAQ](https://www.hootsuite.com/faq)).
 - **Threads polls**: no public Hootsuite page showed them as of December 4, 2026.
-- **Google Drive archiving** of every published video, for accounts that have already connected a Drive.
 - **Servers and post files with OVHcloud in France**, if data location matters to you or your clients.
 
 Every format Chapote CM handles is listed on [/types-de-publication](/types-de-publication).

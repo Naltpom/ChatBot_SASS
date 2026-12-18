@@ -4,7 +4,7 @@ const EN: Record<string, string> = {
   'Programme tes contenus une fois pour tous tes réseaux : YouTube, Instagram, TikTok, Threads, Facebook, LinkedIn et podcast. Gratuit pendant la bêta.':
     'Social media scheduler for all your networks: YouTube, Instagram, TikTok, Threads, Facebook, LinkedIn and podcasts. Free during the beta.',
   'Politique de confidentialité · Chapote CM': 'Privacy policy · Chapote CM',
-  'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), Google Drive facultatif, durées de conservation et tes droits.':
+  'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), durées de conservation et tes droits.':
     'Data processed by Chapote CM under the GDPR: YouTube, LinkedIn, TikTok, Instagram, Threads, Facebook and podcast data, files stored in France, your rights.',
   'Conditions d’utilisation · Chapote CM': 'Terms of use · Chapote CM',
   'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier tes contenus : sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et en podcast.':

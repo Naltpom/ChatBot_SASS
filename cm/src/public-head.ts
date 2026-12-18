@@ -14,7 +14,7 @@ export const PAGE_HEADS: Record<string, { title: string; description: string }> 
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
-    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), Google Drive facultatif, durées de conservation et tes droits.',
+    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), durées de conservation et tes droits.',
   },
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
