@@ -215,6 +215,8 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
 
 
 async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) -> dict:
+    """Toute connexion de l'app fait du compte un membre de music (liste des membres de l'admin)."""
+    await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
                          platform=platform if platform in ("android", "ios") else None)
@@ -270,7 +272,9 @@ async def apple_sign_in(body: AppleIn, request: Request, db: AsyncSession = Depe
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_apple_claims(body, [settings.GHOSTHANDS_IOS_BUNDLE])
-    user, _ = await apple_account(db, request, body, claims)
+    user, created = await apple_account(db, request, body, claims)
+    await record_app(db, user, "music", signup=created)
+    await db.commit()
     return await _open_or_challenge(db, user, body.platform)
 
 
@@ -285,7 +289,9 @@ async def google_sign_in(body: GoogleIn, request: Request, db: AsyncSession = De
     if not await token_limiter.check(client_ip(request)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again later.")
     claims = await verified_google_claims(body.credential)
-    user, _ = await google_account(db, request, body, claims)
+    user, created = await google_account(db, request, body, claims)
+    await record_app(db, user, "music", signup=created)
+    await db.commit()
     return await _open_or_challenge(db, user, body.platform)
 
 
