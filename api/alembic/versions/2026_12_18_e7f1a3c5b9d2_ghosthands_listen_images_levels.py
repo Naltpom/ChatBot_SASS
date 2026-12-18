@@ -1,7 +1,7 @@
 """ghosthands : niveau des morceaux, liens des vidéos, image des compositions
 
 Revision ID: e7f1a3c5b9d2
-Revises: f2b4d6e8a0c3
+Revises: e2b7c9d1a4f3
 Create Date: 2026-12-18 03:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'e7f1a3c5b9d2'
-down_revision: Union[str, None] = 'f2b4d6e8a0c3'
+down_revision: Union[str, None] = 'e2b7c9d1a4f3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
