@@ -19,7 +19,8 @@ import_limiter = RateLimiter("rl:ghimport:", 20, 86400)
 async def create_import(files: list[UploadFile] = File(...), title: str = Form(""),
                         instrument: Literal["piano", "guitare", "violon"] = Form("piano"),
                         user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    """Photos (une par page) ou un PDF d'une partition ; la composition arrive dans « My songs » une fois lue."""
+    """Photos (une par page) ou un PDF d'une partition, ou un enregistrement audio ; la composition arrive dans
+    « My songs » une fois lue."""
     if not (await entitlement(db, user))["pro"]:
         raise HTTPException(403, "pro_required")
     if len(files) > imports.MAX_PAGES:

@@ -29,6 +29,13 @@ PITCH_RANGES = {"piano": (21, 108), "guitare": (40, 88), "violon": (55, 103)}
 # Note sous laquelle la case va à la main gauche (piano) ou à la basse (guitare) ; le violon n'a qu'une partie.
 SPLITS = {"piano": 60, "guitare": 52, "violon": 0}
 HANDS = {1: "G", 2: "D"}
+# Sons proposés par instrument, le premier par défaut ; le joueur peut en changer dans le lecteur.
+SOUNDS = {
+    "batterie": ("standard", "power", "brush"),
+    "piano": ("grand", "electric", "harpsichord"),
+    "guitare": ("nylon", "steel", "electric"),
+    "violon": ("violin", "pizzicato", "strings"),
+}
 Instrument = Literal["batterie", "piano", "guitare", "violon"]
 
 
@@ -39,6 +46,7 @@ def lane_range(instrument: str) -> tuple[int, int]:
 class CompositionIn(BaseModel):
     title: str = Field(..., min_length=1, max_length=80)
     instrument: Instrument = "batterie"
+    sound: Optional[str] = Field(None, max_length=20)
     bpm: int = Field(..., ge=30, le=300)
     beats_per_bar: int = Field(4, ge=1, le=12)
     steps_per_beat: Literal[3, 4] = 4
@@ -87,6 +95,7 @@ class SubmissionIn(BaseModel):
 def apply(c: MusicComposition, body: CompositionIn) -> None:
     c.title = body.title
     c.instrument = body.instrument
+    c.sound = body.sound if body.sound in SOUNDS[body.instrument][1:] else None
     c.bpm = body.bpm
     c.beats_per_bar = body.beats_per_bar
     c.steps_per_beat = body.steps_per_beat
@@ -99,7 +108,7 @@ def _iso(d) -> Optional[str]:
 
 
 def snapshot(c: MusicComposition) -> dict:
-    return {"title": c.title, "instrument": c.instrument, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
+    return {"title": c.title, "instrument": c.instrument, "sound": c.sound, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
             "steps_per_beat": c.steps_per_beat, "bars": c.bars, "notes": c.notes, "version": c.version}
 
 
@@ -111,7 +120,7 @@ def submission_out(s: Optional[MusicCompositionSubmission]) -> Optional[dict]:
 
 
 def summary_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {"id": c.id, "title": c.title, "instrument": c.instrument, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
+    return {"id": c.id, "title": c.title, "instrument": c.instrument, "sound": c.sound, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
             "steps_per_beat": c.steps_per_beat, "bars": c.bars, "note_count": len(c.notes or []),
             "version": c.version, "updated_at": _iso(c.updated_at), "submission": submission_out(s),
             "image": f"/api/music/app/images/{c.image}" if c.image else None}
@@ -128,7 +137,8 @@ def composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission]
 
 def grid_out(snap: dict) -> dict:
     """Grille seule, pour une page partagée ou la communauté (ni auteur, ni identifiant interne)."""
-    return {k: snap[k] for k in ("title", "instrument", "bpm", "beats_per_bar", "steps_per_beat", "bars", "notes")}
+    return {**{k: snap[k] for k in ("title", "instrument", "bpm", "beats_per_bar", "steps_per_beat", "bars", "notes")},
+            "sound": snap.get("sound")}
 
 
 class RemixIn(BaseModel):

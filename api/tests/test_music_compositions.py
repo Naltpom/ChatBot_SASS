@@ -198,3 +198,16 @@ def test_pitched_cells_keep_a_held_length():
     out = mc.production_notes({**SONG, "title": "V", "instrument": "violon", "notes": body.clean_notes()})
     step = 60.0 / SONG["bpm"] / 4
     assert [round(n["d"] / step) for n in out["notes"]] == [min(40, end), 3, 16]
+
+
+def test_sound_kept_only_when_the_instrument_offers_it():
+    from src.models.music import MusicComposition
+    c = MusicComposition()
+    mc.apply(c, mc.CompositionIn(**{**SONG, "instrument": "guitare", "sound": "steel"}))
+    assert c.sound == "steel"
+    assert mc.grid_out(mc.snapshot(c))["sound"] == "steel"
+    for instrument, sound in (("guitare", "nylon"), ("piano", "steel"), ("batterie", None)):
+        mc.apply(c, mc.CompositionIn(**{**SONG, "instrument": instrument, "sound": sound}))
+        assert c.sound is None
+    old = {k: v for k, v in mc.snapshot(c).items() if k != "sound"}
+    assert mc.grid_out(old)["sound"] is None
