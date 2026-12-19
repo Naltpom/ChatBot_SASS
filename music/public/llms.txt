@@ -1,15 +1,21 @@
 # Ghost Hands
 
-> Ghost Hands is the music project behind the @ghosthands.music Reels: ghost hands play well-known pieces on piano, drums, guitar and more. music.chapote.fr hosts the Ghost Hands drum practice app (private beta, Android first) and the shop of the full sheet music of every piece from the Reels, engraved from the exact notes. A service of Chapote.
+> Ghost Hands is the music project behind the @ghosthands.music videos: ghost hands play well-known pieces on piano, drums, guitar and violin. music.chapote.fr hosts the Ghost Hands app (beta, on iPhone and Android) to learn and play those pieces, and the shop of their full sheet music, engraved from the exact notes. A service of Chapote.
 
 ## App
-- [Ghost Hands app](https://music.chapote.fr/): falling notes for each hand and foot, tempo from 30 % to 100 %, section loop, metronome, "Mute my part".
-- [Join the beta](https://music.chapote.fr/beta): sign in, choose Android or iPhone; on Android, give the e-mail of the Google Play account to invite as a tester.
+- [Ghost Hands app](https://music.chapote.fr/): drums, piano, guitar and violin with falling notes; tempo from 10 % to 190 %, section loop, metronome, count-in, play one part or mute yours, wait mode (microphone or USB MIDI keyboard), offline favourites, colour-blind palette.
+- Rhythm game: Easy and Normal free; Hard (one free try a day), Deathmatch and Speedrun with Player or Creator; a leaderboard per song and mode; score shared as a story image.
+- Create and community (Creator): song editor for the four instruments, import from MIDI, a photo or PDF of a score, or an audio recording; publish, like, remix, vote for the song of the day; @handle, public profile at music.chapote.fr/u/<handle>, friends and messages.
+- Plans: Free; Player 4.99 €/month or 39.99 €/year; Creator 9.99 €/month or 79.99 €/year; 7-day free trial. Invite a friend with your @handle: both get a month of Player.
+- [Get the app](https://music.chapote.fr/beta): sign in, choose iPhone (TestFlight) or Android (Google Play tester e-mail).
 
 ## Sheet music
 - [Shop](https://music.chapote.fr/shop): every sheet, searchable by piece, composer or instrument. First page free, PDF by e-mail, payment by Stripe.
 - [Terms of sale](https://music.chapote.fr/legal/terms)
 - [Privacy](https://music.chapote.fr/legal/privacy)
+
+## Follow
+- [Instagram](https://www.instagram.com/ghosthands.music/), [TikTok](https://www.tiktok.com/@ghosthands.music), [YouTube](https://www.youtube.com/@ghosthandsmusic)
 
 ## More from Chapote
 - [Chapote](https://chapote.fr/): AI chatbot for websites.
