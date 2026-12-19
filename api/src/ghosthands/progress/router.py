@@ -1,12 +1,13 @@
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.core.auth import require_app_user
 from src.ghosthands.progress import service
+from src.ghosthands.referral import service as referral
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
 
@@ -15,12 +16,14 @@ limiter = RateLimiter("rl:ghpractice:", 240, 3600)
 
 
 @router.post("/practice", status_code=204)
-async def practice(body: service.SessionIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+async def practice(body: service.SessionIn, background: BackgroundTasks, user: User = Depends(require_app_user),
+                   db: AsyncSession = Depends(get_db)):
     if not service.plausible(body.day):
         raise HTTPException(422, "bad_day")
     if not await limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_requests")
-    await service.record(db, user.id, body)
+    if await service.record(db, user.id, body) >= service.STREAK_SECONDS:
+        await referral.after_practice(db, background, user.id)
     return Response(status_code=204)
 
 

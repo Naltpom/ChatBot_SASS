@@ -52,10 +52,12 @@ def streaks(days: list[date], today: date) -> tuple[int, int]:
     return cur, best
 
 
-async def record(db: AsyncSession, user_id: int, s: SessionIn) -> None:
+async def record(db: AsyncSession, user_id: int, s: SessionIn) -> int:
+    """Renvoie le temps total de la journée après la séance."""
     stmt = insert(GhPracticeDay).values(user_id=user_id, day=s.day, seconds=s.seconds)
-    await db.execute(stmt.on_conflict_do_update(index_elements=["user_id", "day"],
-                                                set_={"seconds": func.least(GhPracticeDay.seconds + s.seconds, 86400)}))
+    total = await db.scalar(stmt.on_conflict_do_update(
+        index_elements=["user_id", "day"], set_={"seconds": func.least(GhPracticeDay.seconds + s.seconds, 86400)}
+    ).returning(GhPracticeDay.seconds))
     if s.sheet_id is not None and await db.get(MusicSheet, s.sheet_id) is not None:
         now = utcnow()
         mastered = now if s.full_pass and s.tempo >= MASTER_TEMPO else None
@@ -67,6 +69,7 @@ async def record(db: AsyncSession, user_id: int, s: SessionIn) -> None:
             "mastered_at": func.coalesce(GhSongProgress.mastered_at, song.excluded.mastered_at),
             "last_at": now}))
     await db.commit()
+    return int(total)
 
 
 async def active_days(db: AsyncSession, user_id: int) -> list[date]:
