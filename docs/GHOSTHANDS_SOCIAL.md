@@ -155,3 +155,8 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
 
 Un nouveau meilleur score marque gagnés les défis reçus qu'il bat, et prévient (`beaten`, type `scores`, une fois par
 jour, morceau et mode) chaque ami que ce score vient de dépasser.
+
+## Plan du site (`src/ghosthands/web/sitemap.py`)
+
+`GET /api/music/sitemap.xml`, servi en `music.chapote.fr/sitemap.xml` par `music/nginx.conf` et annoncé dans
+`robots.txt` : pages publiques fixes et fiche `/s/<slug>` de chaque morceau publié (date de dernière modification).

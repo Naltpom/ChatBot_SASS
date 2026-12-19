@@ -782,6 +782,7 @@ GET /api/music/app/images/{name}
 POST /api/music/app/telemetry
 POST /api/music/app/practice
 GET /api/music/app/progress
+GET /api/music/sitemap.xml
 GET /api/admin/music/telemetry
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
