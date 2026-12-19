@@ -8,7 +8,7 @@ from src.ghosthands.images import router as images
 from src.ghosthands.imports import models as import_models  # noqa: F401
 from src.ghosthands.imports import router as imports, service as imports_service
 from src.ghosthands.notify import models as notify_models  # noqa: F401
-from src.ghosthands.notify import router as notify
+from src.ghosthands.notify import reminders, router as notify
 from src.ghosthands.progress import models as progress_models  # noqa: F401
 from src.ghosthands.progress import router as progress
 from src.ghosthands.social import models  # noqa: F401
@@ -33,9 +33,11 @@ def start_jobs() -> None:
     daily_service.start_scheduler()
     imports_service.start_worker()
     telemetry_service.start_scheduler()
+    reminders.start_scheduler()
 
 
 async def stop_jobs() -> None:
     await daily_service.stop_scheduler()
     await imports_service.stop_worker()
     await telemetry_service.stop_scheduler()
+    await reminders.stop_scheduler()

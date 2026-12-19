@@ -137,3 +137,11 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
 |---|---|
 | `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; 204 |
 | `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé) |
+
+## Rappels (`src/ghosthands/notify/reminders.py`)
+
+- `PUT /push` accepte `utc_offset` (minutes, -720 à 840), le décalage horaire du téléphone.
+- Série (`streak`) : toutes les 15 min, un compte dont il est 19 h sur le téléphone (UTC+1 sans décalage connu), qui a
+  pratiqué au moins 60 s hier et pas encore aujourd'hui, reçoit un rappel, une fois par jour.
+- Morceau du jour (`songday`) : à chaque élection, tous les comptes avec un téléphone sauf l'auteur (qui reçoit `daily`).
+- Score battu (`scores`, événement `beaten`) : voir les défis.
