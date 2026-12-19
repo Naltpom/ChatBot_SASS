@@ -145,7 +145,10 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
     },
     sheet: {
       ownLabel: legende,
-      diffs: (o, status) => (o.mode === 'draft' && status !== 'INBOX' ? [[t('Envoi'), t('Brouillon dans l’app TikTok')]] : []),
+      diffs: (o, status) => [
+        ...(o.mode === 'draft' && status !== 'INBOX' ? [[t('Envoi'), t('Brouillon dans l’app TikTok')] as [string, string]] : []),
+        ...(o.mode !== 'draft' && o.cover_image ? [[t('Miniature'), t('image importée, ajoutée à la fin de la vidéo')] as [string, string]] : []),
+      ],
       // Brouillon : le texte s'écrit dans l'app TikTok.
       edit: { label: legende, locked: o => o.mode === 'draft' },
     },

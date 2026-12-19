@@ -19,7 +19,7 @@ export const postMediaPath = (id: number) => `/api/cm/posts/${id}/video`
 export const postItemPath = (id: number, index: number) => `/api/cm/posts/${id}/items/${index}`
 export const postThumbnailPath = (id: number) => `/api/cm/posts/${id}/thumbnail`
 /** Lien signé (10 minutes) d'un fichier lourd : le navigateur l'écrit sur le disque en flux, sans le garder en mémoire. */
-export const postDownloadLink = (id: number, link: { kind: 'video' | 'item'; index?: number }) =>
+export const postDownloadLink = (id: number, link: { kind: 'video' | 'item' | 'tiktok'; index?: number }) =>
   send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${link.kind}${link.index != null ? `&index=${link.index}` : ''}`)
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'

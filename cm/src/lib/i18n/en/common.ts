@@ -429,5 +429,6 @@ const EN: Record<string, string> = {
   'Apparence': 'Appearance',
   'Double authentification': 'Two-factor authentication',
   'Assistant': 'Assistant',
+  'image importée, ajoutée à la fin de la vidéo': 'imported image, added at the end of the video',
 }
 export default EN
