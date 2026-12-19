@@ -106,8 +106,8 @@ def _by_token(h: str):
 
 
 async def _device_by_token(db: AsyncSession, token: str) -> MusicAppDevice:
-    """Appareil du jeton. Le jeton remplacé par le dernier renouvellement reste valable tant que le nouveau n'a pas
-    servi à son tour (réponse perdue, téléphone mis en veille) ; un jeton plus ancien ne vaut plus rien."""
+    """Appareil du jeton : le jeton courant, ou celui qui l'a précédé tant que le courant n'a pas servi à son tour (réponse
+    perdue, téléphone mis en veille)."""
     gone = HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
     if not token or len(token) > 200:
         raise gone
@@ -1089,7 +1089,7 @@ async def billing_apple_notifications(body: AppleNotificationIn, background: Bac
 
 class AppleOfferIn(BaseModel):
     product_id: str = Field(..., min_length=1, max_length=120)
-    # L'achat portera l'appAccountToken du compte : la signature doit le nommer (un build plus ancien ne le passe pas).
+    # Vrai quand l'achat porte l'appAccountToken du compte : la signature doit alors le nommer.
     with_account_token: bool = False
 
 

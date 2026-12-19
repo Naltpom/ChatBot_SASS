@@ -135,7 +135,7 @@ async def start_run(sheet_id: int, body: RunIn, user: User = Depends(require_app
 
 
 async def _check_run(token: str, user: User, sheet_id: int, level: str) -> float:
-    """Secondes écoulées depuis le départ de la partie ; 422 si le jeton ne vaut pas pour ce score."""
+    """Secondes écoulées entre le départ de la partie et ce score ; 422 si le jeton ne vaut pas pour ce score."""
     invalid = HTTPException(422, "invalid_run")
     try:
         claims = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
