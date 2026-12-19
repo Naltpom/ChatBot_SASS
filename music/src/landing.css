@@ -32,22 +32,55 @@ body:has(.shell.night) { background: #0D1220; }
 .land-p { max-width: 60ch; color: var(--ink2); font-size: 17px; text-wrap: pretty; margin-top: 12px !important; }
 .land-sec { margin-top: clamp(72px, 10vw, 128px); }
 
-/* le hero tient dans l'écran : texte en haut, le téléphone prend la hauteur qui reste (il déborde seulement sur les petits téléphones) */
-.land-hero { height: calc(100svh - 54px); min-height: 600px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 24px; padding-top: 24px; padding-bottom: 24px; }
-.land-hero-text { display: grid; gap: 14px; justify-items: start; }
-.land-hero h1 { font-size: clamp(40px, 11vw, 88px); line-height: 1; letter-spacing: -0.035em; text-wrap: balance; color: #F8FAFC; }
-.land-lead { max-width: 34ch; font-size: clamp(17px, 2vw, 21px); color: var(--ink2); text-wrap: pretty; }
+/* hero : le téléphone de l'app en fond, le texte devant ; toucher l'écran montre l'app nette et cache le texte */
+.land-hero { position: relative; height: calc(100svh - 54px); min-height: 560px; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.land-hero-art { position: absolute; inset: 0; container-type: size; display: grid; place-items: center; padding: 16px 16px 80px; opacity: 0.45; transition: opacity 0.35s ease; }
+.land-hero::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to top, #0D1220 32%, rgba(13, 18, 32, 0.7) 62%, rgba(13, 18, 32, 0.25)); transition: opacity 0.35s ease; }
+.land-hero-text { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding-bottom: 84px; display: grid; gap: 14px; justify-items: start; cursor: auto; transition: opacity 0.3s ease; }
+.land-hero h1 { font-size: clamp(44px, 12vw, 92px); line-height: 0.98; letter-spacing: -0.035em; color: #F8FAFC; text-shadow: 0 4px 24px #0D1220; }
+.land-hero h1 .verb { display: block; animation: verb 12s infinite; }
+.land-hero h1 .w1 { animation-delay: -8s; }
+.land-hero h1 .w2 { animation-delay: -4s; }
+@keyframes verb { 0%, 30% { opacity: 1; } 33.4%, 97% { opacity: 0.38; } 100% { opacity: 1; } }
+.land-lead { max-width: 36ch; font-size: clamp(17px, 2vw, 21px); color: var(--ink2); text-wrap: pretty; text-shadow: 0 2px 12px #0D1220; }
 .land-hero .btn { margin-top: 4px; }
-.land-hero-art { container-type: size; display: grid; place-items: center; }
-@media (min-width: 900px) {
-  .land-hero { grid-template-rows: none; grid-template-columns: 1fr 1fr; align-items: center; gap: 56px; padding-top: 40px; padding-bottom: 40px; }
-  .land-hero-art { height: 100%; }
-  .land-hero-text { gap: 22px; }
+.land-peek { position: absolute; z-index: 3; left: 50%; bottom: 20px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: rgba(22, 29, 48, 0.85); color: var(--ink); font: 600 14px var(--sans); cursor: pointer; white-space: nowrap; }
+.land-peek:focus-visible { outline: 3px solid #7DD3FC; outline-offset: 2px; }
+@media (max-width: 899px) {
+  .peek .land-hero-art { opacity: 1; }
+  .peek::before, .peek .land-hero-text { opacity: 0; pointer-events: none; }
 }
+@media (min-width: 900px) {
+  .land-hero { cursor: auto; }
+  .land-hero::before, .land-peek { display: none; }
+  .land-hero h1, .land-lead { text-shadow: none; }
+  .land-hero-art { left: 50%; opacity: 1; padding: 40px 16px; }
+  .land-hero-text { top: 0; right: 50%; left: 0; max-width: none; margin: 0; padding: 0 24px 0 max(16px, (100% - 1200px) / 2 + 16px); align-content: center; gap: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .land-hero h1 .verb { animation: none; } }
 
 /* écran du jeu de l'app : fantômes qui tombent sur quatre couloirs vers les anneaux de frappe */
 .gp { --w: min(100cqw, 100cqh * 9 / 17.5, 380px); width: var(--w); aspect-ratio: 9 / 17.5; padding: 9px; border-radius: calc(var(--w) * 0.15); background: #05070D; box-shadow: 0 0 0 1px #2A3550 inset, 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 160px -40px rgba(167, 139, 250, 0.55); }
-.gp-screen { height: 100%; display: flex; flex-direction: column; gap: calc(var(--w) * 0.035); padding: calc(var(--w) * 0.05) calc(var(--w) * 0.03) calc(var(--w) * 0.03); border-radius: calc(var(--w) * 0.12); background: #0D1220; overflow: hidden; }
+.gp-screen { position: relative; height: 100%; border-radius: calc(var(--w) * 0.12); background: #0D1220; overflow: hidden; }
+.gp-view { position: absolute; inset: 0; display: flex; flex-direction: column; gap: calc(var(--w) * 0.03); overflow: hidden; padding: calc(var(--w) * 0.06) calc(var(--w) * 0.03) calc(var(--w) * 0.03); animation: view 12s infinite; }
+.gp-view.v1 { animation-delay: -8s; }
+.gp-view.v2 { animation-delay: -4s; }
+@keyframes view { 0%, 31% { opacity: 1; } 33.4%, 97.6% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gp-view { animation: none; opacity: 0; } .gp-view.v0 { opacity: 1; } }
+.gp-tabs { display: flex; gap: calc(var(--w) * 0.02); padding: 0 calc(var(--w) * 0.02); }
+.gp-tabs span { padding: calc(var(--w) * 0.015) calc(var(--w) * 0.035); border-radius: 999px; border: 1px solid #2A3550; color: #A9B4CC; font-size: calc(var(--w) * 0.036); font-weight: 600; white-space: nowrap; }
+.gp-tabs span.on { background: #EEF1F8; border-color: #EEF1F8; color: #0D1220; }
+.gp-post { display: grid; grid-template-columns: calc(var(--w) * 0.22) minmax(0, 1fr) auto; gap: calc(var(--w) * 0.035); align-items: center; padding: calc(var(--w) * 0.03); border-radius: calc(var(--w) * 0.045); background: #161D30; border: 1px solid #1E2740; color: #EEF1F8; }
+.gp-cover { position: relative; aspect-ratio: 1; border-radius: calc(var(--w) * 0.03); background: #0A0F1B; overflow: hidden; }
+.gp-cover span { position: absolute; left: calc(var(--x) * 25% + 3%); top: calc(var(--y) * 88%); width: 19%; height: 7%; border-radius: 99px; background: var(--c); }
+.gp-post-text { display: grid; gap: 2px; }
+.gp-post-text em { justify-self: start; font-style: normal; font-size: calc(var(--w) * 0.028); font-weight: 700; color: #0D1220; background: #F2E6B8; border-radius: 99px; padding: 1px calc(var(--w) * 0.02); }
+.gp-post-text b { font-size: calc(var(--w) * 0.045); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-post-text small { color: #A9B4CC; font-size: calc(var(--w) * 0.035); }
+.gp-likes { color: #F472B6; font-weight: 700; font-size: calc(var(--w) * 0.038); }
+.gp-note { position: absolute; top: 0; left: calc(var(--x) * 25% + 4%); width: 17%; height: 2.6%; border-radius: 99px; background: var(--c); animation: gp-fall 3.2s linear infinite; animation-delay: calc(var(--at) * -3.2s); }
+.gp-line { position: absolute; left: 0; right: 0; bottom: 14%; height: 2px; background: rgba(238, 241, 248, 0.8); }
+.gp-challenge { margin: 0 calc(var(--w) * 0.02); padding: calc(var(--w) * 0.02) calc(var(--w) * 0.035); border-radius: 99px; background: rgba(125, 211, 252, 0.12); color: #7DD3FC; font-size: calc(var(--w) * 0.035); font-weight: 700; }
 .gp-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 calc(var(--w) * 0.02); color: #EEF1F8; }
 .gp-head b { display: block; font-family: var(--display); font-size: calc(var(--w) * 0.055); line-height: 1.1; }
 .gp-head small { display: block; color: #A9B4CC; font-size: calc(var(--w) * 0.037); font-weight: 600; }
@@ -69,7 +102,7 @@ body:has(.shell.night) { background: #0D1220; }
 .gp-ring { position: absolute; bottom: 9%; left: calc(var(--x) * 25% + 5.5%); width: 14%; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--c); opacity: 0.55; }
 .gp-ring.on { opacity: 1; border: 3px solid #fff; background: radial-gradient(rgba(167, 139, 250, 0.7), rgba(167, 139, 250, 0.15) 70%); box-shadow: 0 0 24px rgba(167, 139, 250, 0.6); }
 .gp-board::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(9% + var(--w) * 0.07); height: 1px; background: rgba(226, 232, 240, 0.25); }
-@media (prefers-reduced-motion: reduce) { .gp-ghost { animation-play-state: paused; } }
+@media (prefers-reduced-motion: reduce) { .gp-ghost, .gp-note { animation-play-state: paused; } }
 
 /* quatre instruments */
 .land-inst { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
