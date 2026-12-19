@@ -25,10 +25,10 @@ export const TITRES: Record<string, string> = {
 }
 const GROUPES_BLOG: [string, string, (n: number) => boolean][] = [['Synthèse', 'Le guide à lire en premier', n => n === 0], ['Recherches', '10 recherches, sources citées', n => n >= 1 && n <= 10],
   ['Carnets de production', 'Comment on a fait', n => n >= 11 && n <= 19], ['Benchmarks et veille', 'Recherches Chrome', n => n >= 20]]
-const ECRANS_APP = ['planning', 'n2', 'n3', 'n4', 'stats', 'library', 'post-1', 'post-3', 'accounts', 'settings', 'videos', 'drafts', 'storage', 'welcome']
+const ECRANS_APP = ['planning', 'n2', 'n3', 'n4', 'stats', 'post-1', 'post-3', 'accounts', 'settings', 'videos', 'drafts', 'welcome']
 const NOMS_APP: Record<string, string> = { planning: 'Planning', n2: 'Nouvelle publication : bibliothèque', n3: 'Nouvelle publication : titre et légende', n4: 'Comptes et date',
-  stats: 'Statistiques', library: 'Bibliothèque (Drive)', 'post-1': 'Publication : un échec à rattraper', 'post-3': 'Publication programmée', accounts: 'Comptes et groupes',
-  settings: 'Réglages', videos: 'Vidéos publiées', drafts: 'Brouillons à valider', storage: 'Stockage Google Drive', welcome: 'Bienvenue : connecter ses comptes' }
+  stats: 'Statistiques', 'post-1': 'Publication : un échec à rattraper', 'post-3': 'Publication programmée', accounts: 'Comptes et groupes',
+  settings: 'Réglages', videos: 'Vidéos publiées', drafts: 'Brouillons à valider', welcome: 'Bienvenue : connecter ses comptes' }
 
 const GR6 = ['hook', 'dynamisme', 'voix_script', 'sous_titres', 'son', 'plateforme']
 const NOM_PLAT: Record<string, string> = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', x: 'X', story: 'Stories' }

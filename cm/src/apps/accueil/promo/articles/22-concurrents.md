@@ -14,7 +14,7 @@ Le Chrome utilisé avait déjà des sessions ouvertes sur TikTok, Instagram et L
 
 ## 1. Fiches concurrents
 
-Metricool et Iconosquare promettent déjà « une vidéo, trois plateformes ». Aucun des 11 outils ne garde les vidéos dans le Drive de l'utilisateur, et Swello, le seul acteur français, ne publie pas sur YouTube.
+Metricool et Iconosquare promettent déjà « une vidéo, trois plateformes ». Swello, le seul acteur français, ne publie pas sur YouTube.
 
 Pages lues le 27 novembre 2026 depuis la France. Les titres sont recopiés mot pour mot depuis la balise H1. Un prix marqué « indirect » ne vient pas du site de l'éditeur.
 
@@ -365,7 +365,7 @@ Quand l'outil ne peut pas publier seul, il envoie une notification et le CM publ
 
 ## 4. Synthèse : 5 angles libres et 10 accroches
 
-Chapote CM peut prendre cinq places que personne ne tient bien : spécialiste de la vidéo courte, vidéos qui restent dans le Drive, organisation par client, français, et suivi visible de ce qui est parti ou a échoué.
+Chapote CM peut prendre cinq places que personne ne tient bien : spécialiste de la vidéo courte, fichiers stockés en France, organisation par client, français, et suivi visible de ce qui est parti ou a échoué.
 
 Chaque angle s'appuie sur ce que dit déjà la [page de Chapote CM](https://cm.chapote.fr/) (« Planifiez une fois. Publiez partout. »), lue le 27 novembre 2026.
 
@@ -374,7 +374,7 @@ Chaque angle s'appuie sur ce que dit déjà la [page de Chapote CM](https://cm.c
 | # | Angle | Pourquoi personne ne le tient | Ce que Chapote CM a déjà |
 | --- | --- | --- | --- |
 | 1 | **Le spécialiste de la vidéo courte** : une vidéo, trois plateformes, rien d'autre | Aucun titre d'accueil ne parle de vidéo courte : tous vendent du tout-en-un, de l'IA ou de l'influence. Metricool et Iconosquare ne le disent que sur des sous-pages. Repurpose.io est en anglais, en dollars, et republie depuis une autre plateforme. Swello ne publie pas sur YouTube. | Une vidéo envoyée une fois part sur TikTok, YouTube Shorts et Instagram Reels à l'heure choisie |
-| 2 | **Tes vidéos restent chez toi** | Tous les outils qui parlent de Google Drive importent la vidéo dans leur propre médiathèque ; Later a même retiré Drive. Les avis se plaignent du stockage (Planable), d'une médiathèque « useless » (Publer) et un CM écrit que passer par Drive « would be easier » (Vista Social). | « Les fichiers restent chez vous », dans un dossier du Drive de l'utilisateur, gardés ou supprimés après publication |
+| 2 | **Tes vidéos restent en France** | Les avis se plaignent du stockage (Planable) et d'une médiathèque « useless » (Publer). | Fichiers stockés par Chapote en France (OVHcloud), gardés ou supprimés après publication selon la durée choisie |
 | 3 | **Organisé par client** | Les concurrents facturent au compte, à l'utilisateur ou à l'espace, et les CM décrivent le même geste répété « for the next client ». Planable et Agorapulse parlent clients, mais sous l'angle validation, en dollars et sans focus vidéo. | Groupes « par client, artiste ou chaîne », partage avec rôles, statistiques par compte ou par groupe |
 | 4 | **En français, pour les CM en France** | Later, Vista Social et Repurpose.io n'existent qu'en anglais ; Buffer, Planable et Agorapulse affichent des dollars. Le TikTok français de Metricool n'existe plus et la page LinkedIn française d'Agorapulse dort. Seul Swello anime des CM français, sans YouTube, et personne ne fait de mèmes de CM en français sur Instagram. | Site et produit en français, cible française dès le départ |
 | 5 | **Tu vois ce qui est parti, réseau par réseau** | L'échec silencieux est le 2e reproche (23 citations : « you have no idea », « I have to constantly verify »). Aucun concurrent n'en fait un argument. | Un planning qui montre ce qui est programmé, parti ou en échec, avec le statut de chaque publication sur chaque réseau |
@@ -388,8 +388,8 @@ Formats tirés de la partie 2 : texte à l'écran dès la première image, mème
 | 1 | « Planifie une fois : ta vidéo part sur TikTok, Shorts et Reels. » | 1 | Démo écran de 15 s, promesse écrite dès la première image |
 | 2 | « POV : tu postes la même vidéo dans trois applis… pour le troisième client de la journée. » | 1 | Mème de 7 s, chute sur l'écran Chapote CM |
 | 3 | « Arrête d'envoyer la même vidéo trois fois. » | 1 | Face caméra + capture, 30 s |
-| 4 | « Tes vidéos restent dans ton Google Drive. Elles partent quand même à l'heure. » | 2 | Démo : dossier Drive, puis planning |
-| 5 | « Pas de médiathèque en plus : tes vidéos ne quittent pas ton Drive. » | 2 | Face caméra, 20 s |
+| 4 | « Tes vidéos sont stockées en France. Elles partent quand même à l'heure. » | 2 | Démo : réglages du stockage, puis planning |
+| 5 | « Pas de médiathèque qui déborde : tu choisis combien de temps tes vidéos sont gardées. » | 2 | Face caméra, 20 s |
 | 6 | « Un groupe par client : ses comptes TikTok, YouTube et Instagram au même endroit. » | 3 | Capture écran commentée |
 | 7 | « Fin du mois : les vues de ton client sur ses trois réseaux, au même endroit. » | 3 | Sketch « fin de mois, rapport client », puis écran des statistiques du groupe |
 | 8 | « TikTok, Shorts, Reels : ton planning vidéo, en français. » | 4 | Face caméra, ton complice de CM |
