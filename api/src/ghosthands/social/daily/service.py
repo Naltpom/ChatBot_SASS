@@ -84,7 +84,9 @@ async def pick(db: AsyncSession, submission_id: int, auto: bool = False, day: Op
     except IntegrityError:
         await db.rollback()
         raise HTTPException(409, "already_elected")
-    await notify.notify(db, None, s.user_id, "daily", {"title": notify.title_of(s.snapshot)}, f"/community/{s.id}")
+    title = notify.title_of(s.snapshot)
+    await notify.notify(db, None, s.user_id, "daily", {"title": title}, f"/community/{s.id}")
+    await notify.broadcast(db, "songday", {"title": title}, f"/community/{s.id}", exclude=s.user_id)
     return p
 
 

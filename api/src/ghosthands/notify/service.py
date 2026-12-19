@@ -6,7 +6,7 @@ from typing import Optional
 import httpx
 from fastapi import BackgroundTasks
 from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
@@ -20,10 +20,11 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
-KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offers")
+KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offers", "streak", "songday", "scores")
 KIND_OF = {"like": "likes", "like_anon": "likes", "comment": "comments", "friend_request": "friends", "friend_accept": "friends",
            "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily",
-           "offer_downgrade": "offers", "offer_winback": "offers", "offer_upgrade": "offers"}
+           "offer_downgrade": "offers", "offer_winback": "offers", "offer_upgrade": "offers", "streak": "streak",
+           "songday": "songday", "beaten": "scores"}
 LANGS = ("en", "fr")
 BATCH = 100
 _once = SingleUseTokens("rl:ghpush:", 24 * 3600)
@@ -39,12 +40,14 @@ async def handle_of(db: AsyncSession, user_id: int) -> Optional[str]:
     return p.handle if p is not None and p.hidden_at is None else None
 
 
-async def register(db: AsyncSession, user_id: int, device_id: int, token: str, lang: str) -> None:
+async def register(db: AsyncSession, user_id: int, device_id: int, token: str, lang: str,
+                   utc_offset: Optional[int] = None) -> None:
     lang = lang if lang in LANGS else "en"
     await db.execute(delete(GhPushToken).where(GhPushToken.token == token, GhPushToken.device_id != device_id))
-    await db.execute(pg_insert(GhPushToken).values(device_id=device_id, user_id=user_id, token=token, lang=lang)
+    await db.execute(pg_insert(GhPushToken).values(device_id=device_id, user_id=user_id, token=token, lang=lang,
+                                                   utc_offset=utc_offset)
                      .on_conflict_do_update(index_elements=["device_id"], set_={"token": token, "lang": lang,
-                                                                                "user_id": user_id}))
+                                                                                "user_id": user_id, "utc_offset": utc_offset}))
 
 
 async def unregister(db: AsyncSession, device_id: int) -> None:
@@ -90,6 +93,23 @@ async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_i
         await send(out)
     else:
         background.add_task(send, out)
+
+
+async def broadcast(db: AsyncSession, event: str, values: dict, url: str, exclude: Optional[int] = None) -> int:
+    """Prévient tous les comptes qui ont un téléphone et n'ont pas coupé ce type ; renvoie le nombre de téléphones."""
+    kind = KIND_OF[event]
+    off = select(GhNotifyPrefs.user_id).where(GhNotifyPrefs.off.cast(JSONB).contains([kind]))
+    stmt = (select(GhPushToken.token, GhPushToken.lang).join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
+            .where(MusicAppDevice.revoked_at.is_(None), GhPushToken.user_id.not_in(off)))
+    if exclude is not None:
+        stmt = stmt.where(GhPushToken.user_id != exclude)
+    out = []
+    for token, lang in (await db.execute(stmt)).all():
+        title, body = texts.render(event, lang, values)
+        out.append({"to": token, "title": title, "body": body, "sound": "default", "data": {"url": url}})
+    if out:
+        await send(out)
+    return len(out)
 
 
 async def send(messages: list[dict]) -> None:

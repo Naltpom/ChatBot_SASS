@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/music/app", tags=["ghosthands-notify"])
 class PushIn(BaseModel):
     token: str = Field(..., pattern=r"^Expo(nent)?PushToken\[[^\]]{1,180}\]$")
     lang: str = Field("en", max_length=5)
+    utc_offset: Optional[int] = Field(None, ge=-720, le=840)
 
 
 class PrefsIn(BaseModel):
@@ -24,6 +25,10 @@ class PrefsIn(BaseModel):
     messages: Optional[bool] = None
     requests: Optional[bool] = None
     daily: Optional[bool] = None
+    offers: Optional[bool] = None
+    streak: Optional[bool] = None
+    songday: Optional[bool] = None
+    scores: Optional[bool] = None
 
 
 async def _device(session=Depends(app_session)):
@@ -35,7 +40,7 @@ async def _device(session=Depends(app_session)):
 @router.put("/push", status_code=204)
 async def register_push(body: PushIn, session=Depends(_device), db: AsyncSession = Depends(get_db)):
     user, dev = session
-    await notify.register(db, user.id, dev.id, body.token, body.lang)
+    await notify.register(db, user.id, dev.id, body.token, body.lang, body.utc_offset)
     await db.commit()
 
 
