@@ -168,3 +168,12 @@ profil `/u/<handle>` de chaque joueur non masqué qui a au moins une partition p
   avec « Ouvrir dans l'app » (`ghosthands://u/<handle>`).
 - Fiche d'un morceau `/s/<slug>` : classement du jeu (top 10 par niveau) de la partition affichée, lu sur
   `GET /api/music/app/sheets/{id}/game`, pseudos liés à leur profil web.
+
+## Parrainage (`src/ghosthands/referral/`)
+
+- Code = @pseudo du parrain. `GET /api/music/app/referral` → `{code, invited, rewarded, referred_by, can_redeem,
+  reward_days}` ; `POST /api/music/app/referral {code}` (10/h) → même réponse, ou 404 `unknown_code`, 400 `own_code`,
+  409 `already_referred`, 403 `account_too_old` (compte de plus de 30 jours).
+- Récompense quand l'invité atteint 60 s de pratique dans une journée (`POST /practice`) : un mois de Joueur offert
+  (`music_pro_gifts`, prolonge un cadeau en cours, Créateur reste Créateur, un cadeau sans fin n'est pas touché) à
+  l'invité, et au parrain dans la limite de 12 par an. Push `referral` au parrain, `referral_welcome` à l'invité.
