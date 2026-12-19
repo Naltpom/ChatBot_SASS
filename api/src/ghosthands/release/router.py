@@ -38,6 +38,10 @@ async def admin_latest(db: AsyncSession = Depends(get_db)):
 
 @admin_router.put("/{platform}")
 async def publish(platform: Platform, body: ReleaseIn, db: AsyncSession = Depends(get_db)):
+    return await save(db, platform, body)
+
+
+async def save(db: AsyncSession, platform: str, body: ReleaseIn) -> dict:
     row = await db.get(GhRelease, platform)
     if row is None:
         db.add(GhRelease(platform=platform, build=body.build, version=body.version))

@@ -1,0 +1,56 @@
+# Enregistre le dernier build de Ghost Hands publié sur un store : l'app installée plus ancienne propose la mise à jour.
+# Onglet "Actions" -> "Build publié Ghost Hands" -> "Run workflow".
+name: Build publié Ghost Hands
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Store
+        required: true
+        type: choice
+        options: [android, ios]
+      build:
+        description: Numéro de build publié (versionCode Android, buildNumber iOS)
+        required: true
+        type: string
+      version:
+        description: Version affichée (ex. 0.2.0)
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-chapote
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Vérifier les valeurs
+        env:
+          BUILD: ${{ inputs.build }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$BUILD" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "build invalide"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9.]{0,20}$ ]] || { echo "version invalide"; exit 1; }
+
+      - name: Configurer la clé SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Enregistrer le build
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          BUILD: ${{ inputs.build }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Valeurs vérifiées à l'étape précédente, passées par variable : jamais interpolées telles quelles dans le YAML.
+          ssh -i ~/.ssh/id_ed25519 \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "cd /home/ubuntu/apps/ChatBot_SASS && docker compose -f docker-compose.prod.yml exec -T api python -m scripts.ghosthands_release $PLATFORM $BUILD $VERSION"

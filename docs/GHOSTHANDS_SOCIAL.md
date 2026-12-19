@@ -238,5 +238,6 @@ profil `/u/<handle>` de chaque joueur non masqué qui a au moins une partition p
 
 `GET /api/music/app/release` (public, 5 min de cache) → `{android: {build, version}, ios: {build, version}}` : le
 dernier build disponible pour tous sur chaque store. Saisi par un admin de music dans l'onglet « Santé de l'app »
-(`GET/PUT /api/admin/music/release/{android|ios} {build, version}`). L'app dont le build est plus ancien affiche
+(`GET/PUT /api/admin/music/release/{android|ios} {build, version}`), ou par le workflow « Build publié Ghost Hands »
+(`ghosthands-release.yml`, script `api/scripts/ghosthands_release.py`). L'app dont le build est plus ancien affiche
 « Nouvelle version disponible » avec un bouton vers son store.

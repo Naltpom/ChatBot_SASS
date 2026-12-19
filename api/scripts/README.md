@@ -40,3 +40,8 @@ En production : workflow « Script API (VPS) » de l'onglet Actions.
 - `create_cm_assistant.py`, `cm_assistant/` : assistant de cm.
 - `music_card_fingerprints.py` : empreintes des cartes de music.
 - `cm_media_to_s3.py` : migration des médias des publications de cm vers le bucket S3 (voir docs/STOCKAGE_MEDIAS.md).
+
+## Dernier build publié de Ghost Hands
+
+`python -m scripts.ghosthands_release <android|ios> <build> [version]` : enregistre le build disponible pour tous sur
+un store (comme la carte « Builds publiés » de l'admin de music). En production : workflow « Build publié Ghost Hands ».
