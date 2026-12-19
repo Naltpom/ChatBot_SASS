@@ -20,22 +20,61 @@ const GHOSTS: [number, number, number][] = [
 
 const v = (vars: Record<string, string | number>) => vars as CSSProperties
 
-function GamePhone() {
+/** [couloir, position de 0 à 1] des notes de la pochette d'une publication */
+const COVERS: [number, number][][] = [
+  [[1, 0.1], [3, 0.2], [0, 0.35], [1, 0.5], [2, 0.6], [1, 0.8], [3, 0.9]],
+  [[0, 0.15], [2, 0.3], [1, 0.45], [0, 0.6], [3, 0.75], [2, 0.9]],
+  [[2, 0.1], [1, 0.25], [3, 0.4], [2, 0.55], [0, 0.7], [1, 0.85]],
+  [[3, 0.1], [0, 0.3], [3, 0.45], [1, 0.6], [2, 0.8]],
+  [[1, 0.05], [1, 0.25], [0, 0.4], [2, 0.5], [1, 0.7], [3, 0.85]],
+]
+const POSTS: [string, string, number][] = [['Midnight Groove', '@lea.drums', 128], ['Für Elise, remix', '@tom_keys', 96], ['Seven Nation Army', '@nina.gtr', 74], ['Clair de lune', '@sam.violin', 51], ['Funky Monday', '@leo.beats', 33]]
+
+/** Le téléphone passe de la communauté à l'entraînement puis au jeu, au rythme des trois verbes du titre. */
+function AppPhone() {
   const L = useLandingText()
   return (
     <div className="gp" aria-hidden="true">
       <div className="gp-screen">
-        <div className="gp-head">
-          <div><b>{L.gameSong}</b><small>{L.gameMode}</small></div>
-          <div className="gp-score"><small>{L.gameScore}</small><b>5,320</b></div>
-        </div>
-        <div className="gp-board">
-          {LANES.map((c, i) => <span key={c} className="gp-lane" style={v({ '--x': i, '--c': c })} />)}
-          {GHOSTS.map(([x, at, tail], i) => (
-            <span key={i} className="gp-ghost" style={v({ '--x': x, '--c': LANES[x], '--at': at, '--tail': tail })}><i /></span>
+        <div className="gp-view v0">
+          <div className="gp-head"><div><b>{L.phoneCommunity}</b></div></div>
+          <div className="gp-tabs">{L.phoneTabs.map((t, i) => <span key={t} className={i === 0 ? 'on' : ''}>{t}</span>)}</div>
+          {POSTS.map(([title, handle, likes], i) => (
+            <div key={title} className="gp-post">
+              <span className="gp-cover">
+                {COVERS[i].map(([x, y], k) => <span key={k} style={v({ '--x': x, '--y': y, '--c': LIMBS[x] })} />)}
+              </span>
+              <span className="gp-post-text">
+                {i === 0 && <em>{L.phoneDaily}</em>}
+                <b>{title}</b><small>{handle}</small>
+              </span>
+              <span className="gp-likes">♥ {likes}</span>
+            </div>
           ))}
-          <p className="gp-hit"><b>{L.gamePerfect}</b><small>{L.gameCombo}</small></p>
-          {LANES.map((c, i) => <span key={c} className={`gp-ring${i === 1 ? ' on' : ''}`} style={v({ '--x': i, '--c': c })} />)}
+        </div>
+        <div className="gp-view v1">
+          <div className="gp-head"><div><b>{L.gameSong}</b><small>{L.phoneLearn}</small></div></div>
+          <div className="gp-board">
+            {LIMBS.map((c, i) => <span key={c} className="gp-lane" style={v({ '--x': i, '--c': c })} />)}
+            {GHOSTS.map(([x, at], i) => <span key={i} className="gp-note" style={v({ '--x': x, '--c': LIMBS[x], '--at': at })} />)}
+            <span className="gp-line" />
+          </div>
+          <div className="gp-tabs">{[L.partAll, L.partHands, L.partFeet].map((t, i) => <span key={t} className={i === 1 ? 'on' : ''}>{t}</span>)}</div>
+        </div>
+        <div className="gp-view v2">
+          <div className="gp-head">
+            <div><b>{L.gameSong}</b><small>{L.gameMode}</small></div>
+            <div className="gp-score"><small>{L.gameScore}</small><b>5,320</b></div>
+          </div>
+          <p className="gp-challenge">{L.phoneChallenge} · 4,980</p>
+          <div className="gp-board">
+            {LANES.map((c, i) => <span key={c} className="gp-lane" style={v({ '--x': i, '--c': c })} />)}
+            {GHOSTS.map(([x, at, tail], i) => (
+              <span key={i} className="gp-ghost" style={v({ '--x': x, '--c': LANES[x], '--at': at, '--tail': tail })}><i /></span>
+            ))}
+            <p className="gp-hit"><b>{L.gamePerfect}</b><small>{L.gameCombo}</small></p>
+            {LANES.map((c, i) => <span key={c} className={`gp-ring${i === 1 ? ' on' : ''}`} style={v({ '--x': i, '--c': c })} />)}
+          </div>
         </div>
       </div>
     </div>
@@ -68,6 +107,7 @@ export default function LandingPage() {
   const L = useLandingText()
   const { lang } = useI18n()
   const [sheets, setSheets] = useState<Piece[]>([])
+  const [peek, setPeek] = useState(false)
   useEffect(() => {
     getCatalog({ limit: 3, sort: 'popular' }).then(d => setSheets(d.pieces)).catch(() => {})
   }, [])
@@ -75,13 +115,24 @@ export default function LandingPage() {
 
   return (
     <main className="land">
-      <section className="land-hero wrap">
-        <div className="land-hero-text">
-          <h1>{L.landH1}</h1>
+      <section className={`land-hero${peek ? ' peek' : ''}`} onClick={() => setPeek(p => !p)}>
+        <div className="land-hero-art"><AppPhone /></div>
+        <div className="land-hero-text wrap">
+          <h1>{L.landVerbs.map((w, i) => <span key={w} className={`verb w${i}`}>{w} </span>)}</h1>
           <p className="land-lead">{L.landLead}</p>
-          <Link className="btn" to="/beta">{L.landJoin}</Link>
+          <Link className="btn" to="/beta" onClick={e => e.stopPropagation()}>{L.landJoin}</Link>
         </div>
-        <div className="land-hero-art"><GamePhone /></div>
+        <button type="button" className="land-peek" aria-pressed={peek} onClick={e => { e.stopPropagation(); setPeek(p => !p) }}>
+          {peek ? L.heroBack : L.heroPeek}
+        </button>
+      </section>
+
+      <section className="land-sec wrap">
+        <h2>{L.landMakeH}</h2>
+        <p className="land-p">{L.landMakeP}</p>
+        <dl className="land-grid">
+          {L.landMake.map(([h, p]) => <div key={h}><dt>{h}</dt><dd>{p}</dd></div>)}
+        </dl>
       </section>
 
       <section className="land-sec wrap">
@@ -117,14 +168,6 @@ export default function LandingPage() {
           </ul>
           <p className="land-p">{L.landGameMore}</p>
         </div>
-      </section>
-
-      <section className="land-sec wrap">
-        <h2>{L.landMakeH}</h2>
-        <p className="land-p">{L.landMakeP}</p>
-        <dl className="land-grid">
-          {L.landMake.map(([h, p]) => <div key={h}><dt>{h}</dt><dd>{p}</dd></div>)}
-        </dl>
       </section>
 
       <section className="land-sec wrap">
