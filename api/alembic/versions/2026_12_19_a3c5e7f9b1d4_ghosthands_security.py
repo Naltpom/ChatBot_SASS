@@ -1,7 +1,7 @@
 """ghosthands : essai Difficile du jour compté par compte, jeton d'appareil renouvelé à chaque usage
 
 Revision ID: a3c5e7f9b1d4
-Revises: e7f1a3c5b9d2
+Revises: e5a7c9d1f3b4
 Create Date: 2026-12-19 00:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'a3c5e7f9b1d4'
-down_revision: Union[str, None] = 'e7f1a3c5b9d2'
+down_revision: Union[str, None] = 'e5a7c9d1f3b4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -55,7 +55,8 @@ async def test_push_events_prefs_and_blocks(pg_session, ghapp, expo):
 
         r = await c.http.put(f"{APP}/notifications", headers=_bearer(tb), json={"comments": False})
         assert r.json()["kinds"] == {"likes": True, "comments": False, "friends": True, "messages": True,
-                                     "requests": True, "daily": True, "offers": True}
+                                     "requests": True, "daily": True, "offers": True, "streak": True, "songday": True,
+                                     "scores": True}
         await c.http.post(f"{APP}/community/{s.id}/comments", headers=_bearer(ta), json={"body": "again"})
         assert len(expo) == 2
 
@@ -71,7 +72,8 @@ async def test_push_events_prefs_and_blocks(pg_session, ghapp, expo):
 
         h = c.as_(admin)
         assert (await h.post("/api/admin/music/social/daily/pick", json={"submission_id": s.id})).status_code == 201
-        assert expo[-1]["to"] == TOKEN_B and expo[-1]["title"] == "Morceau du jour"
+        assert expo[-2]["to"] == TOKEN_B and expo[-2]["title"] == "Morceau du jour"
+        assert expo[-1]["to"] == TOKEN_A and expo[-1]["title"] == "New song of the day"
         h.cookies.clear()
 
         n = len(expo)
@@ -104,3 +106,32 @@ async def test_admin_plan_change_and_block_reach_the_app_at_once(pg_session, gha
         assert (await c.http.get(f"{APP}/me", headers=_bearer(t))).status_code == 401
         r = await c.http.post(f"{APP}/refresh", json={"refresh_token": t["refresh_token"]})
         assert r.status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_streak_reminder_at_seven_pm_local_once_a_day(pg_session, ghapp, expo):
+    from datetime import datetime, timedelta
+
+    from src.ghosthands.notify import reminders
+    from src.ghosthands.progress.models import GhPracticeDay
+
+    a, b = await _user(pg_session, "st-a@t.dev"), await _user(pg_session, "st-b@t.dev")
+    await pg_session.commit()
+    now = datetime(2026, 12, 19, 18, 10)
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await c.http.put(f"{APP}/push", headers=_bearer(ta), json={"token": TOKEN_A, "utc_offset": 60})
+        await c.http.put(f"{APP}/push", headers=_bearer(tb), json={"token": TOKEN_B, "utc_offset": -300})
+    day = now.date()
+    for uid in (a.id, b.id):
+        for i in (1, 2):
+            pg_session.add(GhPracticeDay(user_id=uid, day=day - timedelta(days=i), seconds=120))
+    await pg_session.commit()
+    assert await reminders.tick(pg_session, now) == 1
+    assert expo[-1]["to"] == TOKEN_A and expo[-1]["body"].startswith("2 days in a row")
+    await reminders.tick(pg_session, now)
+    assert len(expo) == 1
+    pg_session.add(GhPracticeDay(user_id=b.id, day=day, seconds=70))
+    await pg_session.commit()
+    assert await reminders.tick(pg_session, now + timedelta(hours=5)) == 0

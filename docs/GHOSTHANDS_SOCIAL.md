@@ -141,3 +141,63 @@ cran au plus. La publication garde son image dans `snapshot.image` ; la vérific
   `remote-notification`. Un compte bloqué ne reçoit plus de notification.
 - Les achats Sandbox (TestFlight, vérification d'Apple) donnent les mêmes droits que la production : choix de Nathan.
 - Tout quota d'un forfait se compte en base par l'API, jamais sur le téléphone.
+
+## Plantages et événements (`src/ghosthands/telemetry/`)
+
+- `POST /telemetry` (compte facultatif, 120 envois par heure et par installation) : `{install_id, platform, version,
+  events: [{name, at?}] (50 max), crashes: [{message, stack, fatal}] (5 max)}`. `name` fait partie d'une liste fermée
+  (`Name` du service) ; un `at` futur ou de plus de 90 jours devient l'heure de réception.
+- Un plantage est regroupé par empreinte (message et 4 premières lignes de la pile, adresses et numéros de ligne
+  ignorés) et version de l'app : `count` et `last_at` montent à chaque répétition.
+- Admin `GET /api/admin/music/telemetry?days=7` : parcours (installations distinctes par étape), installations actives
+  par jour, 50 plantages les plus graves. Onglet « Santé de l'app » de music.chapote.fr/admin.
+- Purge toutes les 6 h de ce qui a plus de 90 jours.
+
+## Progression (`src/ghosthands/progress/`)
+
+Compte connecté seulement. `day` est la date du téléphone (à un jour au plus de celle du serveur, sinon 422 `bad_day`).
+
+| route | rôle |
+|---|---|
+| `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; 204 |
+| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé) |
+
+## Rappels (`src/ghosthands/notify/reminders.py`)
+
+- `PUT /push` accepte `utc_offset` (minutes, -720 à 840), le décalage horaire du téléphone.
+- Série (`streak`) : toutes les 15 min, un compte dont il est 19 h sur le téléphone (UTC+1 sans décalage connu), qui a
+  pratiqué au moins 60 s hier et pas encore aujourd'hui, reçoit un rappel, une fois par jour.
+- Morceau du jour (`songday`) : à chaque élection, tous les comptes avec un téléphone sauf l'auteur (qui reçoit `daily`).
+- Score battu (`scores`, événement `beaten`) : voir les défis.
+
+## Défis (`src/ghosthands/game/challenges.py`)
+
+| route | rôle |
+|---|---|
+| `POST /challenges` | `{handle, sheet_id, level}` : défie un ami (403 `not_friends`) de battre son meilleur score sur ce morceau et ce mode (409 `no_score` sans score) ; push `challenge` vers `/game/{id}?level=` ; 30 par heure ; 201 `{id, score}` |
+| `GET /challenges` | défis reçus des 30 derniers jours : `from`, `sheet_id`, `title`, `level`, `score`, `beaten` |
+
+Un nouveau meilleur score marque gagnés les défis reçus qu'il bat, et prévient (`beaten`, type `scores`, une fois par
+jour, morceau et mode) chaque ami que ce score vient de dépasser.
+
+## Plan du site (`src/ghosthands/web/sitemap.py`)
+
+`GET /api/music/sitemap.xml`, servi en `music.chapote.fr/sitemap.xml` par `music/nginx.conf` et annoncé dans
+`robots.txt` : pages publiques fixes, fiche `/s/<slug>` de chaque morceau publié (date de dernière modification) et
+profil `/u/<handle>` de chaque joueur non masqué qui a au moins une partition partagée.
+
+## Pages web publiques
+
+- `music.chapote.fr/u/<handle>` : profil public (nom, bio, partitions partagées) lu sur `GET /api/music/app/users/{handle}`,
+  avec « Ouvrir dans l'app » (`ghosthands://u/<handle>`).
+- Fiche d'un morceau `/s/<slug>` : classement du jeu (top 10 par niveau) de la partition affichée, lu sur
+  `GET /api/music/app/sheets/{id}/game`, pseudos liés à leur profil web.
+
+## Parrainage (`src/ghosthands/referral/`)
+
+- Code = @pseudo du parrain. `GET /api/music/app/referral` → `{code, invited, rewarded, referred_by, can_redeem,
+  reward_days}` ; `POST /api/music/app/referral {code}` (10/h) → même réponse, ou 404 `unknown_code`, 400 `own_code`,
+  409 `already_referred`, 403 `account_too_old` (compte de plus de 30 jours).
+- Récompense quand l'invité atteint 60 s de pratique dans une journée (`POST /practice`) : un mois de Joueur offert
+  (`music_pro_gifts`, prolonge un cadeau en cours, Créateur reste Créateur, un cadeau sans fin n'est pas touché) à
+  l'invité, et au parrain dans la limite de 12 par an. Push `referral` au parrain, `referral_welcome` à l'invité.

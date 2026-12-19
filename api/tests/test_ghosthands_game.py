@@ -120,7 +120,7 @@ async def test_runs_count_the_free_hard_trial_and_guard_scores(pg_session, ghapp
         assert r.status_code == 403 and r.json()["detail"] == "hard_trial_used"
         assert (await c.http.get(url, headers=_bearer(t))).json()["hard_trial_left"] is False
         other = (await c.http.post(runs, headers=_bearer(t), json={"level": "normal"})).json()["run"]
-        wrong = await c.http.put(url, headers=_bearer(t), json={"level": "hard", "score": 100, "stars": 1, "run": other})
+        wrong = await _play(c, url, t, {"level": "hard", "score": 100, "stars": 1, "run": other})
         assert wrong.status_code == 422 and wrong.json()["detail"] == "invalid_run"
         body = {"level": "hard", "score": 100, "stars": 1, "run": run}
         assert (await c.http.put(url, headers=_bearer(t), json=body)).status_code == 200
@@ -140,3 +140,56 @@ async def test_score_cannot_exceed_the_notes_reached_since_the_start(pg_session,
         url = f"{APP}/sheets/{s.id}/game"
         assert (await _play(c, url, t, {"level": "normal", "score": 1200, "stars": 3})).status_code == 422
         assert (await _play(c, url, t, {"level": "normal", "score": 600, "stars": 3})).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_challenges_between_friends_and_beaten_alert(pg_session, ghapp, monkeypatch):
+    import json
+
+    import httpx
+
+    from src.ghosthands.notify import service as notify
+
+    sent: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        batch = json.loads(request.content)
+        sent.extend(batch)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in batch]})
+
+    monkeypatch.setattr(notify, "_transport", httpx.MockTransport(handler))
+    a, b, z = (await _user(pg_session, "ch-a@t.dev"), await _user(pg_session, "ch-b@t.dev"),
+               await _user(pg_session, "ch-z@t.dev"))
+    s = await _sheet(pg_session, "game-ch", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb, tz = await _link(c, a), await _link(c, b), await _link(c, z)
+        await _profile(c, ta, "ana")
+        await _profile(c, tb, "bob")
+        await _profile(c, tz, "zed")
+        await c.http.put(f"{APP}/friends/bob", headers=_bearer(ta))
+        await c.http.put(f"{APP}/friends/ana", headers=_bearer(tb))
+        await c.http.put(f"{APP}/push", headers=_bearer(ta), json={"token": "ExponentPushToken[a]"})
+        await c.http.put(f"{APP}/push", headers=_bearer(tb), json={"token": "ExponentPushToken[b]"})
+        url = f"{APP}/sheets/{s.id}/game"
+        body = {"handle": "bob", "sheet_id": s.id, "level": "normal"}
+
+        assert (await c.http.post(f"{APP}/challenges", headers=_bearer(ta), json=body)).status_code == 409
+        await _play(c, url, ta, {"level": "normal", "score": 600, "stars": 2})
+        assert (await c.http.post(f"{APP}/challenges", headers=_bearer(tz), json=body)).status_code == 403
+        r = await c.http.post(f"{APP}/challenges", headers=_bearer(ta), json=body)
+        assert r.status_code == 201 and r.json()["score"] == 600
+        assert sent[-1]["to"] == "ExponentPushToken[b]" and sent[-1]["title"] == "Challenge from @ana"
+        assert sent[-1]["data"] == {"url": f"/game/{s.id}?level=normal"}
+
+        mine = (await c.http.get(f"{APP}/challenges", headers=_bearer(tb))).json()["items"]
+        assert [(x["from"], x["score"], x["beaten"]) for x in mine] == [("ana", 600, False)]
+        await _play(c, url, tb, {"level": "normal", "score": 500, "stars": 1})
+        assert len(sent) == 1
+        await _play(c, url, tb, {"level": "normal", "score": 700, "stars": 3})
+        assert (await c.http.get(f"{APP}/challenges", headers=_bearer(tb))).json()["items"][0]["beaten"] is True
+        assert sent[-1]["to"] == "ExponentPushToken[a]" and sent[-1]["body"] == "@bob just beat your score. Take it back."
+        await _play(c, url, tb, {"level": "normal", "score": 800, "stars": 3})
+        assert len(sent) == 2

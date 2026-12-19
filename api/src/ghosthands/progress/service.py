@@ -1,0 +1,98 @@
+"""Enregistrement d'une séance et résumé de la progression. Un jour compte pour la série dès `STREAK_SECONDS` de
+pratique ; un morceau est maîtrisé quand il a été joué en entier à 100 % du tempo ou plus."""
+from datetime import date, timedelta
+from typing import Optional
+
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.time import utcnow
+from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
+from src.models.music import MusicSheet
+
+STREAK_SECONDS = 60
+MASTER_TEMPO = 100
+WEEK = 7
+RECENT = 20
+
+
+class SessionIn(BaseModel):
+    day: date
+    seconds: int = Field(..., ge=1, le=3600)
+    sheet_id: Optional[int] = None
+    tempo: int = Field(100, ge=10, le=190)
+    full_pass: bool = False
+
+
+def server_day() -> date:
+    return utcnow().date()
+
+
+def plausible(day: date) -> bool:
+    """La date du téléphone est à au plus un jour de celle du serveur (fuseaux de -12 h à +14 h)."""
+    return abs((day - server_day()).days) <= 1
+
+
+def streaks(days: list[date], today: date) -> tuple[int, int]:
+    """Série en cours (aujourd'hui, ou jusqu'à hier tant que la journée n'est pas finie) et plus longue série."""
+    have = set(days)
+    best = run = 0
+    prev: Optional[date] = None
+    for d in sorted(have):
+        run = run + 1 if prev is not None and d - prev == timedelta(days=1) else 1
+        best = max(best, run)
+        prev = d
+    cur = 0
+    d = today if today in have else today - timedelta(days=1)
+    while d in have:
+        cur += 1
+        d -= timedelta(days=1)
+    return cur, best
+
+
+async def record(db: AsyncSession, user_id: int, s: SessionIn) -> int:
+    """Renvoie le temps total de la journée après la séance."""
+    stmt = insert(GhPracticeDay).values(user_id=user_id, day=s.day, seconds=s.seconds)
+    total = await db.scalar(stmt.on_conflict_do_update(
+        index_elements=["user_id", "day"], set_={"seconds": func.least(GhPracticeDay.seconds + s.seconds, 86400)}
+    ).returning(GhPracticeDay.seconds))
+    if s.sheet_id is not None and await db.get(MusicSheet, s.sheet_id) is not None:
+        now = utcnow()
+        mastered = now if s.full_pass and s.tempo >= MASTER_TEMPO else None
+        song = insert(GhSongProgress).values(user_id=user_id, sheet_id=s.sheet_id, seconds=s.seconds, best_tempo=s.tempo,
+                                             mastered_at=mastered, last_at=now)
+        await db.execute(song.on_conflict_do_update(index_elements=["user_id", "sheet_id"], set_={
+            "seconds": GhSongProgress.seconds + s.seconds,
+            "best_tempo": func.greatest(GhSongProgress.best_tempo, s.tempo),
+            "mastered_at": func.coalesce(GhSongProgress.mastered_at, song.excluded.mastered_at),
+            "last_at": now}))
+    await db.commit()
+    return int(total)
+
+
+async def active_days(db: AsyncSession, user_id: int) -> list[date]:
+    return list((await db.execute(select(GhPracticeDay.day).where(
+        GhPracticeDay.user_id == user_id, GhPracticeDay.seconds >= STREAK_SECONDS))).scalars())
+
+
+async def summary(db: AsyncSession, user_id: int, today: date) -> dict:
+    rows = dict((await db.execute(select(GhPracticeDay.day, GhPracticeDay.seconds)
+                                  .where(GhPracticeDay.user_id == user_id))).all())
+    current, best = streaks([d for d, n in rows.items() if n >= STREAK_SECONDS], today)
+    songs = (await db.execute(select(GhSongProgress, MusicSheet.piece_title)
+                              .join(MusicSheet, MusicSheet.id == GhSongProgress.sheet_id)
+                              .where(GhSongProgress.user_id == user_id)
+                              .order_by(GhSongProgress.last_at.desc()).limit(RECENT))).all()
+    mastered = await db.scalar(select(func.count()).select_from(GhSongProgress).where(
+        GhSongProgress.user_id == user_id, GhSongProgress.mastered_at.is_not(None)))
+    return {
+        "streak": current, "best_streak": best, "streak_seconds": STREAK_SECONDS,
+        "today_seconds": rows.get(today, 0), "total_seconds": sum(rows.values()),
+        "week": [{"day": (today - timedelta(days=i)).isoformat(), "seconds": rows.get(today - timedelta(days=i), 0)}
+                 for i in range(WEEK - 1, -1, -1)],
+        "mastered": mastered or 0,
+        "songs": [{"sheet_id": p.sheet_id, "title": title, "seconds": p.seconds, "best_tempo": p.best_tempo,
+                   "mastered": p.mastered_at is not None} for p, title in songs],
+    }

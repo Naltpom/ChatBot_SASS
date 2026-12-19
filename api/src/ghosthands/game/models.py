@@ -25,3 +25,17 @@ class GhGameTrial(Base):
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     day = Column(Date, primary_key=True)
+
+
+class GhChallenge(Base):
+    """Défi envoyé à un ami : battre `score` sur un morceau et un mode. `beaten_at` est posé quand il y arrive."""
+    __tablename__ = "gh_challenges"
+
+    id = Column(Integer, primary_key=True)
+    from_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    to_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False)
+    level = Column(String(12), nullable=False)
+    score = Column(Integer, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+    beaten_at = Column(DateTime, nullable=True)

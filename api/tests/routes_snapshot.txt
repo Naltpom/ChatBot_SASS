@@ -770,6 +770,8 @@ PUT /api/music/app/notifications
 GET /api/music/app/sheets/{sheet_id}/game
 POST /api/music/app/sheets/{sheet_id}/game/runs
 PUT /api/music/app/sheets/{sheet_id}/game
+POST /api/music/app/challenges
+GET /api/music/app/challenges
 GET /api/music/app/favorites
 PUT /api/music/app/favorites/{kind}/{target_id}
 DELETE /api/music/app/favorites/{kind}/{target_id}
@@ -778,6 +780,13 @@ GET /api/music/app/sheets/{sheet_id}/audio.mp3
 PUT /api/music/app/compositions/{comp_id}/image
 DELETE /api/music/app/compositions/{comp_id}/image
 GET /api/music/app/images/{name}
+POST /api/music/app/telemetry
+POST /api/music/app/practice
+GET /api/music/app/progress
+GET /api/music/sitemap.xml
+GET /api/music/app/referral
+POST /api/music/app/referral
+GET /api/admin/music/telemetry
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners

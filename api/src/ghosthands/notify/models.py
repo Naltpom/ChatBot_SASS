@@ -1,5 +1,5 @@
 """Jetons Expo des téléphones de l'app Ghost Hands et types de notifications coupés par compte."""
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, SmallInteger, String
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -13,6 +13,8 @@ class GhPushToken(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     token = Column(String(200), nullable=False, unique=True)
     lang = Column(String(5), nullable=False, default="en")
+    # Décalage horaire du téléphone en minutes : les rappels partent à l'heure locale de l'élève.
+    utc_offset = Column(SmallInteger, nullable=True)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 

@@ -7,6 +7,7 @@ import { Price, useMoney } from '../money'
 import { Center, Icon, Paper, Stars } from '../components/ui'
 import { PlayBar, SheetCursor, useScorePlayer } from '../components/Player'
 import Reviews from '../components/Reviews'
+import GameBoard from '../components/GameBoard'
 import { track } from '../track'
 import { PdfButton, SubscriptionCard, useOffer } from '../components/Subscription'
 import { StepUpDialog } from '../components/StepUp'
@@ -220,6 +221,8 @@ export default function PiecePage() {
           </section>
         </section>
       </div>
+
+      {shown.has_notes && <GameBoard sheetId={shown.id} />}
 
       <Reviews piece={piece} />
 
