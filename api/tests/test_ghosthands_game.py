@@ -8,6 +8,12 @@ from helpers.ghosthands import APP, _profile
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
+async def _play(c, url, token, body):
+    r = await c.http.post(f"{url}/runs", headers=_bearer(token), json={"level": body["level"]})
+    run = r.json()["run"] if r.status_code == 201 else "none"
+    return await c.http.put(url, headers=_bearer(token), json={**body, "run": run})
+
+
 RAW = {"instrument": "batterie", "bpm": 120, "mesure": "4/4", "duree": 4.0, "notes": [
     {"t": 0.0, "d": 0.1, "p": 38, "v": 90, "main": "G", "element": "caisse_claire", "membre": "G"},
     {"t": 0.5, "d": 0.1, "p": 36, "v": 100, "main": "D", "element": "grosse_caisse", "membre": "pied_D"},
@@ -29,16 +35,16 @@ async def test_best_scores_ranked_by_handle(pg_session, ghapp):
         await _profile(c, tb, "bob")
         url = f"{APP}/sheets/{s.id}/game"
 
-        assert (await c.http.put(url, json={"level": "normal", "score": 10, "stars": 1})).status_code == 401
+        assert (await c.http.put(url, json={"level": "normal", "score": 10, "stars": 1, "run": "x"})).status_code == 401
         assert (await c.http.get(f"{APP}/sheets/{hidden.id}/game")).status_code == 404
-        r = await c.http.put(url, headers=_bearer(ta), json={"level": "normal", "score": 1201, "stars": 3})
+        r = await _play(c, url, ta, {"level": "normal", "score": 1201, "stars": 3})
         assert r.status_code == 422
-        assert (await c.http.put(url, headers=_bearer(ta), json={"level": "insane", "score": 1, "stars": 1})).status_code == 422
+        assert (await _play(c, url, ta, {"level": "insane", "score": 1, "stars": 1})).status_code == 422
 
-        await c.http.put(url, headers=_bearer(ta), json={"level": "normal", "score": 500, "stars": 2})
-        await c.http.put(url, headers=_bearer(ta), json={"level": "normal", "score": 300, "stars": 1})
-        await c.http.put(url, headers=_bearer(tb), json={"level": "normal", "score": 700, "stars": 3})
-        r = await c.http.put(url, headers=_bearer(tc), json={"level": "normal", "score": 800, "stars": 3})
+        await _play(c, url, ta, {"level": "normal", "score": 500, "stars": 2})
+        await _play(c, url, ta, {"level": "normal", "score": 300, "stars": 1})
+        await _play(c, url, tb, {"level": "normal", "score": 700, "stars": 3})
+        r = await _play(c, url, tc, {"level": "normal", "score": 800, "stars": 3})
         assert r.json()["me"] == {"rank": None, "handle": None, "score": 800, "stars": None, "mine": True}
 
         board = (await c.http.get(url, headers=_bearer(ta))).json()
@@ -62,13 +68,13 @@ async def test_subscriber_modes_and_speedrun_ranked_by_time(pg_session, ghapp):
         await _profile(c, ta, "speedy")
         await _profile(c, tb, "slowpoke")
         url = f"{APP}/sheets/{s.id}/game"
-        r = await c.http.put(url, headers=_bearer(tf), json={"level": "deathmatch", "score": 100, "stars": 1})
+        r = await _play(c, url, tf, {"level": "deathmatch", "score": 100, "stars": 1})
         assert r.status_code == 403 and r.json()["detail"] == "subscription_required"
-        assert (await c.http.put(url, headers=_bearer(tf), json={"level": "hard", "score": 100, "stars": 1})).status_code == 200
-        assert (await c.http.put(url, headers=_bearer(ta), json={"level": "speedrun", "score": 10, "stars": 3})).status_code == 422
-        await c.http.put(url, headers=_bearer(ta), json={"level": "speedrun", "score": 3000, "stars": 3})
-        await c.http.put(url, headers=_bearer(ta), json={"level": "speedrun", "score": 5000, "stars": 1})
-        await c.http.put(url, headers=_bearer(tb), json={"level": "speedrun", "score": 4000, "stars": 2})
+        assert (await _play(c, url, tf, {"level": "hard", "score": 100, "stars": 1})).status_code == 200
+        assert (await _play(c, url, ta, {"level": "speedrun", "score": 10, "stars": 3})).status_code == 422
+        await _play(c, url, ta, {"level": "speedrun", "score": 3000, "stars": 3})
+        await _play(c, url, ta, {"level": "speedrun", "score": 5000, "stars": 1})
+        await _play(c, url, tb, {"level": "speedrun", "score": 4000, "stars": 2})
         board = (await c.http.get(f"{url}?level=speedrun")).json()
         assert [(e["handle"], e["score"]) for e in board["top"]] == [("speedy", 3000), ("slowpoke", 4000)]
 
@@ -86,7 +92,7 @@ async def test_board_shows_top_ten_then_neighbours(pg_session, ghapp):
         for i, u in enumerate(users):
             t = await _link(c, u)
             await _profile(c, t, f"p{i:02d}")
-            await c.http.put(url, headers=_bearer(t), json={"level": "normal", "score": 1000 - i * 10, "stars": 1})
+            await _play(c, url, t, {"level": "normal", "score": 1000 - i * 10, "stars": 1})
             tokens.append(t)
         board = (await c.http.get(url, headers=_bearer(tokens[14]))).json()
         assert board["total"] == 16
@@ -94,3 +100,43 @@ async def test_board_shows_top_ten_then_neighbours(pg_session, ghapp):
         assert [(e["rank"], e["mine"]) for e in board["around"]] == [(12, False), (13, False), (14, False), (15, True), (16, False)]
         assert (await c.http.get(url, headers=_bearer(tokens[11]))).json()["around"][0]["rank"] == 11
         assert (await c.http.get(url, headers=_bearer(tokens[3]))).json()["around"] == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_runs_count_the_free_hard_trial_and_guard_scores(pg_session, ghapp):
+    free = await _user(pg_session, "r-free@t.dev")
+    s = await _sheet(pg_session, "game-5", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, free)
+        url = f"{APP}/sheets/{s.id}/game"
+        assert (await c.http.get(url, headers=_bearer(t))).json()["hard_trial_left"] is True
+        runs = f"{url}/runs"
+        assert (await c.http.post(runs, json={"level": "normal"})).status_code == 401
+        run = (await c.http.post(runs, headers=_bearer(t), json={"level": "hard"})).json()["run"]
+        r = await c.http.post(runs, headers=_bearer(t), json={"level": "hard"})
+        assert r.status_code == 403 and r.json()["detail"] == "hard_trial_used"
+        assert (await c.http.get(url, headers=_bearer(t))).json()["hard_trial_left"] is False
+        other = (await c.http.post(runs, headers=_bearer(t), json={"level": "normal"})).json()["run"]
+        wrong = await c.http.put(url, headers=_bearer(t), json={"level": "hard", "score": 100, "stars": 1, "run": other})
+        assert wrong.status_code == 422 and wrong.json()["detail"] == "invalid_run"
+        body = {"level": "hard", "score": 100, "stars": 1, "run": run}
+        assert (await c.http.put(url, headers=_bearer(t), json=body)).status_code == 200
+        assert (await c.http.put(url, headers=_bearer(t), json=body)).status_code == 422
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_score_cannot_exceed_the_notes_reached_since_the_start(pg_session, ghapp):
+    u = await _user(pg_session, "r-long@t.dev")
+    pg_session.add(MusicProGift(user_id=u.id, plan="player"))
+    s = await _sheet(pg_session, "game-6", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, {**RAW, "duree": 61.0, "notes": [RAW["notes"][0], {**RAW["notes"][1], "t": 60.0}]})
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        url = f"{APP}/sheets/{s.id}/game"
+        assert (await _play(c, url, t, {"level": "normal", "score": 1200, "stars": 3})).status_code == 422
+        assert (await _play(c, url, t, {"level": "normal", "score": 600, "stars": 3})).status_code == 200

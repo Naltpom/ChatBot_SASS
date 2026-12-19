@@ -123,6 +123,13 @@ async def test_app_store_purchase_gives_plan_and_notifications_update_it(pg_sess
         assert r.status_code == 409
         r = await c.http.post("/api/music/app/billing/apple", headers=_bearer(ta), json={"signed_transaction": "x" * 20})
         assert r.status_code == 400
+        mine = (await c.http.get("/api/music/app/me", headers=_bearer(tb))).json()["apple_account_token"]
+        r = await c.http.post("/api/music/app/billing/apple", headers=_bearer(ta),
+                              json={"signed_transaction": _tx(original="2000", appAccountToken=mine)})
+        assert r.status_code == 409, "achat fait pour un autre compte"
+        r = await c.http.post("/api/music/app/billing/apple", headers=_bearer(tb),
+                              json={"signed_transaction": _tx(original="2000", appAccountToken=mine)})
+        assert r.status_code == 200
 
         upgrade = _tx(product=f"{BUNDLE}.pro.yearly")
         r = await c.http.post("/api/music/app/billing/apple/notifications",

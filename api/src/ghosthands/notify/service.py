@@ -92,6 +92,19 @@ async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_i
         background.add_task(send, out)
 
 
+async def plan_changed(db: AsyncSession, background: Optional[BackgroundTasks], user_id: int) -> None:
+    """Notification silencieuse : l'app ouverte relit l'abonnement du compte tout de suite."""
+    rows = (await db.execute(select(GhPushToken.token).join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
+                             .where(GhPushToken.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).scalars().all()
+    out = [{"to": token, "data": {"refresh": "plan"}, "priority": "high", "_contentAvailable": True} for token in rows]
+    if not out:
+        return
+    if background is None:
+        await send(out)
+    else:
+        background.add_task(send, out)
+
+
 async def send(messages: list[dict]) -> None:
     dead: list[str] = []
     try:

@@ -3,6 +3,8 @@ hors ligne par la bibliothèque officielle d'Apple contre son certificat racine.
 que les droits se calculent de la même façon."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import time
 import uuid
 from datetime import datetime, timezone
@@ -63,7 +65,15 @@ def summarize(tx, renewal=None) -> dict:
         state = EXPIRED
     return {"key": f"apple:{tx.originalTransactionId}", "state": state, "expires_at": expires,
             "product_id": tx.productId, "order_id": tx.transactionId, "acknowledged": True, "linked": None,
-            "offer_id": getattr(tx, "offerIdentifier", None), "yearly": (tx.productId or "").endswith(".yearly")}
+            "offer_id": getattr(tx, "offerIdentifier", None), "yearly": (tx.productId or "").endswith(".yearly"),
+            "account_token": str(tx.appAccountToken).lower() if getattr(tx, "appAccountToken", None) else None}
+
+
+def account_token(user_id: int) -> str:
+    """UUID du compte passé à StoreKit (`appAccountToken`) à l'achat : Apple le signe dans la transaction, qui ne
+    peut alors servir qu'à ce compte. Dérivé d'un secret, il ne révèle pas l'identifiant du compte."""
+    digest = hmac.new(settings.JWT_SECRET_KEY.encode(), f"ghosthands-apple:{user_id}".encode(), hashlib.sha256).digest()
+    return str(uuid.UUID(bytes=digest[:16], version=4))
 
 
 def transaction(signed_transaction: str) -> dict:
@@ -85,12 +95,12 @@ def offers_configured() -> bool:
     return bool(settings.GHOSTHANDS_IOS_OFFER_KEY_ID and settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY)
 
 
-def offer_signature(product_id: str, offer_id: str) -> dict:
-    """Signature d'une offre promotionnelle pour un achat (StoreKit la vérifie avec la clé enregistrée chez Apple). Sans
-    `appAccountToken` à l'achat, le nom d'utilisateur signé est vide."""
+def offer_signature(product_id: str, offer_id: str, user_id: int) -> dict:
+    """Signature d'une offre promotionnelle pour un achat (StoreKit la vérifie avec la clé enregistrée chez Apple). Le
+    nom d'utilisateur signé est l'`appAccountToken` que l'app passe au même achat."""
     raw = settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY.strip()
     key = raw.encode() if raw.startswith("-----") else Path(raw).read_bytes()
     nonce, timestamp = uuid.uuid4(), int(time.time() * 1000)
     signer = PromotionalOfferSignatureCreator(key, settings.GHOSTHANDS_IOS_OFFER_KEY_ID, settings.GHOSTHANDS_IOS_BUNDLE)
     return {"identifier": offer_id, "keyIdentifier": settings.GHOSTHANDS_IOS_OFFER_KEY_ID, "nonce": str(nonce),
-            "timestamp": timestamp, "signature": signer.create_signature(product_id, offer_id, "", nonce, timestamp)}
+            "timestamp": timestamp, "signature": signer.create_signature(product_id, offer_id, account_token(user_id), nonce, timestamp)}

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 TYPES = {"application/pdf", "image/jpeg", "image/png"}
 MAX_PAGES = 8
 MAX_BYTES = 15 * 1024 * 1024
+MAX_TOTAL_BYTES = 40 * 1024 * 1024
 POLL_SECONDS = 5
 OMR_TIMEOUT_S = 900
 _task: Optional[asyncio.Task] = None

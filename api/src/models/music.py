@@ -241,6 +241,9 @@ class MusicAppDevice(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow)
     last_used_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime, nullable=True)
+    # Jeton précédent, encore accepté peu de temps après un renouvellement (réponse perdue en route).
+    prev_token_hash = Column(String(64), nullable=True, index=True)
+    rotated_at = Column(DateTime, nullable=True)
 
 
 class MusicAppPurchase(Base):
