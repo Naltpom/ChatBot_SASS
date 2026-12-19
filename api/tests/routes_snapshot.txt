@@ -771,6 +771,9 @@ PUT /api/music/app/notifications
 GET /api/music/app/sheets/{sheet_id}/game
 POST /api/music/app/sheets/{sheet_id}/game/runs
 PUT /api/music/app/sheets/{sheet_id}/game
+GET /api/music/app/community/{post_id}/game
+POST /api/music/app/community/{post_id}/game/runs
+PUT /api/music/app/community/{post_id}/game
 POST /api/music/app/challenges
 GET /api/music/app/challenges
 GET /api/music/app/favorites

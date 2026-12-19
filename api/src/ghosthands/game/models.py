@@ -1,6 +1,6 @@
-"""Meilleur score de chaque compte au jeu de rythme de l'app, par morceau du catalogue et par mode (chrono en ms au
-speedrun)."""
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
+"""Meilleur score de chaque compte au jeu de rythme de l'app, par morceau et par mode (chrono en ms au speedrun). Un
+morceau est une partition du catalogue (`sheet_id`) ou une publication de la communauté (`post_id`), jamais les deux."""
+from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -8,10 +8,13 @@ from src.core.time import utcnow
 
 class GhGameScore(Base):
     __tablename__ = "gh_game_scores"
-    __table_args__ = (UniqueConstraint("sheet_id", "level", "user_id", name="uq_gh_game_score"),)
+    __table_args__ = (UniqueConstraint("sheet_id", "level", "user_id", name="uq_gh_game_score"),
+                      UniqueConstraint("post_id", "level", "user_id", name="uq_gh_game_score_post"),
+                      CheckConstraint("(sheet_id IS NULL) <> (post_id IS NULL)", name="ck_gh_game_score_song"))
 
     id = Column(Integer, primary_key=True)
-    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False)
+    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=True)
+    post_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), nullable=True)
     level = Column(String(12), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     score = Column(Integer, nullable=False)
@@ -30,11 +33,13 @@ class GhGameTrial(Base):
 class GhChallenge(Base):
     """Défi envoyé à un ami : battre `score` sur un morceau et un mode. `beaten_at` est posé quand il y arrive."""
     __tablename__ = "gh_challenges"
+    __table_args__ = (CheckConstraint("(sheet_id IS NULL) <> (post_id IS NULL)", name="ck_gh_challenge_song"),)
 
     id = Column(Integer, primary_key=True)
     from_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     to_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False)
+    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=True)
+    post_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), nullable=True)
     level = Column(String(12), nullable=False)
     score = Column(Integer, nullable=False)
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)

@@ -4,7 +4,7 @@ import pytest
 from src.models.music import MusicProGift
 from src.services import music_service as ms
 
-from helpers.ghosthands import APP, _profile
+from helpers.ghosthands import APP, _post, _profile
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
@@ -193,3 +193,39 @@ async def test_challenges_between_friends_and_beaten_alert(pg_session, ghapp, mo
         assert sent[-1]["to"] == "ExponentPushToken[a]" and sent[-1]["body"] == "@bob just beat your score. Take it back."
         await _play(c, url, tb, {"level": "normal", "score": 800, "stars": 3})
         assert len(sent) == 2
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_community_posts_have_their_own_leaderboard_and_challenges(pg_session, ghapp):
+    a, b = await _user(pg_session, "cp-a@t.dev"), await _user(pg_session, "cp-b@t.dev")
+    post = await _post(pg_session, a, title="Mon groove")
+    s = await _sheet(pg_session, "game-cp", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _profile(c, ta, "ana")
+        await _profile(c, tb, "bob")
+        url = f"{APP}/community/{post.id}/game"
+        assert (await c.http.get(f"{APP}/community/999999/game")).status_code == 404
+        assert (await _play(c, url, tb, {"level": "normal", "score": 1300, "stars": 3})).status_code == 422
+        assert (await _play(c, url, tb, {"level": "normal", "score": 900, "stars": 3})).status_code == 200
+        await _play(c, url, ta, {"level": "normal", "score": 700, "stars": 2})
+        sheet_run = (await c.http.post(f"{APP}/sheets/{s.id}/game/runs", headers=_bearer(tb), json={"level": "normal"})).json()["run"]
+        r = await c.http.put(url, headers=_bearer(tb), json={"level": "normal", "score": 100, "stars": 1, "run": sheet_run})
+        assert r.status_code == 422 and r.json()["detail"] == "invalid_run"
+
+        board = (await c.http.get(url, headers=_bearer(ta))).json()
+        assert [(e["handle"], e["score"]) for e in board["top"]] == [("bob", 900), ("ana", 700)]
+        assert (await c.http.get(f"{APP}/sheets/{s.id}/game")).json()["total"] == 0
+
+        await c.http.put(f"{APP}/friends/bob", headers=_bearer(ta))
+        await c.http.put(f"{APP}/friends/ana", headers=_bearer(tb))
+        body = {"handle": "ana", "post_id": post.id, "level": "normal"}
+        assert (await c.http.post(f"{APP}/challenges", headers=_bearer(tb), json={**body, "sheet_id": s.id})).status_code == 422
+        assert (await c.http.post(f"{APP}/challenges", headers=_bearer(tb), json=body)).status_code == 201
+        items = (await c.http.get(f"{APP}/challenges", headers=_bearer(ta))).json()["items"]
+        assert [(x["post_id"], x["sheet_id"], x["title"], x["score"]) for x in items] == [(post.id, None, "Mon groove", 900)]
+        await _play(c, url, ta, {"level": "normal", "score": 1000, "stars": 3})
+        assert (await c.http.get(f"{APP}/challenges", headers=_bearer(ta))).json()["items"][0]["beaten"] is True
