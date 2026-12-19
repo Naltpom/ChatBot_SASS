@@ -9,11 +9,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -29,6 +29,7 @@ from src.models.music import (
     ORDER_REFUNDED,
     PROMO_TRIAL,
     SUB_ACTIVE_STATES,
+    MusicAppDevice,
     MusicOrder,
     MusicOrderItem,
     MusicProGift,
@@ -41,6 +42,7 @@ from src.models.music import (
 )
 from src.models.user import User
 from src.services.user_activity import activity
+from src.ghosthands.notify import service as gh_notify
 from src.ghosthands.social.models import GhProfile
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
@@ -1699,8 +1701,8 @@ class MusicMemberIn(BaseModel):
 
 
 @router.put("/admin/members/{user_id}")
-async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession = Depends(get_db),
-                           admin: User = Depends(_music_admin)):
+async def admin_member_set(user_id: int, body: MusicMemberIn, background: BackgroundTasks,
+                           db: AsyncSession = Depends(get_db), admin: User = Depends(_music_admin)):
     """Rôle d'un compte sur la boutique (membre / admin), accès refusé, abonnement de l'app offert. Le rôle et l'accès du
     propriétaire de la plateforme ne se changent pas ; on ne se retire pas soi-même l'administration."""
     from src.services import memberships
@@ -1713,6 +1715,9 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
         raise HTTPException(409, {"code": "self", "message": "You cannot remove your own administrator role."})
     if body.status is not None or body.role is not None:
         await memberships.set_membership(db, target, "music", status=body.status, role=body.role)
+    if body.status == memberships.BLOCKED:
+        await db.execute(update(MusicAppDevice).where(
+            MusicAppDevice.user_id == target.id, MusicAppDevice.revoked_at.is_(None)).values(revoked_at=utcnow()))
     gift = await db.get(MusicProGift, target.id)
     if body.gift is not None and body.gift.plan is None and gift is not None:
         await db.delete(gift)
@@ -1728,6 +1733,8 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, db: AsyncSession =
             db.add(gift)
         gift.plan, gift.ends_at, gift.granted_by_user_id = body.gift.plan, ends, admin.id
     await db.commit()
+    if body.gift is not None:
+        await gh_notify.plan_changed(db, background, target.id)
     apps = await memberships.load(db, target, refresh=True)
     return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
                        await _handles(db, [target.id]))

@@ -27,7 +27,13 @@ async def create_import(files: list[UploadFile] = File(...), title: str = Form("
         raise HTTPException(400, "invalid_files")
     if not await import_limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_imports")
-    pages = [(f.content_type or "", await f.read(imports.MAX_BYTES + 1)) for f in files]
+    pages, total = [], 0
+    for f in files:
+        data = await f.read(imports.MAX_BYTES + 1)
+        total += len(data)
+        if total > imports.MAX_TOTAL_BYTES:
+            raise HTTPException(413, "invalid_files")
+        pages.append((f.content_type or "", data))
     return imports.import_out(await imports.create(db, user.id, title or (files[0].filename or ""), instrument, pages))
 
 

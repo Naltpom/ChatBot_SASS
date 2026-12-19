@@ -2,11 +2,12 @@
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import update
 
 from src.core.config import settings
 from src.ghosthands.social.daily import service as daily
 from src.ghosthands.social.models import GhSettings
-from src.models.music import MusicCompositionVote
+from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission, MusicCompositionVote
 from src.models.user import UserApp
 
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
@@ -162,6 +163,10 @@ async def test_daily_pick_hall_of_fame_and_no_repeat(pg_session, ghapp):
         h.cookies.clear()
         hof = (await c.http.get(f"{APP}/hall-of-fame")).json()["items"]
         assert hof[0]["id"] == s1.id and hof[0]["elected"]["videos"][0]["platform"] == "youtube" and hof[0]["status"] == "selected"
+        await pg_session.execute(update(MusicCompositionSubmission).where(MusicCompositionSubmission.id == s1.id)
+                                 .values(status=SUBMISSION_DECLINED))
+        await pg_session.commit()
+        assert (await c.http.get(f"{APP}/hall-of-fame")).json()["items"] == []
 
     pg_session.add(GhSettings(id=1, daily_auto=True, daily_hour=18)) if await pg_session.get(GhSettings, 1) is None else None
     conf = await pg_session.get(GhSettings, 1)

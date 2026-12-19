@@ -2,14 +2,18 @@
 notes complètes ou aperçu, abonnement Google Play (achat simulé, notifications)."""
 import asyncio
 import base64
+import html
 import json
+import re
 from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.models.user import UserApp
 from src.routers import music_app
 from src.services import google_play
 from src.services import music_service as ms
@@ -106,13 +110,51 @@ async def test_connect_token_refresh_logout(pg_session, ghapp):
         r = await c.http.get("/api/auth/me", headers=_bearer(tokens))
         assert r.status_code == 401
         r = await c.http.post("/api/music/app/refresh", json={"refresh_token": tokens["refresh_token"]})
-        assert r.status_code == 200 and r.json()["access_token"]
+        assert r.status_code == 200 and r.json()["access_token"] and "refresh_token" not in r.json()
         r = await c.http.post("/api/music/app/logout", json={"refresh_token": tokens["refresh_token"]})
         assert r.status_code == 204
         r = await c.http.post("/api/music/app/refresh", json={"refresh_token": tokens["refresh_token"]})
         assert r.status_code == 401
         r = await c.http.get("/api/music/app/me", headers=_bearer(tokens))
         assert r.status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_refresh_token_rotates_and_the_replaced_one_lasts_until_the_new_one_is_used(pg_session, ghapp):
+    u = await _user(pg_session, "rot@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        old = (await _link(c, u))["refresh_token"]
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": old, "rotate": True})
+        lost = r.json()["refresh_token"]
+        assert r.status_code == 200 and lost != old
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": old, "rotate": True})
+        assert r.status_code == 200, "la réponse précédente a pu se perdre : le jeton remplacé vaut encore"
+        new = r.json()["refresh_token"]
+        assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": lost})).status_code == 401
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": new, "rotate": True})
+        newest = r.json()["refresh_token"]
+        assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": old})).status_code == 401
+        assert (await c.http.post("/api/music/app/logout", json={"refresh_token": new})).status_code == 204
+        assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": newest})).status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_blocked_member_cannot_sign_in_to_the_app(pg_session, ghapp):
+    u = await _user(pg_session, "blocked@t.dev")
+    pg_session.add(UserApp(user_id=u.id, app="music", status="blocked"))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        verifier, challenge = _pkce()
+        h = c.as_(u)
+        r = await h.post("/api/music/app/connect", data={"redirect_uri": "ghosthands://auth", "challenge": challenge,
+                                                         "state": "s1"})
+        code = parse_qs(urlparse(html.unescape(re.search(r'content="0;url=([^"]+)"', r.text).group(1))).query)["code"][0]
+        h.cookies.clear()
+        r = await h.post("/api/music/app/token", json={"code": code, "verifier": verifier})
+        assert r.status_code == 403 and r.json()["detail"] == "account_blocked"
 
 
 @pytest.mark.real_db

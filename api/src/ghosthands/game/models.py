@@ -1,6 +1,6 @@
 """Meilleur score de chaque compte au jeu de rythme de l'app, par morceau du catalogue et par mode (chrono en ms au
 speedrun)."""
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -17,6 +17,14 @@ class GhGameScore(Base):
     score = Column(Integer, nullable=False)
     stars = Column(SmallInteger, nullable=False)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class GhGameTrial(Base):
+    """Partie Difficile gratuite d'un compte sans abonnement : une par jour (heure de Paris), comptée par l'API."""
+    __tablename__ = "gh_game_trials"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day = Column(Date, primary_key=True)
 
 
 class GhChallenge(Base):

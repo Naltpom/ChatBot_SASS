@@ -91,6 +91,25 @@ async def test_push_events_prefs_and_blocks(pg_session, ghapp, expo):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_admin_plan_change_and_block_reach_the_app_at_once(pg_session, ghapp, expo):
+    admin = await _user(pg_session, "p-boss@t.dev", is_superadmin=True)
+    u = await _user(pg_session, "p-member@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t = await _link(c, u)
+        await c.http.put(f"{APP}/push", headers=_bearer(t), json={"token": TOKEN_A})
+        h = c.as_(admin)
+        assert (await h.put(f"/api/music/admin/members/{u.id}", json={"gift": {"plan": "creator"}})).status_code == 200
+        assert expo == [{"to": TOKEN_A, "data": {"refresh": "plan"}, "priority": "normal", "_contentAvailable": True}]
+        assert (await h.put(f"/api/music/admin/members/{u.id}", json={"status": "blocked"})).status_code == 200
+        h.cookies.clear()
+        assert (await c.http.get(f"{APP}/me", headers=_bearer(t))).status_code == 401
+        r = await c.http.post(f"{APP}/refresh", json={"refresh_token": t["refresh_token"]})
+        assert r.status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_streak_reminder_at_seven_pm_local_once_a_day(pg_session, ghapp, expo):
     from datetime import datetime, timedelta
 

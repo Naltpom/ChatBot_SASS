@@ -18,7 +18,7 @@ import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -40,11 +40,13 @@ from src.models.music import (
 )
 from src.models.user import User
 from src.ghosthands.billing import app_store, offers
-from src.ghosthands.core.auth import SCOPE, app_session, app_user, entitlement, is_player_product, require_app_user
+from src.ghosthands.core.auth import (
+    SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
+)
 from src.ghosthands.catalog import service as catalog_extra
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
 from src.ghosthands.images import service as images
-from src.ghosthands.notify.service import notify
+from src.ghosthands.notify.service import notify, plan_changed
 from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
@@ -99,11 +101,17 @@ def _user_out(user: User) -> dict:
     return {"id": user.id, "email": user.email, "name": user.name, "password_login": user.auth_source == "local"}
 
 
+def _by_token(h: str):
+    return select(MusicAppDevice).where(or_(MusicAppDevice.token_hash == h, MusicAppDevice.prev_token_hash == h))
+
+
 async def _device_by_token(db: AsyncSession, token: str) -> MusicAppDevice:
+    """Appareil du jeton : le jeton courant, ou celui qui l'a précédé tant que le courant n'a pas servi à son tour (réponse
+    perdue, téléphone mis en veille)."""
     gone = HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
     if not token or len(token) > 200:
         raise gone
-    dev = (await db.execute(select(MusicAppDevice).where(MusicAppDevice.token_hash == _hash(token)))).scalar_one_or_none()
+    dev = (await db.execute(_by_token(_hash(token)))).scalar_one_or_none()
     if dev is None or dev.revoked_at is not None:
         raise gone
     if dev.last_used_at is not None and utcnow() - dev.last_used_at > IDLE_LIMIT:
@@ -216,6 +224,7 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
 
 async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) -> dict:
     """Toute connexion de l'app fait du compte un membre de music (liste des membres de l'admin)."""
+    await refuse_blocked(db, user.id)
     await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
@@ -469,6 +478,7 @@ async def reset_password(body: ResetIn, request: Request, db: AsyncSession = Dep
 
 class RefreshIn(BaseModel):
     refresh_token: str = Field(..., max_length=200)
+    rotate: bool = False
 
 
 @router.post("/refresh")
@@ -479,16 +489,23 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     user = await db.get(User, dev.user_id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    await refuse_blocked(db, user.id, status.HTTP_401_UNAUTHORIZED)
     dev.last_used_at = utcnow()
+    out = {"access_token": _access_token(user.id, dev.id), "expires_in": int(ACCESS_TTL.total_seconds()),
+           "user": _user_out(user)}
+    if body.rotate:
+        fresh = secrets.token_urlsafe(48)
+        if dev.token_hash == _hash(body.refresh_token):
+            dev.prev_token_hash, dev.rotated_at = dev.token_hash, utcnow()
+        dev.token_hash = _hash(fresh)
+        out["refresh_token"] = fresh
     await db.commit()
-    return {"access_token": _access_token(user.id, dev.id), "expires_in": int(ACCESS_TTL.total_seconds()),
-            "user": _user_out(user)}
+    return out
 
 
 @router.post("/logout", status_code=204)
 async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
-    dev = (await db.execute(select(MusicAppDevice).where(
-        MusicAppDevice.token_hash == _hash(body.refresh_token)))).scalar_one_or_none()
+    dev = (await db.execute(_by_token(_hash(body.refresh_token)))).scalar_one_or_none()
     if dev is not None and dev.revoked_at is None:
         dev.revoked_at = utcnow()
         await db.commit()
@@ -500,7 +517,8 @@ async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(
     await offers.maybe_upgrade(db, user.id, ent["plan"], ent["source"])
     offer = await offers.current(db, user.id)
     await db.commit()
-    return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer)}
+    return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer),
+            "apple_account_token": app_store.account_token(user.id)}
 
 
 @router.post("/offer/dismiss", status_code=204)
@@ -1004,13 +1022,15 @@ async def billing_rtdn(request: Request, background: BackgroundTasks, token: str
             MusicAppPurchase.token_hash == _hash(info["linked"])))).scalar_one_or_none()
         owner = await db.get(User, prev.user_id) if prev and prev.user_id else None
     try:
-        _, offer = await _store_purchase(db, purchase_token, info, owner)
+        row, offer = await _store_purchase(db, purchase_token, info, owner)
     except HTTPException:
         await db.rollback()
         logger.warning("Notification Google Play ignorée : achat rattaché à deux comptes")
         return
     await db.commit()
     await _push_offer(db, background, offer)
+    if row.user_id is not None:
+        await plan_changed(db, background, row.user_id)
 
 
 
@@ -1032,6 +1052,8 @@ async def billing_apple(body: AppleTransactionIn, background: BackgroundTasks, u
         info = app_store.transaction(body.signed_transaction)
     except app_store.StoreError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid_transaction")
+    if info["account_token"] not in (None, app_store.account_token(user.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
     _, offer = await _store_purchase(db, info["key"], info, user, store="apple")
     await db.commit()
     await _push_offer(db, background, offer)
@@ -1054,17 +1076,21 @@ async def billing_apple_notifications(body: AppleNotificationIn, background: Bac
     if info is None:
         return {}
     try:
-        _, offer = await _store_purchase(db, info["key"], info, None, store="apple")
+        row, offer = await _store_purchase(db, info["key"], info, None, store="apple")
     except HTTPException:
         await db.rollback()
         return {}
     await db.commit()
     await _push_offer(db, background, offer)
+    if row.user_id is not None:
+        await plan_changed(db, background, row.user_id)
     return {}
 
 
 class AppleOfferIn(BaseModel):
     product_id: str = Field(..., min_length=1, max_length=120)
+    # Vrai quand l'achat porte l'appAccountToken du compte : la signature doit alors le nommer.
+    with_account_token: bool = False
 
 
 @router.post("/billing/apple/offer")
@@ -1076,4 +1102,4 @@ async def billing_apple_offer(body: AppleOfferIn, user: User = Depends(require_a
     tier = "player" if is_player_product(body.product_id) else "creator"
     if offer is None or offer.tier != tier or not body.product_id.startswith(settings.GHOSTHANDS_IOS_BUNDLE + "."):
         raise HTTPException(403, "no_offer")
-    return app_store.offer_signature(body.product_id, offer.kind)
+    return app_store.offer_signature(body.product_id, offer.kind, user.id if body.with_account_token else None)

@@ -14,8 +14,9 @@ from src.core.database import get_db
 from src.core.security import bearer_scheme
 from src.core.time import utcnow
 from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSubscription
-from src.models.user import User
+from src.models.user import User, UserApp
 from src.services import google_play
+from src.services.memberships import BLOCKED
 
 SCOPE = "music_app"
 TOUCH_EVERY = timedelta(minutes=5)   # activité de l'appareil, lue par l'admin (« en ligne » = 15 min)
@@ -38,10 +39,23 @@ async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depe
     user = await db.get(User, int(claims["sub"]))
     if dev is None or dev.revoked_at is not None or user is None or not user.is_active or dev.user_id != user.id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
+    await refuse_blocked(db, user.id, status.HTTP_401_UNAUTHORIZED)
     if dev.last_used_at is None or utcnow() - dev.last_used_at > TOUCH_EVERY:
         dev.last_used_at = utcnow()
         await db.commit()
     return user, dev
+
+
+async def is_blocked(db: AsyncSession, user_id: int) -> bool:
+    """Accès refusé par un admin de music (`user_apps`) : vaut pour l'app comme pour le site."""
+    return await db.scalar(select(UserApp.id).where(UserApp.user_id == user_id, UserApp.app == "music",
+                                                    UserApp.status == BLOCKED)) is not None
+
+
+async def refuse_blocked(db: AsyncSession, user_id: int, code: int = status.HTTP_403_FORBIDDEN) -> None:
+    """401 sur une session ouverte, pour que l'app se déconnecte ; 403 à la connexion, pour qu'elle l'explique."""
+    if await is_blocked(db, user_id):
+        raise HTTPException(code, "account_blocked")
 
 
 async def app_user(session: Optional[tuple[User, MusicAppDevice]] = Depends(app_session)) -> Optional[User]:
