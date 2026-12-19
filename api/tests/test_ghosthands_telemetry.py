@@ -52,3 +52,18 @@ async def test_events_and_crashes_reach_the_admin_summary(pg_session, ghapp):
     await pg_session.commit()
     await service.purge(pg_session)
     assert await pg_session.get(GhCrash, old.id) is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sitemap_lists_public_pages_and_published_pieces(pg_session, ghapp):
+    from helpers.music import _sheet
+
+    await _sheet(pg_session, "swan-lake")
+    await _sheet(pg_session, "hidden-one", piece="Hidden One", published=False)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.http.get("/api/music/sitemap.xml")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/xml")
+    assert "<loc>https://music.chapote.fr/s/swan-lake</loc>" in r.text and "hidden-one" not in r.text
+    assert "<loc>https://music.chapote.fr/shop</loc>" in r.text

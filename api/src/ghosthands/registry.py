@@ -20,10 +20,11 @@ from src.ghosthands.social.moderation import admin_router as moderation_admin, r
 from src.ghosthands.social.posts import router as posts
 from src.ghosthands.social.profiles import router as profiles
 from src.ghosthands.telemetry import models as telemetry_models  # noqa: F401
+from src.ghosthands.web import sitemap
 from src.ghosthands.telemetry import router as telemetry, service as telemetry_service
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
-                                   daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress)) + (telemetry.admin_router,)
+                                   daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap)) + (telemetry.admin_router,)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models")
