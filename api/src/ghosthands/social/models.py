@@ -1,7 +1,7 @@
 """Tables du réseau social de l'app Ghost Hands. Une publication est une proposition de composition
 (`music_composition_submissions`) ; ses likes sont ses votes (`music_composition_votes`). Une paire de comptes est
 rangée `(low, high)` pour qu'une seule ligne la décrive, quel que soit celui qui agit."""
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -20,6 +20,8 @@ class GhProfile(Base):
     allow_requests = Column(Boolean, nullable=False, default=True)
     free_submission_id = Column(Integer, ForeignKey(SUBMISSIONS, ondelete="SET NULL"), nullable=True)
     hidden_at = Column(DateTime, nullable=True)
+    # Dernière version de l'accueil guidé de l'app vue par le compte : une nouvelle version le remontre.
+    onboarding_version = Column(SmallInteger, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
