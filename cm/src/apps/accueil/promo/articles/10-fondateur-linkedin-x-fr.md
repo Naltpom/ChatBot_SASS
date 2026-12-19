@@ -32,7 +32,7 @@
 | **Fondateurs FR plus petits** | — | François Delporte (newsletter « Bootstrapping SaaS in Public » : « 4 SaaS, 1 vendu, 100 k$+ ») ; Pierre Guilbaud (build in public sur LinkedIn depuis 6 ans, en fait un bootcamp) ; à l'inverse, Founder Trace consacre un épisode « contre le build in public » [10] | Le format existe en français sur LinkedIn. Il reste moins saturé qu'en anglais sur X. |
 
 **Leçons transposables à Chapote CM**
-- **Chapote CM a un avantage rare : il « mange sa propre cuisine » à grande échelle.** Nathan y programme chaque jour les vidéos de 4 comptes (Instagram @kiwi.signal, @easy.neuron, @contes.d_automne, @ghosthands.music avec TikTok et YouTube Shorts). Les captures du planning, les statistiques et les incidents résolus (relance d'une cible en échec, miniature TikTok, archivage Drive) sont un fil de build in public authentique et chiffrable.
+- **Chapote CM a un avantage rare : il « mange sa propre cuisine » à grande échelle.** Nathan y programme chaque jour les vidéos de 4 comptes (Instagram @kiwi.signal, @easy.neuron, @contes.d_automne, @ghosthands.music avec TikTok et YouTube Shorts). Les captures du planning, les statistiques et les incidents résolus (relance d'une cible en échec, miniature TikTok) sont un fil de build in public authentique et chiffrable.
 - **Chiffres à publier chaque semaine :** inscrits, comptes connectés, vidéos programmées, taux de publication réussie, plateformes. On ne les publie que s'ils sont vrais, et ils peuvent rester petits : le build in public montre le départ à zéro.
 - **Langue :** LinkedIn et X **en français**. La cible est en France, et c'est le créneau libre : Levels et Marc Lou occupent l'anglais.
 
@@ -102,7 +102,7 @@
 2. *« Meta Business Suite ne fait pas TikTok ni YouTube. »* [27] → Les 3 plateformes dans un même planning.
 3. *« Pas de budget outil. »* (53 % ont moins de 500 € par an) [21] → Gratuit.
 4. *« Je bosse le soir et le week-end depuis mon téléphone. »* (83,4 % n'arrivent pas à décrocher [22]) → Programmer depuis l'iPhone ou l'Android en 1 minute, puis couper. **À vérifier côté produit avant de le promettre :** l'expérience mobile réelle (site web adaptatif ou application).
-5. *« TikTok refuse ma miniature / la publication a échoué à 19 h. »* → Relance des cibles en échec, couverture TikTok gérée, archive Drive (fonctions réelles de cm d'après le dépôt).
+5. *« TikTok refuse ma miniature / la publication a échoué à 19 h. »* → Relance des cibles en échec, couverture TikTok gérée (fonctions réelles de cm d'après le dépôt).
 
 ### 5.2 Concurrents et prix (affichés en novembre 2026 ; à revérifier avant publication)
 | Outil | Origine | Gratuit ? | Prix d'entrée et au-delà | IG / TikTok / YT Shorts | Remarque | Source |

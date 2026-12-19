@@ -1,12 +1,13 @@
 import { t, locale } from '../../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
 // ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de deux apps), Notifications, Sécurité et connexion,
-// Stockage Google Drive, IA & MCP (si l'assistant est proposé, ou si la personne a le MCP ou une connexion), Aide et
+// Stockage, IA & MCP (si l'assistant est proposé, ou si la personne a le MCP ou une connexion), Aide et
 // avis ; « Se déconnecter » en bas, bouton neutre. Comptes et Partage n'y sont pas : ils sont dans la feuille « Moi »
 // de l'avatar ; les brouillons, dans la barre de Content.
 // Admins de CM : « Administration » (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne
 // rubrique.
 import { myDrawer } from '../../../core/socle/spaces.ts'
+import { driveVisible } from '../../../core/socle/storage.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
@@ -52,10 +53,12 @@ export default function SettingsHome() {
     getAiConnections().then(r => setMcp(aiConnectionsSummary(aiConnectionsView(r), r?.connections.length ?? 0))).catch(() => setMcp(null))
   }, []))
 
-  // Mon Drive (même que l'écran Stockage) : une personne n'en a qu'un ensemble.
-  const space0 = myDrawer(spaces)
-  const storage = !space0?.storage || space0.storage.state === 'missing' ? t('À relier')
-    : space0.storage.used_bytes != null ? t('{taille} Go utilisés', { taille: (space0.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : t('Relié')
+  // Mon stockage (même que l'écran Stockage) : une personne n'en a qu'un ensemble. « À relier » et « Relié » ne
+  // concernent que le Drive d'un tiroir qui en a déjà un.
+  const s0 = myDrawer(spaces)?.storage
+  const used = s0?.used_bytes != null
+    ? t('{taille} Go utilisés', { taille: (s0.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) : null
+  const storage = !s0 || !driveVisible(s0) ? used : s0.state === 'missing' ? t('À relier') : used ?? t('Relié')
   const notif = pushUnsupported() ? t('Non disponibles sur ce téléphone') : push == null ? null
     : push ? t('Activées sur ce téléphone') : t('Désactivées sur ce téléphone')
   const logout = () => showDialog(t('Se déconnecter ?'), t('Vous pourrez vous reconnecter à tout moment.'), [
@@ -85,7 +88,7 @@ export default function SettingsHome() {
         <NavRow icon="shield" label={t('Sécurité et connexion')} onPress={() => router.push('/settings/security')}
           value={me?.twofa_enabled ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée')} />
         <Divider />
-        <NavRow icon="layers" label={t('Stockage Google Drive')} value={storage} onPress={() => router.push('/storage')} />
+        <NavRow icon="layers" label={t('Stockage')} value={storage} onPress={() => router.push('/storage')} />
         {ai || mcp ? <><Divider /><NavRow icon="bolt" label={t('IA & MCP')} value={mcp ? t(...mcp) : null} onPress={() => router.push('/settings/ai')} /></> : null}
         <Divider />
         <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
