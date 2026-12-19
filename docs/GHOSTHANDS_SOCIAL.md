@@ -117,3 +117,14 @@ Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, s
 cran au plus. La publication garde son image dans `snapshot.image` ; la vérification d'une publication compare
 `snapshot.version` et `snapshot.image`. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
 (`PATCH /api/admin/music/sheets/{id}` `videos`) ; le Reel déclaré par la production compte comme le post Instagram.
+
+## Plantages et événements (`src/ghosthands/telemetry/`)
+
+- `POST /telemetry` (compte facultatif, 120 envois par heure et par installation) : `{install_id, platform, version,
+  events: [{name, at?}] (50 max), crashes: [{message, stack, fatal}] (5 max)}`. `name` fait partie d'une liste fermée
+  (`Name` du service) ; un `at` futur ou de plus de 90 jours devient l'heure de réception.
+- Un plantage est regroupé par empreinte (message et 4 premières lignes de la pile, adresses et numéros de ligne
+  ignorés) et version de l'app : `count` et `last_at` montent à chaque répétition.
+- Admin `GET /api/admin/music/telemetry?days=7` : parcours (installations distinctes par étape), installations actives
+  par jour, 50 plantages les plus graves. Onglet « Santé de l'app » de music.chapote.fr/admin.
+- Purge toutes les 6 h de ce qui a plus de 90 jours.

@@ -143,3 +143,11 @@ export const getSubmissions = (o: { status?: SubmissionStatus; sort?: 'new' | 'v
   call<Page<Submission> & { counts: Record<string, number> }>(`${A}/submissions?${qs({ ...o, limit: 20 })}`)
 export const patchSubmission = (id: number, status: SubmissionStatus) => send<Submission>('PATCH', `${A}/submissions/${id}`, { status })
 export const getSubmissionNotes = (id: number) => call<Record<string, unknown>>(`${A}/submissions/${id}/notes.json`)
+
+export interface Health {
+  days: number
+  funnel: { name: string; installs: number }[]
+  active: { day: string; installs: number }[]
+  crashes: { id: number; message: string; stack: string; fatal: boolean; count: number; version: string; platform: string; first_at: string; last_at: string }[]
+}
+export const getHealth = (days: number) => call<Health>(`${A}/telemetry?days=${days}`)

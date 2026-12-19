@@ -17,18 +17,23 @@ from src.ghosthands.social.messages import router as messages
 from src.ghosthands.social.moderation import admin_router as moderation_admin, router as moderation
 from src.ghosthands.social.posts import router as posts
 from src.ghosthands.social.profiles import router as profiles
+from src.ghosthands.telemetry import models as telemetry_models  # noqa: F401
+from src.ghosthands.telemetry import router as telemetry, service as telemetry_service
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
-                                   daily_admin, imports, notify, game, favorites, catalog, images))
+                                   daily_admin, imports, notify, game, favorites, catalog, images, telemetry)) + (telemetry.admin_router,)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
-                 "src.ghosthands.game.models", "src.ghosthands.favorites.models")
+                 "src.ghosthands.game.models", "src.ghosthands.favorites.models",
+                 "src.ghosthands.telemetry.models")
 
 
 def start_jobs() -> None:
     daily_service.start_scheduler()
     imports_service.start_worker()
+    telemetry_service.start_scheduler()
 
 
 async def stop_jobs() -> None:
     await daily_service.stop_scheduler()
     await imports_service.stop_worker()
+    await telemetry_service.stop_scheduler()

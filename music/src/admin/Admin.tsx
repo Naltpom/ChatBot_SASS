@@ -24,9 +24,10 @@ import Reports from './social/Reports'
 import Daily from './social/Daily'
 import Checks from './social/Checks'
 import Appeals from './social/Appeals'
+import Health from './Health'
 
 const TABS = { overview: Overview, sheets: Sheets, orders: Orders, prices: Prices, reviews: Reviews, links: Links,
-  members: Members, beta: Beta, submissions: Submissions, daily: Daily, reports: Reports, checks: Checks, appeals: Appeals } as const
+  members: Members, beta: Beta, submissions: Submissions, daily: Daily, reports: Reports, checks: Checks, appeals: Appeals, health: Health } as const
 type Tab = keyof typeof TABS
 type Gate = { kind: 'auth' } | { kind: 'reserved' } | { kind: 'setup'; url: string }
 
