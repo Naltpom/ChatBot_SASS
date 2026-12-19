@@ -84,7 +84,8 @@ EXCEPTIONS = {
 
 EXPECTED_KEYS = {
     ("tiktok", "video"): {"mode", "title", "privacy_level", "allow_comment", "allow_duet", "allow_stitch",
-                          "brand_organic", "brand_content", "fallback_draft", "is_aigc", "cover_timestamp_ms"},
+                          "brand_organic", "brand_content", "fallback_draft", "is_aigc", "cover_timestamp_ms",
+                          "cover_image"},
     ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
                            "default_language", "default_audio_language", "license", "embeddable",
                            "public_stats_viewable", "recording_date", "paid_product_placement", "synthetic_media",
@@ -380,6 +381,7 @@ def test_tiktok_no_precheck_and_direct_only():
     props = _props("tiktok", "video")
     assert not [k for k, s in props.items() if s["type"] == "boolean" and s.get("default") is True]
     for key in ("privacy_level", "brand_organic", "brand_content", "is_aigc", "fallback_draft", "cover_timestamp_ms",
+                "cover_image",
                 "allow_comment", "allow_duet", "allow_stitch"):
         assert props[key]["x-show-if"] == {"mode": "direct"}, key
 
@@ -493,3 +495,9 @@ def test_no_alias_keys(name, kind):
     assert "hashtags" not in props
     if name in ("tiktok", "threads", "facebook"):
         assert "caption" not in props
+
+
+def test_tiktok_cover_image_only_in_direct_mode():
+    assert _normalize("tiktok", {**BASE_OPTIONS["tiktok"], "cover_image": True})["cover_image"] is True
+    assert _normalize("tiktok", {**BASE_OPTIONS["tiktok"]})["cover_image"] is False
+    assert _normalize("tiktok", {"mode": "draft", "cover_image": True})["cover_image"] is False

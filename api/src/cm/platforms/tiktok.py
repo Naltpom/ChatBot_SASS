@@ -133,6 +133,8 @@ class Adapter(PlatformAdapter):
                "fallback_draft": mode == "direct" and _bool(o.get("fallback_draft")),
                # Miniature : instant de la vidéo (ms) dont l'image sert de couverture (publication directe seulement).
                "cover_timestamp_ms": _cover_ms(o.get("cover_timestamp_ms"), "TikTok") if mode == "direct" else None,
+               # Couverture importée (image de la publication), ajoutée en dernière image de la vidéo à l'envoi.
+               "cover_image": mode == "direct" and _bool(o.get("cover_image")),
                # Contenu généré par IA (étiquette TikTok « Généré par IA »), publication directe seulement.
                "is_aigc": mode == "direct" and _bool(o.get("is_aigc"))}
         if mode == "direct":
@@ -165,7 +167,9 @@ class Adapter(PlatformAdapter):
                                                "Draft if the direct post is refused", False),
                        is_aigc=opt.flag("Contenu généré par IA", "AI-generated content", False),
                        cover_timestamp_ms=opt.integer("Miniature (ms dans la vidéo)",
-                                                      "Thumbnail (ms into the video)")),
+                                                      "Thumbnail (ms into the video)"),
+                       cover_image=opt.flag("Image de la publication en couverture (ajoutée à la fin de la vidéo)",
+                                            "Post image as cover (added at the end of the video)", False)),
         }, required=("privacy_level",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:

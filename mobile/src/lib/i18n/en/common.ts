@@ -471,5 +471,6 @@ const EN: Record<string, string> = {
   "plafond d’envois atteint": "sending limit reached",
   "compte à reconnecter": "account to reconnect",
   "Choisissez les comptes ou les groupes où ce mot-clé s’applique.": "Choose the accounts or account groups this keyword applies to.",
+  'image importée, ajoutée à la fin de la vidéo': 'imported image, added at the end of the video',
 }
 export default EN

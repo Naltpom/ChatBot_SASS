@@ -234,3 +234,14 @@ test('YouTube : libellés et messages du code commun traduits en anglais', () =>
     youtubeFormat(600, youtubeConfig), youtubeFormat(60, youtubeConfig)]
   for (const k of [...labels, ...problems.flatMap(p => (p ? [p, `{account} : ${p}`] : []))]) assert.ok(keys.has(k), k)
 })
+
+test('TikTok : couverture importée envoyée seulement en publication directe avec une image', () => {
+  const c = appPlatform('tiktok').composer
+  const o = { mode: 'direct' as const, privacy: 'SELF_ONLY', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }
+  assert.equal(c.toApi(o, { kind: 'video', coverImage: true }).cover_image, true)
+  assert.equal(c.toApi(o, { kind: 'video' }).cover_image, undefined)
+  assert.equal(c.toApi({ ...o, mode: 'draft' }, { kind: 'video', coverImage: true }).cover_image, undefined)
+  const extra = { kind: 'video' as const, coverImage: true }
+  assert.deepEqual(c.recap(o, { title: '', caption: '' }, extra as never).find(([k]) => k === 'Miniature'), ['Miniature', 'image importée, ajoutée à la fin de la vidéo'])
+  assert.deepEqual(appPlatform('tiktok').sheet.diffs({ mode: 'direct', cover_image: true }, { status: 'SCHEDULED' }), [['Miniature', 'image importée, ajoutée à la fin de la vidéo']])
+})

@@ -82,7 +82,6 @@ const EN: Record<string, string> = {
   'Short sur {name}': 'Short on {name}',
   'Suivant · réglages': 'Next · settings',
   'Séparés par des virgules.': 'Separated by commas.',
-  'TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit).': 'TikTok uses a frame from the video: pick it here (otherwise TikTok picks).',
   'Titre et légende': 'Title and caption',
   'Tout de suite': 'Right now',
   'Tout public': 'General audience',
@@ -229,5 +228,9 @@ const EN: Record<string, string> = {
   "Vide : même couverture que la version 1.": "Empty: same cover as version 1.",
   "Ajouter une version d’essai": "Add a trial version",
   "{max} versions au plus. Comparez leurs vues dans les statistiques, puis gardez la meilleure.": "Up to {max} versions. Compare their views in the stats, then keep the best one.",
+  'Image importée : c’est elle qui sert de couverture.': 'Imported image: it is used as the cover.',
+  'TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit), ou importez une image.': 'TikTok uses a frame from the video: pick it here (otherwise TikTok picks), or import an image.',
+  'JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.': 'JPEG or PNG, 8 MB max. Same image for the whole post, Instagram cover included.',
+  'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.': 'The TikTok API does not accept a custom cover. When the post goes out, cm adds this image at the very end of the video and picks it as the cover: it may flash briefly when the video loops.',
 }
 export default EN

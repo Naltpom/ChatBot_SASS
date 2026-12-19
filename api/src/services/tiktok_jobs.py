@@ -27,8 +27,10 @@ from src.models.tiktok import (
     TikTokPost,
 )
 from src.services import cm_media_direct
+from src.services import cm_media_store
 from src.services import tiktok_service as tt
 from src.services.background import spawn_background
+from src.cm.platforms import tiktok_cover
 from src.cm.platforms.base import release_connection
 from src.services.rate_limit import SingleUseTokens
 
@@ -101,6 +103,34 @@ async def _open_video(db: AsyncSession, post: TikTokPost) -> BinaryIO:
     return await asyncio.to_thread(cm_media_direct.open_media, source)
 
 
+async def _cover_sources(db: AsyncSession, post: TikTokPost) -> Optional[tuple[str, str]]:
+    """(vidéo, image) d'une publication directe de cm qui demande sa couverture importée, sinon None."""
+    if post.mode != "direct" or post.tmp_path:
+        return None
+    row = (await db.execute(select(CmTarget.options, CmPost.media_path, CmPost.cover_path)
+                            .join(CmPost, CmPost.id == CmTarget.post_id)
+                            .where(CmTarget.tiktok_post_id == post.id).limit(1))).first()
+    if row is None or not (row.options or {}).get("cover_image") or not row.media_path \
+            or not cm_media_store.has_file(row.cover_path):
+        return None
+    return row.media_path, row.cover_path
+
+
+async def _merge_cover(db: AsyncSession, post: TikTokPost, sources: tuple[str, str]) -> None:
+    """Vidéo suivie de l'image de couverture, écrite en fichier temporaire de l'envoi ; TikTok prend cette image."""
+    out = str(tmp_dir() / f"cover-{post.id}-{os.urandom(4).hex()}.mp4")
+    await release_connection(db)
+    ms = await tiktok_cover.render(*sources, out)
+    if os.path.getsize(out) > tt.MAX_VIDEO_SIZE:
+        os.unlink(out)
+        raise tiktok_cover.CoverMergeError("vidéo fusionnée trop lourde pour TikTok")
+    post.tmp_path = out
+    post.video_size = post.received_bytes = os.path.getsize(out)
+    post.mime_type = "video/mp4"
+    post.cover_timestamp_ms = ms
+    await db.commit()
+
+
 # --------------------------------------------------------------------------
 # Envoi d'une publication
 # --------------------------------------------------------------------------
@@ -143,6 +173,9 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
             raise tt.ReconnectRequired("compte supprimé")
         post.status = POST_UPLOADING
         await db.commit()
+        sources = await _cover_sources(db, post)
+        if sources:
+            await _merge_cover(db, post, sources)
         token = await tt.valid_access_token(db, acc)
         # PULL_FROM_URL (publications de chapote.fr seulement ; celles de cm restent en FILE_UPLOAD) :
         # TikTok télécharge la vidéo sur notre URL signée.
@@ -180,6 +213,11 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
     except tt.TikTokError as e:
         logger.warning("TikTok : envoi du post %s refusé (%s, log_id %s)", post.id, e.code, e.log_id)
         _fail(post, e.code, e.describe())
+        await db.commit()
+    except tiktok_cover.CoverMergeError as e:
+        logger.warning("TikTok : couverture du post %s non ajoutée (%s)", post.id, e)
+        _fail(post, "cover_merge_failed", "L'image de couverture n'a pas pu être ajoutée à la vidéo. Réessayez, "
+                                          "ou retirez l'image pour publier avec une image de la vidéo.")
         await db.commit()
     except FileNotFoundError:
         logger.warning("TikTok : vidéo du post %s absente pour l'envoi", post.id)

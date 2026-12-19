@@ -69,8 +69,10 @@ function OwnText({ value, common, onChange, busy, label, max, count = x => x.len
   )
 }
 
-export function TikTokPanel({ account, o, ci, busy, set, media, common }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
-  set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common }) {
+export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.'
+
+export function TikTokPanel({ account, o, ci, busy, set, media, common, image }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
+  set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common; image?: CoverPick }) {
   if (!ci || ci === 'loading') return <Loading label={t('Lecture des options du compte TikTok…')} />
   if ('error' in ci) return <Msg kind="err">{ci.error}</Msg>
   if (!ci.can_post || !ci.creator) return <Msg kind="err">{ci.message ? t(ci.message) : t('Publication impossible sur ce compte.')}</Msg>
@@ -88,8 +90,11 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: { acco
         <>
           <OwnText label={t('Légende TikTok')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
           <Check label={t('Contenu généré par IA')} hint={t('TikTok affiche l’étiquette « Généré par IA ».')} checked={!!o.aigc} disabled={busy} onChange={v => set({ aigc: v })} />
-          <Thumb media={media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
-            note={t('TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit).')} />
+          <Thumb media={image?.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
+            note={image?.uri ? t('Image importée : c’est elle qui sert de couverture.') : t('TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit), ou importez une image.')}>
+            {image ? <CoverRow image={image} busy={busy} hint={t('JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.')} /> : null}
+            {image?.uri ? <Msg>{t(TIKTOK_COVER_WARNING)}</Msg> : null}
+          </Thumb>
           <Choice label={t('Qui peut voir cette vidéo (obligatoire)')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })}
             options={cr.privacy_level_options.map(p => [p, TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p] as [string, string])}
             isDisabled={v => v === 'SELF_ONLY' && brandedOn} />
@@ -229,9 +234,24 @@ function TrialBox({ o, busy, set, mainCaption }: { o: InstaOpts; busy: boolean; 
   )
 }
 
+/** Image de couverture envoyée à part : aperçu, choix et retrait. */
+function CoverRow({ image, busy, hint }: { image: CoverPick; busy: boolean; hint: string }) {
+  const { c } = useTheme()
+  return (
+    <Row gap={space.md} style={{ alignItems: 'center' }}>
+      {image.uri ? <Image source={{ uri: image.uri }} style={{ width: 54, height: 96, borderRadius: 8 }} contentFit="cover" accessibilityLabel={t('Image de couverture choisie')} />
+        : <View style={{ width: 54, height: 96, borderRadius: 8, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><Icon name="upload" size={18} color={c.faint} /></View>}
+      <View style={{ flex: 1, gap: 6 }}>
+        <Button small title={image.uri ? t('Changer l’image') : t('Choisir une autre image')} disabled={busy} onPress={image.pick} style={{ alignSelf: 'flex-start' }} />
+        {image.uri ? <Button small kind="ghost" title={t('Retirer')} disabled={busy} onPress={image.remove} style={{ alignSelf: 'flex-start' }} /> : null}
+        <Txt size={12} muted>{hint}</Txt>
+      </View>
+    </Row>
+  )
+}
+
 export function InstaPanel({ o, busy, set, media, common, image, canTrial = true }: { o: InstaOpts; busy: boolean; set: (p: Partial<InstaOpts>) => void
   media?: Media; common: Common; image: CoverPick; canTrial?: boolean }) {
-  const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>
       <OwnText label={t('Légende Instagram')} value={o.text} common={common.caption} onChange={v => set({ text: v })} busy={busy} max={2200} />
@@ -242,15 +262,7 @@ export function InstaPanel({ o, busy, set, media, common, image, canTrial = true
       <Thumb media={image.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
         note={image.uri ? t('Image envoyée à part : c’est elle qui sert de couverture.')
           : `${t('Une image de la vidéo, ou une autre image ci-dessous.')}${image.fromDrive ? ` ${t('Image trouvée à côté de la vidéo dans le Drive : utilisée si vous ne choisissez rien.')}` : ''}`}>
-        <Row gap={space.md} style={{ alignItems: 'center' }}>
-          {image.uri ? <Image source={{ uri: image.uri }} style={{ width: 54, height: 96, borderRadius: 8 }} contentFit="cover" accessibilityLabel={t('Image de couverture choisie')} />
-            : <View style={{ width: 54, height: 96, borderRadius: 8, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><Icon name="upload" size={18} color={c.faint} /></View>}
-          <View style={{ flex: 1, gap: 6 }}>
-            <Button small title={image.uri ? t('Changer l’image') : t('Choisir une autre image')} disabled={busy} onPress={image.pick} style={{ alignSelf: 'flex-start' }} />
-            {image.uri ? <Button small kind="ghost" title={t('Retirer')} disabled={busy} onPress={image.remove} style={{ alignSelf: 'flex-start' }} /> : null}
-            <Txt size={12} muted>{t('JPEG ou PNG, 8 Mo au plus. Même image pour tous les comptes Instagram de la publication.')}</Txt>
-          </View>
-        </Row>
+        <CoverRow image={image} busy={busy} hint={t('JPEG ou PNG, 8 Mo au plus. Même image pour tous les comptes Instagram de la publication.')} />
       </Thumb>
     </View>
   )

@@ -284,7 +284,10 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
     drafts: { label: 'À terminer dans TikTok' },
     sheet: {
       ownLabel: 'Légende',
-      diffs: (o, item) => (o.mode === 'draft' && item.status !== 'INBOX' ? [['Envoi', 'Brouillon dans l’app TikTok']] : []),
+      diffs: (o, item) => [
+        ...(o.mode === 'draft' && item.status !== 'INBOX' ? [['Envoi', 'Brouillon dans l’app TikTok'] as Row] : []),
+        ...(o.mode !== 'draft' && o.cover_image ? [['Miniature', 'image importée, ajoutée à la fin de la vidéo'] as Row] : []),
+      ],
       edit: { label: 'Légende', max: 2200, multiline: true, locked: o => o.mode === 'draft' },
       manualTexts: (o, common, withTags) => { const own = String((o.title || o.caption) || common || '').trim(); return own ? [['Légende', withTags(own)]] : [] },
     },
@@ -293,10 +296,11 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       fromApi: (v, b: TikTokOpts): TikTokOpts => ({ ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
         comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
         text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }),
-      toApi: (t: TikTokOpts) => ({
+      toApi: (t: TikTokOpts, s) => ({
         mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
         allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
         ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: Math.round(t.coverMs) } : {}),
+        ...(t.mode === 'direct' && s.coverImage ? { cover_image: true } : {}),
         ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
         ...(t.text.trim() ? { title: t.text } : {}) }),
       problems: (t: TikTokOpts, s) => {
@@ -321,7 +325,7 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
           ['Légende', (t.text || common.caption || common.title).trim() || '—'],
           ['Visibilité', t.privacy ? (extra.privacyLabel ? extra.privacyLabel(t.privacy) : t.privacy) : 'à choisir'],
           ['Autorisés', allow || 'rien'],
-          ['Miniature', coverText(t.coverMs, extra)],
+          ['Miniature', extra.coverImage ? 'image importée, ajoutée à la fin de la vidéo' : coverText(t.coverMs, extra)],
           ['Contenu IA', yes(!!t.aigc)],
           ...(t.commercial ? [['Contenu commercial', [t.yourBrand && 'votre marque', t.branded && 'contenu de marque'].filter(Boolean).join(' + ') || 'à préciser'] as Row] : []),
         ]

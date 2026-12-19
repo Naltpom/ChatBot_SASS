@@ -11,7 +11,7 @@ import { bool, frameAt, num, OwnText, Section, str, Thumb, yesNo, type ComposerD
 export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment: boolean; duet: boolean; stitch: boolean
   commercial: boolean; yourBrand: boolean; branded: boolean; text: string; coverMs?: number | null; aigc?: boolean }
 
-export function TikTokPanel({ account, o, ci, busy, set, media, common }: PanelBase<TikTokOpts> & Pick<PanelExtras, 'ci' | 'media'>) {
+export function TikTokPanel({ account, o, ci, busy, set, media, common, image }: PanelBase<TikTokOpts> & Pick<PanelExtras, 'ci' | 'media'> & Partial<Pick<PanelExtras, 'image'>>) {
   if (!ci || ci === 'loading') return <Section title={`TikTok · ${account.name}`}><Loading label={t('Lecture des options du compte TikTok…')} /></Section>
   if ('error' in ci) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.error}</Msg></Section>
   if (!ci.can_post || !ci.creator) return <Section title={`TikTok · ${account.name}`}><Msg kind="err">{ci.message}</Msg></Section>
@@ -66,23 +66,29 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common }: PanelB
         <p className="small muted" style={{ margin: 0 }}>{t("La vidéo arrivera dans la boîte de réception TikTok du compte : vous terminerez la légende et la publication dans l'app.")}</p>
       )}
       {direct && <Check label={t('Contenu généré par IA')} hint={t('TikTok affiche l’étiquette « Généré par IA ».')} checked={!!o.aigc} disabled={busy} onChange={v => set({ aigc: v })} />}
-      {direct && <Thumb media={media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
-                        note={t('TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit).')} />}
+      {direct && <Thumb media={image?.url ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy} image={image}
+                        note={image?.url ? t('Image importée : c’est elle qui sert de couverture.') : t('TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit), ou importez une image.')}
+                        imageHint={t('JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.')}>
+                   {image?.url && <Msg>{t(TIKTOK_COVER_WARNING)}</Msg>}
+                 </Thumb>}
     </Section>
   )
 }
 
 /** Conditions de TikTok à accepter en publiant (contenu de marque : aussi la Branded Content Policy). */
 
+export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.'
+
 export const tiktokComposer: ComposerDef<TikTokOpts> = {
   defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),
   fromApi: (v, b) => ({ ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
     comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
     text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }),
-  toApi: tk => ({
+  toApi: (tk, hasCover) => ({
     mode: tk.mode, privacy_level: tk.mode === 'direct' ? tk.privacy : null, allow_comment: tk.comment, allow_duet: tk.duet,
     allow_stitch: tk.stitch, brand_organic: tk.commercial && tk.yourBrand, brand_content: tk.commercial && tk.branded,
     ...(tk.mode === 'direct' && tk.coverMs != null ? { cover_timestamp_ms: tk.coverMs } : {}),
+    ...(tk.mode === 'direct' && hasCover ? { cover_image: true } : {}),
     ...(tk.mode === 'direct' && tk.aigc ? { is_aigc: true } : {}),
     ...(tk.text.trim() ? { title: tk.text } : {}) }),
   applyCommon: (o, { ai }) => ({ ...o, aigc: ai }),
@@ -102,17 +108,18 @@ export const tiktokComposer: ComposerDef<TikTokOpts> = {
     }
     return out
   },
-  recap: (tk, { caption, title }) => {
+  recap: (tk, { caption, title, hasCover }) => {
     if (tk.mode === 'draft') return [[t('Mode'), t('brouillon dans l’app TikTok')], [t('Légende'), t('à écrire dans l’app')]]
     return [[t('Légende'), (tk.text || caption || title).trim() || '—'], [t('Visibilité'), tk.privacy ? (TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy) : t('à choisir')],
       [t('Autorisés'), [tk.comment && t('commentaires'), tk.duet && t('duos'), tk.stitch && t('collages')].filter(Boolean).join(', ') || t('rien')],
-      [t('Miniature'), frameAt(tk.coverMs)], [t('Contenu IA'), yesNo(!!tk.aigc)],
+      [t('Miniature'), hasCover ? t('image importée, ajoutée à la fin de la vidéo') : frameAt(tk.coverMs)], [t('Contenu IA'), yesNo(!!tk.aigc)],
       ...(tk.commercial ? [[t('Contenu commercial'), [tk.yourBrand && t('votre marque'), tk.branded && t('contenu de marque')].filter(Boolean).join(' + ') || t('à préciser')] as [string, string]] : [])]
   },
   Panel: TikTokPanel,
   legal: { Note: TikTokLegal, branded: o => !!(o?.mode === 'direct' && o.commercial && o.branded) },
   journey: {
-    Panel: TikTokPanel,
+    // Parcours et séries de clips : pas d'image de couverture à envoyer.
+    Panel: ({ account, o, ci, busy, set, media, common }) => <TikTokPanel account={account} o={o} ci={ci} busy={busy} set={set} media={media} common={common} />,
     problem: (o, ci) => {
       if (!ci || ci === 'loading') return 'reading'
       if ('error' in ci || !ci.can_post) return 'cannot_post'

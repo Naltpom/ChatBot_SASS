@@ -57,7 +57,7 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
       const tk = o as TikTokOpts
       return tk.mode === 'draft' ? t('brouillon dans l’app') : `${t('publication directe')}${tk.privacy ? ` · ${(TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy).toLowerCase()}` : ''}`
     },
-    panel: p => <TikTokPanel account={p.account} o={p.o as TikTokOpts} ci={p.ci} busy={p.busy} set={p.set} media={p.media} common={p.common} />,
+    panel: p => <TikTokPanel account={p.account} o={p.o as TikTokOpts} ci={p.ci} busy={p.busy} set={p.set} media={p.media} common={p.common} image={p.cover} />,
     LegalNotice: TikTokLegal,
     SheetPublication: ({ a }) => (
       <Txt small>{t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}</Txt>
