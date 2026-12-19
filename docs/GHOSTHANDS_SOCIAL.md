@@ -158,7 +158,7 @@ Une carte se nomme `s<id>` (morceau du catalogue) ou `p<id>` (publication de la 
 | admin `GET /api/admin/music/feed/styles`, `PUT …/styles/{sheet_id}` `{style}` | style d'un morceau du catalogue (liste fermée `STYLES`) ; une reprise prend le style de son morceau d'origine |
 
 Carte : `key, kind (sheet|post), id, title, composer, author (OFFICIAL pour le catalogue), instrument, level, bpm,
-style, image, background, audio (extrait du catalogue), piece, likes, liked, comments, created_at` (+ `likes_today`
+style, image, background, audio (extrait du catalogue), piece (morceau d'origine, celui de la fiche pour le catalogue), likes, liked, comments, created_at` (+ `likes_today`
 dans « Top du jour »). Les notes se chargent par `GET /sheets/{id}/notes` ou `GET /community/{id}`.
 
 Classement « Pour toi » (`rank.py`) : goûts = somme des gestes pondérés (`WEIGHTS`) sur les traits des cartes

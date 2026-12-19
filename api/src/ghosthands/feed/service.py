@@ -256,7 +256,7 @@ async def outs(db: AsyncSession, viewer: Optional[User], pool: Pool, keys: Itera
             s = pool.sheets[int(k[1:])]
             item.update(kind="sheet", id=s.id, title=s.piece_title, composer=s.composer, author=profiles.OFFICIAL,
                         image=ms.app_cover_url(s), background=None, audio=catalog.audio_url(s, False),
-                        instrument_label=s.instrument_label, piece=None, created_at=iso(s.released_at))
+                        instrument_label=s.instrument_label, piece=s.piece_slug, created_at=iso(s.released_at))
         else:
             p = pool.posts[int(k[1:])]
             if p.user_id not in by:
