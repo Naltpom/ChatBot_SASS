@@ -204,6 +204,7 @@ GET /api/cm/posts/{post_id}/video
 GET /api/cm/posts/{post_id}/items/{index}
 GET /api/cm/posts/{post_id}/preview
 GET /api/cm/posts/{post_id}/thumbnail
+POST /api/cm/posts/{post_id}/tiktok-video
 POST /api/cm/posts/{post_id}/download-link
 GET /api/cm/dl/{post_id}/{kind}/{exp}/{sig}
 GET /api/cm/posts/{post_id}/cover
