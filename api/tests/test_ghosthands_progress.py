@@ -21,7 +21,8 @@ def test_streak_runs_until_yesterday_and_keeps_the_best_one():
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_sessions_build_days_songs_and_mastery(pg_session, ghapp):
+async def test_sessions_build_days_songs_and_mastery(pg_session, ghapp, monkeypatch):
+    monkeypatch.setattr(service, "SLACK_S", 10 ** 6)
     me = await _user(pg_session, "prog-me@t.dev")
     sheet = await _sheet(pg_session, "prog-1")
     await pg_session.commit()

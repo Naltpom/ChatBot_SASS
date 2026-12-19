@@ -24,3 +24,11 @@ class GhSongProgress(Base):
     best_tempo = Column(SmallInteger, nullable=False, default=0)
     mastered_at = Column(DateTime, nullable=True)
     last_at = Column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+class GhPracticeClock(Base):
+    """Heure du dernier temps d'entraînement reçu d'un compte : le temps compté suivant ne dépasse pas le temps écoulé entre cette heure et son envoi."""
+    __tablename__ = "gh_practice_clocks"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    at = Column(DateTime, nullable=False)

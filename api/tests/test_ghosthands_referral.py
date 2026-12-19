@@ -2,16 +2,26 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from src.core.time import utcnow
 from src.ghosthands.progress import service as progress
+from src.ghosthands.progress.models import GhPracticeClock
 from src.ghosthands.referral import service
 from src.ghosthands.social.models import GhProfile
-from src.models.music import MusicProGift
+from src.models.music import MusicAppDevice, MusicProGift
 from helpers.ghosthands import APP
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
+
+
+async def _later(db, user_id, seconds):
+    """Recule l'horloge de pratique et la connexion de l'appareil du compte, comme si `seconds` s'étaient écoulées."""
+    back = timedelta(seconds=seconds)
+    await db.execute(update(GhPracticeClock).where(GhPracticeClock.user_id == user_id).values(at=GhPracticeClock.at - back))
+    await db.execute(update(MusicAppDevice).where(MusicAppDevice.user_id == user_id)
+                     .values(created_at=MusicAppDevice.created_at - back))
+    await db.commit()
 
 
 async def gift_of(db, user_id):
@@ -40,9 +50,12 @@ async def test_referral_rewards_both_once_the_invitee_has_practiced(pg_session, 
         assert await gift_of(pg_session, guest.id) is None
 
         day = progress.server_day().isoformat()
+        await c.http.post(f"{APP}/practice", headers=hg, json={"day": day, "seconds": 3600})
+        assert await gift_of(pg_session, guest.id) is None, "une heure déclarée juste après la connexion ne compte pas"
+        await _later(pg_session, guest.id, 30)
         await c.http.post(f"{APP}/practice", headers=hg, json={"day": day, "seconds": 30})
         assert await gift_of(pg_session, guest.id) is None
-        await c.http.post(f"{APP}/practice", headers=hg, json={"day": day, "seconds": 40})
+        await _later(pg_session, guest.id, 40)
         await c.http.post(f"{APP}/practice", headers=hg, json={"day": day, "seconds": 40})
         gift = await gift_of(pg_session, guest.id)
         assert gift.plan == "player" and gift.ends_at > utcnow() + timedelta(days=29)
