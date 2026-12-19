@@ -77,16 +77,11 @@ export default function LandingPage() {
     <main className="land">
       <section className="land-hero wrap">
         <div className="land-hero-text">
-          <p className="land-badge">{L.landBadge}</p>
           <h1>{L.landH1}</h1>
           <p className="land-lead">{L.landLead}</p>
-          <div className="land-ctas">
-            <Link className="btn" to="/beta">{L.landJoin}</Link>
-            <a className="btn ghost" href={SOCIALS[0][1]} target="_blank" rel="noreferrer">{L.landWatch}</a>
-          </div>
-          <p className="land-note">{L.landNote}</p>
+          <Link className="btn" to="/beta">{L.landJoin}</Link>
         </div>
-        <GamePhone />
+        <div className="land-hero-art"><GamePhone /></div>
       </section>
 
       <section className="land-sec wrap">
