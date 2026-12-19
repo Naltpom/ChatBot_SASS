@@ -85,3 +85,19 @@ main p a:not(.btn):not(.link-more) { text-decoration: underline; }
 .groove-page h1 { font-size: 32px; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .groove-page .muted { margin: 0; }
 .groove-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.profile-page { max-width: 640px; margin: 0 auto; padding: 40px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+.profile-page h1 { font-size: 32px; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.profile-page h2 { font-size: 20px; margin: 18px 0 0; }
+.profile-page .muted, .profile-bio { margin: 0; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.profile-posts, .board-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.profile-posts li { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; }
+.board { margin: 8px 0 24px; border-top: 1px solid var(--line2); padding-top: 28px; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+.board-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
+.board-head h2 { font-size: 24px; }
+.board-levels { display: flex; gap: 8px; }
+.board-levels button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line2); background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.board-levels button[aria-pressed="true"] { border-color: var(--blue); color: var(--link); font-weight: 600; }
+.board-list li { display: grid; grid-template-columns: 2em 1fr auto auto; gap: 12px; align-items: center; min-height: 44px; }
+.board-rank { font-weight: 700; text-align: right; }
+.board-stars { color: var(--link); }

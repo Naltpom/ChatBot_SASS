@@ -61,9 +61,16 @@ async def test_sitemap_lists_public_pages_and_published_pieces(pg_session, ghapp
 
     await _sheet(pg_session, "swan-lake")
     await _sheet(pg_session, "hidden-one", piece="Hidden One", published=False)
+    from helpers.ghosthands import _post
+    from src.ghosthands.social.models import GhProfile
+
+    sharer, lurker = await _user(pg_session, "sharer@x.fr"), await _user(pg_session, "lurker@x.fr")
+    pg_session.add_all([GhProfile(user_id=sharer.id, handle="sharer"), GhProfile(user_id=lurker.id, handle="lurker")])
+    await _post(pg_session, sharer)
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.http.get("/api/music/sitemap.xml")
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/xml")
     assert "<loc>https://music.chapote.fr/s/swan-lake</loc>" in r.text and "hidden-one" not in r.text
     assert "<loc>https://music.chapote.fr/shop</loc>" in r.text
+    assert "/u/sharer</loc>" in r.text and "lurker" not in r.text
