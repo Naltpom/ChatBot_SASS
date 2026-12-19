@@ -1,6 +1,6 @@
 """Enregistrement d'une séance et résumé de la progression. Un jour compte pour la série dès `STREAK_SECONDS` de
 pratique ; un morceau est maîtrisé quand il a été joué en entier à 100 % du tempo ou plus."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -9,10 +9,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
+from src.ghosthands.progress.models import GhPracticeClock, GhPracticeDay, GhSongProgress
 from src.models.music import MusicSheet
 
 STREAK_SECONDS = 60
+SLACK_S = 5
 MASTER_TEMPO = 100
 WEEK = 7
 RECENT = 20
@@ -52,8 +53,21 @@ def streaks(days: list[date], today: date) -> tuple[int, int]:
     return cur, best
 
 
+async def credited(db: AsyncSession, user_id: int, declared: int, since: datetime) -> int:
+    """Temps compté : le temps déclaré par l'app, borné par le temps écoulé entre le dernier envoi du compte (ou la
+    connexion de l'appareil pour un premier envoi) et maintenant. Le parrainage et la série en dépendent."""
+    now = utcnow()
+    clock = await db.get(GhPracticeClock, user_id, with_for_update=True, populate_existing=True)
+    last = max(clock.at, since) if clock is not None else since
+    if clock is None:
+        db.add(GhPracticeClock(user_id=user_id, at=now))
+    else:
+        clock.at = now
+    return max(0, min(declared, int((now - last).total_seconds()) + SLACK_S))
+
+
 async def record(db: AsyncSession, user_id: int, s: SessionIn) -> int:
-    """Renvoie le temps total de la journée après la séance."""
+    """Renvoie le temps total de la journée après la séance ; `s.seconds` est déjà le temps compté."""
     stmt = insert(GhPracticeDay).values(user_id=user_id, day=s.day, seconds=s.seconds)
     total = await db.scalar(stmt.on_conflict_do_update(
         index_elements=["user_id", "day"], set_={"seconds": func.least(GhPracticeDay.seconds + s.seconds, 86400)}
