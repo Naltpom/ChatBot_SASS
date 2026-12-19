@@ -16,6 +16,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | route | rôle |
 |---|---|
 | `GET/PUT /profile`, `GET /handles/{h}` | son profil (`handle` 3 à 24 caractères `a-z0-9_.`, `display_name`, `bio`, `allow_requests`, `free_submission_id`) |
+| `PUT /profile/onboarding {version}` | dernière version de l'accueil guidé vue par le compte (`onboarding_version` du profil, ne fait que monter ; 409 sans profil) : l'app remontre l'accueil quand sa version est plus récente |
 | `GET /users?q=`, `GET /users/{h}` | recherche par début de pseudo ; profil public, `relation` (`self`, `none`, `friends`, `incoming`, `outgoing`), `can_message`, `latest` |
 | `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` si `playable`, sinon `preview_notes` (25 premières secondes, pour l'écoute) |
 | `PUT/DELETE /community/{id}/vote` | like |

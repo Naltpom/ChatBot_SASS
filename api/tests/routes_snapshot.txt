@@ -725,6 +725,7 @@ DELETE /api/music/app/community/{submission_id}/vote
 PUT /api/music/app/community/{submission_id}/piece
 GET /api/music/app/profile
 PUT /api/music/app/profile
+PUT /api/music/app/profile/onboarding
 GET /api/music/app/handles/{handle}
 GET /api/music/app/users
 GET /api/music/app/users/{handle}
