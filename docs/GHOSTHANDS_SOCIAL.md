@@ -159,4 +159,12 @@ jour, morceau et mode) chaque ami que ce score vient de dépasser.
 ## Plan du site (`src/ghosthands/web/sitemap.py`)
 
 `GET /api/music/sitemap.xml`, servi en `music.chapote.fr/sitemap.xml` par `music/nginx.conf` et annoncé dans
-`robots.txt` : pages publiques fixes et fiche `/s/<slug>` de chaque morceau publié (date de dernière modification).
+`robots.txt` : pages publiques fixes, fiche `/s/<slug>` de chaque morceau publié (date de dernière modification) et
+profil `/u/<handle>` de chaque joueur non masqué qui a au moins une partition partagée.
+
+## Pages web publiques
+
+- `music.chapote.fr/u/<handle>` : profil public (nom, bio, partitions partagées) lu sur `GET /api/music/app/users/{handle}`,
+  avec « Ouvrir dans l'app » (`ghosthands://u/<handle>`).
+- Fiche d'un morceau `/s/<slug>` : classement du jeu (top 10 par niveau) de la partition affichée, lu sur
+  `GET /api/music/app/sheets/{id}/game`, pseudos liés à leur profil web.
