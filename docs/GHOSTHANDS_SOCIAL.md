@@ -90,7 +90,7 @@ meilleur score de chaque compte par morceau et par mode (`easy`, `normal`, `hard
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
 (403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
 `subscription_required`). Un compte sans abonnement a une partie `hard` par jour (heure de Paris), comptée à
-l'ouverture dans `gh_game_trials` (403 `hard_trial_used` ensuite) ; `GET …/game` d'un compte connecté donne
+l'ouverture dans `gh_game_trials` (403 `hard_trial_used` ensuite, `full_song_required` sur l'aperçu d'un morceau non libre) ; `GET …/game` d'un compte connecté donne
 `hard_trial_left`. Sans compte, pas de partie `hard`. Un score sans jeton valable pour ce compte, ce morceau et ce mode
 est refusé (422 `invalid_run`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée atteinte depuis
 le départ (avec 3 s de marge), ou un speedrun sous 20 ms par tuile (100 tuiles au plus). Le score reste calculé par
@@ -131,9 +131,13 @@ cran au plus. La publication garde son image dans `snapshot.image` ; la vérific
 - L'app relit `/me` au retour au premier plan, toutes les 5 min, et après un 403 `pro_required`, `plan_required`,
   `subscription_required` ou `full_song_required`. Un changement de don par l'admin et chaque notification Google Play
   ou App Store envoient une notification silencieuse `{"refresh": "plan"}` qui la fait relire tout de suite.
-- `POST /refresh` `{refresh_token, rotate: true}` rend aussi un nouveau `refresh_token`. L'ancien reste accepté 2 min
-  (réponse perdue) ; présenté plus tard, il a pu être copié et l'appareil est déconnecté.
+- `POST /refresh` `{refresh_token, rotate: true}` rend aussi un nouveau `refresh_token`. Le jeton remplacé reste accepté
+  (réponse perdue, téléphone en veille) jusqu'à ce que le nouveau serve à son tour ; un jeton plus ancien est refusé.
+  `/logout` accepte les deux.
 - Achat App Store : `/me` donne `apple_account_token`, que l'app passe comme `appAccountToken` ; une transaction qui en
-  porte un autre est refusée (409). La signature d'une offre promotionnelle utilise le même jeton.
+  porte un autre est refusée (409). `POST /billing/apple/offer` `{product_id, with_account_token: true}` signe l'offre
+  avec le même jeton (sans le drapeau, nom d'utilisateur vide, pour les builds qui ne le passent pas).
+- La notification silencieuse part en priorité normale (exigence d'Apple) ; l'app déclare le mode d'arrière-plan
+  `remote-notification`. Un compte bloqué ne reçoit plus de notification.
 - Les achats Sandbox (TestFlight, vérification d'Apple) donnent les mêmes droits que la production : choix de Nathan.
 - Tout quota d'un forfait se compte en base par l'API, jamais sur le téléphone.

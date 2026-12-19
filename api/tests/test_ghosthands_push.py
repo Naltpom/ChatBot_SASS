@@ -98,7 +98,7 @@ async def test_admin_plan_change_and_block_reach_the_app_at_once(pg_session, gha
         await c.http.put(f"{APP}/push", headers=_bearer(t), json={"token": TOKEN_A})
         h = c.as_(admin)
         assert (await h.put(f"/api/music/admin/members/{u.id}", json={"gift": {"plan": "creator"}})).status_code == 200
-        assert expo == [{"to": TOKEN_A, "data": {"refresh": "plan"}, "priority": "high", "_contentAvailable": True}]
+        assert expo == [{"to": TOKEN_A, "data": {"refresh": "plan"}, "priority": "normal", "_contentAvailable": True}]
         assert (await h.put(f"/api/music/admin/members/{u.id}", json={"status": "blocked"})).status_code == 200
         h.cookies.clear()
         assert (await c.http.get(f"{APP}/me", headers=_bearer(t))).status_code == 401

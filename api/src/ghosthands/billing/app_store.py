@@ -95,12 +95,12 @@ def offers_configured() -> bool:
     return bool(settings.GHOSTHANDS_IOS_OFFER_KEY_ID and settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY)
 
 
-def offer_signature(product_id: str, offer_id: str, user_id: int) -> dict:
+def offer_signature(product_id: str, offer_id: str, user_id: Optional[int]) -> dict:
     """Signature d'une offre promotionnelle pour un achat (StoreKit la vérifie avec la clé enregistrée chez Apple). Le
-    nom d'utilisateur signé est l'`appAccountToken` que l'app passe au même achat."""
+    nom d'utilisateur signé est l'`appAccountToken` du compte que l'app passe au même achat, vide sans `user_id`."""
     raw = settings.GHOSTHANDS_IOS_OFFER_PRIVATE_KEY.strip()
     key = raw.encode() if raw.startswith("-----") else Path(raw).read_bytes()
     nonce, timestamp = uuid.uuid4(), int(time.time() * 1000)
     signer = PromotionalOfferSignatureCreator(key, settings.GHOSTHANDS_IOS_OFFER_KEY_ID, settings.GHOSTHANDS_IOS_BUNDLE)
     return {"identifier": offer_id, "keyIdentifier": settings.GHOSTHANDS_IOS_OFFER_KEY_ID, "nonce": str(nonce),
-            "timestamp": timestamp, "signature": signer.create_signature(product_id, offer_id, account_token(user_id), nonce, timestamp)}
+            "timestamp": timestamp, "signature": signer.create_signature(product_id, offer_id, account_token(user_id) if user_id else "", nonce, timestamp)}

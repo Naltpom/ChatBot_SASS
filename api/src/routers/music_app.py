@@ -18,7 +18,7 @@ import jwt
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -72,7 +72,6 @@ CODE_SCOPE = "music_app_code"
 CODE_TTL = timedelta(minutes=3)
 ACCESS_TTL = timedelta(hours=1)
 IDLE_LIMIT = timedelta(days=60)
-ROTATE_GRACE = timedelta(minutes=2)
 _TAIL = r"://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{1,300}$"
 REDIRECT_RE = re.compile(r"^ghosthands" + _TAIL)
 DEV_REDIRECT_RE = re.compile(r"^(exp|exps)" + _TAIL)
@@ -102,20 +101,17 @@ def _user_out(user: User) -> dict:
     return {"id": user.id, "email": user.email, "name": user.name, "password_login": user.auth_source == "local"}
 
 
+def _by_token(h: str):
+    return select(MusicAppDevice).where(or_(MusicAppDevice.token_hash == h, MusicAppDevice.prev_token_hash == h))
+
+
 async def _device_by_token(db: AsyncSession, token: str) -> MusicAppDevice:
-    """Appareil du jeton. Un jeton remplacé reste valable ROTATE_GRACE ; présenté plus tard, il a pu être copié :
-    l'appareil est déconnecté."""
+    """Appareil du jeton. Le jeton remplacé par le dernier renouvellement reste valable tant que le nouveau n'a pas
+    servi à son tour (réponse perdue, téléphone mis en veille) ; un jeton plus ancien ne vaut plus rien."""
     gone = HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
     if not token or len(token) > 200:
         raise gone
-    h = _hash(token)
-    dev = (await db.execute(select(MusicAppDevice).where(MusicAppDevice.token_hash == h))).scalar_one_or_none()
-    if dev is None:
-        dev = (await db.execute(select(MusicAppDevice).where(MusicAppDevice.prev_token_hash == h))).scalar_one_or_none()
-        if dev is not None and dev.revoked_at is None and utcnow() - dev.rotated_at > ROTATE_GRACE:
-            dev.revoked_at = utcnow()
-            await db.commit()
-            raise gone
+    dev = (await db.execute(_by_token(_hash(token)))).scalar_one_or_none()
     if dev is None or dev.revoked_at is not None:
         raise gone
     if dev.last_used_at is not None and utcnow() - dev.last_used_at > IDLE_LIMIT:
@@ -509,8 +505,7 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
 
 @router.post("/logout", status_code=204)
 async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
-    dev = (await db.execute(select(MusicAppDevice).where(
-        MusicAppDevice.token_hash == _hash(body.refresh_token)))).scalar_one_or_none()
+    dev = (await db.execute(_by_token(_hash(body.refresh_token)))).scalar_one_or_none()
     if dev is not None and dev.revoked_at is None:
         dev.revoked_at = utcnow()
         await db.commit()
@@ -1094,6 +1089,8 @@ async def billing_apple_notifications(body: AppleNotificationIn, background: Bac
 
 class AppleOfferIn(BaseModel):
     product_id: str = Field(..., min_length=1, max_length=120)
+    # L'achat portera l'appAccountToken du compte : la signature doit le nommer (un build plus ancien ne le passe pas).
+    with_account_token: bool = False
 
 
 @router.post("/billing/apple/offer")
@@ -1105,4 +1102,4 @@ async def billing_apple_offer(body: AppleOfferIn, user: User = Depends(require_a
     tier = "player" if is_player_product(body.product_id) else "creator"
     if offer is None or offer.tier != tier or not body.product_id.startswith(settings.GHOSTHANDS_IOS_BUNDLE + "."):
         raise HTTPException(403, "no_offer")
-    return app_store.offer_signature(body.product_id, offer.kind, user.id)
+    return app_store.offer_signature(body.product_id, offer.kind, user.id if body.with_account_token else None)

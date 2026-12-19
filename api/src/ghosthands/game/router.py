@@ -115,12 +115,14 @@ async def start_run(sheet_id: int, body: RunIn, user: User = Depends(require_app
                     db: AsyncSession = Depends(get_db)):
     """Ouvre une partie : vérifie le mode (abonnés, essai Difficile gratuit du jour, compté ici) et rend le jeton à
     joindre au score, qui date le départ."""
-    await _sheet(db, sheet_id)
+    s, _ = await _sheet(db, sheet_id)
     if not await run_limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_runs")
     plan = (await entitlement(db, user))["plan"]
     if body.level in SUBSCRIBERS and plan is None:
         raise HTTPException(403, "subscription_required")
+    if body.level == "hard" and plan is None and not s.public_domain:
+        raise HTTPException(403, "full_song_required")
     if body.level == "hard" and plan is None:
         added = await db.execute(insert(GhGameTrial).values(user_id=user.id, day=_today())
                                  .on_conflict_do_nothing().returning(GhGameTrial.user_id))

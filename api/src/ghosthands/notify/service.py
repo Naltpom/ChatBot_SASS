@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
+from src.ghosthands.core.auth import is_blocked
 from src.ghosthands.notify import texts
 from src.ghosthands.notify.models import GhNotifyPrefs, GhPushToken
 from src.ghosthands.social.models import GhProfile
@@ -77,6 +78,8 @@ async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_i
         return
     if sender_id is not None and sender_id in await blocked_ids(db, user_id):
         return
+    if await is_blocked(db, user_id):
+        return
     rows = (await db.execute(select(GhPushToken.token, GhPushToken.lang)
                              .join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
                              .where(GhPushToken.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).all()
@@ -96,7 +99,8 @@ async def plan_changed(db: AsyncSession, background: Optional[BackgroundTasks], 
     """Notification silencieuse : l'app ouverte relit l'abonnement du compte tout de suite."""
     rows = (await db.execute(select(GhPushToken.token).join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
                              .where(GhPushToken.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).scalars().all()
-    out = [{"to": token, "data": {"refresh": "plan"}, "priority": "high", "_contentAvailable": True} for token in rows]
+    # Apple n'accepte une notification d'arrière-plan qu'en priorité normale.
+    out = [{"to": token, "data": {"refresh": "plan"}, "priority": "normal", "_contentAvailable": True} for token in rows]
     if not out:
         return
     if background is None:

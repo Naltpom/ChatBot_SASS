@@ -9,11 +9,10 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.music import MusicAppDevice
 from src.models.user import UserApp
 from src.routers import music_app
 from src.services import google_play
@@ -122,20 +121,22 @@ async def test_connect_token_refresh_logout(pg_session, ghapp):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_refresh_token_rotates_and_a_replayed_one_signs_the_device_out(pg_session, ghapp):
+async def test_refresh_token_rotates_and_the_replaced_one_lasts_until_the_new_one_is_used(pg_session, ghapp):
     u = await _user(pg_session, "rot@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         old = (await _link(c, u))["refresh_token"]
         r = await c.http.post("/api/music/app/refresh", json={"refresh_token": old, "rotate": True})
-        new = r.json()["refresh_token"]
-        assert r.status_code == 200 and new != old
+        lost = r.json()["refresh_token"]
+        assert r.status_code == 200 and lost != old
         r = await c.http.post("/api/music/app/refresh", json={"refresh_token": old, "rotate": True})
-        assert r.status_code == 200, "la réponse précédente a pu se perdre : le jeton remplacé vaut encore un instant"
+        assert r.status_code == 200, "la réponse précédente a pu se perdre : le jeton remplacé vaut encore"
+        new = r.json()["refresh_token"]
+        assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": lost})).status_code == 401
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": new, "rotate": True})
         newest = r.json()["refresh_token"]
-        await pg_session.execute(update(MusicAppDevice).values(rotated_at=utcnow() - timedelta(minutes=5)))
-        await pg_session.commit()
         assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": old})).status_code == 401
+        assert (await c.http.post("/api/music/app/logout", json={"refresh_token": new})).status_code == 204
         assert (await c.http.post("/api/music/app/refresh", json={"refresh_token": newest})).status_code == 401
 
 
