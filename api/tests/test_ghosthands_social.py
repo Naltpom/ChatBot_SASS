@@ -27,6 +27,12 @@ async def test_profiles_handles_and_public_page(pg_session, ghapp):
         assert (await c.http.put(f"{APP}/profile", headers=_bearer(ta), json={"handle": "a b"})).status_code == 422
         p = await _profile(c, ta, "@Ana.Drums", display_name="  Ana   D ", bio="hi")
         assert p["handle"] == "ana.drums" and p["display_name"] == "Ana D"
+        assert p["onboarding_version"] == 0
+        assert (await c.http.put(f"{APP}/profile/onboarding", headers=_bearer(tb), json={"version": 1})).status_code == 409
+        r = await c.http.put(f"{APP}/profile/onboarding", headers=_bearer(ta), json={"version": 2})
+        assert r.json()["profile"]["onboarding_version"] == 2
+        await c.http.put(f"{APP}/profile/onboarding", headers=_bearer(ta), json={"version": 1})
+        assert (await c.http.get(f"{APP}/profile", headers=_bearer(ta))).json()["profile"]["onboarding_version"] == 2
         assert (await c.http.put(f"{APP}/profile", headers=_bearer(tb), json={"handle": "ana.drums"})).status_code == 409
         assert (await c.http.get(f"{APP}/handles/ana.drums", headers=_bearer(tb))).json()["available"] is False
         assert (await c.http.get(f"{APP}/handles/ana.drums", headers=_bearer(ta))).json()["available"] is True

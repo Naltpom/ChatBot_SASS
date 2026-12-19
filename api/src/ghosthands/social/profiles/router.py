@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,20 @@ async def save_profile(body: profiles.ProfileIn, user: User = Depends(require_ap
     except IntegrityError:
         await db.rollback()
         raise HTTPException(409, "handle_taken")
+    return {"profile": profiles.own_out(p)}
+
+
+class OnboardingIn(BaseModel):
+    version: int = Field(..., ge=1, le=1000)
+
+
+@router.put("/profile/onboarding")
+async def onboarding_seen(body: OnboardingIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    p = await profiles.get(db, user.id)
+    if p is None:
+        raise HTTPException(409, "no_profile")
+    p.onboarding_version = max(p.onboarding_version, body.version)
+    await db.commit()
     return {"profile": profiles.own_out(p)}
 
 
