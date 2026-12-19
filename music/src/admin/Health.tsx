@@ -1,8 +1,47 @@
 import { useEffect, useState } from 'react'
-import { getHealth, type Health as Data } from './api'
+import { getHealth, getReleases, putRelease, type Health as Data, type Releases, type Store } from './api'
 import { Chips, errText, Retry, useAdmin } from './shared'
 
 const PERIODS = ['7', '30', '90'] as const
+const STORES: Store[] = ['android', 'ios']
+
+/** Dernier build publié sur chaque store : l'app propose la mise à jour quand le sien est plus ancien. À changer une
+ * fois le build réellement disponible pour tous sur le store. */
+function StoreBuilds() {
+  const { t, run } = useAdmin()
+  const [v, setV] = useState<Record<Store, string> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const fill = (r: Releases) => setV({ android: String(r.android?.build ?? ''), ios: String(r.ios?.build ?? '') })
+  useEffect(() => { run(getReleases).then(fill, e => setMsg({ ok: false, text: errText(e, t) })) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const save = async (store: Store) => {
+    const build = Number(v?.[store])
+    if (!Number.isInteger(build) || build < 1) { setMsg({ ok: false, text: t.hlBadBuild }); return }
+    setBusy(true); setMsg(null)
+    try {
+      fill(await run(() => putRelease(store, build, '')))
+      setMsg({ ok: true, text: t.hlBuildSaved })
+    } catch (e) { setMsg({ ok: false, text: errText(e, t) }) } finally { setBusy(false) }
+  }
+
+  return (
+    <section className="adm-card adm-form">
+      <h2>{t.hlStores}</h2>
+      <p className="muted">{t.hlStoresHint}</p>
+      {v ? STORES.map(s => (
+        <label key={s}>
+          <span>{t.hlStore[s]}</span>
+          <span className="adm-tools">
+            <input type="text" inputMode="numeric" value={v[s]} onChange={e => setV({ ...v, [s]: e.target.value })} />
+            <button type="button" className="btn small" disabled={busy} onClick={() => void save(s)}>{t.save}</button>
+          </span>
+        </label>
+      )) : !msg && <p className="muted">{t.loading}</p>}
+      {msg && <div className={`msg ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.text}</div>}
+    </section>
+  )
+}
 type Period = typeof PERIODS[number]
 
 export default function Health() {
@@ -24,6 +63,8 @@ export default function Health() {
   const peak = Math.max(1, ...d.active.map(a => a.installs))
   return (
     <>
+      <StoreBuilds />
+
       <div className="adm-tools">
         <Chips value={period} onChange={setPeriod} options={PERIODS.map(p => [p, t.hlDays(Number(p))])} />
       </div>

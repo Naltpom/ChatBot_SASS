@@ -233,3 +233,10 @@ profil `/u/<handle>` de chaque joueur non masqué qui a au moins une partition p
 - Récompense quand l'invité atteint 60 s de pratique dans une journée (`POST /practice`) : un mois de Joueur offert
   (`music_pro_gifts`, prolonge un cadeau en cours, Créateur reste Créateur, un cadeau sans fin n'est pas touché) à
   l'invité, et au parrain dans la limite de 12 par an. Push `referral` au parrain, `referral_welcome` à l'invité.
+
+## Dernier build publié (`src/ghosthands/release/`)
+
+`GET /api/music/app/release` (public, 5 min de cache) → `{android: {build, version}, ios: {build, version}}` : le
+dernier build disponible pour tous sur chaque store. Saisi par un admin de music dans l'onglet « Santé de l'app »
+(`GET/PUT /api/admin/music/release/{android|ios} {build, version}`). L'app dont le build est plus ancien affiche
+« Nouvelle version disponible » avec un bouton vers son store.

@@ -74,3 +74,17 @@ async def test_sitemap_lists_public_pages_and_published_pieces(pg_session, ghapp
     assert "<loc>https://music.chapote.fr/s/swan-lake</loc>" in r.text and "hidden-one" not in r.text
     assert "<loc>https://music.chapote.fr/shop</loc>" in r.text
     assert "/u/sharer</loc>" in r.text and "lurker" not in r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_latest_release_is_public_and_set_by_music_admins(pg_session, ghapp):
+    admin = await _user(pg_session, "rel-admin@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.http.put("/api/admin/music/release/android", json={"build": 28})).status_code in (401, 403)
+        r = await c.as_(admin).put("/api/admin/music/release/android", json={"build": 28, "version": "0.2.0"})
+        assert r.status_code == 200
+        assert (await c.as_(admin).put("/api/admin/music/release/web", json={"build": 1})).status_code == 422
+        out = (await c.http.get(f"{APP}/release")).json()
+    assert out["android"] == {"build": 28, "version": "0.2.0"}

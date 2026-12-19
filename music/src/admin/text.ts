@@ -23,6 +23,11 @@ const en = {
   hlActive: 'Active installs per day',
   hlCrashes: 'Crashes',
   hlNoCrash: 'No crash in this period.',
+  hlStores: 'Build published on the stores',
+  hlStoresHint: 'Once a build is available to everyone on a store, enter its number: older apps then show “New version available” with a button to the store.',
+  hlStore: { android: 'Google Play (versionCode)', ios: 'App Store (build number)' } as Record<'android' | 'ios', string>,
+  hlBadBuild: 'Enter a whole build number.',
+  hlBuildSaved: 'Build number saved.',
   hlFatal: 'Fatal',
   hlTimes: (n: number) => `${n} time${s(n)}`,
   hlEvents: {
@@ -148,6 +153,11 @@ const fr: AdminText = {
   hlActive: 'Installations actives par jour',
   hlCrashes: 'Plantages',
   hlNoCrash: 'Aucun plantage sur la période.',
+  hlStores: 'Build publié sur les stores',
+  hlStoresHint: 'Quand un build est disponible pour tous sur un store, entrez son numéro : les apps plus anciennes affichent alors « Nouvelle version disponible » avec un bouton vers le store.',
+  hlStore: { android: 'Google Play (versionCode)', ios: 'App Store (numéro de build)' },
+  hlBadBuild: 'Entrez un numéro de build entier.',
+  hlBuildSaved: 'Numéro de build enregistré.',
   hlFatal: 'Fatal',
   hlTimes: n => `${n} fois`,
   hlEvents: {

@@ -151,3 +151,8 @@ export interface Health {
   crashes: { id: number; message: string; stack: string; fatal: boolean; count: number; version: string; platform: string; first_at: string; last_at: string }[]
 }
 export const getHealth = (days: number) => call<Health>(`${A}/telemetry?days=${days}`)
+
+export type Store = 'android' | 'ios'
+export type Releases = Partial<Record<Store, { build: number; version: string }>>
+export const getReleases = () => call<Releases>(`${A}/release`)
+export const putRelease = (store: Store, build: number, version: string) => send<Releases>('PUT', `${A}/release/${store}`, { build, version })
