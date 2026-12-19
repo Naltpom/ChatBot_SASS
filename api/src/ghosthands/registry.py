@@ -9,6 +9,8 @@ from src.ghosthands.imports import models as import_models  # noqa: F401
 from src.ghosthands.imports import router as imports, service as imports_service
 from src.ghosthands.notify import models as notify_models  # noqa: F401
 from src.ghosthands.notify import router as notify
+from src.ghosthands.progress import models as progress_models  # noqa: F401
+from src.ghosthands.progress import router as progress
 from src.ghosthands.social import models  # noqa: F401
 from src.ghosthands.social.comments import router as comments
 from src.ghosthands.social.daily import admin_router as daily_admin, router as daily, service as daily_service
@@ -21,10 +23,10 @@ from src.ghosthands.telemetry import models as telemetry_models  # noqa: F401
 from src.ghosthands.telemetry import router as telemetry, service as telemetry_service
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
-                                   daily_admin, imports, notify, game, favorites, catalog, images, telemetry)) + (telemetry.admin_router,)
+                                   daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress)) + (telemetry.admin_router,)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
-                 "src.ghosthands.telemetry.models")
+                 "src.ghosthands.telemetry.models", "src.ghosthands.progress.models")
 
 
 def start_jobs() -> None:

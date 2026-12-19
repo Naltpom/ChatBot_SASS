@@ -778,6 +778,8 @@ PUT /api/music/app/compositions/{comp_id}/image
 DELETE /api/music/app/compositions/{comp_id}/image
 GET /api/music/app/images/{name}
 POST /api/music/app/telemetry
+POST /api/music/app/practice
+GET /api/music/app/progress
 GET /api/admin/music/telemetry
 GET /api/admin/music/overview
 GET /api/admin/music/sheets

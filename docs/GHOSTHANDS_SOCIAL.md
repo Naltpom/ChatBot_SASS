@@ -128,3 +128,12 @@ cran au plus. La publication garde son image dans `snapshot.image` ; la vérific
 - Admin `GET /api/admin/music/telemetry?days=7` : parcours (installations distinctes par étape), installations actives
   par jour, 50 plantages les plus graves. Onglet « Santé de l'app » de music.chapote.fr/admin.
 - Purge toutes les 6 h de ce qui a plus de 90 jours.
+
+## Progression (`src/ghosthands/progress/`)
+
+Compte connecté seulement. `day` est la date du téléphone (à un jour au plus de celle du serveur, sinon 422 `bad_day`).
+
+| route | rôle |
+|---|---|
+| `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; 204 |
+| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé) |
