@@ -1,7 +1,7 @@
 """ghosthands : jeu sur les publications de la communauté (scores et défis par publication)
 
 Revision ID: a8c0e2f4b6d8
-Revises: f6b8d0e2a4c5
+Revises: d9b3f5a7c1e8
 Create Date: 2026-12-19 08:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'a8c0e2f4b6d8'
-down_revision: Union[str, None] = 'f6b8d0e2a4c5'
+down_revision: Union[str, None] = 'd9b3f5a7c1e8'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
