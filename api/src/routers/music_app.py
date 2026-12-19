@@ -798,10 +798,11 @@ async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: Use
 async def delete_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c = await _composition(db, user, comp_id)
     s = await _submission(db, c.id)
-    files = (c.image, (s.snapshot or {}).get("image") if s is not None else None)
+    posted = (s.snapshot or {}) if s is not None else {}
+    files = (c.image, c.background, posted.get("image"), posted.get("background"))
     await db.delete(c)
     await db.commit()
-    for name in set(files):
+    for name in set(files) - {None}:
         images.drop(name)
 
 
@@ -825,7 +826,7 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)
     now = utcnow()
-    s.snapshot = {**mc.snapshot(c), "image": c.image}
+    s.snapshot = {**mc.snapshot(c), "image": c.image, "background": c.background}
     s.level = adjusted(composition_level(s.snapshot), body.level)
     s.credit_name = " ".join(body.credit_name.split())[:80] or (user.name or "Anonymous")
     s.consent_terms = body.terms

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.ghosthands.feed.models import GhFeedEvent
 from src.ghosthands.telemetry.models import GhCrash, GhEvent
 from src.services.rate_limit import SingleUseTokens
 
@@ -103,6 +104,7 @@ async def purge(db: AsyncSession) -> None:
     edge = utcnow() - KEEP
     await db.execute(delete(GhEvent).where(GhEvent.at < edge))
     await db.execute(delete(GhCrash).where(GhCrash.last_at < edge))
+    await db.execute(delete(GhFeedEvent).where(GhFeedEvent.at < edge))
     await db.commit()
 
 

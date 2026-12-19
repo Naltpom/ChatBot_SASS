@@ -32,15 +32,20 @@ def _image():
     return Sub.snapshot["image"].as_string()
 
 
+def _background_changed():
+    return func.coalesce(GhPostCheck.snapshot["background"].as_string(), "") != \
+        func.coalesce(Sub.snapshot["background"].as_string(), "")
+
+
 def _waiting():
     return and_(Sub.status != SUBMISSION_DECLINED,
                 or_(GhPostCheck.submission_id.is_(None), GhPostCheck.version != _version(),
-                    func.coalesce(GhPostCheck.image, "") != func.coalesce(_image(), "")))
+                    func.coalesce(GhPostCheck.image, "") != func.coalesce(_image(), ""), _background_changed()))
 
 
 def _grid(snap: dict) -> dict:
     return {k: snap.get(k) for k in ("title", "instrument", "bpm", "beats_per_bar", "steps_per_beat", "bars", "notes",
-                                     "version", "image")}
+                                     "version", "image", "background")}
 
 
 async def queue(db: AsyncSession, offset: int) -> dict:
@@ -66,7 +71,8 @@ async def queue(db: AsyncSession, offset: int) -> dict:
             "id": s.id, "user_id": s.user_id, "author": handles.get(s.user_id), "credit_name": s.credit_name,
             "status": s.status, "current": _grid(s.snapshot), "previous": _grid(c.snapshot) if c else None,
             "changed": None if c is None else {
-                "notes": c.version != s.snapshot.get("version"), "image": (c.image or None) != (s.snapshot.get("image") or None)},
+                "notes": c.version != s.snapshot.get("version"), "image": (c.image or None) != (s.snapshot.get("image") or None),
+                "background": (c.snapshot.get("background") or None) != (s.snapshot.get("background") or None)},
             "checked_at": iso(c.checked_at) if c else None, "since": iso(since),
             "late": since is not None and now - since > DELAY,
             "votes": int(votes.get(s.id, 0)), "comments": int(comments.get(s.id, 0))})

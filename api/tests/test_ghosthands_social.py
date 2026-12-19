@@ -276,7 +276,7 @@ async def test_review_queue_sanctions_and_appeals(pg_session, ghapp):
         s1.snapshot = {**s1.snapshot, "version": 2, "notes": [[0, 1, 90]]}
         await pg_session.commit()
         q = (await h.get("/api/admin/music/social/reviews")).json()["items"]
-        assert [i["id"] for i in q] == [s1.id] and q[0]["changed"] == {"notes": True, "image": False}
+        assert [i["id"] for i in q] == [s1.id] and q[0]["changed"] == {"notes": True, "image": False, "background": False}
         assert q[0]["previous"]["version"] == 1
         assert (await h.post(f"/api/admin/music/social/reviews/{s1.id}",
                              json={"action": "hide_post", "motive": "sexual"})).status_code == 204

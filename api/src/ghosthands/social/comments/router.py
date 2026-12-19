@@ -46,7 +46,7 @@ async def add_comment(submission_id: int, body: comments.CommentIn, background: 
 @router.delete("/comments/{comment_id}", status_code=204)
 async def delete_comment(comment_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c = await db.get(GhComment, comment_id)
-    post = await db.get(Sub, c.submission_id) if c is not None else None
+    post = await db.get(Sub, c.submission_id) if c is not None and c.submission_id is not None else None
     if c is None or user.id not in (c.user_id, post and post.user_id):
         raise HTTPException(404, "not_found")
     await db.delete(c)

@@ -78,7 +78,7 @@ async def outs(db: AsyncSession, rows: list[tuple[Sub, int]], viewer: Optional[U
         item = mc.community_out(s, int(n), s.id in mine, with_notes=with_notes and s.id in playable)
         if with_notes and s.id not in playable:
             item["preview_notes"] = preview_cells(s.snapshot)
-        item.update(image=image_url(s.snapshot.get("image")), level=s.level, author=by.get(s.user_id),
+        item.update(image=image_url(s.snapshot.get("image")), background=image_url(s.snapshot.get("background")), level=s.level, author=by.get(s.user_id),
                     piece=pieces.get(s.id), comments=comments.get(s.id, 0), elected=elected.get(s.id), playable=s.id in playable,
                     mine=viewer is not None and s.user_id == viewer.id)
         out.append(item)
