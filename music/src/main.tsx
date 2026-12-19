@@ -40,7 +40,7 @@ function Shell() {
     if (title) document.title = title
   }, [pathname, L])
   return (
-    <div className={`shell${pathname.startsWith('/s/') ? ' has-buybar' : ''}`}>
+    <div className={`shell${pathname.startsWith('/s/') ? ' has-buybar' : ''}${pathname === '/' ? ' night' : ''}`}>
       <Header />
       <Suspense fallback={<Center>…</Center>}>
       <Routes>
