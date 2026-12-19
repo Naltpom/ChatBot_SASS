@@ -12,7 +12,7 @@ from src.ghosthands.social.common import iso
 from src.ghosthands.social.models import GhBlock, GhComment, GhFriendship, GhMessage, GhProfile, GhReport, GhThread
 from src.ghosthands.social.moderation import sanctions
 from src.ghosthands.social.profiles import service as profiles
-from src.models.music import SUBMISSION_DECLINED, SUBMISSION_PENDING, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote
+from src.models.music import SUBMISSION_DECLINED, SUBMISSION_PENDING, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote, MusicSheet
 
 Kind = Literal["post", "image", "comment", "message", "profile"]
 Motive = Literal["spam", "harassment", "hate", "sexual", "violence", "copyright", "impersonation", "other"]
@@ -54,18 +54,19 @@ def preview(kind: str, t) -> dict:
     if kind == "post":
         return {"title": t.snapshot.get("title"), "credit_name": t.credit_name, "status": t.status}
     if kind == "image":
-        return {"title": t.snapshot.get("title"), "image": t.snapshot.get("image")}
+        return {"title": t.snapshot.get("title"), "image": t.snapshot.get("image"),
+                "background": t.snapshot.get("background")}
     if kind == "profile":
         return {"handle": t.handle, "display_name": t.display_name, "bio": t.bio}
     return {"body": t.body}
 
 
 def hide(kind: str, t) -> None:
-    """L'image d'une publication est retirée du partage seulement : la composition de l'auteur la garde."""
+    """L'image et le fond d'une publication sont retirés du partage seulement : la composition de l'auteur les garde."""
     if kind == "post":
         t.status = SUBMISSION_DECLINED
     elif kind == "image":
-        t.snapshot = {**t.snapshot, "image": None}
+        t.snapshot = {**t.snapshot, "image": None, "background": None}
     else:
         t.hidden_at = utcnow()
 
@@ -74,7 +75,7 @@ def is_hidden(kind: str, t) -> bool:
     if kind == "post":
         return t.status == SUBMISSION_DECLINED
     if kind == "image":
-        return not t.snapshot.get("image")
+        return not t.snapshot.get("image") and not t.snapshot.get("background")
     return t.hidden_at is not None
 
 
@@ -82,7 +83,7 @@ def unhide(kind: str, t, shown: dict) -> None:
     if kind == "post":
         t.status = SUBMISSION_PENDING
     elif kind == "image":
-        t.snapshot = {**t.snapshot, "image": shown.get("image")}
+        t.snapshot = {**t.snapshot, "image": shown.get("image"), "background": shown.get("background")}
     else:
         t.hidden_at = None
 
@@ -157,7 +158,8 @@ async def member(db: AsyncSession, user_id: int) -> dict:
     comments_n = select(func.count(GhComment.id)).where(GhComment.submission_id == Sub.id).scalar_subquery()
     posts = (await db.execute(select(Sub, votes, comments_n).where(Sub.user_id == user_id)
                               .order_by(Sub.id.desc()).limit(MEMBER_PAGE))).all()
-    comments = (await db.execute(select(GhComment, Sub).join(Sub, Sub.id == GhComment.submission_id)
+    comments = (await db.execute(select(GhComment, Sub, MusicSheet).outerjoin(Sub, Sub.id == GhComment.submission_id)
+                                 .outerjoin(MusicSheet, MusicSheet.id == GhComment.sheet_id)
                                  .where(GhComment.user_id == user_id)
                                  .order_by(GhComment.id.desc()).limit(MEMBER_PAGE))).all()
     reported = select(GhReport.target_id, func.count(GhReport.id).label("n"),
@@ -194,7 +196,9 @@ async def member(db: AsyncSession, user_id: int) -> dict:
                    "hidden": s.status == SUBMISSION_DECLINED, "votes": int(v or 0), "comments": int(c or 0),
                    "created_at": iso(s.created_at)} for s, v, c in posts],
         "comments": [{"id": c.id, "body": c.body, "hidden": c.hidden_at is not None, "created_at": iso(c.created_at),
-                      "post": {"id": s.id, "title": s.snapshot.get("title")}} for c, s in comments],
+                      "post": {"id": s.id, "title": s.snapshot.get("title")} if s is not None
+                      else {"id": None, "sheet_id": sh and sh.id, "title": sh and sh.piece_title}}
+                     for c, s, sh in comments],
         "messages": [{"id": m.id, "body": m.body, "hidden": m.hidden_at is not None, "created_at": iso(m.created_at),
                       "to": handles.get(t.high_id if t.low_id == user_id else t.low_id), "reports": int(n),
                       "reports_open": int(o)} for m, t, n, o in messages],

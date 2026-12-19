@@ -114,13 +114,15 @@ communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 4
 | `GET /sheets/{id}/notes` | aussi `level`, `audio` (son complet pour un morceau libre ou un abonné, sinon l'extrait ; `null` sans son) et `videos` (`[{platform, url}]`, Instagram, YouTube, TikTok) |
 | `GET /sheets/{id}/preview.mp3`, `GET /sheets/{id}/audio.mp3` | son de la vidéo ; complet : morceau libre ou abonné (403 `plan_required`) |
 | `PUT /compositions/{id}/image` (fichier `file`), `DELETE …/image` | image de la composition (Créateur), recadrée carrée par l'app, ré-encodée en JPEG 768×768 ; suit la publication existante |
-| `GET /images/{nom}` | image, publique, nom nouveau à chaque envoi |
+| `PUT /compositions/{id}/background` (fichier `file`), `DELETE …/background` | photo de fond verticale (Créateur), JPEG 720×1280, mêmes règles que l'image ; `background` dans la composition et la publication |
+| `GET /images/{nom}` | image ou fond, public, nom nouveau à chaque envoi |
 
 Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, sauts de main), gardé en base
 (`music_sheets.level`, remis à `NULL` par une nouvelle ingestion de notes ; `music_composition_submissions.level`).
 À la publication (`PUT /compositions/{id}/submission`), `level` facultatif : le créateur ajuste le niveau calculé d'un
-cran au plus. La publication garde son image dans `snapshot.image` ; la vérification d'une publication compare
-`snapshot.version` et `snapshot.image`. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
+cran au plus. La publication garde son image et son fond dans `snapshot.image` et `snapshot.background` ; la vérification d'une
+publication compare `snapshot.version`, `snapshot.image` et `snapshot.background`, et masquer l'image (`image`) retire
+aussi le fond. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
 (`PATCH /api/admin/music/sheets/{id}` `videos`) ; le Reel déclaré par la production compte comme le post Instagram.
 
 ## Droits et session de l'app
@@ -141,6 +143,32 @@ cran au plus. La publication garde son image dans `snapshot.image` ; la vérific
   `remote-notification`. Un compte bloqué ne reçoit plus de notification.
 - Les achats Sandbox (TestFlight, vérification d'Apple) donnent les mêmes droits que la production : choix de Nathan.
 - Tout quota d'un forfait se compte en base par l'API, jamais sur le téléphone.
+
+## Feed (`src/ghosthands/feed/`)
+
+Une carte se nomme `s<id>` (morceau du catalogue) ou `p<id>` (publication de la communauté).
+
+| route | rôle |
+|---|---|
+| `GET /feed?tab=foryou\|friends\|top&skip=s1,p2&install_id=&instrument=&level=` | 10 cartes `{items, more}` ; `skip` = cartes déjà chargées (300 max) ; `instrument`, `level` = choix de l'onboarding, point de départ des goûts |
+| `POST /feed/events` | `{install_id, events: [{item, action, ms}]}` (100 max, compte facultatif, 240 envois par heure et par installation) ; `action` : `view` (avec sa durée), `done`, `replay`, `like`, `comment`, `save`, `share`, `learn`, `battle`, `follow`, `search`, `nope` |
+| `GET /feed/{carte}/likers` | qui a liké, amis d'abord (50 max, `total`) |
+| `PUT`, `DELETE /sheets/{id}/like` | like d'un morceau du catalogue (compte) → `{likes, liked}` |
+| `GET`, `POST /sheets/{id}/comments` | commentaires d'un morceau du catalogue, mêmes règles que ceux des publications |
+| admin `GET /api/admin/music/feed/styles`, `PUT …/styles/{sheet_id}` `{style}` | style d'un morceau du catalogue (liste fermée `STYLES`) ; une reprise prend le style de son morceau d'origine |
+
+Carte : `key, kind (sheet|post), id, title, composer, author (OFFICIAL pour le catalogue), instrument, level, bpm,
+style, image, background, audio (extrait du catalogue), piece (morceau d'origine, celui de la fiche pour le catalogue), likes, liked, comments, created_at` (+ `likes_today`
+dans « Top du jour »). Les notes se chargent par `GET /sheets/{id}/notes` ou `GET /community/{id}`.
+
+Classement « Pour toi » (`rank.py`) : goûts = somme des gestes pondérés (`WEIGHTS`) sur les traits des cartes
+(instrument, niveau, tempo et densité en trois classes, compositeur, morceau d'origine, style, auteur), divisée par 2
+tous les 14 jours ; score = 0,55 goût + 0,25 qualité (likes et écoutes complètes lissés) + 0,10 fraîcheur (72 h) +
+0,10 amis ; une carte vue depuis moins de 3 jours compte pour un quart sauf si elle a été aimée ; `nope` l'écarte
+90 jours. Par page de 10 : 3 cartes d'exploration hors de l'instrument et du style dominants (5 pour un nouveau
+profil), jamais le même auteur ou le même morceau d'origine d'affilée. « Amis » : publications des amis, récentes
+d'abord. « Top du jour » : likes depuis minuit (heure de Paris). Tempo et densité du catalogue lus une fois dans les
+notes (`gh_sheet_traits`, relus si la partition change). Gestes purgés après 90 jours avec la télémétrie.
 
 ## Plantages et événements (`src/ghosthands/telemetry/`)
 

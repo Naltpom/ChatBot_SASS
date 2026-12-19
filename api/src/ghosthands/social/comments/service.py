@@ -24,14 +24,17 @@ class CommentIn(BaseModel):
         return v
 
 
-def out(c: GhComment, author: Optional[dict], viewer: Optional[User], post_author_id: int) -> dict:
+def out(c: GhComment, author: Optional[dict], viewer: Optional[User], post_author_id: Optional[int]) -> dict:
     mine = viewer is not None and viewer.id == c.user_id
     return {"id": c.id, "body": c.body, "author": author, "created_at": iso(c.created_at), "mine": mine,
             "can_delete": mine or (viewer is not None and viewer.id == post_author_id)}
 
 
-async def page(db: AsyncSession, submission_id: int, post_author_id: int, viewer: Optional[User], before: Optional[int]) -> dict:
-    stmt = select(GhComment).where(GhComment.submission_id == submission_id, GhComment.hidden_at.is_(None))
+async def page(db: AsyncSession, submission_id: Optional[int], post_author_id: Optional[int], viewer: Optional[User],
+               before: Optional[int], sheet_id: Optional[int] = None) -> dict:
+    """Commentaires d'une publication, ou d'un morceau du catalogue avec `sheet_id`."""
+    target = GhComment.sheet_id == sheet_id if sheet_id is not None else GhComment.submission_id == submission_id
+    stmt = select(GhComment).where(target, GhComment.hidden_at.is_(None))
     hidden = await blocked_ids(db, viewer and viewer.id)
     if hidden:
         stmt = stmt.where(GhComment.user_id.notin_(hidden))

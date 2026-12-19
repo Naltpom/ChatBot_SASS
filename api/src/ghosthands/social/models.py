@@ -34,10 +34,12 @@ class GhPostPiece(Base):
 
 
 class GhComment(Base):
+    """Commentaire d'une publication de la communauté ou d'un morceau du catalogue (l'un des deux)."""
     __tablename__ = "gh_comments"
 
     id = Column(Integer, primary_key=True)
-    submission_id = Column(Integer, ForeignKey(SUBMISSIONS, ondelete="CASCADE"), nullable=False, index=True)
+    submission_id = Column(Integer, ForeignKey(SUBMISSIONS, ondelete="CASCADE"), nullable=True, index=True)
+    sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=True, index=True)
     user_id = Column(Integer, ForeignKey(USERS, ondelete="CASCADE"), nullable=False, index=True)
     body = Column(String(500), nullable=False)
     hidden_at = Column(DateTime, nullable=True)

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -13,6 +15,8 @@ from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-images"])
 limiter = RateLimiter("rl:ghimage:", 30, 3600)
+Field = Literal["image", "background"]
+SIZES = {"image": (images.SIZE, images.SIZE), "background": images.BACKGROUND}
 
 
 async def _own(db: AsyncSession, user: User, comp_id: int) -> tuple[MusicComposition, Sub | None]:
@@ -23,22 +27,20 @@ async def _own(db: AsyncSession, user: User, comp_id: int) -> tuple[MusicComposi
     return c, s
 
 
-async def _set(db: AsyncSession, c: MusicComposition, s: Sub | None, name: str | None) -> dict:
-    """L'image suit aussi la publication déjà en ligne, sans changer sa version : la vérification la revoit."""
-    old, posted = c.image, (s.snapshot or {}).get("image") if s is not None else None
-    c.image = name
+async def _set(db: AsyncSession, c: MusicComposition, s: Sub | None, field: Field, name: str | None) -> dict:
+    """Le fichier suit aussi la publication déjà en ligne, sans changer sa version : la vérification la revoit."""
+    old, posted = getattr(c, field), (s.snapshot or {}).get(field) if s is not None else None
+    setattr(c, field, name)
     if s is not None:
-        s.snapshot = {**s.snapshot, "image": name}
+        s.snapshot = {**s.snapshot, field: name}
     await db.commit()
     images.drop(old, name)
     if posted != old:
         images.drop(posted, name)
-    return {"image": images.url_of(name)}
+    return {field: images.url_of(name)}
 
 
-@router.put("/compositions/{comp_id}/image")
-async def put_image(comp_id: int, file: UploadFile = File(...), user: User = Depends(require_app_user),
-                    db: AsyncSession = Depends(get_db)):
+async def _upload(db: AsyncSession, user: User, comp_id: int, file: UploadFile, field: Field) -> dict:
     if not (await entitlement(db, user))["pro"]:
         raise HTTPException(403, "pro_required")
     c, s = await _own(db, user, comp_id)
@@ -48,16 +50,34 @@ async def put_image(comp_id: int, file: UploadFile = File(...), user: User = Dep
     if not data or len(data) > images.MAX_BYTES:
         raise HTTPException(413, "image_too_large")
     try:
-        jpeg = await run_in_threadpool(images.to_jpeg, data)
+        jpeg = await run_in_threadpool(images.to_jpeg, data, SIZES[field])
     except Exception:
         raise HTTPException(415, "bad_image")
-    return await _set(db, c, s, await run_in_threadpool(images.save, jpeg))
+    return await _set(db, c, s, field, await run_in_threadpool(images.save, jpeg))
+
+
+@router.put("/compositions/{comp_id}/image")
+async def put_image(comp_id: int, file: UploadFile = File(...), user: User = Depends(require_app_user),
+                    db: AsyncSession = Depends(get_db)):
+    return await _upload(db, user, comp_id, file, "image")
 
 
 @router.delete("/compositions/{comp_id}/image")
 async def delete_image(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c, s = await _own(db, user, comp_id)
-    return await _set(db, c, s, None)
+    return await _set(db, c, s, "image", None)
+
+
+@router.put("/compositions/{comp_id}/background")
+async def put_background(comp_id: int, file: UploadFile = File(...), user: User = Depends(require_app_user),
+                         db: AsyncSession = Depends(get_db)):
+    return await _upload(db, user, comp_id, file, "background")
+
+
+@router.delete("/compositions/{comp_id}/background")
+async def delete_background(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    c, s = await _own(db, user, comp_id)
+    return await _set(db, c, s, "background", None)
 
 
 @router.get("/images/{name}")

@@ -2,6 +2,8 @@
 from src.ghosthands.catalog import router as catalog
 from src.ghosthands.favorites import models as favorite_models  # noqa: F401
 from src.ghosthands.favorites import router as favorites
+from src.ghosthands.feed import models as feed_models  # noqa: F401
+from src.ghosthands.feed import router as feed
 from src.ghosthands.game import models as game_models  # noqa: F401
 from src.ghosthands.game import router as game
 from src.ghosthands.images import router as images
@@ -27,11 +29,11 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
-                                   referral)) + (telemetry.admin_router,)
+                                   referral, feed)) + (telemetry.admin_router, feed.admin_router)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
-                 "src.ghosthands.referral.models")
+                 "src.ghosthands.referral.models", "src.ghosthands.feed.models")
 
 
 def start_jobs() -> None:

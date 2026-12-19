@@ -346,6 +346,8 @@ class MusicComposition(Base):
     remix_of_id = Column(Integer, ForeignKey("music_compositions.id", ondelete="SET NULL"), nullable=True)
     # Image du morceau (fichier de src/ghosthands/images, nouveau nom à chaque envoi).
     image = Column(String(40), nullable=True)
+    # Photo de fond verticale du morceau, mêmes règles que l'image.
+    background = Column(String(40), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
