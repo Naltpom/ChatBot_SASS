@@ -7,7 +7,8 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
+from starlette.background import BackgroundTask
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,7 @@ from src.models.cm import (
     POST_KIND_DOCUMENT,
     POST_KIND_IMAGE,
     POST_KIND_STORY,
+    POST_KIND_VIDEO,
     POST_READY,
     T_PUBLISHING,
     TEXT_POST_KINDS,
@@ -29,6 +31,7 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.cm import platforms
+from src.cm.platforms import tiktok_cover
 from src.cm.apps.content.library import service as cm_library
 from src.cm.apps.content.posts import preview as cm_post_preview
 from src.cm.apps.content.posts import store as cm_post_store
@@ -210,8 +213,28 @@ def _sign_download(post_id: int, kind: str, exp: int) -> str:
 DL_ITEM_RE = re.compile(r"item-(\d{1,4})")
 
 
+async def _tiktok_file(db: AsyncSession, post: CmPost) -> Response:
+    """Vidéo telle qu'envoyée à TikTok avec la couverture importée : l'image ajoutée en dernière image."""
+    if post.status != POST_READY or post.kind not in (None, POST_KIND_VIDEO) or not cm.has_file(post.cover_path):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas d'image de couverture pour cette vidéo")
+    try:
+        if not cm.has_file(post.media_path):
+            post = await cm_library.ensure_file(db, post.id)
+    except cm_library.MediaError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
+    media, cover = post.media_path, post.cover_path
+    out = str(cm.media_dir() / f"tiktok-cover-{post.id}-{os.urandom(4).hex()}.mp4")
+    await db.commit()
+    try:
+        await tiktok_cover.render(media, cover, out)
+    except tiktok_cover.CoverMergeError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "L'image n'a pas pu être ajoutée à la vidéo.")
+    return FileResponse(out, media_type="video/mp4", filename=f"cm-{post.id}-tiktok.mp4",
+                        background=BackgroundTask(cm.unlink_quiet, out))
+
+
 @router.post("/posts/{post_id}/download-link")
-async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "item"] = Query(...),
+async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "item", "tiktok"] = Query(...),
                              index: Optional[int] = Query(None, ge=0, le=9999),
                              db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Lien de téléchargement signé (10 minutes) pour l'app : le navigateur du téléphone n'a pas la session.
@@ -234,7 +257,7 @@ async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "
 async def download_by_link(post_id: int, kind: str, exp: int, sig: str, request: Request,
                            db: AsyncSession = Depends(get_db)):
     item = DL_ITEM_RE.fullmatch(kind)
-    if (kind not in ("video", "thumbnail") and item is None) or exp < utcnow().timestamp() \
+    if (kind not in ("video", "thumbnail", "tiktok") and item is None) or exp < utcnow().timestamp() \
             or not hmac.compare_digest(sig, _sign_download(post_id, kind, exp)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lien expiré")
     post = await db.get(CmPost, post_id)
@@ -253,6 +276,8 @@ async def download_by_link(post_id: int, kind: str, exp: int, sig: str, request:
                                                  byte_range=request.headers.get("range"))
     if item is not None:
         return await _item_file(db, post, int(item.group(1)), request, redirect=True)
+    if kind == "tiktok":
+        return await _tiktok_file(db, post)
     return await _main_file(db, post, request, redirect=True)
 
 
