@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
-  cancelTarget, fixLink, markPublished, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL, type CalendarItem, type Target,
+  cancelTarget, downloadLink, fixLink, markPublished, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL, type CalendarItem, type Target,
 } from '../../../lib/api'
 import { fmtDateTime, num } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'
@@ -33,6 +33,7 @@ import { isOAuth } from '../../../lib/platforms'
 import { showDialog } from '../../../ui/dialog'
 import { YouTubeTargetEdit } from './YouTubeTargetEdit'
 import { ApplyOthers, useApplyOthers } from './ApplyOthers'
+import { downloadFile, galleryAccess, storeFile } from './save'
 
 /** Demande une confirmation (bouton `ok` / « Non », ou `cancel` s'il est donné, déjà traduit). */
 export const confirm = (title: string, message: string, ok: string, destructive = false, cancel?: string) =>
@@ -156,6 +157,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
               ))}
             </View>
           ) : item.kind === 'target' && !inbox ? <Txt small muted>{t('Rien de propre à {name} : texte commun.', { name })}</Txt> : null}
+          {item.kind === 'target' && item.platform === 'tiktok' && item.options?.mode !== 'draft' && item.options?.cover_image
+            ? <TikTokCoverDownload postId={item.post_id} title={name} /> : null}
           {item.kind === 'video' ? (
             // Chiffres que l'API relève pour cette plateforme (Facebook : ni partages ni enregistrements) ; vues et
             // j'aime pas encore connus : « — » ; commentaires, partages, enregistrements pas encore relevés : masqués.
@@ -336,6 +339,31 @@ function EditInline({ item, kind, targets, onDone, onCancel }: {
         <Button small title={t('Annuler')} onPress={onCancel} />
         <Button small kind="primary" title={t('Enregistrer')} loading={busy} disabled={problems.length > 0} onPress={save} />
       </Row>
+    </View>
+  )
+}
+
+/** Vidéo telle qu'elle partira sur TikTok, l'image importée en dernière image (fabriquée par le serveur à la demande),
+ *  rangée dans la galerie. */
+function TikTokCoverDownload({ postId, title }: { postId: number; title: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
+  const start = async () => {
+    setState('busy')
+    try {
+      if (!(await galleryAccess())) throw new Error('gallery')
+      const { url } = await downloadLink(postId, 'tiktok')
+      await storeFile(await downloadFile(url, `cm-${postId}-tiktok.mp4`), 'gallery', 'video/mp4', title)
+      setState('done')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <Button small icon="download" title={state === 'busy' ? t('Préparation de la vidéo…') : t('Télécharger avec la couverture')}
+        disabled={state === 'busy'} onPress={start} style={{ alignSelf: 'flex-start' }} />
+      <Txt size={12} muted>{state === 'failed' ? t('Téléchargement impossible : réessayez.') : state === 'done' ? t('Vidéo enregistrée dans la galerie.')
+        : t('La vidéo telle qu’elle partira sur TikTok, l’image ajoutée à la fin. Sa préparation peut prendre une minute.')}</Txt>
     </View>
   )
 }
