@@ -26,7 +26,7 @@ const en = {
   hlFatal: 'Fatal',
   hlTimes: (n: number) => `${n} time${s(n)}`,
   hlEvents: {
-    app_open: 'Opened the app', onboarding_done: 'Finished onboarding', signup: 'Signed up', play_start: 'Played a song',
+    app_open: 'Opened the app', onboarding_done: 'Finished onboarding', signup: 'Signed in', play_start: 'Played a song',
     game_start: 'Started a game', offer_view: 'Saw the offers', purchase: 'Subscribed',
   } as Record<string, string>,
   setup2fa: 'Administrators need two-step verification (authenticator app or passkey).',
@@ -151,7 +151,7 @@ const fr: AdminText = {
   hlFatal: 'Fatal',
   hlTimes: n => `${n} fois`,
   hlEvents: {
-    app_open: 'A ouvert l’app', onboarding_done: 'A fini l’accueil', signup: 'S’est inscrit', play_start: 'A joué un morceau',
+    app_open: 'A ouvert l’app', onboarding_done: 'A fini l’accueil', signup: 'S’est connecté', play_start: 'A joué un morceau',
     game_start: 'A lancé une partie', offer_view: 'A vu les offres', purchase: 'S’est abonné',
   },
   setup2fa: 'Les administrateurs doivent activer la vérification en deux étapes (application d’authentification ou clé d’accès).',
