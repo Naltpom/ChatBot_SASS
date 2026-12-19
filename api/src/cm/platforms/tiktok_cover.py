@@ -17,6 +17,9 @@ MERGE_TIMEOUT_S = 20 * 60
 PROBE_TIMEOUT_S = 60
 DEFAULT_FPS = Fraction(30)
 MAX_FPS = Fraction(120)
+# TikTok affiche au plus en 1080p : au-delà, l'encodage serait plus long et le fichier plus lourd pour rien.
+MAX_LONG_SIDE = 1920
+HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
 
 
 class CoverMergeError(Exception):
@@ -29,6 +32,7 @@ class _Probe:
     height: int
     fps: Fraction
     has_audio: bool
+    hdr: bool = False
 
 
 async def _run(cmd: list[str], timeout: float) -> bytes:
@@ -73,6 +77,11 @@ def _even(n: int) -> int:
     return max(2, n - n % 2)
 
 
+def _fit(w: int, h: int) -> tuple[int, int]:
+    scale = min(1.0, MAX_LONG_SIDE / max(w, h))
+    return _even(round(w * scale)), _even(round(h * scale))
+
+
 async def _probe(video: str) -> _Probe:
     out = await _run(media_cmd("ffprobe", "-v", "error", "-show_streams", "-of", "json", video), PROBE_TIMEOUT_S)
     streams = json.loads(out or b"{}").get("streams") or []
@@ -82,15 +91,20 @@ async def _probe(video: str) -> _Probe:
     w, h = int(v["width"]), int(v["height"])
     if abs(_rotation(v)) % 180 == 90:
         w, h = h, w
-    return _Probe(_even(w), _even(h), _fps(v), any(s.get("codec_type") == "audio" for s in streams))
+    return _Probe(*_fit(w, h), _fps(v), any(s.get("codec_type") == "audio" for s in streams),
+                  v.get("color_transfer") in HDR_TRANSFERS)
 
 
 def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
-    """Vidéo suivie d'une seule image : l'image remplit le cadre de la vidéo (recadrée, sans bandes), le son se tait."""
+    """Vidéo suivie d'une seule image : l'image remplit le cadre de la vidéo (recadrée, sans bandes), le son se tait.
+    Sortie en SDR bt709, celle d'une image JPEG ou PNG : une vidéo HDR (iPhone) est ramenée en SDR."""
     frame = 1 / p.fps
     size = f"{p.width}:{p.height}"
-    graph = (f"[0:v]scale={size},setsar=1,format=yuv420p[v0];"
-             f"[1:v]scale={size}:force_original_aspect_ratio=increase,crop={size},setsar=1,format=yuv420p,"
+    sdr = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
+           "zscale=t=bt709:m=bt709:r=tv," if p.hdr else "")
+    graph = (f"[0:v]{sdr}scale={size}:out_color_matrix=bt709,setsar=1,format=yuv420p[v0];"
+             f"[1:v]scale={size}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
+             f"crop={size},setsar=1,format=yuv420p,"
              f"fps={p.fps.numerator}/{p.fps.denominator},trim=end_frame=1,setpts=PTS-STARTPTS[img];"
              "[v0][img]concat=n=2:v=1:a=0[v]")
     maps = ["-map", "[v]"]
@@ -98,7 +112,8 @@ def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
         graph += f";[0:a]apad=pad_dur={float(frame):.6f}[a]"
         maps += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     return media_cmd("ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-i", image, "-filter_complex", graph,
-                     *maps, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                     *maps, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                     "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                      "-movflags", "+faststart", "-f", "mp4", out)
 
 
@@ -138,6 +153,5 @@ async def append_cover(video: str, image: str, out: str) -> int:
 
 async def render(media_path: str, cover_path: str, out: str) -> int:
     """`append_cover` sur la vidéo et l'image d'une publication cm (fichiers locaux ou objets du magasin)."""
-    from src.cm.apps.content.posts import store as cm_post_store
-    async with cm_post_store.ffmpeg_input(media_path) as video, store.local_file(cover_path) as image:
+    async with store.local_file(media_path) as video, store.local_file(cover_path) as image:
         return await append_cover(video, image, out)

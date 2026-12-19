@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
-  cancelTarget, downloadLink, fixLink, markPublished, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL, type CalendarItem, type Target,
+  cancelTarget, fixLink, markPublished, publishNow, publishedByHand, resendDraft, retryTarget, tiktokVideo, PLATFORM_LABEL, type CalendarItem, type Target,
 } from '../../../lib/api'
 import { fmtDateTime, num } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'
@@ -343,7 +343,20 @@ function EditInline({ item, kind, targets, onDone, onCancel }: {
   )
 }
 
-/** Vidéo telle qu'elle partira sur TikTok, l'image importée en dernière image (fabriquée par le serveur à la demande),
+/** Préparation de la vidéo fusionnée : redemandée toutes les 3 s, 15 minutes au plus. */
+const TIKTOK_POLL_MS = 3000
+const TIKTOK_POLL_MAX = 300
+
+async function tiktokVideoUrl(postId: number): Promise<string> {
+  for (let i = 0; i < TIKTOK_POLL_MAX; i++) {
+    const r = await tiktokVideo(postId)
+    if (r.ready && r.url) return r.url
+    await new Promise(resolve => { setTimeout(resolve, TIKTOK_POLL_MS) })
+  }
+  throw new Error('timeout')
+}
+
+/** Vidéo telle qu'elle partira sur TikTok, l'image importée en dernière image (préparée par le serveur à la demande),
  *  rangée dans la galerie. */
 function TikTokCoverDownload({ postId, title }: { postId: number; title: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
@@ -351,7 +364,7 @@ function TikTokCoverDownload({ postId, title }: { postId: number; title: string 
     setState('busy')
     try {
       if (!(await galleryAccess())) throw new Error('gallery')
-      const { url } = await downloadLink(postId, 'tiktok')
+      const url = await tiktokVideoUrl(postId)
       await storeFile(await downloadFile(url, `cm-${postId}-tiktok.mp4`), 'gallery', 'video/mp4', title)
       setState('done')
     } catch {

@@ -1,5 +1,6 @@
 """Couverture TikTok importée : l'image de la publication est ajoutée en dernière image de la vidéo au moment de
 l'envoi, TikTok reçoit l'instant de cette image ; la fiche télécharge la même vidéo."""
+import asyncio
 import json
 import os
 import shutil
@@ -55,9 +56,15 @@ async def test_cover_image_added_at_send_time_and_downloadable(pg_session, cmenv
         assert r.json()["targets"][0]["options"]["cover_image"] is True
         assert (await h.put(f"/api/cm/posts/{post_id}/cover", content=image)).status_code == 200
 
-        link = (await h.post(f"/api/cm/posts/{post_id}/download-link?kind=tiktok")).json()["url"]
+        assert (await h.post(f"/api/cm/posts/{post_id}/tiktok-video")).json() == {"ready": False}
+        assert (await h.post(f"/api/cm/posts/{post_id}/tiktok-video")).json() == {"ready": False}   # une seule fusion
+        for _ in range(100):
+            out = (await h.post(f"/api/cm/posts/{post_id}/tiktok-video")).json()
+            if out["ready"]:
+                break
+            await asyncio.sleep(0.1)
         anon = httpx.AsyncClient(transport=c.http._transport, base_url="http://test")
-        r = await anon.get(urlparse(link).path)
+        r = await anon.get(urlparse(out["url"]).path)
         await anon.aclose()
         assert r.status_code == 200 and "tiktok" in r.headers["content-disposition"]
         assert _frame_count(r.content, tmp_path) == _frame_count(video, tmp_path) + 1
@@ -87,7 +94,7 @@ async def test_without_image_the_video_leaves_untouched(pg_session, cmenv, tikto
         target["options"].update(cover_image=True, cover_timestamp_ms=500)
         post_id, r = await _publish(h, [target], video)
         t_id = r.json()["targets"][0]["id"]
-        assert (await h.post(f"/api/cm/posts/{post_id}/download-link?kind=tiktok")).status_code == 200
+        assert (await h.post(f"/api/cm/posts/{post_id}/tiktok-video")).status_code == 404
     await cm_jobs.dispatch_target(pg_session, t_id)
     tp = await pg_session.get(TikTokPost, (await pg_session.get(CmTarget, t_id)).tiktok_post_id)
     await tiktok_jobs.process_post(pg_session, tp)

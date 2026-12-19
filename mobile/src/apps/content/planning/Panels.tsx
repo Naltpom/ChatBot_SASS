@@ -93,7 +93,7 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common, image }:
           <Thumb media={image?.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
             note={image?.uri ? t('Image importée : c’est elle qui sert de couverture.') : t('TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit), ou importez une image.')}>
             {image ? <CoverRow image={image} busy={busy} hint={t('JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.')} /> : null}
-            {image ? <Msg>{t(TIKTOK_COVER_WARNING)}</Msg> : null}
+            {image?.uri ? <Msg>{t(TIKTOK_COVER_WARNING)}</Msg> : null}
           </Thumb>
           <Choice label={t('Qui peut voir cette vidéo (obligatoire)')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })}
             options={cr.privacy_level_options.map(p => [p, TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p] as [string, string])}

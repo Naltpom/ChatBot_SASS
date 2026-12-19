@@ -179,7 +179,9 @@ export const scheduleDraft = (id: number, body: { scheduled_at?: string; now?: b
 export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
 export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)
 /** Lien signé (10 min) d'un fichier : principal (`video`, quelle que soit la nature), miniature, ou diapo `index`. */
-export const downloadLink = (id: number, kind: 'video' | 'thumbnail' | 'item' | 'tiktok', index?: number) =>
+/** Vidéo TikTok avec la couverture importée : `ready` faux tant qu'elle se prépare (redemander), puis son lien signé. */
+export const tiktokVideo = (id: number) => send<{ ready: boolean; url?: string }>('POST', `/api/cm/posts/${id}/tiktok-video`)
+export const downloadLink = (id: number, kind: 'video' | 'thumbnail' | 'item', index?: number) =>
   send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${kind}${kind === 'item' ? `&index=${index ?? 0}` : ''}`)
 export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)
 export const setYoutubeAccount = (org: number | null, id: number, body: { public_domain_only: boolean }) =>

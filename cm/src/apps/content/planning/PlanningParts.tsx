@@ -4,7 +4,7 @@
 // diffère, ses chiffres, le lien de la publication et ses actions), droits d'auteur et références.
 import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError, getReferences, PLATFORM_LABEL, type Rights, type CalendarItem, type Group, type Post, type RefKey, type Target } from '../../../lib/api'
-import { cancelTarget, fixLink, getPost, markPublished, patchPost, postDownloadLink, publishNow, publishedByHand, resendDraft, retryTarget, RIGHTS_LABEL, RIGHTS_WARNING } from '../api'
+import { cancelTarget, fixLink, getPost, markPublished, patchPost, publishNow, publishedByHand, resendDraft, retryTarget, RIGHTS_LABEL, RIGHTS_WARNING, tiktokVideo } from '../api'
 import { refChanges, refValueError } from '../../../core/socle/references.ts'
 import { isThreadsTextKind } from '../../../core/apps/content/composer/threads-kinds'
 import { linkOk, LINK_EXAMPLE, manualTexts } from './manual'
@@ -247,19 +247,31 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
   )
 }
 
-/** Vidéo telle qu'elle partira sur TikTok, l'image importée en dernière image (fabriquée par le serveur à la demande). */
+/** Préparation de la vidéo fusionnée : redemandée toutes les 3 s, 15 minutes au plus. */
+const TIKTOK_POLL_MS = 3000
+const TIKTOK_POLL_MAX = 300
+
+/** Vidéo telle qu'elle partira sur TikTok, l'image importée en dernière image (préparée par le serveur à la demande). */
 function TikTokCoverDownload({ postId }: { postId: number }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const start = async () => {
     setState('busy')
     try {
-      const a = document.createElement('a')
-      a.href = (await postDownloadLink(postId, { kind: 'tiktok' })).url
-      a.download = `cm-${postId}-tiktok.mp4`
-      document.body.append(a)
-      a.click()
-      a.remove()
-      setState('idle')
+      for (let i = 0; i < TIKTOK_POLL_MAX; i++) {
+        const r = await tiktokVideo(postId)
+        if (r.ready && r.url) {
+          const a = document.createElement('a')
+          a.href = r.url
+          a.download = `cm-${postId}-tiktok.mp4`
+          document.body.append(a)
+          a.click()
+          a.remove()
+          setState('idle')
+          return
+        }
+        await new Promise(resolve => { window.setTimeout(resolve, TIKTOK_POLL_MS) })
+      }
+      setState('failed')
     } catch {
       setState('failed')
     }
@@ -267,7 +279,7 @@ function TikTokCoverDownload({ postId }: { postId: number }) {
   return (
     <div className="col" style={{ gap: 4 }}>
       <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} disabled={state === 'busy'} onClick={start}>
-        <Icon name="download" size={14} />{t('Télécharger avec la couverture')}
+        <Icon name="download" size={14} />{state === 'busy' ? t('Préparation de la vidéo…') : t('Télécharger avec la couverture')}
       </button>
       <span className="field-hint">{state === 'failed' ? t('Téléchargement impossible : réessayez.') : t('La vidéo telle qu’elle partira sur TikTok, l’image ajoutée à la fin. Sa préparation peut prendre une minute.')}</span>
     </div>

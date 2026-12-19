@@ -69,7 +69,7 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common, image }:
       {direct && <Thumb media={image?.url ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy} image={image}
                         note={image?.url ? t('Image importée : c’est elle qui sert de couverture.') : t('TikTok prend une image de la vidéo : choisissez-la ici (sinon TikTok choisit), ou importez une image.')}
                         imageHint={t('JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.')}>
-                   {image && <Msg>{t(TIKTOK_COVER_WARNING)}</Msg>}
+                   {image?.url && <Msg>{t(TIKTOK_COVER_WARNING)}</Msg>}
                  </Thumb>}
     </Section>
   )
@@ -118,7 +118,8 @@ export const tiktokComposer: ComposerDef<TikTokOpts> = {
   Panel: TikTokPanel,
   legal: { Note: TikTokLegal, branded: o => !!(o?.mode === 'direct' && o.commercial && o.branded) },
   journey: {
-    Panel: TikTokPanel,
+    // Parcours et séries de clips : pas d'image de couverture à envoyer.
+    Panel: ({ account, o, ci, busy, set, media, common }) => <TikTokPanel account={account} o={o} ci={ci} busy={busy} set={set} media={media} common={common} />,
     problem: (o, ci) => {
       if (!ci || ci === 'loading') return 'reading'
       if ('error' in ci || !ci.can_post) return 'cannot_post'

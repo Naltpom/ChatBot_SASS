@@ -100,3 +100,27 @@ def test_merge_keeps_silence_only_when_the_video_has_sound():
     assert "[a]" not in " ".join(args)
     args = tiktok_cover.merge_args("v.mp4", "c.jpg", "o.mp4", tiktok_cover._Probe(720, 1280, Fraction(30), True))
     assert any("apad=pad_dur=0.033333" in a for a in args)
+
+
+def test_resolution_capped_at_1080p():
+    assert tiktok_cover._fit(2160, 3840) == (1080, 1920)
+    assert tiktok_cover._fit(1080, 1920) == (1080, 1920)
+    assert tiktok_cover._fit(721, 1281) == (720, 1280)
+
+
+@needs_ffmpeg
+@pytest.mark.asyncio
+async def test_hdr_video_comes_out_in_sdr_bt709(tmp_path):
+    src, img, out = tmp_path / "v.mp4", tmp_path / "c.png", tmp_path / "o.mp4"
+    made = subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=blue:size=64x112:rate=10", "-t", "1",
+                           "-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-x265-params", "log-level=error",
+                           "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc",
+                           str(src)], capture_output=True)
+    if made.returncode != 0:
+        pytest.skip("ffmpeg sans libx265")
+    _image(img)
+    await tiktok_cover.append_cover(str(src), str(img), str(out))
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=pix_fmt,color_transfer,color_primaries", "-of", "csv=p=0", str(out)],
+                           check=True, capture_output=True, text=True).stdout.strip()
+    assert probe == "yuv420p,bt709,bt709"

@@ -190,5 +190,6 @@ const EN: Record<string, string> = {
   'Télécharger avec la couverture': 'Download with the cover',
   'Téléchargement impossible : réessayez.': 'Download failed: try again.',
   'La vidéo telle qu’elle partira sur TikTok, l’image ajoutée à la fin. Sa préparation peut prendre une minute.': 'The video as it will go to TikTok, with the image added at the end. Preparing it can take a minute.',
+  'Préparation de la vidéo…': 'Preparing the video…',
 }
 export default EN
