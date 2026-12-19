@@ -1,11 +1,12 @@
 // Plan de lancement de Chapote CM : 4 semaines de contenu, toutes plateformes (page /promo, réservée au superadmin).
 // Rien n'est publié d'ici : c'est un brouillon à relire. Faits vérifiés dans le CODE (cm/src, mobile/src, api/src), pas dans les
-// commentaires ni dans la base de l'assistant quand elle diffère (ex. : pas d'option « Ranger dans Publié » dans l'interface ;
-// Chapote range les vidéos dans son dossier « cm.chapote.fr » du Drive, par compte, mois et date). Règles :
-// - aucune fonction absente du code (pas de « commentaires », fonction non proposée), aucun chiffre inventé ;
+// commentaires ni dans la base de l'assistant quand elle diffère (ex. : pas d'option « Ranger dans Publié » dans l'interface).
+// Règles :
+// - aucune fonction absente du code (pas de « commentaires », fonction non proposée), aucun chiffre inventé ; jamais Google Drive
+//   (non proposé : les fichiers sont stockés par Chapote, en France) ;
 // - Android : « en test, bientôt sur Google Play » (lien du Play Store encore vide) ; iPhone : seulement si on la demande ;
 // - on vend la valeur, pas la gratuité (app gratuite pendant la bêta, mais ce n'est pas l'argument) : au plus une mention discrète
-//   « en bêta » par semaine, jamais « gratuit » ni « sans carte bancaire » ; rien ne part sans validation ; vidéos dans le Drive de l'utilisateur.
+//   « en bêta » par semaine, jamais « gratuit » ni « sans carte bancaire » ; rien ne part sans validation.
 // Chaque plan d'une vidéo nomme l'écran réel montré (`vue`, capture du vrai code avec des données de démo, public/promo/ecrans/).
 
 export type Plateforme = 'youtube' | 'instagram' | 'tiktok' | 'linkedin' | 'x'
@@ -22,7 +23,7 @@ export const COMPTES: Record<Plateforme, { nom: string; url: string }> = {
 export const VUES: Record<string, string> = {
   planning: 'Planning', publication: 'Fiche d\'une publication', 'composer-1': 'Nouvelle publication, étape 1',
   'composer-2': 'Nouvelle publication, étape 2', 'composer-reglages': 'Réglages par compte', stats: 'Statistiques',
-  bibliotheque: 'Bibliothèque (Google Drive)', 'a-valider': 'À valider', comptes: 'Comptes', partage: 'Partage',
+  bibliotheque: 'Bibliothèque', 'a-valider': 'À valider', comptes: 'Comptes', partage: 'Partage',
   groupes: 'Groupes', reglages: 'Réglages', assistant: 'Assistant IA', landing: 'Accueil cm.chapote.fr',
   'publication-plateformes': 'Fiche : statut par réseau, Réessayer', 'reglages-apparence': 'Réglages : apparence, langue, sécurité',
   'composer-2-date': 'Étape 2 : quand', 'partage-groupe': 'Partager un groupe', 'groupe-edition': 'Modifier un groupe', 'bibliotheque-videos': 'Bibliothèque : vidéos',
@@ -108,10 +109,10 @@ const S1: Jour[] = [
         { t: '0:40', voix: 'Je coche mes comptes, ou un groupe entier, et je choisis le jour et l\'heure. Rien ne part avant.', ecran: 'Étape 2', vue: 'composer-2' },
         { t: '0:45', voix: 'Le planning me montre la semaine : ce qui est programmé, ce qui est parti, ce qui a échoué, réseau par réseau.', ecran: 'Planning', vue: 'planning' },
         { t: '0:51', voix: 'Les statistiques des trois réseaux sont au même endroit : vues, abonnés, j\'aime, partages et engagement.', ecran: 'Stats', vue: 'stats' },
-        { t: '0:57', voix: 'Et mes vidéos restent dans mon Google Drive. J\'ajoute un dossier, ses vidéos sont prêtes à programmer.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
+        { t: '0:57', voix: 'Et les fichiers de mes publications sont stockés en France, chez OVHcloud. Je choisis combien de temps ils sont gardés après publication.', ecran: 'Réglages', vue: 'reglages' },
         { t: '1:02', voix: 'Une vidéo envoyée une fois, et tout part à l\'heure choisie. Pour la suite, ce sont vos retours qui comptent. Dites-moi en commentaire ce qui vous manque. Le lien est en description.', ecran: 'Fin', texte: 'cm.chapote.fr' },
       ],
-      `Chapote CM, c'est l'outil que j'ai créé pour planifier mes vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous mes comptes en une fois.\n\n👉 Une vidéo envoyée une fois, publiée partout à l'heure choisie : ${L}\n\n• Le problème\n• Chapote CM\n• Connecter ses comptes\n• Programmer une vidéo\n• Le planning\n• Les statistiques\n• Google Drive\n• Vos retours\n\nVos idées : ${L}/avis\n#communitymanager #tiktok #youtubeshorts #instagramreels`,
+      `Chapote CM, c'est l'outil que j'ai créé pour planifier mes vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous mes comptes en une fois.\n\n👉 Une vidéo envoyée une fois, publiée partout à l'heure choisie : ${L}\n\n• Le problème\n• Chapote CM\n• Connecter ses comptes\n• Programmer une vidéo\n• Le planning\n• Les statistiques\n• Stockage en France\n• Vos retours\n\nVos idées : ${L}/avis\n#communitymanager #tiktok #youtubeshorts #instagramreels`,
       { type: 'image', src: '/promo/yt-lancement.webp', format: 'paysage', titre: '6 COMPTES, 1 OUTIL', sous: 'TikTok · Shorts · Reels' }),
     vert('s1-l', '12:30', 'Planifie une fois. Publie partout.', 'Tu postes la même vidéo sur TikTok, Insta et YouTube, à la main ?', [
       { t: '1', voix: 'Tu postes la même vidéo sur TikTok, Insta et YouTube, à la main ?', ecran: 'Accroche', texte: '3 applis. 1 vidéo. 😩' },
@@ -130,14 +131,14 @@ J'ai lancé Chapote CM pour ça.
 → Vous choisissez les comptes (plusieurs par réseau) et l'heure
 → Le planning montre le statut de chaque publication, réseau par réseau
 → Les statistiques des trois réseaux sont réunies
-→ Vos vidéos restent dans votre Google Drive
+→ Les fichiers sont stockés en France (OVHcloud)
 
 Connexion par les pages officielles de TikTok, Google et Meta : l'outil ne voit jamais vos mots de passe.
 
 Le temps gagné sert à créer, pas à copier-coller. Accès bêta ouvert : ${L}
 
 Qu'est-ce qui vous fait perdre le plus de temps aujourd'hui ?`, { type: 'image', src: '/promo/linkedin-lancement.webp', format: 'carre', titre: 'Une vidéo. Tous vos comptes.', sous: 'TikTok · Shorts · Reels' }),
-    x('s1-l-x', '12:00', 'Le pourquoi en 4 posts', `1/ J'avais 6 comptes (Insta, TikTok, YouTube) et les mêmes vidéos partout. Chaque réseau, son appli, son planning. J'ai fini par faire mon outil : Chapote CM 🧵\n\n2/ Tu envoies la vidéo une fois, tu choisis les comptes et l'heure. Rien ne part avant.\n\n3/ Le planning, le statut sur chaque réseau, les stats réunies. Les vidéos restent dans ton Google Drive.\n\n4/ Un seul planning pour tout suivre : ${L}\nDis-moi ce qui te manque 👇`),
+    x('s1-l-x', '12:00', 'Le pourquoi en 4 posts', `1/ J'avais 6 comptes (Insta, TikTok, YouTube) et les mêmes vidéos partout. Chaque réseau, son appli, son planning. J'ai fini par faire mon outil : Chapote CM 🧵\n\n2/ Tu envoies la vidéo une fois, tu choisis les comptes et l'heure. Rien ne part avant.\n\n3/ Le planning, le statut sur chaque réseau, les stats réunies. Les fichiers sont stockés en France.\n\n4/ Un seul planning pour tout suivre : ${L}\nDis-moi ce qui te manque 👇`),
   ] },
   { date: 'mar. 1 déc.', nom: 'Mardi', theme: 'Le planning', but: 'La promesse « je sais où en sont mes vidéos ».', pieces: [
     vert('s1-ma', '12:30', 'Ta semaine de publications en un coup d\'œil', 'Ta vidéo est partie… ou pas ?', [
@@ -151,21 +152,21 @@ Qu'est-ce qui vous fait perdre le plus de temps aujourd'hui ?`, { type: 'image',
     story('s1-ma-st', 'Quel jour tu publies le plus ?', '', 'planning', 'Quiz : Lundi / Mercredi / Vendredi / Week-end'),
     x('s1-ma-x', '18:00', 'Astuce planning', `Astuce de CM : programme ta semaine le dimanche soir, puis regarde un seul écran chaque jour.\nC'est exactement le planning de Chapote CM : programmé, publié, en échec, sur chaque réseau.\n${L}`),
   ] },
-  { date: 'mer. 2 déc.', nom: 'Mercredi', theme: 'Google Drive', but: 'Rassurer : les vidéos restent chez soi.', pieces: [
-    vert('s1-me', '12:30', 'Tes vidéos restent dans TON Drive', 'Où vont tes vidéos quand tu les donnes à une appli ?', [
-      { t: '1', voix: 'Où vont tes vidéos quand tu les donnes à une appli ?', ecran: 'Accroche', texte: '📁 ?' },
-      { t: '2', voix: 'Avec Chapote CM, elles restent dans ton Google Drive. Tu ajoutes un dossier, ses vidéos apparaissent, prêtes à programmer.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
-      { t: '3', voix: 'L\'astuce : un fichier texte du même nom que la vidéo devient sa légende.', ecran: 'Astuce', texte: 'video.mp4 + video.txt = légende ✨' },
+  { date: 'mer. 2 déc.', nom: 'Mercredi', theme: 'Stockage en France', but: 'Rassurer : on sait où vont les vidéos.', pieces: [
+    vert('s1-me', '12:30', 'Tes vidéos restent en France', 'Où vont tes vidéos quand tu les donnes à une appli ?', [
+      { t: '1', voix: 'Où vont tes vidéos quand tu les donnes à une appli ?', ecran: 'Accroche', texte: '📦 ?' },
+      { t: '2', voix: 'Avec Chapote CM, elles sont stockées en France, chez OVHcloud.', ecran: 'Réglages', vue: 'reglages' },
+      { t: '3', voix: 'Et c\'est toi qui choisis combien de temps elles sont gardées après publication.', ecran: 'Réglages', vue: 'reglages', texte: 'Tu choisis 🇫🇷' },
       { t: '4', voix: 'Lien dans la bio.', ecran: 'Fin', texte: 'cm.chapote.fr' },
-    ], 'Tes vidéos restent dans TON Google Drive 📁\nAstuce : un .txt du même nom que la vidéo = sa légende, déjà remplie.',
-      'L\'astuce .txt qui écrit ta légende toute seule 🤯 #communitymanager #astuce #googledrive', 'Un .txt du même nom que ta vidéo = sa légende'),
-    story('s1-me-st', 'video.mp4 + video.txt = légende ✨', 'Astuce Drive', 'bibliotheque', 'Sticker lien'),
+    ], 'Tes vidéos sont stockées en France 🇫🇷\nEt tu choisis combien de temps elles sont gardées après publication.',
+      'Où vont tes vidéos quand tu les donnes à une appli ? 🇫🇷 #communitymanager #donnees', 'Où vont tes vidéos ? En France'),
+    story('s1-me-st', 'Tes vidéos, stockées en France 🇫🇷', 'Stockage', 'reglages', 'Sticker lien'),
     li('s1-me-li', '08:30', 'Confiance et données', `Confier ses comptes clients à un outil, c'est une question de confiance. Les choix faits pour Chapote CM :
 
 1. Connexion par les pages officielles de TikTok, Google et Meta. L'outil ne voit jamais les mots de passe, et l'accès se retire à tout moment.
-2. Les vidéos restent dans votre Google Drive.
-3. Rien ne part sans validation, même les brouillons préparés automatiquement.
-4. Hébergement en France (OVH), politique de confidentialité publique : ${L}/privacy
+2. Les fichiers des publications sont stockés en France (OVHcloud), et vous choisissez combien de temps ils sont gardés après publication.
+3. Rien ne part sans validation.
+4. Politique de confidentialité publique : ${L}/privacy
 
 Qu'est-ce qui vous fait hésiter avant d'adopter un nouvel outil pour vos comptes ?`),
   ] },
@@ -209,7 +210,7 @@ Qu'est-ce qui vous fait hésiter avant d'adopter un nouvel outil pour vos compte
     ], 'L\'app Android de Chapote CM arrive 📱 (en test, bientôt sur Google Play)\nOn cherche des community managers pour la tester en avant-première : écris ANDROID 👇\nSur iPhone ? Écris IPHONE en commentaire : si vous êtes nombreux, on la fait 👇',
       'L\'app Android arrive 📱 iPhone ? Commente IPHONE 👇 #android #iphone #communitymanager', 'Chapote CM sur Android (en test), et iPhone ?'),
     story('s1-d-st', 'Android ou iPhone ?', '', null, 'Sondage : Android / iPhone'),
-    x('s1-d-x', '20:00', 'Récap', `Semaine 1 de Chapote CM ✅\nPlanning, stats, Google Drive, équipes, assistant… et l'app Android en test.\nTu veux la tester en avant-première ? Réponds « Android ». Sur iPhone ? Réponds « iPhone » 👇\n${L}`),
+    x('s1-d-x', '20:00', 'Récap', `Semaine 1 de Chapote CM ✅\nPlanning, stats, stockage en France, équipes, assistant… et l'app Android en test.\nTu veux la tester en avant-première ? Réponds « Android ». Sur iPhone ? Réponds « iPhone » 👇\n${L}`),
   ] },
 ]
 
@@ -220,13 +221,12 @@ const S2: Jour[] = [
       { t: '0:00', voix: 'Dans cette vidéo, on part de zéro et on programme une vidéo sur TikTok, YouTube et Instagram.', ecran: 'Titre', texte: 'Tuto express' },
       { t: '0:06', voix: 'D\'abord, un compte Chapote : par e-mail ou avec Google. C\'est le même compte que sur chapote point f r.', ecran: 'Accueil', vue: 'landing' },
       { t: '0:13', voix: 'Ensuite, la page Comptes. Chaque bouton ouvre la page officielle du réseau. Pour Instagram, il faut un compte professionnel, Créateur ou Entreprise.', ecran: 'Comptes', vue: 'comptes' },
-      { t: '0:21', voix: 'La Bibliothèque : tu ajoutes un dossier de ton Google Drive, ses vidéos et ses sous-dossiers apparaissent.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
       { t: '0:26', voix: 'Nouvelle publication, étape un : la vidéo, le titre et la légende. Tu indiques aussi la limite d\'âge, les droits d\'auteur, et si la vidéo contient du contenu généré par IA.', ecran: 'Étape 1', vue: 'composer-1' },
       { t: '0:36', voix: 'Étape deux : les comptes, ou un groupe, puis le jour et l\'heure.', ecran: 'Étape 2', vue: 'composer-2' },
       { t: '0:40', voix: 'Étape trois, si un réseau demande des réglages : un onglet par compte. Sur TikTok, qui peut voir la vidéo, les commentaires, les duos et les collages.', ecran: 'Réglages par compte', vue: 'composer-reglages' },
       { t: '0:47', voix: 'Et voilà : la vidéo est dans le planning. Elle partira à l\'heure choisie, et tu suis son statut réseau par réseau.', ecran: 'Planning', vue: 'planning' },
       { t: '0:53', voix: 'Le lien pour commencer est en description. Et si tu bloques quelque part, dis-le en commentaire.', ecran: 'Fin', texte: 'cm.chapote.fr' },
-    ], `Tuto express : programmer ses vidéos TikTok, YouTube Shorts et Instagram Reels avec Chapote CM : ${L}\n\n• Intro\n• Créer son compte\n• Connecter TikTok, YouTube, Instagram\n• Google Drive\n• Étape 1 : la vidéo\n• Étape 2 : comptes et heure\n• Réglages par compte\n• Le planning`,
+    ], `Tuto express : programmer ses vidéos TikTok, YouTube Shorts et Instagram Reels avec Chapote CM : ${L}\n\n• Intro\n• Créer son compte\n• Connecter TikTok, YouTube, Instagram\n• Étape 1 : la vidéo\n• Étape 2 : comptes et heure\n• Réglages par compte\n• Le planning`,
       { type: 'image', src: '/promo/yt-tuto.webp', format: 'paysage', titre: 'TUTO EXPRESS', sous: 'Ta 1re vidéo programmée en 1 min' }),
     vert('s2-l', '12:30', 'Publier en 3 étapes', 'Programmer une vidéo, ça prend combien d\'étapes ?', [
       { t: '1', voix: 'Programmer une vidéo partout, ça prend combien d\'étapes ? Trois, au plus.', ecran: 'Accroche', texte: '3 étapes.' },
@@ -322,12 +322,12 @@ const S3: Jour[] = [
     yt('s3-yt', 'CM freelance : gérer plusieurs clients sans se perdre', 'Community manager freelance : gérer plusieurs clients sur TikTok, Shorts et Reels', [
       { t: '0:00', voix: 'Tu es community manager freelance, et tu gères plusieurs clients ? Voici comment je m\'organise avec Chapote CM.', ecran: 'Titre', texte: 'CM freelance' },
       { t: '0:08', voix: 'Un : un groupe par client. Le planning, les statistiques et les vidéos se filtrent d\'un geste.', ecran: 'Groupes', vue: 'groupes' },
-      { t: '0:13', voix: 'Deux : un dossier Drive par client dans la bibliothèque. Tu peux même lui donner un dossier à part.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
+      { t: '0:13', voix: 'Deux : un planning par client. Tu filtres sur son groupe, tu vois sa semaine, et rien d\'autre.', ecran: 'Planning', vue: 'planning' },
       { t: '0:18', voix: 'Trois : le partage. Ton client en lecture seule voit son planning et ses chiffres, rien d\'autre. Un éditeur peut programmer. Un administrateur gère tout.', ecran: 'Partage', vue: 'partage' },
       { t: '0:28', voix: 'Quatre : les statistiques par groupe, sur sept jours, trente, quatre-vingt-dix ou un an. Ton rapport est prêt.', ecran: 'Stats', vue: 'stats' },
       { t: '0:34', voix: 'Et si un client reprend la main, tu lui transfères son compte, avec son planning à venir et ses chiffres. Il a quatorze jours pour accepter.', ecran: 'Comptes', vue: 'comptes' },
       { t: '0:41', voix: 'Tous tes clients, un seul planning. Le lien est en description.', ecran: 'Fin', texte: 'cm.chapote.fr' },
-    ], `Community manager freelance : tous tes clients sur un seul planning avec Chapote CM : ${L}\n\n• Intro\n• Un groupe par client\n• Un dossier Drive par client\n• Partage et rôles\n• Stats par client\n• Transférer un compte`,
+    ], `Community manager freelance : tous tes clients sur un seul planning avec Chapote CM : ${L}\n\n• Intro\n• Un groupe par client\n• Un planning par client\n• Partage et rôles\n• Stats par client\n• Transférer un compte`,
       { type: 'image', src: '/promo/equipe.webp', format: 'paysage', titre: 'CM FREELANCE', sous: 'Plusieurs clients, un planning' }),
     vert('s3-l', '12:30', 'Ton client voit, toi tu publies', 'Ton client te demande « c\'est publié quand ? » ?', [
       { t: '1', voix: 'Ton client te demande encore : c\'est publié quand ?', ecran: 'Accroche', texte: '« C\'est publié quand ? »' },
@@ -361,18 +361,18 @@ ${L}`, { type: 'image', src: '/promo/equipe.webp', format: 'carre', titre: 'Votr
     story('s3-me-st', 'Tu publies pour ton commerce ?', '', null, 'Sondage : Oui / Je voudrais'),
     li('s3-me-li', '08:30', 'TPE', `Commerçants, artisans, indépendants : vous n'avez pas le temps de publier chaque jour ?
 
-Préparez vos vidéos quand vous le pouvez, programmez la semaine sur TikTok, YouTube Shorts et Instagram Reels en une fois, et suivez le planning d'un coup d'œil. Vos vidéos restent dans votre Google Drive.
+Préparez vos vidéos quand vous le pouvez, programmez la semaine sur TikTok, YouTube Shorts et Instagram Reels en une fois, et suivez le planning d'un coup d'œil. Les fichiers sont stockés en France.
 
 Chapote CM est en bêta : ${L}`),
   ] },
-  { date: 'jeu. 17 déc.', nom: 'Jeudi', theme: 'Créateurs', but: 'Le workflow Drive des créateurs.', pieces: [
-    vert('s3-j', '12:30', 'Créateur : ton Drive devient ta bibliothèque', 'Tes vidéos sont déjà dans ton Drive ?', [
-      { t: '1', voix: 'Tes vidéos sont déjà dans ton Google Drive ?', ecran: 'Accroche', texte: '📁 Drive' },
-      { t: '2', voix: 'Ajoute le dossier dans Chapote CM : ses vidéos et ses sous-dossiers apparaissent dans la bibliothèque.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
-      { t: '3', voix: 'Tu choisis une vidéo, tu programmes. Lien dans la bio.', ecran: 'Étape 1', vue: 'composer-1' },
-    ], 'Créateurs : votre Google Drive devient votre bibliothèque 📁', 'Ton Drive devient ta bibliothèque de vidéos 📁 #createur #googledrive', 'Ton Drive devient ta bibliothèque'),
-    story('s3-j-st', 'Tu ranges tes vidéos où ?', '', 'bibliotheque', 'Sondage : Drive / Téléphone / Ailleurs'),
-    x('s3-j-x', '18:00', 'Drive', `Tes vidéos restent dans ton Google Drive. Chapote CM les lit pour les programmer.\n${L}`),
+  { date: 'jeu. 17 déc.', nom: 'Jeudi', theme: 'Créateurs', but: 'Le workflow des créateurs : une vidéo, tous les réseaux.', pieces: [
+    vert('s3-j', '12:30', 'Créateur : une vidéo, tous tes réseaux', 'Tu montes une vidéo, et après ?', [
+      { t: '1', voix: 'Tu montes une vidéo, et après, tu la postes trois fois ?', ecran: 'Accroche', texte: '🎬 × 3 ?' },
+      { t: '2', voix: 'Dans Chapote CM, tu l\'envoies une fois, avec son titre et sa légende.', ecran: 'Étape 1', vue: 'composer-1' },
+      { t: '3', voix: 'Tu coches TikTok, YouTube et Instagram, tu choisis l\'heure. Lien dans la bio.', ecran: 'Étape 2', vue: 'composer-2' },
+    ], 'Créateurs : une vidéo, tous vos réseaux 🎬', 'Monte une fois, publie partout 🎬 #createur #tiktoktips', 'Une vidéo, tous tes réseaux'),
+    story('s3-j-st', 'Tu publies sur combien de réseaux ?', '', 'composer-2', 'Sondage : 1 / 2 / 3 et +'),
+    x('s3-j-x', '18:00', 'Créateurs', `Tu montes ta vidéo une fois, Chapote CM la publie sur TikTok, YouTube et Instagram à l'heure choisie.\n${L}`),
   ] },
   { date: 'ven. 18 déc.', nom: 'Vendredi', theme: 'Agences', but: 'Les équipes.', pieces: [
     vert('s3-v', '12:30', 'Agence : chacun son rôle', 'Dans ton agence, qui a le droit de publier ?', [
@@ -402,24 +402,24 @@ Chapote CM est en bêta : ${L}`),
 
 // ───────────────────────────── Semaine 4 : confiance et retours ─────────────────────────────
 const S4: Jour[] = [
-  { date: 'lun. 21 déc.', nom: 'Lundi', theme: 'Vos questions', but: 'La FAQ en vidéo : sécurité, Drive, accès, équipe.', pieces: [
-    yt('s4-yt', 'Vos questions sur Chapote CM : sécurité, Drive, équipe', 'Chapote CM : mes comptes sont-ils en sécurité ? Où vont mes vidéos ? (FAQ)', [
+  { date: 'lun. 21 déc.', nom: 'Lundi', theme: 'Vos questions', but: 'La FAQ en vidéo : sécurité, stockage, accès, équipe.', pieces: [
+    yt('s4-yt', 'Vos questions sur Chapote CM : sécurité, stockage, équipe', 'Chapote CM : mes comptes sont-ils en sécurité ? Où vont mes vidéos ? (FAQ)', [
       { t: '0:00', voix: 'Les questions qu\'on me pose le plus sur Chapote CM. Réponses courtes.', ecran: 'Titre', texte: 'FAQ' },
       { t: '0:05', voix: 'Mes comptes sont-ils en sécurité ? Tu te connectes par les pages officielles de TikTok, de Google et de Meta. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l\'accès à tout moment.', ecran: 'Comptes', vue: 'comptes' },
-      { t: '0:16', voix: 'Où vont mes vidéos ? Dans ton Google Drive, dans un dossier créé par Chapote CM, rangées par compte, mois et date.', ecran: 'Bibliothèque', vue: 'bibliotheque' },
+      { t: '0:16', voix: 'Où vont mes vidéos ? Elles sont stockées en France, chez OVHcloud, et tu choisis combien de temps elles sont gardées après publication.', ecran: 'Réglages', vue: 'reglages' },
       { t: '0:24', voix: 'Je peux essayer ? Oui, Chapote CM est en bêta, l\'accès est ouvert.', ecran: 'Accueil', vue: 'landing' },
       { t: '0:27', voix: 'Je peux travailler en équipe ? Oui : tu partages un groupe de comptes, en administrateur, en éditeur ou en lecteur.', ecran: 'Partage', vue: 'partage' },
       { t: '0:34', voix: 'Quels réseaux ? TikTok, YouTube Shorts et Instagram Reels, avec un compte professionnel pour Instagram. Plusieurs comptes par réseau.', ecran: 'Comptes', vue: 'comptes' },
       { t: '0:41', voix: 'Il faut un nouveau compte ? Non, si tu en as déjà un sur chapote point f r. Une autre question ? Pose-la en commentaire.', ecran: 'Fin', texte: 'cm.chapote.fr/avis' },
     ], `Les réponses aux questions les plus fréquentes sur Chapote CM.\n${L}\n\n• Sécurité des comptes\n• Où vont les vidéos\n• Accès bêta\n• Équipe\n• Réseaux pris en charge\n• Compte Chapote`,
-      { type: 'image', src: '/promo/yt-tuto.webp', format: 'paysage', titre: 'VOS QUESTIONS', sous: 'Sécurité · Drive · Équipe' }),
+      { type: 'image', src: '/promo/yt-tuto.webp', format: 'paysage', titre: 'VOS QUESTIONS', sous: 'Sécurité · Stockage · Équipe' }),
     vert('s4-l', '12:30', 'Tes mots de passe ? Jamais vus.', 'Une appli te demande ton mot de passe TikTok ? Fuis.', [
       { t: '1', voix: 'Une appli te demande ton mot de passe TikTok ? Méfie-toi.', ecran: 'Accroche', texte: '🔐' },
       { t: '2', voix: 'Chapote CM passe par les pages officielles de TikTok, de Google et de Meta. Il ne voit jamais tes mots de passe.', ecran: 'Comptes', vue: 'comptes' },
       { t: '3', voix: 'Et tu retires l\'accès quand tu veux. Lien dans la bio.', ecran: 'Fin', texte: 'cm.chapote.fr' },
     ], 'Tes mots de passe ? Jamais vus 🔐\nConnexion par les pages officielles de TikTok, Google et Meta.', 'Ne donne jamais ton mot de passe TikTok à une appli 🔐 #securite #tiktoktips', 'Tes mots de passe ? Jamais vus'),
     story('s4-l-st', 'Ta question sur la sécurité ?', '', null, 'Boîte à questions'),
-    x('s4-l-x', '12:00', 'FAQ', `Nouvelle vidéo : les questions les plus fréquentes sur Chapote CM (sécurité, Drive, équipe, réseaux).\n${L}`),
+    x('s4-l-x', '12:00', 'FAQ', `Nouvelle vidéo : les questions les plus fréquentes sur Chapote CM (sécurité, stockage, équipe, réseaux).\n${L}`),
   ] },
   { date: 'mar. 22 déc.', nom: 'Mardi', theme: 'Sécurité du compte', but: 'Double authentification.', pieces: [
     vert('s4-ma', '12:30', 'Double authentification', 'Ton compte qui gère tous tes réseaux est protégé ?', [
@@ -472,7 +472,7 @@ ${L}`),
       { t: '2', voix: 'Une vidéo, tous tes comptes TikTok, YouTube et Instagram.', ecran: 'Étape 2', vue: 'composer-2' },
       { t: '3', voix: 'Le planning de la semaine.', ecran: 'Planning', vue: 'planning' },
       { t: '4', voix: 'Les statistiques réunies.', ecran: 'Stats', vue: 'stats' },
-      { t: '5', voix: 'Tes vidéos dans ton Drive, ton équipe avec toi. Lien dans la bio.', ecran: 'Fin', texte: 'cm.chapote.fr' },
+      { t: '5', voix: 'Tes vidéos stockées en France, ton équipe avec toi. Lien dans la bio.', ecran: 'Fin', texte: 'cm.chapote.fr' },
     ], 'Chapote CM en 30 secondes ⏱️', 'Chapote CM en 30 secondes ⏱️ #communitymanager', 'Chapote CM en 30 secondes'),
     story('s4-d-st', 'Merci pour ce premier mois ❤️', '', null, 'Sticker lien'),
     li('s4-d-li', '09:00', 'Bilan du mois (profil de Nathan)', `Un mois de Chapote CM en public.
@@ -503,7 +503,7 @@ export const REGLES = [
   'Aucun chiffre inventé : les écrans montrent des données de démonstration, et c\'est dit.',
   'Écrans : captures du code actuel de l\'app (pas d\'anciennes captures), avec des comptes fictifs.',
   'Lien unique : cm.chapote.fr. Retours : cm.chapote.fr/avis.',
-  'On vend la valeur, pas la gratuité : temps gagné (un envoi, trois réseaux à l\'heure choisie), un seul planning multi-comptes, Drive, stats réunies, app Android. Au plus une mention discrète « en bêta » par semaine ; jamais « gratuit » ni « sans carte bancaire », aucune durée de gratuité ni prix futur promis.',
+  'On vend la valeur, pas la gratuité : temps gagné (un envoi, trois réseaux à l\'heure choisie), un seul planning multi-comptes, stockage en France, stats réunies, app Android. Au plus une mention discrète « en bêta » par semaine ; jamais « gratuit » ni « sans carte bancaire », aucune durée de gratuité ni prix futur promis.',
   'Appel aux testeurs Android : Google Play exige 12 testeurs pendant 14 jours avant la sortie ; on cherche des CM pour tester en avant-première et dire ce qui manque.',
   'Android : « en test, bientôt sur Google Play ». iPhone : seulement si on la demande.',
   'Rien n\'est publié ni programmé depuis cette page.',

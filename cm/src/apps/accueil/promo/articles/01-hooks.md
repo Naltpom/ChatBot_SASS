@@ -116,7 +116,7 @@ Chaque type : mécanisme → quand l'utiliser → 3+ exemples (génériques conn
 ### 4.9 Secret / fonction cachée
 - **Mécanisme** : exclusivité, « je suis dans la confidence » [S20].
 - **Exemples** : « Cette fonction est cachée dans ton CRM et personne ne l'utilise » [S20] · « Un réglage caché double ta délivrabilité » [S20] · « L'astuce que les CM n'avouent pas ».
-- **Chapote** : « La fonction que personne ne connaît : tes vidéos rangées toutes seules dans Google Drive. »
+- **Chapote** : « La fonction que personne ne connaît : ta vidéo a échoué ? Un clic sur Réessayer, et elle repart. »
 
 ### 4.10 Question directe / interpellation (« call-out »)
 - **Mécanisme** : la question oblige à répondre mentalement ; l'interpellation filtre la cible (catégories « Question », « Call-out » chez Virlo [S10]).
@@ -216,10 +216,10 @@ Format : **Voix (0-2 s)** — *Texte à l'écran* — Image/son. Type entre croc
 15. [Secret] « Le tableau que je montre à mes clients chaque lundi. » — *Mon rapport du lundi* — zoom sur les stats réunies.
 16. [Question] « Ta vidéo a mieux marché sur TikTok ou sur Insta ? Tu sais vraiment ? » — *TikTok ou Insta ?* — deux barres qui montent.
 
-**Vidéos dans Google Drive**
-17. [Secret] « La fonction que personne ne connaît : mes vidéos se rangent seules dans Drive. » — *Rangement : auto* — dossiers Drive qui apparaissent.
-18. [Douleur] « “Tu peux me renvoyer la vidéo de mars ?” Elle est déjà dans ton Drive. » — *Déjà rangée.* — arborescence par mois.
-19. [Avant/après] « Mon bureau avant : “video_final_v3_OK.mp4”. Maintenant : » — *final_v3_OK ✗* — fichiers en vrac → dossiers datés.
+**Stockage en France**
+17. [Secret] « Tu sais où ton outil garde tes vidéos ? Les miennes sont en France. » — *Stockées en France 🇫🇷* — écran Réglages, stockage.
+18. [Douleur] « Ta médiathèque déborde ? Tu choisis combien de temps tes vidéos sont gardées après publication. » — *Tu choisis.* — réglage de conservation.
+19. [Avant/après] « Mon bureau avant : “video_final_v3_OK.mp4” sur trois applis. Maintenant : un envoi. » — *final_v3_OK ✗* — trois applis → un planning.
 
 **Groupes / partage avec rôles**
 20. [Relatable agence] « Le stagiaire a publié sans validation. Plus jamais. » — *Rôles : validation* — écran des rôles, cadenas.

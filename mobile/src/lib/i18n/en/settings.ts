@@ -13,7 +13,6 @@ const EN: Record<string, string> = {
   'À relier': 'Not connected',
   '{taille} Go utilisés': '{taille} GB used',
   'Relié': 'Connected',
-  'Stockage Google Drive': 'Google Drive storage',
   ' (ce téléphone)': ' (this phone)',
   'Utilisée {quand}': 'Used {quand}',
   'Ajoutée {quand}': 'Added {quand}',

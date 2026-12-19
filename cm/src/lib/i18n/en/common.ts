@@ -424,7 +424,6 @@ const EN: Record<string, string> = {
   'Échec de publication': 'Failed post',
   'Messages privés Instagram': 'Instagram direct messages',
   'Stockage': 'Storage',
-  'Stockage Google Drive': 'Google Drive storage',
   'Brouillons à valider': 'Drafts to review',
   'Apparence': 'Appearance',
   'Double authentification': 'Two-factor authentication',
