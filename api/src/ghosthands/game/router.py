@@ -1,19 +1,22 @@
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.core.auth import app_user, entitlement, require_app_user
+from src.ghosthands.game import challenges
 from src.ghosthands.game.models import GhGameScore
 from src.ghosthands.social.models import GhProfile
 from src.models.music import MusicSheet
 from src.models.user import User
 from src.services import music_service as ms
+from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
+challenge_limiter = RateLimiter("rl:ghchallenge:", 30, 3600)
 
 Level = Literal["easy", "normal", "hard", "deathmatch", "speedrun"]
 SUBSCRIBERS = {"deathmatch", "speedrun"}
@@ -22,6 +25,12 @@ MIN_MS_PER_TILE = 20
 TOP = 10
 AHEAD, BEHIND = 3, 1
 MAX_POINTS_PER_NOTE = 600
+
+
+class ChallengeIn(BaseModel):
+    handle: str = Field(..., max_length=40)
+    sheet_id: int
+    level: Level
 
 
 class ScoreIn(BaseModel):
@@ -80,7 +89,7 @@ async def leaderboard(sheet_id: int, level: Level = "normal", user: Optional[Use
 
 
 @router.put("/sheets/{sheet_id}/game")
-async def submit_score(sheet_id: int, body: ScoreIn, user: User = Depends(require_app_user),
+async def submit_score(sheet_id: int, body: ScoreIn, background: BackgroundTasks, user: User = Depends(require_app_user),
                        db: AsyncSession = Depends(get_db)):
     """Garde le meilleur score du compte. Un aperçu (morceau non débloqué) ne compte pas : le classement compare des
     parties sur le morceau entier. Deathmatch et speedrun sont réservés aux abonnés."""
@@ -97,9 +106,26 @@ async def submit_score(sheet_id: int, body: ScoreIn, user: User = Depends(requir
         raise HTTPException(422, "score_out_of_range")
     row = await db.scalar(select(GhGameScore).where(
         GhGameScore.sheet_id == sheet_id, GhGameScore.level == body.level, GhGameScore.user_id == user.id))
+    before = row.score if row is not None else None
     if row is None:
         db.add(GhGameScore(sheet_id=sheet_id, level=body.level, user_id=user.id, score=body.score, stars=body.stars))
     elif body.score < row.score if speedrun else body.score > row.score:
         row.score, row.stars = body.score, body.stars
     await db.commit()
+    best = body.score if before is None or challenges.better(body.level, body.score, before) else before
+    await challenges.after_score(db, background, user.id, sheet_id, body.level, before, best)
     return await _board(db, sheet_id, body.level, user)
+
+
+@router.post("/challenges", status_code=201)
+async def challenge(body: ChallengeIn, background: BackgroundTasks, user: User = Depends(require_app_user),
+                    db: AsyncSession = Depends(get_db)):
+    if not await challenge_limiter.check(f"u:{user.id}"):
+        raise HTTPException(429, "too_many_requests")
+    await _sheet(db, body.sheet_id)
+    return await challenges.send(db, background, user.id, body.handle, body.sheet_id, body.level)
+
+
+@router.get("/challenges")
+async def my_challenges(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    return {"items": await challenges.incoming(db, user.id)}

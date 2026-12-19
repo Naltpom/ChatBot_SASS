@@ -24,7 +24,7 @@ KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offer
 KIND_OF = {"like": "likes", "like_anon": "likes", "comment": "comments", "friend_request": "friends", "friend_accept": "friends",
            "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily",
            "offer_downgrade": "offers", "offer_winback": "offers", "offer_upgrade": "offers", "streak": "streak",
-           "songday": "songday", "beaten": "scores"}
+           "songday": "songday", "beaten": "scores", "challenge": "scores"}
 LANGS = ("en", "fr")
 BATCH = 100
 _once = SingleUseTokens("rl:ghpush:", 24 * 3600)

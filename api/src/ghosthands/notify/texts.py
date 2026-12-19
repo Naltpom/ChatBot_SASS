@@ -23,6 +23,8 @@ TEXTS = {
                 "fr": ("Nouveau morceau du jour", "La communauté a élu {title}. Venez le jouer.")},
     "beaten": {"en": ("{title}", "@{handle} just beat your score. Take it back."),
                "fr": ("{title}", "@{handle} vient de battre votre score. Reprenez la tête.")},
+    "challenge": {"en": ("Challenge from @{handle}", "Beat their score on {title}."),
+                  "fr": ("Défi de @{handle}", "Battez son score sur {title}.")},
     "sanction": {"en": ("Content removed", "One of your contents was removed by moderation. Tap to see why or appeal."),
                  "fr": ("Contenu retiré", "Un de vos contenus a été retiré par la modération. Touchez pour voir pourquoi ou contester.")},
     "offer_downgrade": {"en": ("Personal offer", "Get Creator back at a lower price. Offer valid for 48 hours."),
