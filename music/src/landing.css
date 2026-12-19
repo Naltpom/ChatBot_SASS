@@ -32,17 +32,21 @@ body:has(.shell.night) { background: #0D1220; }
 .land-p { max-width: 60ch; color: var(--ink2); font-size: 17px; text-wrap: pretty; margin-top: 12px !important; }
 .land-sec { margin-top: clamp(72px, 10vw, 128px); }
 
-.land-hero { display: grid; gap: 40px; align-items: center; padding-top: 28px; }
-.land-hero-text { display: grid; gap: 18px; justify-items: start; }
-.land-badge { font-size: 14px; font-weight: 600; color: var(--ink2); background: var(--tile); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; }
-.land-hero h1 { font-size: clamp(40px, 9vw, 76px); line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; color: #F8FAFC; }
-.land-lead { max-width: 40ch; font-size: clamp(17px, 2vw, 20px); color: var(--ink2); text-wrap: pretty; }
-.land-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
-.land-note { font-size: 14px; color: var(--mut); }
-@media (min-width: 900px) { .land-hero { grid-template-columns: 1.1fr 0.9fr; gap: 56px; padding-top: 64px; } }
+/* le hero tient dans l'écran : texte en haut, le téléphone prend la hauteur qui reste (il déborde seulement sur les petits téléphones) */
+.land-hero { height: calc(100svh - 54px); min-height: 600px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 24px; padding-top: 24px; padding-bottom: 24px; }
+.land-hero-text { display: grid; gap: 14px; justify-items: start; }
+.land-hero h1 { font-size: clamp(40px, 11vw, 88px); line-height: 1; letter-spacing: -0.035em; text-wrap: balance; color: #F8FAFC; }
+.land-lead { max-width: 34ch; font-size: clamp(17px, 2vw, 21px); color: var(--ink2); text-wrap: pretty; }
+.land-hero .btn { margin-top: 4px; }
+.land-hero-art { container-type: size; display: grid; place-items: center; }
+@media (min-width: 900px) {
+  .land-hero { grid-template-rows: none; grid-template-columns: 1fr 1fr; align-items: center; gap: 56px; padding-top: 40px; padding-bottom: 40px; }
+  .land-hero-art { height: 100%; }
+  .land-hero-text { gap: 22px; }
+}
 
 /* écran du jeu de l'app : fantômes qui tombent sur quatre couloirs vers les anneaux de frappe */
-.gp { --w: min(330px, 78vw); justify-self: center; width: var(--w); aspect-ratio: 9 / 17.5; padding: 9px; border-radius: calc(var(--w) * 0.15); background: #05070D; box-shadow: 0 0 0 1px #2A3550 inset, 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 160px -40px rgba(167, 139, 250, 0.55); }
+.gp { --w: min(100cqw, 100cqh * 9 / 17.5, 380px); width: var(--w); aspect-ratio: 9 / 17.5; padding: 9px; border-radius: calc(var(--w) * 0.15); background: #05070D; box-shadow: 0 0 0 1px #2A3550 inset, 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 160px -40px rgba(167, 139, 250, 0.55); }
 .gp-screen { height: 100%; display: flex; flex-direction: column; gap: calc(var(--w) * 0.035); padding: calc(var(--w) * 0.05) calc(var(--w) * 0.03) calc(var(--w) * 0.03); border-radius: calc(var(--w) * 0.12); background: #0D1220; overflow: hidden; }
 .gp-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 calc(var(--w) * 0.02); color: #EEF1F8; }
 .gp-head b { display: block; font-family: var(--display); font-size: calc(var(--w) * 0.055); line-height: 1.1; }
@@ -69,9 +73,9 @@ body:has(.shell.night) { background: #0D1220; }
 
 /* quatre instruments */
 .land-inst { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
-.land-inst li { background: var(--tile); border: 1px solid var(--line2); border-radius: 24px; padding: 18px 18px 22px; display: grid; gap: 8px; align-content: start; }
+.land-inst li { display: grid; gap: 8px; align-content: start; }
 .land-inst p { color: var(--mut); font-size: 15px; }
-.ia { height: 110px; border-radius: 16px; background: #0A0F1B; position: relative; overflow: hidden; margin-bottom: 8px; }
+.ia { height: 120px; border-radius: 20px; background: #0A0F1B; border: 1px solid var(--line2); position: relative; overflow: hidden; margin-bottom: 8px; }
 .ia-drums span { position: absolute; left: calc(8% + var(--k) * 22%); width: 18%; height: 16%; border-radius: 999px; background: var(--c); top: calc(14% + var(--k) * 15%); }
 .ia-drums::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: 16%; height: 2px; background: rgba(226, 232, 240, 0.3); }
 .ia-piano { display: flex; gap: 3px; padding: 0 12px; align-items: flex-end; }
@@ -106,11 +110,13 @@ body:has(.shell.night) { background: #0D1220; }
 
 /* jeu */
 .land-game { background: radial-gradient(ellipse at 80% 0%, #1E1B4B, transparent 60%), #0A0F1B; border-block: 1px solid var(--line2); padding: clamp(56px, 8vw, 96px) 0; }
-.land-modes { list-style: none; margin: 32px 0 24px; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
-.land-modes li { background: rgba(22, 29, 48, 0.8); border: 1px solid var(--line); border-radius: 22px; padding: 20px; display: grid; gap: 8px; align-content: start; }
-.land-modes h3 { color: var(--c); font-size: 22px; }
-.land-modes p { color: var(--mut); font-size: 15px; }
-.tag { justify-self: start; margin-top: 6px; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.land-modes { list-style: none; margin: 32px 0 24px; padding: 0; border-top: 1px solid var(--line); }
+.land-modes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.land-modes h3 { color: var(--c); font-size: clamp(24px, 3.4vw, 34px); }
+.land-modes p { grid-column: 1; color: var(--mut); font-size: 16px; }
+.land-modes .tag { grid-column: 2; grid-row: 1; }
+@media (min-width: 760px) { .land-modes li { grid-template-columns: 220px minmax(0, 1fr) auto; } .land-modes p { grid-column: 2; grid-row: 1; } .land-modes .tag { grid-column: 3; } }
+.tag { justify-self: end; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 .tag.free { background: rgba(110, 231, 183, 0.14); color: #6EE7B7; }
 .tag.player { background: rgba(242, 230, 184, 0.14); color: #F2E6B8; }
 
