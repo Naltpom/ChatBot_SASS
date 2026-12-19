@@ -779,6 +779,8 @@ GET /api/music/app/sheets/{sheet_id}/preview.mp3
 GET /api/music/app/sheets/{sheet_id}/audio.mp3
 PUT /api/music/app/compositions/{comp_id}/image
 DELETE /api/music/app/compositions/{comp_id}/image
+PUT /api/music/app/compositions/{comp_id}/background
+DELETE /api/music/app/compositions/{comp_id}/background
 GET /api/music/app/images/{name}
 POST /api/music/app/telemetry
 POST /api/music/app/practice
@@ -786,7 +788,16 @@ GET /api/music/app/progress
 GET /api/music/sitemap.xml
 GET /api/music/app/referral
 POST /api/music/app/referral
+GET /api/music/app/feed
+POST /api/music/app/feed/events
+GET /api/music/app/feed/{item}/likers
+PUT /api/music/app/sheets/{sheet_id}/like
+DELETE /api/music/app/sheets/{sheet_id}/like
+GET /api/music/app/sheets/{sheet_id}/comments
+POST /api/music/app/sheets/{sheet_id}/comments
 GET /api/admin/music/telemetry
+GET /api/admin/music/feed/styles
+PUT /api/admin/music/feed/styles/{sheet_id}
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
