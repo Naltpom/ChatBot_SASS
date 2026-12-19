@@ -121,9 +121,10 @@ async def _merge_cover(db: AsyncSession, post: TikTokPost, sources: tuple[str, s
     out = str(tmp_dir() / f"cover-{post.id}-{os.urandom(4).hex()}.mp4")
     await release_connection(db)
     ms = await tiktok_cover.render(*sources, out)
-    post.tmp_path = out
     if os.path.getsize(out) > tt.MAX_VIDEO_SIZE:
+        os.unlink(out)
         raise tiktok_cover.CoverMergeError("vidéo fusionnée trop lourde pour TikTok")
+    post.tmp_path = out
     post.video_size = post.received_bytes = os.path.getsize(out)
     post.mime_type = "video/mp4"
     post.cover_timestamp_ms = ms
