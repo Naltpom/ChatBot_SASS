@@ -769,6 +769,8 @@ GET /api/music/app/notifications
 PUT /api/music/app/notifications
 GET /api/music/app/sheets/{sheet_id}/game
 PUT /api/music/app/sheets/{sheet_id}/game
+POST /api/music/app/challenges
+GET /api/music/app/challenges
 GET /api/music/app/favorites
 PUT /api/music/app/favorites/{kind}/{target_id}
 DELETE /api/music/app/favorites/{kind}/{target_id}

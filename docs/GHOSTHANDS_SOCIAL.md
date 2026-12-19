@@ -145,3 +145,13 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
   pratiqué au moins 60 s hier et pas encore aujourd'hui, reçoit un rappel, une fois par jour.
 - Morceau du jour (`songday`) : à chaque élection, tous les comptes avec un téléphone sauf l'auteur (qui reçoit `daily`).
 - Score battu (`scores`, événement `beaten`) : voir les défis.
+
+## Défis (`src/ghosthands/game/challenges.py`)
+
+| route | rôle |
+|---|---|
+| `POST /challenges` | `{handle, sheet_id, level}` : défie un ami (403 `not_friends`) de battre son meilleur score sur ce morceau et ce mode (409 `no_score` sans score) ; push `challenge` vers `/game/{id}?level=` ; 30 par heure ; 201 `{id, score}` |
+| `GET /challenges` | défis reçus des 30 derniers jours : `from`, `sheet_id`, `title`, `level`, `score`, `beaten` |
+
+Un nouveau meilleur score marque gagnés les défis reçus qu'il bat, et prévient (`beaten`, type `scores`, une fois par
+jour, morceau et mode) chaque ami que ce score vient de dépasser.
