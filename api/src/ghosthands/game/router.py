@@ -15,6 +15,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
 from src.ghosthands.core.auth import app_user, entitlement, require_app_user
+from src.ghosthands.rewards import service as rewards
 from src.ghosthands.game import challenges, songs
 from src.ghosthands.game.models import GhGameScore, GhGameTrial
 from src.ghosthands.game.songs import Song
@@ -56,6 +57,7 @@ class ScoreIn(BaseModel):
 
 class RunIn(BaseModel):
     level: Level
+    points: bool = False
 
 
 def _today():
@@ -107,22 +109,34 @@ async def _leaderboard(db: AsyncSession, song: Song, level: str, user: Optional[
     return board
 
 
-async def _start_run(db: AsyncSession, song: Song, level: str, user: User) -> dict:
+async def _pay_run(db: AsyncSession, song: Song, level: str, user: User, points: bool) -> None:
+    """Partie d'un mode abonné pour un compte gratuit, sur un morceau débloqué : l'essai Difficile du jour d'abord,
+    sinon des points quand le joueur le demande."""
+    if not song.free:
+        raise HTTPException(403, "full_song_required")
+    if level == "hard":
+        added = await db.execute(insert(GhGameTrial).values(user_id=user.id, day=_today())
+                                 .on_conflict_do_nothing().returning(GhGameTrial.user_id))
+        if added.first() is not None:
+            await db.commit()
+            return
+    if not points:
+        raise HTTPException(403, "hard_trial_used" if level == "hard" else "subscription_required")
+    try:
+        await rewards.spend(db, user.id, rewards.COSTS["run"], "run", uuid.uuid4().hex)
+    except rewards.NotEnough:
+        raise HTTPException(403, "not_enough_points")
+    await db.commit()
+
+
+async def _start_run(db: AsyncSession, song: Song, level: str, user: User, points: bool = False) -> dict:
     """Ouvre une partie : vérifie le mode (abonnés, essai Difficile gratuit du jour, compté ici) et rend le jeton à
     joindre au score, qui date le départ."""
     if not await run_limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_runs")
     plan = (await entitlement(db, user))["plan"]
-    if level in SUBSCRIBERS and plan is None:
-        raise HTTPException(403, "subscription_required")
-    if level == "hard" and plan is None and not song.free:
-        raise HTTPException(403, "full_song_required")
-    if level == "hard" and plan is None:
-        added = await db.execute(insert(GhGameTrial).values(user_id=user.id, day=_today())
-                                 .on_conflict_do_nothing().returning(GhGameTrial.user_id))
-        if added.first() is None:
-            raise HTTPException(403, "hard_trial_used")
-        await db.commit()
+    if plan is None and (level == "hard" or level in SUBSCRIBERS):
+        await _pay_run(db, song, level, user, points)
     run = _encode({"sub": str(user.id), "scope": RUN_SCOPE, **song.claim(), "lvl": level,
                    "at": int(time.time() * 1000), "jti": uuid.uuid4().hex}, RUN_TTL)
     return {"run": run}
@@ -147,10 +161,9 @@ async def _check_run(token: str, user: User, song: Song, level: str) -> float:
 
 async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, body: ScoreIn, user: User) -> dict:
     """Garde le meilleur score du compte. Un aperçu (morceau non débloqué) ne compte pas : le classement compare des
-    parties sur le morceau entier. Deathmatch et speedrun sont réservés aux abonnés."""
+    parties sur le morceau entier. Deathmatch et speedrun, réservés aux abonnés, s'ouvrent aussi contre des points : le
+    jeton de partie, rendu seulement après cette vérification, en fait foi."""
     plan = (await entitlement(db, user))["plan"]
-    if body.level in SUBSCRIBERS and plan is None:
-        raise HTTPException(403, "subscription_required")
     if not (song.free or plan is not None):
         raise HTTPException(403, "full_song_required")
     elapsed = await _check_run(body.run, user, song, body.level)
@@ -186,7 +199,7 @@ async def leaderboard(sheet_id: int, level: Level = "normal", user: Optional[Use
 @router.post("/sheets/{sheet_id}/game/runs", status_code=201)
 async def start_run(sheet_id: int, body: RunIn, user: User = Depends(require_app_user),
                     db: AsyncSession = Depends(get_db)):
-    return await _start_run(db, await songs.sheet(db, sheet_id), body.level, user)
+    return await _start_run(db, await songs.sheet(db, sheet_id), body.level, user, body.points)
 
 
 @router.put("/sheets/{sheet_id}/game")
@@ -204,7 +217,7 @@ async def post_leaderboard(post_id: int, level: Level = "normal", user: Optional
 @router.post("/community/{post_id}/game/runs", status_code=201)
 async def post_start_run(post_id: int, body: RunIn, user: User = Depends(require_app_user),
                          db: AsyncSession = Depends(get_db)):
-    return await _start_run(db, await songs.post(db, post_id, user), body.level, user)
+    return await _start_run(db, await songs.post(db, post_id, user), body.level, user, body.points)
 
 
 @router.put("/community/{post_id}/game")

@@ -8,7 +8,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from src.ghosthands.feed import rank
+from src.ghosthands.feed import rank, service as feed
 from sqlalchemy import select
 
 from src.ghosthands.social.moderation import service as moderation
@@ -41,6 +41,12 @@ def test_taste_learns_from_gestures_and_fades():
     stale_search = rank.taste([rank.Event("s1", "search", 0, NOW - timedelta(days=rank.SEARCH_DAYS + 1))], traits, NOW)
     assert "i:piano" not in stale_search
     assert rank.taste([], traits, NOW, seed=["i:violon"]) == {"i:violon": rank.SEED_WEIGHT}
+
+
+def test_onboarding_instruments_are_a_clean_list():
+    assert feed.parse_instruments("piano,violon,piano,,BAD,x") == ["piano", "violon"]
+    assert feed.parse_instruments(None) == []
+    assert len(feed.parse_instruments(",".join(f"i{chr(97 + n)}" for n in range(20)))) == feed.MAX_SEED_INSTRUMENTS
 
 
 def test_score_prefers_taste_and_sinks_seen_cards():

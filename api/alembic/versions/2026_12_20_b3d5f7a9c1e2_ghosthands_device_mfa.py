@@ -1,7 +1,7 @@
 """ghosthands : second facteur franchi par appareil (mode admin de l'app)
 
 Revision ID: b3d5f7a9c1e2
-Revises: 25849d774b42
+Revises: a2c4e6f8b0d1
 Create Date: 2026-12-20 03:30:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'b3d5f7a9c1e2'
-down_revision: Union[str, None] = '25849d774b42'
+down_revision: Union[str, None] = 'a2c4e6f8b0d1'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

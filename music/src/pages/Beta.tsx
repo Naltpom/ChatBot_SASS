@@ -6,7 +6,7 @@ import { useLandingText } from '../landing-text'
 import { Center } from '../components/ui'
 import { AuthForm } from './Account'
 
-const PLAY_TESTING = 'https://play.google.com/apps/testing/fr.chapote.ghosthands'
+const PLAY_TESTING = 'https://play.google.com/apps/internaltest/4701662395411152133'
 const TESTFLIGHT = 'https://testflight.apple.com/join/BtSnHKxk'
 
 export default function BetaPage() {

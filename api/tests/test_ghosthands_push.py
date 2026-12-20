@@ -129,7 +129,7 @@ async def test_streak_reminder_at_seven_pm_local_once_a_day(pg_session, ghapp, e
             pg_session.add(GhPracticeDay(user_id=uid, day=day - timedelta(days=i), seconds=120))
     await pg_session.commit()
     assert await reminders.tick(pg_session, now) == 1
-    assert expo[-1]["to"] == TOKEN_A and expo[-1]["body"].startswith("2 days in a row")
+    assert expo[-1]["to"] == TOKEN_A and expo[-1]["title"] == "Your 2-day streak ends tonight" and expo[-1]["data"]["url"] == "/"
     await reminders.tick(pg_session, now)
     assert len(expo) == 1
     pg_session.add(GhPracticeDay(user_id=b.id, day=day, seconds=70))

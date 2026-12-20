@@ -22,6 +22,7 @@ class GhProfile(Base):
     hidden_at = Column(DateTime, nullable=True)
     # Dernière version de l'accueil guidé de l'app vue par le compte : une nouvelle version le remontre.
     onboarding_version = Column(SmallInteger, nullable=False, default=0, server_default="0")
+    ring = Column(String(12), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
