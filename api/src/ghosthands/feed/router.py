@@ -34,7 +34,7 @@ class StyleIn(BaseModel):
 
 @router.get("/feed")
 async def feed(tab: service.Tab = "foryou", skip: Optional[str] = Query(None, max_length=4000),
-               install_id: Optional[str] = Query(None, max_length=40), instrument: Optional[str] = Query(None, max_length=40),
+               install_id: Optional[str] = Query(None, max_length=40), instrument: Optional[str] = Query(None, max_length=200),
                level: Optional[int] = Query(None, ge=1, le=5),
                user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
     seen = service.parse_skip(skip)
@@ -42,7 +42,7 @@ async def feed(tab: service.Tab = "foryou", skip: Optional[str] = Query(None, ma
         return await service.friends_tab(db, user, seen)
     if tab == "top":
         return await service.top_tab(db, user, seen)
-    return await service.for_you(db, user, install_id, seen, instrument, level)
+    return await service.for_you(db, user, install_id, seen, service.parse_instruments(instrument), level)
 
 
 @router.post("/feed/events", status_code=204)

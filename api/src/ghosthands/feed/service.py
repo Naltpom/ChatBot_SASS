@@ -1,6 +1,7 @@
 """Feed de l'app : cartes candidates (catalogue et communauté), enrichies de leurs traits et compteurs, filtrées,
 classées par `rank`, et les trois onglets « Pour toi », « Amis », « Top du jour »."""
 import random
+import re
 from datetime import datetime, timedelta
 from typing import Iterable, Literal, Optional
 from zoneinfo import ZoneInfo
@@ -31,6 +32,7 @@ MAX_EVENTS = 2000
 STATS_DAYS = 30
 TASTE_DAYS = 60
 MAX_SKIP = 300
+MAX_SEED_INSTRUMENTS = 8
 MAX_LIKERS = 50
 
 
@@ -57,6 +59,11 @@ def parse_key(key: str) -> tuple[str, int]:
 
 def parse_skip(raw: Optional[str]) -> set[str]:
     return {k for k in (raw or "").split(",")[:MAX_SKIP] if len(k) > 1 and k[0] in "sp" and k[1:].isdigit()}
+
+
+def parse_instruments(raw: Optional[str]) -> list[str]:
+    """Instruments choisis à l'accueil, séparés par des virgules."""
+    return list(dict.fromkeys(i for i in (raw or "").split(",") if re.fullmatch(r"[a-z]{2,40}", i)))[:MAX_SEED_INSTRUMENTS]
 
 
 def _sheet_traits(sheet_id: int) -> tuple[Optional[int], Optional[float]]:
@@ -269,7 +276,7 @@ async def outs(db: AsyncSession, viewer: Optional[User], pool: Pool, keys: Itera
 
 
 async def for_you(db: AsyncSession, viewer: Optional[User], install_id: Optional[str], skip: set[str],
-                  seed_instrument: Optional[str], seed_level: Optional[int]) -> dict:
+                  seed_instruments: list[str], seed_level: Optional[int]) -> dict:
     now = utcnow()
     uid = viewer.id if viewer else None
     blocks, friends = await blocked_ids(db, uid), await friend_ids(db, uid)
@@ -279,7 +286,7 @@ async def for_you(db: AsyncSession, viewer: Optional[User], install_id: Optional
     seen = {e.item for e in events if e.action == "view" and now - e.at <= timedelta(days=rank.SEEN_DAYS)}
     loved = {e.item for e in events if rank.WEIGHTS.get(e.action, 0) >= rank.WEIGHTS["like"]}
     traits = {k: c.traits for k, c in pool.cards.items()}
-    seed = [t for t in (f"i:{seed_instrument}" if seed_instrument else None, f"l:{seed_level}" if seed_level else None) if t]
+    seed = [f"i:{i}" for i in seed_instruments] + ([f"l:{seed_level}"] if seed_level else [])
     prefs = rank.taste(events, traits, now, seed)
     cards = [c for k, c in pool.cards.items() if k not in skip and k not in nope]
     rank.score_all(cards, prefs, now, seen, loved)
