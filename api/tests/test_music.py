@@ -166,6 +166,26 @@ async def test_ingest_publishes_public_domain_only_and_blurs(pg_session, music):
 
 
 @needs_pdftoppm
+async def test_ingest_import_keeps_origin_source_and_style(pg_session, music):
+    from src.ghosthands.feed.models import GhSheetTraits
+    async with Client(pg_session) as c:
+        assert (await _ingest(c.http, "gh/v")).json()["origin"] == "video"
+        r = await _ingest(c.http, "import/mutopia/1-piano", piece="Gymnopédie", instrument="piano", reel_url=None,
+                          origin="import", source_url="https://www.mutopiaproject.org/x", style="classical")
+        assert r.status_code == 200, r.text
+        sid = r.json()["id"]
+        assert r.json()["origin"] == "import"
+        r = await _ingest(c.http, "import/mutopia/1-piano", piece="Gymnopédie", instrument="piano", pdf=False)
+        assert r.json()["origin"] == "import"
+        s = await pg_session.get(MusicSheet, sid)
+        await pg_session.refresh(s)
+        assert s.source_url == "https://www.mutopiaproject.org/x"
+        assert (await pg_session.get(GhSheetTraits, sid)).style == "classical"
+        assert (await _ingest(c.http, "import/x", style="disco-polka")).status_code == 422
+        assert (await _ingest(c.http, "import/y", source_url="http://insecure")).status_code == 422
+
+
+@needs_pdftoppm
 async def test_admin_can_publish_any_sheet(pg_session, music):
     admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
     user = await _user(pg_session, "u@t.dev")

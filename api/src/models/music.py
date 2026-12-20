@@ -23,6 +23,10 @@ ORDER_REFUNDED = "refunded"   # remboursée par l'admin dans Stripe : liens coup
 SUB_ACTIVE_STATES = ("trialing", "active")
 ORDER_DISPUTED = "disputed"   # litige bancaire en cours : accès coupé ; litige gagné -> payée, perdu -> remboursée
 
+# Origine d'une partition : vidéo d'une routine de production, ou morceau libre importé en masse (sans vidéo, à filmer un jour).
+ORIGIN_VIDEO = "video"
+ORIGIN_IMPORT = "import"
+
 PROMO_PERCENT = "percent"
 PROMO_AMOUNT = "amount"
 PROMO_TRIAL = "trial"     # essai gratuit de l'abonnement (value = jours), jamais une réduction sur une partition
@@ -62,6 +66,9 @@ class MusicSheet(Base):
     level = Column(Integer, nullable=True)
     # Posts de la vidéo sur les réseaux : [{"platform": "instagram"|"youtube"|"tiktok", "url": …}].
     videos = Column(JSON, nullable=True)
+    origin = Column(String(10), nullable=False, default=ORIGIN_VIDEO, server_default=ORIGIN_VIDEO, index=True)
+    # Page d'où vient un morceau importé (licence et crédit de l'édition).
+    source_url = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
