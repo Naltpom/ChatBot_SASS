@@ -49,12 +49,16 @@ def _grid(snap: dict) -> dict:
                                      "version", "image", "background")}
 
 
+def waiting_query():
+    return select(func.count()).select_from(
+        select(Sub.id).outerjoin(GhPostCheck, GhPostCheck.submission_id == Sub.id).where(_waiting()).subquery())
+
+
 async def queue(db: AsyncSession, offset: int) -> dict:
     base = select(Sub, GhPostCheck).outerjoin(GhPostCheck, GhPostCheck.submission_id == Sub.id).where(_waiting())
     rows = (await db.execute(base.order_by(Sub.updated_at.asc(), Sub.id.asc()).offset(max(0, offset))
                              .limit(PAGE + 1))).all()
-    total = int(await db.scalar(select(func.count()).select_from(
-        select(Sub.id).outerjoin(GhPostCheck, GhPostCheck.submission_id == Sub.id).where(_waiting()).subquery())) or 0)
+    total = int(await db.scalar(waiting_query()) or 0)
     ids = [s.id for s, _ in rows[:PAGE]]
     users = {s.user_id for s, _ in rows[:PAGE]}
     handles = dict((await db.execute(select(GhProfile.user_id, GhProfile.handle)

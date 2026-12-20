@@ -5,12 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.beta import service
+from src.ghosthands.core.auth import music_admin
 from src.models.music import MusicBetaSignup
 from src.models.user import User
-from src.services import memberships
 
 admin_router = APIRouter(prefix="/api/admin/music/beta", tags=["admin-ghosthands-beta"],
-                         dependencies=[Depends(memberships.require_admin("music"))])
+                         dependencies=[Depends(music_admin)])
 
 
 class EmailIn(BaseModel):

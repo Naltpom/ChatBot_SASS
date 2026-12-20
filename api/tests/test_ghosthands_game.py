@@ -68,8 +68,10 @@ async def test_subscriber_modes_and_speedrun_ranked_by_time(pg_session, ghapp):
         await _profile(c, ta, "speedy")
         await _profile(c, tb, "slowpoke")
         url = f"{APP}/sheets/{s.id}/game"
-        r = await _play(c, url, tf, {"level": "deathmatch", "score": 100, "stars": 1})
+        r = await c.http.post(f"{url}/runs", headers=_bearer(tf), json={"level": "deathmatch"})
         assert r.status_code == 403 and r.json()["detail"] == "subscription_required"
+        r = await _play(c, url, tf, {"level": "deathmatch", "score": 100, "stars": 1})
+        assert r.status_code == 422 and r.json()["detail"] == "invalid_run"
         assert (await _play(c, url, tf, {"level": "hard", "score": 100, "stars": 1})).status_code == 200
         assert (await _play(c, url, ta, {"level": "speedrun", "score": 10, "stars": 3})).status_code == 422
         await _play(c, url, ta, {"level": "speedrun", "score": 3000, "stars": 3})

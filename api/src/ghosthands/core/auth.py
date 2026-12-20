@@ -4,18 +4,18 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import bearer_scheme
+from src.core.security import bearer_scheme, get_current_user
 from src.core.time import utcnow
 from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSubscription
 from src.models.user import User, UserApp
-from src.services import google_play
+from src.services import google_play, memberships
 from src.services.memberships import BLOCKED
 
 SCOPE = "music_app"
@@ -44,6 +44,36 @@ async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depe
         dev.last_used_at = utcnow()
         await db.commit()
     return user, dev
+
+
+async def require_app_admin(db: AsyncSession, user: User, dev: MusicAppDevice, mfa: bool = True) -> User:
+    """Mode admin de l'app : admin de music, sur un appareil qui a franchi le second facteur (production)."""
+    if not await memberships.is_admin_db(db, user, "music"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "admin_required")
+    if mfa and settings.is_production and settings.TWOFA_ENFORCE_ADMIN and dev.mfa_at is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+    return user
+
+
+async def admin_app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+                            db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
+    """Session de l'app sur une route admin partagée avec le site : un autre jeton Bearer (expiré, d'une autre surface)
+    laisse la main au cookie."""
+    if credentials is None:
+        return None
+    try:
+        scope = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]).get("scope")
+    except jwt.PyJWTError:
+        return None
+    return await app_session(credentials, db) if scope == SCOPE else None
+
+
+async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDevice]] = Depends(admin_app_session),
+                      db: AsyncSession = Depends(get_db)) -> User:
+    """Admin de music depuis l'app (jeton d'appareil) ou depuis le site (cookie, mêmes règles que require_admin)."""
+    if session is not None:
+        return await require_app_admin(db, *session)
+    return await memberships.require_admin("music")(request, await get_current_user(request, db), db)
 
 
 async def is_blocked(db: AsyncSession, user_id: int) -> bool:

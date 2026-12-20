@@ -59,6 +59,17 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 Candidats du jour : likes des 7 derniers jours, jamais une publication déjà élue ni un morceau d'origine déjà élu. En
 automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure de Paris). L'élu passe en `selected`.
 
+## Mode admin de l'app (`src/ghosthands/admin/`)
+
+- Les routes admin de music (`/api/admin/music/*`, `/api/music/admin/members`) acceptent le cookie du site ou le jeton
+  d'appareil de l'app (`music_admin`, `ghosthands/core/auth.py`). Depuis l'app : admin de music, et en production un
+  appareil qui a franchi le second facteur (`music_app_devices.mfa_at`, posé par `POST /2fa`, par une liaison depuis une
+  session du site déjà vérifiée, ou par `POST /api/music/app/admin/unlock` `{code, kind: totp|recovery}`, limité par IP et par appareil comme la
+  connexion). Un jeton Bearer qui n'est pas celui de l'app laisse la main au cookie. Sinon 403
+  `admin_required` ou `twofa_session_required`.
+- `GET /api/music/app/me` renvoie `admin`. `GET /api/music/app/admin/todo` : `{reports, checks, appeals, beta}`, ce qui
+  attend un admin, pour les badges des onglets.
+
 ## Notifications push (`src/ghosthands/notify/`)
 
 Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, identifiants chargés dans le projet EAS
@@ -195,13 +206,38 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
 | route | rôle |
 |---|---|
 | `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; le temps compté est borné par le temps réellement écoulé entre l'envoi précédent du compte (ou la connexion de l'appareil) et celui-ci, plus 5 s (`gh_practice_clocks`) ; 204 |
-| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé) |
+| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué ; un jour gelé relie la série sans la faire monter), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé), plus les récompenses : `points`, `freezes`, `max_freezes`, `frozen` (jours gelés de la semaine), `moment` (dernier moment fort pas vu : `{id, kind: milestone\|mastered\|freeze_used\|freeze_won, points, n, title}` ou null), `ring` (choisi), `rings` (achetés), `all_rings`, `costs` |
+
+## Récompenses (`src/ghosthands/rewards/`)
+
+Points gagnés en jouant, jamais achetés ni dépensés pour liker, commenter ou voter. Journal `gh_points` (solde = somme,
+une ligne par compte, raison et référence : un gain ne compte qu'une fois), gels `gh_freezes`, anneau choisi
+`gh_profiles.ring` (rendu avec chaque profil public, `ring`).
+
+- Gains : 1 point par minute du jour (30 au plus), passage complet d'un morceau 5 (une fois par morceau et par jour,
+  5 par jour, séance d'au moins 20 s comptées), morceau maîtrisé 50 (une fois), paliers de série 3, 7, 14, 30, 60,
+  100, 365 jours.
+- Gels (2 au plus) : un gagné tous les 7 jours de série, un offert par semaine aux abonnés (posé à `GET /progress`),
+  ou acheté. Posés d'office, à `GET /progress`, `POST /practice` et au rappel de 19 h, sur les jours manqués depuis le
+  dernier jour couvert, s'il y en a assez pour tous ; sinon la série est perdue et les gels restent.
+- Dépenses (`costs`) : gel 200, partie Difficile au-delà de l'essai du jour ou Deathmatch/Speedrun pour un compte
+  gratuit 30 (`points: true` sur `POST …/game/runs` ; l'essai Difficile du jour passe d'abord ; 403
+  `not_enough_points`), anneau d'avatar 300 (une fois).
+
+| route | rôle |
+|---|---|
+| `POST /rewards/freeze` | achète un gel ; 409 `not_enough_points` ou `freezes_full` ; `{points, freezes}` |
+| `PUT /rewards/ring` | `{ring}` parmi `all_rings` (acheté au premier choix) ou null ; 422 hors liste, 409 `handle_required` ou `not_enough_points` ; `{points, ring, rings}` |
+| `POST /rewards/moments/{id}/seen` | marque vus ce moment et les précédents ; 204 |
+
+60 achats ou marquages par heure et par compte au plus (429).
 
 ## Rappels (`src/ghosthands/notify/reminders.py`)
 
 - `PUT /push` accepte `utc_offset` (minutes, -720 à 840), le décalage horaire du téléphone.
-- Série (`streak`) : toutes les 15 min, un compte dont il est 19 h sur le téléphone (UTC+1 sans décalage connu), qui a
-  pratiqué au moins 60 s hier et pas encore aujourd'hui, reçoit un rappel, une fois par jour.
+- Série (`streak`) : toutes les 15 min, un compte dont il est 19 h sur le téléphone (UTC+1 sans décalage connu), dont
+  la série d'au moins 2 jours tient jusqu'à hier (jour joué ou gelé) et qui n'a pas encore joué aujourd'hui, reçoit un
+  rappel qui ouvre l'accueil (`/`), une fois par jour.
 - Morceau du jour (`songday`) : à chaque élection, tous les comptes avec un téléphone sauf l'auteur (qui reçoit `daily`).
 - Score battu (`scores`, événement `beaten`) : voir les défis.
 

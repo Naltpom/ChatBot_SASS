@@ -1,7 +1,7 @@
 """Enregistrement d'une séance et résumé de la progression. Un jour compte pour la série dès `STREAK_SECONDS` de
 pratique ; un morceau est maîtrisé quand il a été joué en entier à 100 % du tempo ou plus."""
 from datetime import date, datetime, timedelta
-from typing import Optional
+from typing import Iterable, Optional
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -36,19 +36,21 @@ def plausible(day: date) -> bool:
     return abs((day - server_day()).days) <= 1
 
 
-def streaks(days: list[date], today: date) -> tuple[int, int]:
-    """Série en cours (aujourd'hui, ou jusqu'à hier tant que la journée n'est pas finie) et plus longue série."""
+def streaks(days: list[date], today: date, frozen: Iterable[date] = ()) -> tuple[int, int]:
+    """Série en cours (aujourd'hui, ou jusqu'à hier tant que la journée n'est pas finie) et plus longue série. Un jour
+    gelé relie la série sans la faire monter."""
     have = set(days)
+    covered = have | set(frozen)
     best = run = 0
     prev: Optional[date] = None
-    for d in sorted(have):
-        run = run + 1 if prev is not None and d - prev == timedelta(days=1) else 1
+    for d in sorted(covered):
+        run = (run if prev is not None and d - prev == timedelta(days=1) else 0) + (d in have)
         best = max(best, run)
         prev = d
     cur = 0
-    d = today if today in have else today - timedelta(days=1)
-    while d in have:
-        cur += 1
+    d = today if today in covered else today - timedelta(days=1)
+    while d in covered:
+        cur += d in have
         d -= timedelta(days=1)
     return cur, best
 
@@ -91,10 +93,10 @@ async def active_days(db: AsyncSession, user_id: int) -> list[date]:
         GhPracticeDay.user_id == user_id, GhPracticeDay.seconds >= STREAK_SECONDS))).scalars())
 
 
-async def summary(db: AsyncSession, user_id: int, today: date) -> dict:
+async def summary(db: AsyncSession, user_id: int, today: date, frozen: Iterable[date] = ()) -> dict:
     rows = dict((await db.execute(select(GhPracticeDay.day, GhPracticeDay.seconds)
                                   .where(GhPracticeDay.user_id == user_id))).all())
-    current, best = streaks([d for d, n in rows.items() if n >= STREAK_SECONDS], today)
+    current, best = streaks([d for d, n in rows.items() if n >= STREAK_SECONDS], today, frozen)
     songs = (await db.execute(select(GhSongProgress, MusicSheet.piece_title)
                               .join(MusicSheet, MusicSheet.id == GhSongProgress.sheet_id)
                               .where(GhSongProgress.user_id == user_id)

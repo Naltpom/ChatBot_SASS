@@ -1,4 +1,5 @@
 """Routeurs, modèles et tâches de fond de l'app Ghost Hands, branchés par src/main.py et src/services/schedulers.py."""
+from src.ghosthands.admin import router as admin
 from src.ghosthands.beta import router as beta, service as beta_service
 from src.ghosthands.catalog import router as catalog
 from src.ghosthands.favorites import models as favorite_models  # noqa: F401
@@ -19,6 +20,8 @@ from src.ghosthands.referral import models as referral_models  # noqa: F401
 from src.ghosthands.release import models as release_models  # noqa: F401
 from src.ghosthands.release import router as release
 from src.ghosthands.referral import router as referral
+from src.ghosthands.rewards import models as rewards_models  # noqa: F401
+from src.ghosthands.rewards import router as rewards
 from src.ghosthands.social import models  # noqa: F401
 from src.ghosthands.social.comments import router as comments
 from src.ghosthands.social.daily import admin_router as daily_admin, router as daily, service as daily_service
@@ -33,12 +36,14 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
-                                   referral, feed, release, library)) + (telemetry.admin_router, feed.admin_router,
+                                   referral, feed, release, rewards, admin, library)) + (telemetry.admin_router,
+                                                       feed.admin_router,
                                                        release.admin_router, beta.admin_router)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
-                 "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models")
+                 "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
+                 "src.ghosthands.rewards.models")
 
 
 def start_jobs() -> None:
