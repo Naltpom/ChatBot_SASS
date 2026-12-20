@@ -28,6 +28,12 @@ class GhSheetLike(Base):
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
 
 
+STYLES = ("classical", "baroque", "romantic", "opera", "film", "game", "anime", "musical", "pop", "rock", "metal", "punk",
+          "indie", "electro", "house", "techno", "lofi", "ambient", "hiphop", "rnb", "soul", "funk", "disco", "jazz", "blues",
+          "ragtime", "gospel", "hymn", "country", "folk", "celtic", "latin", "reggae", "kpop", "jpop", "chanson", "world",
+          "christmas", "kids")
+
+
 class GhSheetTraits(Base):
     """Tempo et densité lus une fois dans les notes d'un morceau du catalogue (recalculés si elles changent), style
     posé par l'admin."""

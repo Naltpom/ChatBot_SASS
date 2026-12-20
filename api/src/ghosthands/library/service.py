@@ -8,7 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.catalog import service as catalog
 from src.ghosthands.favorites.models import GhFavorite
+from src.ghosthands.feed.models import STYLES, GhSheetTraits
 from src.ghosthands.feed.service import sheet_traits
+from src.ghosthands.social.models import GhPostPiece
 from src.ghosthands.social.posts import service as posts
 from src.models.music import MusicCompositionSubmission as Sub, MusicSheet
 from src.models.user import User
@@ -16,6 +18,7 @@ from src.models.user import User
 Source = Literal["all", "official", "community"]
 Sort = Literal["new", "top", "easy", "hard"]
 Tempo = Literal["slow", "medium", "fast"]
+Style = Literal[STYLES]
 TEMPOS: dict[str, tuple[int, int]] = {"slow": (0, 89), "medium": (90, 130), "fast": (131, 999)}
 MAX_OFFSET = 1000
 
@@ -30,12 +33,17 @@ def _key(sort: str, when: Optional[datetime], level: Optional[int], count: int) 
     return (-date,)
 
 
+def _of_style(style: str):
+    return (select(GhPostPiece.submission_id).join(MusicSheet, MusicSheet.piece_slug == GhPostPiece.piece_slug)
+            .join(GhSheetTraits, GhSheetTraits.sheet_id == MusicSheet.id).where(GhSheetTraits.style == style))
+
+
 def _saved(user_id: int, kind: str):
     return select(GhFavorite.target_id).where(GhFavorite.user_id == user_id, GhFavorite.kind == kind)
 
 
 async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels: tuple[int, ...],
-                  bpm: Optional[tuple[int, int]], q: str, saved: Optional[int]) -> list[tuple[tuple, tuple[str, dict]]]:
+                  bpm: Optional[tuple[int, int]], style: Optional[str], q: str, saved: Optional[int]) -> list[tuple[tuple, tuple[str, dict]]]:
     stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
@@ -46,15 +54,16 @@ async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels
         stmt = stmt.where(MusicSheet.piece_title.ilike(pattern, escape="\\") | MusicSheet.composer.ilike(pattern, escape="\\"))
     sheets = list((await db.execute(stmt)).scalars().all())
     await catalog.fill_levels(db, sheets)
-    tempo = {i: t.bpm for i, t in (await sheet_traits(db, sheets)).items()}
+    traits = await sheet_traits(db, sheets)
     return [(_key(sort, s.released_at or s.published_at or s.created_at, s.level, s.instagram_likes or 0),
-             ("sheet", catalog.summary(s, tempo[s.id])))
-            for s in sheets
-            if (not levels or s.level in levels) and (not bpm or (tempo[s.id] is not None and bpm[0] <= tempo[s.id] <= bpm[1]))]
+             ("sheet", catalog.summary(s, t.bpm)))
+            for s in sheets for t in (traits[s.id],)
+            if (not levels or s.level in levels) and (not style or t.style == style)
+            and (not bpm or (t.bpm is not None and bpm[0] <= t.bpm <= bpm[1]))]
 
 
 async def listing(db: AsyncSession, viewer: Optional[User], source: Source, sort: Sort, instrument: Optional[str],
-                  levels: tuple[int, ...], tempo: Optional[Tempo], q: str, saved: bool, offset: int, limit: int) -> dict:
+                  levels: tuple[int, ...], tempo: Optional[Tempo], style: Optional[str], q: str, saved: bool, offset: int, limit: int) -> dict:
     """`saved` : seulement les favoris de `viewer` (rien sans compte)."""
     if saved and viewer is None:
         return {"items": [], "next_offset": None}
@@ -62,11 +71,13 @@ async def listing(db: AsyncSession, viewer: Optional[User], source: Source, sort
     offset = min(max(0, offset), MAX_OFFSET)
     end = offset + limit
     bpm = TEMPOS[tempo] if tempo else None
-    rows = await _sheets(db, sort, instrument, levels, bpm, q, mine) if source != "community" else []
+    rows = await _sheets(db, sort, instrument, levels, bpm, style, q, mine) if source != "community" else []
     if source != "official":
         stmt = await posts.query(db, viewer, sort, instrument=instrument, levels=levels, bpm=bpm, q=q)
         if mine:
             stmt = stmt.where(Sub.id.in_(_saved(mine, "post")))
+        if style:
+            stmt = stmt.where(Sub.id.in_(_of_style(style)))
         found = (await db.execute(stmt.limit(end + 1))).all()
         rows += [(_key(sort, s.created_at, s.level, int(n)), ("post", (s, n))) for s, n in found]
     rows.sort(key=lambda r: r[0])

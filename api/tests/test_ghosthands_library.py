@@ -1,6 +1,9 @@
 """Bibliothèque de l'app Ghost Hands (src/ghosthands/library) et statut des propositions, sur la vraie base jetable."""
 import pytest
 
+from src.ghosthands.feed.models import GhSheetTraits
+from src.ghosthands.social.models import GhPostPiece
+
 from helpers.ghosthands import APP, _post, _profile
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
@@ -34,6 +37,11 @@ async def test_library_mixes_sheets_and_posts_with_filters(pg_session, ghapp):
         page = (await c.http.get(f"{APP}/library?limit=2")).json()
         assert len(page["items"]) == 2 and page["next_offset"] == 2
         assert (await c.http.get(f"{APP}/library?sort=bad")).status_code == 422
+        assert (await c.http.get(f"{APP}/library?style=bad")).status_code == 422
+        (await pg_session.get(GhSheetTraits, sheet.id)).style = "classical"
+        pg_session.add(GhPostPiece(submission_id=p1.id, piece_slug=sheet.piece_slug))
+        await pg_session.commit()
+        assert set(ids((await c.http.get(f"{APP}/library?style=classical")).json())) == {("sheet", sheet.id), ("post", p1.id)}
         post = next(x for x in out["items"] if x["kind"] == "post")
         assert post["author"]["handle"] == "otto" and "notes" not in post
 
