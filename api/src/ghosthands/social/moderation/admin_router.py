@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import music_admin
+from src.ghosthands.core.auth import entitlement, music_admin
 from src.ghosthands.social.models import GhReport, GhSanction
 from src.ghosthands.social.moderation import reviews, sanctions
 from src.models.music import MusicCompositionSubmission as Sub
@@ -39,9 +39,10 @@ async def resolve_report(report_id: int, body: moderation.ResolveIn, background:
 
 @router.get("/members/{user_id}")
 async def member(user_id: int, db: AsyncSession = Depends(get_db)):
-    if await db.get(User, user_id) is None:
+    user = await db.get(User, user_id)
+    if user is None:
         raise HTTPException(404, "not_found")
-    return await moderation.member(db, user_id)
+    return {**await moderation.member(db, user_id), "entitlement": await entitlement(db, user)}
 
 
 @router.post("/members/{user_id}/hide", status_code=204)

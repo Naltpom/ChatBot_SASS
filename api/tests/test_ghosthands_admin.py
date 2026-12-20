@@ -35,6 +35,8 @@ async def test_app_token_reaches_admin_routes_for_admins_only(pg_session, ghapp)
             assert (await c.http.get(path, headers=_bearer(tm))).status_code == 403, path
         todo = (await c.http.get("/api/music/app/admin/todo", headers=_bearer(ta))).json()
         assert set(todo) == {"reports", "checks", "appeals", "beta"}
+        m = (await c.http.get(f"/api/admin/music/social/members/{member.id}", headers=_bearer(ta))).json()
+        assert m["entitlement"]["plan"] is None and "counts" in m
         assert (await c.http.get("/api/admin/music/social/reports")).status_code == 401
         h = c.as_(admin)
         assert (await h.get("/api/admin/music/social/reports", headers={"Authorization": "Bearer other"})).status_code == 200

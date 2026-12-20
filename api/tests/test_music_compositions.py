@@ -118,7 +118,7 @@ async def test_submission_consent_snapshot_admin_review_and_export(pg_session, g
         assert r.json()["credit"] == "DJ Ana" and len(r.json()["notes"]) == 3
         assert (await h.patch(f"/api/admin/music/submissions/{item['id']}", json={"status": "nope"})).status_code == 422
         r = await h.patch(f"/api/admin/music/submissions/{item['id']}", json={"status": "selected"})
-        assert r.status_code == 200 and r.json()["status"] == "selected" and r.json()["reviewed_at"]
+        assert r.status_code == 200 and r.json()["status"] == "selected"
         h.cookies.clear()
 
         assert (await c.http.delete(sub, headers=_bearer(t))).status_code == 409
@@ -172,7 +172,7 @@ async def test_share_link_remix_and_community_votes(pg_session, ghapp):
         assert r.json()["votes"] == 1
         h = c.as_(admin)
         assert (await h.get("/api/admin/music/submissions?sort=votes")).json()["items"][0]["votes"] == 1
-        await h.patch(f"/api/admin/music/submissions/{sid}", json={"status": "declined"})
+        await h.post(f"/api/admin/music/social/reviews/{sid}", json={"action": "hide_post", "motive": "copyright"})
         h.cookies.clear()
         assert (await c.http.get("/api/music/app/community")).json()["items"] == []
         assert (await c.http.get(f"/api/music/app/community/{sid}")).status_code == 404

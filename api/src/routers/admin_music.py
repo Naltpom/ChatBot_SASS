@@ -24,8 +24,9 @@ from src.models.music import (
     PROMO_AMOUNT,
     PROMO_PERCENT,
     PROMO_TRIAL,
+    SUBMISSION_DECLINED,
     SUBMISSION_PENDING,
-    SUBMISSION_STATES,
+    SUBMISSION_SELECTED,
     MusicBetaSignup,
     MusicCompositionSubmission,
     MusicCompositionVote,
@@ -677,7 +678,7 @@ async def list_submissions(status: Optional[str] = None, sort: str = "new", offs
 
 
 class SubmissionPatch(BaseModel):
-    status: str = Field(..., pattern=f"^({'|'.join(SUBMISSION_STATES)})$")
+    status: str = Field(..., pattern=f"^({SUBMISSION_PENDING}|{SUBMISSION_SELECTED})$")
 
 
 async def _submission_row(db: AsyncSession, submission_id: int) -> tuple[MusicCompositionSubmission, User]:
@@ -692,8 +693,9 @@ async def _submission_row(db: AsyncSession, submission_id: int) -> tuple[MusicCo
 @router.patch("/submissions/{submission_id}")
 async def patch_submission(submission_id: int, body: SubmissionPatch, db: AsyncSession = Depends(get_db)):
     s, u = await _submission_row(db, submission_id)
+    if s.status == SUBMISSION_DECLINED:
+        raise HTTPException(409, "moderated")
     s.status = body.status
-    s.reviewed_at = None if body.status == SUBMISSION_PENDING else utcnow()
     await db.commit()
     n = (await db.execute(select(func.count(MusicCompositionVote.id))
                           .where(MusicCompositionVote.submission_id == s.id))).scalar_one()

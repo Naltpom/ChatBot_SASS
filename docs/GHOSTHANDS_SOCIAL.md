@@ -19,6 +19,7 @@ jouable est renvoyée sans `notes`, avec `playable: false`.
 | `PUT /profile/onboarding {version}` | dernière version de l'accueil guidé vue par le compte (`onboarding_version` du profil, ne fait que monter ; 409 sans profil) : l'app remontre l'accueil quand sa version est plus récente |
 | `GET /users?q=`, `GET /users/{h}` | recherche par début de pseudo ; profil public, `relation` (`self`, `none`, `friends`, `incoming`, `outgoing`), `can_message`, `latest` |
 | `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` si `playable`, sinon `preview_notes` (25 premières secondes, pour l'écoute) |
+| `GET /library?source=all\|official\|community&sort=new\|top\|easy\|hard&instrument=&level=&level=&tempo=slow\|medium\|fast&style=&q=&saved=&offset=&limit=` | bibliothèque (`src/ghosthands/library/`) : partitions (`kind: sheet`, résumé du catalogue avec `bpm`) et publications (`kind: post`, comme `/community`) dans une liste ; tempo lent < 90, moyen 90-130, rapide > 130 BPM ; `style` : une clé de `STYLES` (`feed/models.py`), posée par l'admin sur la partition, une publication prend celle de son morceau d'origine ; `total` (première page) : le nombre de résultats ; `saved=true` : favoris du compte seulement ; `top` met les likes Instagram des partitions et les likes des publications sur la même échelle |
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
@@ -40,13 +41,15 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 - `GET /reviews`, `POST /reviews/{submission_id}` `{action: ok|hide_post|hide_image, motive}` : file de vérification.
   Une publication est en ligne dès son partage et attend une vérification sous 24 h (`late` au-delà) ; elle revient
   quand `snapshot.version` ou `snapshot.image` change depuis la dernière (`gh_post_checks`), avec `previous` (ce qui
-  a été vu) et `changed` (`notes`, `image`). Masquer l'image ne la retire que du partage.
+  a été vu) et `changed` (`notes`, `image`). Masquer l'image ne la retire que du partage. `ok` pose `reviewed_at` de
+  la proposition : l'app montre à l'auteur « Accepted » (sinon « In review », et « Removed » une fois retirée). Seule
+  la modération retire une publication : l'admin Propositions ne fait que retenir (`selected`) ou remettre en attente.
 - Masquer (signalement, page membre, file) crée une sanction (`gh_sanctions`) avec le motif et l'aperçu du contenu, et
   notifie l'auteur (push `sanction`, toujours envoyé, ouvre `/settings/moderation`). Une publication retirée ne se
   repartage pas (409 `moderated`) sauf contestation acceptée.
 - `GET /appeals?status=pending|upheld|reversed`, `PATCH /appeals/{id}` `{action: uphold|reverse}` : `reverse` remet le
   contenu en ligne tel qu'il était.
-- `GET /members/{user_id}` : page de modération d'un compte : profil, compteurs (publications, commentaires, messages
+- `GET /members/{user_id}` : page de modération d'un compte : profil, forfait (`entitlement`), compteurs (publications, commentaires, messages
   envoyés, amis, bloqué par, signalements reçus et faits), ses 50 dernières publications et commentaires, et ses
   messages privés signalés (jamais les autres). `POST /members/{user_id}/hide` `{kind, target_id}` masque un de ses
   contenus (un message seulement s'il a été signalé) et règle ses signalements ouverts.

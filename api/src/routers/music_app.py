@@ -44,6 +44,7 @@ from src.ghosthands.core.auth import (
     SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
 )
 from src.ghosthands.catalog import service as catalog_extra
+from src.ghosthands.feed import service as feed_service
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
 from src.ghosthands.images import service as images
 from src.ghosthands.notify.service import notify, plan_changed
@@ -688,12 +689,8 @@ async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(g
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
     await catalog_extra.fill_levels(db, list(sheets))
-    return {"sheets": [{
-        "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
-        "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover, "cover": ms.app_cover_url(s),
-        "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
-        "level": s.level, "preview_audio": catalog_extra.audio_url(s, False), "origin": s.origin,
-    } for s in sheets]}
+    traits = await feed_service.sheet_traits(db, list(sheets))
+    return {"sheets": [catalog_extra.summary(s, traits[s.id].bpm) for s in sheets]}
 
 
 @router.get("/sheets/{sheet_id}/cover.jpg")

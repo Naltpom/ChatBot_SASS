@@ -55,3 +55,10 @@ def audio_url(s: MusicSheet, full: bool) -> Optional[str]:
     if ms.audio_path(s.id, True).exists():
         return f"/api/music/app/sheets/{s.id}/preview.mp3"
     return None
+
+
+def summary(s: MusicSheet, bpm: Optional[int] = None) -> dict:
+    return {"id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
+            "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover, "cover": ms.app_cover_url(s),
+            "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
+            "level": s.level, "preview_audio": audio_url(s, False), "bpm": bpm, "origin": s.origin}
