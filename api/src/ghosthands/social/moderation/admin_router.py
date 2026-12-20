@@ -5,15 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.core.auth import music_admin
 from src.ghosthands.social.models import GhReport, GhSanction
 from src.ghosthands.social.moderation import reviews, sanctions
 from src.models.music import MusicCompositionSubmission as Sub
 from src.ghosthands.social.moderation import service as moderation
 from src.models.user import User
-from src.services import memberships
 
 router = APIRouter(prefix="/api/admin/music/social", tags=["admin-ghosthands-social"],
-                   dependencies=[Depends(memberships.require_admin("music"))])
+                   dependencies=[Depends(music_admin)])
 
 
 @router.get("/reports")
@@ -58,7 +58,7 @@ async def review_queue(offset: int = 0, db: AsyncSession = Depends(get_db)):
 
 @router.post("/reviews/{submission_id}", status_code=204)
 async def review(submission_id: int, body: reviews.ReviewIn, background: BackgroundTasks,
-                 db: AsyncSession = Depends(get_db), admin: User = Depends(memberships.require_admin("music"))):
+                 db: AsyncSession = Depends(get_db), admin: User = Depends(music_admin)):
     """Vérifié : sort de la file jusqu'au prochain changement. Masquer la publication ou seulement son image
     prévient l'auteur, qui peut contester."""
     s = await db.get(Sub, submission_id)

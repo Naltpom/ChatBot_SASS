@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.core.auth import music_admin
 from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.ghosthands.beta import service as beta_service
@@ -38,12 +39,11 @@ from src.models.music import (
     MusicTrackLink,
 )
 from src.models.user import User, UserApp
-from src.services import memberships
 from src.services import music_compositions as mc
 from src.services import music_service as ms
 
 router = APIRouter(prefix="/api/admin/music", tags=["admin-music"],
-                   dependencies=[Depends(memberships.require_admin("music"))])
+                   dependencies=[Depends(music_admin)])
 
 
 def _iso(d: Optional[datetime]) -> Optional[str]:

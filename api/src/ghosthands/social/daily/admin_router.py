@@ -6,15 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.core.auth import music_admin
 from src.ghosthands.social.daily import service as daily
 from src.ghosthands.social.models import GhDailyPick
 from src.ghosthands.social.posts import service as posts
 from src.models.music import SUBMISSION_PENDING, MusicCompositionSubmission as Sub
-from src.services import memberships
 from src.services import music_compositions as mc
 
 router = APIRouter(prefix="/api/admin/music/social/daily", tags=["admin-ghosthands-social"],
-                   dependencies=[Depends(memberships.require_admin("music"))])
+                   dependencies=[Depends(music_admin)])
 
 
 class PickIn(BaseModel):

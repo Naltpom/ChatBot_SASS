@@ -25,7 +25,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import (
     _encode, account_fingerprint, create_twofa_challenge_token, get_current_user, get_optional_user, hash_password,
-    require_verified_session, user_has_2fa, verify_password,
+    require_verified_session, session_has_mfa, user_has_2fa, verify_password,
 )
 from src.core.time import utcnow
 from src.models.music import (
@@ -50,7 +50,7 @@ from src.ghosthands.notify.service import notify, plan_changed
 from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
-from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, signup_guard
+from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, memberships, signup_guard
 from src.services import music_app_codes as codes
 from src.services.auth_service import AuthenticationError, authenticate
 from src.services.org_service import consume_invitations
@@ -186,7 +186,8 @@ async def connect_confirm(request: Request, redirect_uri: str = Form(""), challe
     await require_verified_session(request, db, user)
     if not await connect_limiter.check(f"u:{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts: try again in an hour.")
-    code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex}, CODE_TTL)
+    code = _encode({"sub": str(user.id), "scope": CODE_SCOPE, "ch": challenge, "jti": uuid.uuid4().hex,
+                    "mfa": session_has_mfa(request)}, CODE_TTL)
     sep = "&" if "?" in redirect_uri else "?"
     back = html.escape(redirect_uri + sep + urlencode({"code": code, "state": state}))
     return page(
@@ -219,16 +220,16 @@ async def token(body: TokenIn, request: Request, db: AsyncSession = Depends(get_
     user = await db.get(User, int(claims["sub"]))
     if user is None or not user.is_active:
         raise invalid
-    return await _open_device(db, user, body.platform)
+    return await _open_device(db, user, body.platform, mfa=claims.get("mfa") is True)
 
 
-async def _open_device(db: AsyncSession, user: User, platform: Optional[str]) -> dict:
+async def _open_device(db: AsyncSession, user: User, platform: Optional[str], mfa: bool = False) -> dict:
     """Toute connexion de l'app fait du compte un membre de music (liste des membres de l'admin)."""
     await refuse_blocked(db, user.id)
     await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
-                         platform=platform if platform in ("android", "ios") else None)
+                         platform=platform if platform in ("android", "ios") else None, mfa_at=utcnow() if mfa else None)
     db.add(dev)
     await db.commit()
     return {"refresh_token": refresh, "access_token": _access_token(user.id, dev.id),
@@ -267,7 +268,7 @@ async def two_factor(body: TwoFactorIn, request: Request, db: AsyncSession = Dep
         wrong = e.detail in (tl.WRONG_CODE, tl.WRONG_RECOVERY_CODE)
         raise HTTPException(status.HTTP_400_BAD_REQUEST if wrong else status.HTTP_401_UNAUTHORIZED,
                             "wrong_code" if wrong else "challenge_expired")
-    return await _open_device(db, user, body.platform)
+    return await _open_device(db, user, body.platform, mfa=True)
 
 
 class AppleIn(AppleAuthPayload):
@@ -518,7 +519,8 @@ async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(
     offer = await offers.current(db, user.id)
     await db.commit()
     return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer),
-            "apple_account_token": app_store.account_token(user.id)}
+            "apple_account_token": app_store.account_token(user.id),
+            "admin": await memberships.is_admin_db(db, user, "music")}
 
 
 @router.post("/offer/dismiss", status_code=204)

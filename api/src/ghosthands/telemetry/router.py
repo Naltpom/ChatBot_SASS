@@ -4,15 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import app_user
+from src.ghosthands.core.auth import app_user, music_admin
 from src.ghosthands.telemetry import service
 from src.models.user import User
-from src.services import memberships
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-telemetry"])
 admin_router = APIRouter(prefix="/api/admin/music/telemetry", tags=["admin-ghosthands-telemetry"],
-                         dependencies=[Depends(memberships.require_admin("music"))])
+                         dependencies=[Depends(music_admin)])
 limiter = RateLimiter("rl:ghtelemetry:", 120, 3600)
 
 

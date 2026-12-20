@@ -6,12 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.core.auth import music_admin
 from src.ghosthands.release.models import GhRelease
-from src.services import memberships
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-release"])
 admin_router = APIRouter(prefix="/api/admin/music/release", tags=["admin-ghosthands-release"],
-                         dependencies=[Depends(memberships.require_admin("music"))])
+                         dependencies=[Depends(music_admin)])
 Platform = Literal["android", "ios"]
 
 
