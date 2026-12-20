@@ -154,7 +154,7 @@ Une carte se nomme `s<id>` (morceau du catalogue) ou `p<id>` (publication de la 
 
 | route | rôle |
 |---|---|
-| `GET /feed?tab=foryou\|friends\|top&skip=s1,p2&install_id=&instrument=&level=` | 10 cartes `{items, more}` ; `skip` = cartes déjà chargées (300 max) ; `instrument`, `level` = choix de l'onboarding, point de départ des goûts |
+| `GET /feed?tab=foryou\|friends\|top&skip=s1,p2&install_id=&instrument=&level=` | 10 cartes `{items, more}` ; `skip` = cartes déjà chargées (300 max) ; `instrument` (un ou plusieurs, séparés par des virgules), `level` = choix de l'onboarding, point de départ des goûts |
 | `POST /feed/events` | `{install_id, events: [{item, action, ms}]}` (100 max, compte facultatif, 240 envois par heure et par installation) ; `action` : `view` (avec sa durée), `done`, `replay`, `like`, `comment`, `save`, `share`, `learn`, `battle`, `follow`, `search`, `nope` |
 | `GET /feed/{carte}/likers` | qui a liké, amis d'abord (50 max, `total`) |
 | `PUT`, `DELETE /sheets/{id}/like` | like d'un morceau du catalogue (compte) → `{likes, liked}` |
