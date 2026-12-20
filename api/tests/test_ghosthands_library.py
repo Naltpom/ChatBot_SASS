@@ -37,6 +37,10 @@ async def test_library_mixes_sheets_and_posts_with_filters(pg_session, ghapp):
         post = next(x for x in out["items"] if x["kind"] == "post")
         assert post["author"]["handle"] == "otto" and "notes" not in post
 
+        assert (await c.http.get(f"{APP}/library?saved=true")).json()["items"] == []
+        assert (await c.http.put(f"{APP}/favorites/post/{p2.id}", headers=_bearer(tm))).status_code == 204
+        assert ids((await c.http.get(f"{APP}/library?saved=true", headers=_bearer(tm))).json()) == [("post", p2.id)]
+
         assert (await c.http.put(f"{APP}/blocks/otto", headers=_bearer(tm))).status_code in (200, 204)
         assert ids((await c.http.get(f"{APP}/library", headers=_bearer(tm))).json()) == [("sheet", sheet.id)]
 

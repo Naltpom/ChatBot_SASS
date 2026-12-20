@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.catalog import service as catalog
+from src.ghosthands.favorites.models import GhFavorite
 from src.ghosthands.feed.service import sheet_traits
 from src.ghosthands.social.posts import service as posts
-from src.models.music import MusicSheet
+from src.models.music import MusicCompositionSubmission as Sub, MusicSheet
 from src.models.user import User
 
 Source = Literal["all", "official", "community"]
@@ -29,11 +30,17 @@ def _key(sort: str, when: Optional[datetime], level: Optional[int], count: int) 
     return (-date,)
 
 
+def _saved(user_id: int, kind: str):
+    return select(GhFavorite.target_id).where(GhFavorite.user_id == user_id, GhFavorite.kind == kind)
+
+
 async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels: tuple[int, ...],
-                  bpm: Optional[tuple[int, int]], q: str) -> list[tuple[tuple, tuple[str, dict]]]:
+                  bpm: Optional[tuple[int, int]], q: str, saved: Optional[int]) -> list[tuple[tuple, tuple[str, dict]]]:
     stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
+    if saved:
+        stmt = stmt.where(MusicSheet.id.in_(_saved(saved, "sheet")))
     if q.strip():
         pattern = posts.like(q.strip())
         stmt = stmt.where(MusicSheet.piece_title.ilike(pattern, escape="\\") | MusicSheet.composer.ilike(pattern, escape="\\"))
@@ -47,13 +54,19 @@ async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels
 
 
 async def listing(db: AsyncSession, viewer: Optional[User], source: Source, sort: Sort, instrument: Optional[str],
-                  levels: tuple[int, ...], tempo: Optional[Tempo], q: str, offset: int, limit: int) -> dict:
+                  levels: tuple[int, ...], tempo: Optional[Tempo], q: str, saved: bool, offset: int, limit: int) -> dict:
+    """`saved` : seulement les favoris de `viewer` (rien sans compte)."""
+    if saved and viewer is None:
+        return {"items": [], "next_offset": None}
+    mine = viewer.id if saved and viewer else None
     offset = min(max(0, offset), MAX_OFFSET)
     end = offset + limit
     bpm = TEMPOS[tempo] if tempo else None
-    rows = await _sheets(db, sort, instrument, levels, bpm, q) if source != "community" else []
+    rows = await _sheets(db, sort, instrument, levels, bpm, q, mine) if source != "community" else []
     if source != "official":
         stmt = await posts.query(db, viewer, sort, instrument=instrument, levels=levels, bpm=bpm, q=q)
+        if mine:
+            stmt = stmt.where(Sub.id.in_(_saved(mine, "post")))
         found = (await db.execute(stmt.limit(end + 1))).all()
         rows += [(_key(sort, s.created_at, s.level, int(n)), ("post", (s, n))) for s, n in found]
     rows.sort(key=lambda r: r[0])
