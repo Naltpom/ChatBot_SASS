@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import app_user, require_app_user
+from src.ghosthands.core.auth import app_user, music_admin, require_app_user
 from src.ghosthands.feed import service
 from src.ghosthands.feed.models import GhSheetLike, GhSheetTraits
 from src.ghosthands.social.comments import service as comments
@@ -16,12 +16,11 @@ from src.ghosthands.social.posts import service as posts
 from src.ghosthands.social.profiles import service as profiles
 from src.models.music import MusicSheet
 from src.models.user import User
-from src.services import memberships
 from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-feed"])
 admin_router = APIRouter(prefix="/api/admin/music/feed", tags=["admin-ghosthands-feed"],
-                         dependencies=[Depends(memberships.require_admin("music"))])
+                         dependencies=[Depends(music_admin)])
 events_limiter = RateLimiter("rl:ghfeedev:", 240, 3600)
 like_limiter = RateLimiter("rl:ghvote:", 300, 3600)
 comment_limiter = RateLimiter("rl:ghcomment:", 30, 3600)

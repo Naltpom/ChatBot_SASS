@@ -42,6 +42,7 @@ from src.models.music import (
 )
 from src.models.user import User
 from src.services.user_activity import activity
+from src.ghosthands.core.auth import app_session, require_app_admin
 from src.ghosthands.notify import service as gh_notify
 from src.ghosthands.social.models import GhProfile
 from src.services.rate_limit import music_limiter, track_limiter
@@ -1607,8 +1608,13 @@ async def retain(db: AsyncSession = Depends(get_db), user: User = Depends(get_cu
 # --------------------------------------------------------------------------
 
 async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
-                       user: Optional[User] = Depends(get_optional_user)) -> User:
-    """Admin de music (pas de chapote.fr ni de cm), session re-vérifiée en production (même 403 que les fiches)."""
+                       user: Optional[User] = Depends(get_optional_user),
+                       app: Optional[tuple[User, MusicAppDevice]] = Depends(app_session)) -> User:
+    """Admin de music (pas de chapote.fr ni de cm), session re-vérifiée en production (même 403 que les fiches), ou
+    mode admin de l'app Ghost Hands."""
+    if app is not None:
+        await require_app_admin(db, *app)
+        return app[0]
     if user is None:
         raise HTTPException(401, {"code": "auth_required", "message": "Sign in first."})
     await _admin_ok(db, user, request)

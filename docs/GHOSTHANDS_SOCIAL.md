@@ -56,6 +56,16 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
 Candidats du jour : likes des 7 derniers jours, jamais une publication déjà élue ni un morceau d'origine déjà élu. En
 automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure de Paris). L'élu passe en `selected`.
 
+## Mode admin de l'app (`src/ghosthands/admin/`)
+
+- Les routes admin de music (`/api/admin/music/*`, `/api/music/admin/members`) acceptent le cookie du site ou le jeton
+  d'appareil de l'app (`music_admin`, `ghosthands/core/auth.py`). Depuis l'app : admin de music, et en production un
+  appareil qui a franchi le second facteur (`music_app_devices.mfa_at`, posé par `POST /2fa`, par une liaison depuis une
+  session du site déjà vérifiée, ou par `POST /api/music/app/admin/unlock` `{code, kind: totp|recovery}`). Sinon 403
+  `admin_required` ou `twofa_session_required`.
+- `GET /api/music/app/me` renvoie `admin`. `GET /api/music/app/admin/todo` : `{reports, checks, appeals, beta}`, ce qui
+  attend un admin, pour les badges des onglets.
+
 ## Notifications push (`src/ghosthands/notify/`)
 
 Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, identifiants chargés dans le projet EAS

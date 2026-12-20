@@ -244,6 +244,8 @@ class MusicAppDevice(Base):
     # Jeton précédent, encore accepté peu de temps après un renouvellement (réponse perdue en route).
     prev_token_hash = Column(String(64), nullable=True, index=True)
     rotated_at = Column(DateTime, nullable=True)
+    # Second facteur franchi sur cet appareil (connexion ou déverrouillage) : condition du mode admin de l'app.
+    mfa_at = Column(DateTime, nullable=True)
 
 
 class MusicAppPurchase(Base):
