@@ -192,7 +192,7 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
 | route | rôle |
 |---|---|
 | `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; le temps compté est borné par le temps réellement écoulé entre l'envoi précédent du compte (ou la connexion de l'appareil) et celui-ci, plus 5 s (`gh_practice_clocks`) ; 204 |
-| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué ; un jour gelé relie la série sans la faire monter), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé), plus les récompenses : `points`, `freezes`, `max_freezes`, `frozen` (jours gelés de la semaine), `moment` (dernier moment fort pas vu : `{id, kind: milestone\|mastered\|freeze_used\|freeze_won, points, n, title}` ou null), `rings` (achetés), `all_rings`, `costs` |
+| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué ; un jour gelé relie la série sans la faire monter), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé), plus les récompenses : `points`, `freezes`, `max_freezes`, `frozen` (jours gelés de la semaine), `moment` (dernier moment fort pas vu : `{id, kind: milestone\|mastered\|freeze_used\|freeze_won, points, n, title}` ou null), `ring` (choisi), `rings` (achetés), `all_rings`, `costs` |
 
 ## Récompenses (`src/ghosthands/rewards/`)
 

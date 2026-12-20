@@ -84,4 +84,4 @@ async def test_spending_points_on_freezes_rings_and_runs(pg_session, ghapp):
         pg_session.add(MusicProGift(user_id=me.id, plan="player"))
         await pg_session.commit()
         out = (await c.http.get(f"{APP}/progress", headers=h)).json()
-        assert out["freezes"] == 2 and out["rings"] == ["sky"]
+        assert out["freezes"] == 2 and out["rings"] == ["sky"] and out["ring"] == "sky"

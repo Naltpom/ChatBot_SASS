@@ -200,7 +200,8 @@ async def buy_freeze(db: AsyncSession, user_id: int) -> None:
 
 async def state(db: AsyncSession, user_id: int, days: Days, today: date) -> dict:
     week = [today - timedelta(days=i) for i in range(progress.WEEK - 1, -1, -1)]
-    return {"points": await balance(db, user_id), "freezes": await owned_freezes(db, user_id),
+    profile = await db.get(GhProfile, user_id)
+    return {"ring": profile.ring if profile else None, "points": await balance(db, user_id), "freezes": await owned_freezes(db, user_id),
             "max_freezes": MAX_FREEZES, "frozen": [d.isoformat() for d in week if d in days.frozen],
             "moment": await moment(db, user_id), "rings": await bought_rings(db, user_id), "all_rings": list(RINGS),
             "costs": COSTS}
