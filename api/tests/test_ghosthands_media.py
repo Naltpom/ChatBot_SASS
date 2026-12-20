@@ -27,9 +27,11 @@ def _notes(per_second: float, seconds: int, chord: int = 1, jump: int = 2) -> li
 
 def test_levels_grow_with_density_chords_and_jumps():
     assert difficulty.sheet_level({"notes": _notes(1, 30)}, "piano") == 1
-    assert difficulty.sheet_level({"notes": _notes(3, 30)}, "piano") == 2
-    assert difficulty.sheet_level({"notes": _notes(3, 30, chord=3)}, "piano") >= 4
-    assert difficulty.sheet_level({"notes": _notes(12, 30)}, "piano") == 5
+    assert difficulty.sheet_level({"notes": _notes(6, 30)}, "piano") == 2
+    assert difficulty.sheet_level({"notes": _notes(3, 30, chord=3)}, "piano") == 3
+    assert difficulty.sheet_level({"notes": _notes(20, 30)}, "piano") == 5
+    assert difficulty.sheet_level({"notes": _notes(3, 30)}, "violon") == 2
+    assert difficulty.sheet_level({"notes": _notes(12, 30)}, "violon") == 5
     assert difficulty.sheet_level({"notes": _notes(3, 30, jump=14)}, "piano") > difficulty.sheet_level(
         {"notes": _notes(3, 30, jump=14)}, "batterie")
     backing = [[n[0], n[1], n[2], n[3], 0, 0] for n in _notes(12, 30)]

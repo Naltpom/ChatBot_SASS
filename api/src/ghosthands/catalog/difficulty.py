@@ -9,7 +9,10 @@ WINDOW = 2.0
 HOP = 0.5
 SAME_ONSET = 0.03
 PEAK = 0.85
-THRESHOLDS = (2.0, 3.5, 5.5, 8.0)
+# Seuils des niveaux 2 à 5 par instrument, calés sur le catalogue (comptines au niveau 1, virtuosité au 5) : deux mains au
+# piano et les grooves de batterie font plus de notes par seconde qu'une mélodie à la même difficulté.
+THRESHOLDS = {"piano": (4.5, 7.0, 13.0, 17.5), "batterie": (5.0, 7.5, 9.5, 12.0), "guitare": (3.0, 4.5, 6.0, 8.0)}
+MELODY_THRESHOLDS = (3.0, 5.0, 7.5, 10.5)
 
 Event = tuple[float, int, int]
 
@@ -65,16 +68,16 @@ def score(events: Iterable[Event], pitched: bool) -> float:
     return s + (_jump_bonus(ordered) if pitched else 0.0)
 
 
-def level(events: Iterable[Event], pitched: bool) -> int:
-    s = score(events, pitched)
-    return 1 + sum(1 for t in THRESHOLDS if s >= t)
+def level(events: Iterable[Event], instrument: str) -> int:
+    s = score(events, instrument != "batterie")
+    return 1 + sum(1 for t in THRESHOLDS.get(instrument, MELODY_THRESHOLDS) if s >= t)
 
 
 def sheet_level(data: dict, instrument: str) -> int:
     """Notes compactées du catalogue `[t, d, p, v, main, rôle, …]` : seule la partie de l'élève (rôle 1) compte."""
     rows = [n for n in data.get("notes") or [] if len(n) >= 3]
     own = [n for n in rows if len(n) >= 6 and n[5] == 1] or rows
-    return level(((float(n[0]), int(n[2]), int(n[4]) if len(n) >= 5 else 0) for n in own), instrument != "batterie")
+    return level(((float(n[0]), int(n[2]), int(n[4]) if len(n) >= 5 else 0) for n in own), instrument)
 
 
 def adjusted(auto: int, wanted: int | None) -> int:
@@ -87,4 +90,4 @@ def adjusted(auto: int, wanted: int | None) -> int:
 def composition_level(snap: dict) -> int:
     """Copie d'une composition de l'app : ses notes telles que la production les lirait."""
     notes = production_notes(snap)["notes"]
-    return level(((n["t"], n["p"], 0 if n["main"].startswith("G") else 1) for n in notes), snap["instrument"] != "batterie")
+    return level(((n["t"], n["p"], 0 if n["main"].startswith("G") else 1) for n in notes), snap["instrument"])
