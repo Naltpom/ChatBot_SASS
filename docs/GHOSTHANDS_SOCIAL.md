@@ -46,7 +46,7 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
   repartage pas (409 `moderated`) sauf contestation acceptée.
 - `GET /appeals?status=pending|upheld|reversed`, `PATCH /appeals/{id}` `{action: uphold|reverse}` : `reverse` remet le
   contenu en ligne tel qu'il était.
-- `GET /members/{user_id}` : page de modération d'un compte : profil, compteurs (publications, commentaires, messages
+- `GET /members/{user_id}` : page de modération d'un compte : profil, forfait (`entitlement`), compteurs (publications, commentaires, messages
   envoyés, amis, bloqué par, signalements reçus et faits), ses 50 dernières publications et commentaires, et ses
   messages privés signalés (jamais les autres). `POST /members/{user_id}/hide` `{kind, target_id}` masque un de ses
   contenus (un message seulement s'il a été signalé) et règle ses signalements ouverts.
