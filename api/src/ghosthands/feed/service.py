@@ -348,10 +348,11 @@ async def likers(db: AsyncSession, viewer: Optional[User], kind: str, item_id: i
     return {"items": items[:MAX_LIKERS], "total": len(items)}
 
 
-async def set_style(db: AsyncSession, sheet: MusicSheet, style: Optional[str]) -> None:
+async def set_style(db: AsyncSession, sheet: MusicSheet, style: Optional[str], commit: bool = True) -> None:
     t = await db.get(GhSheetTraits, sheet.id)
     if t is None:
         t = GhSheetTraits(sheet_id=sheet.id, computed_at=datetime(1970, 1, 1))
         db.add(t)
     t.style = style
-    await db.commit()
+    if commit:
+        await db.commit()

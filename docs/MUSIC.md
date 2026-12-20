@@ -8,6 +8,10 @@ Vente des partitions des vidéos Instagram @ghosthands.music (une vidéo = un mo
    `POST /api/music/ingest` (Bearer `MUSIC_INGEST_TOKEN`), multipart `meta` (JSON) + `pdf` + `cover`.
    Domaine public (`rights == "domaine public"`) = **en vente d'office** ; sinon **privée** (non diffusée).
    Une mise à jour garde la décision de diffusion prise dans l'admin.
+   `meta.origin` : `video` (défaut, partition d'une vidéo des routines) ou `import` (morceau libre importé en masse
+   sans vidéo, `scripts/morceaux_libres.py` de claude-cloud, `source_ref` `import/<source>/<id>`) ; `source_url`
+   (https, page de l'édition et de sa licence) ; `style` (clé de `STYLES`, posée dans `gh_sheet_traits`).
+   Le catalogue de l'app renvoie `origin`.
 2. Le serveur rend les aperçus (`pdftoppm` + Pillow) : page 1 nette (bas flouté si la partition n'a qu'une page),
    pages suivantes réduites et floutées. Le PDF complet n'est servi qu'après paiement.
 3. L'acheteur (mobile d'abord : il arrive du lien Instagram) choisit un ou plusieurs instruments, voit le prix

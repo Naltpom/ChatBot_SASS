@@ -27,6 +27,8 @@ from src.models.music import (
     ORDER_PAID,
     ORDER_PENDING,
     ORDER_REFUNDED,
+    ORIGIN_IMPORT,
+    ORIGIN_VIDEO,
     PROMO_TRIAL,
     SUB_ACTIVE_STATES,
     MusicAppDevice,
@@ -43,6 +45,8 @@ from src.models.music import (
 from src.models.user import User
 from src.services.user_activity import activity
 from src.ghosthands.core.auth import admin_app_session, require_app_admin
+from src.ghosthands.feed import service as feed_service
+from src.ghosthands.feed.models import STYLES
 from src.ghosthands.notify import service as gh_notify
 from src.ghosthands.social.models import GhProfile
 from src.services.rate_limit import music_limiter, track_limiter
@@ -733,7 +737,7 @@ def _require_ingest(authorization: Optional[str] = Header(None)) -> None:
 def _state(s: MusicSheet) -> dict:
     return {
         "id": s.id, "source_ref": s.source_ref, "published": s.published, "public_domain": s.public_domain,
-        "piece_slug": s.piece_slug, "pages": s.pages,
+        "piece_slug": s.piece_slug, "pages": s.pages, "origin": s.origin,
         "url": ms.piece_url(s.piece_slug, s.instrument),
         "preview_url": ms.preview_url(s, 1),
     }
@@ -751,6 +755,9 @@ class IngestMeta(BaseModel):
     reel_url: Optional[str] = Field(None, max_length=500)
     released_at: Optional[datetime] = None
     piece_slug: Optional[str] = Field(None, max_length=160)
+    origin: Optional[Literal[ORIGIN_VIDEO, ORIGIN_IMPORT]] = None
+    source_url: Optional[str] = Field(None, max_length=500, pattern=r"^https://")
+    style: Optional[str] = Field(None, max_length=24)
 
 
 @router.post("/ingest", dependencies=[Depends(_require_ingest)])
@@ -762,6 +769,8 @@ async def ingest(meta: str = Form(...), pdf: Optional[UploadFile] = File(None),
         m = IngestMeta(**json.loads(meta))
     except Exception as exc:
         raise HTTPException(422, f"meta invalide : {exc}")
+    if m.style is not None and m.style not in STYLES:
+        raise HTTPException(422, "style inconnu")
     sheet = (await db.execute(select(MusicSheet).where(MusicSheet.source_ref == m.source_ref))).scalar_one_or_none()
     pdf_bytes = await pdf.read() if pdf is not None else None
     cover_bytes = await cover.read() if cover is not None else None
@@ -786,6 +795,8 @@ async def ingest(meta: str = Form(...), pdf: Optional[UploadFile] = File(None),
     sheet.public_domain = public_domain
     sheet.reel_url = m.reel_url or sheet.reel_url
     sheet.released_at = released or sheet.released_at
+    sheet.origin = m.origin or sheet.origin or ORIGIN_VIDEO
+    sheet.source_url = m.source_url or sheet.source_url
     await db.flush()
     try:
         pages = ms.save_sheet_files(sheet.id, pdf_bytes, cover_bytes)
@@ -811,6 +822,8 @@ async def ingest(meta: str = Form(...), pdf: Optional[UploadFile] = File(None),
         ms.render_page1_preview(sheet.id, ms.preview_cut(ms.load_cursor(sheet.id), sheet.pages))
     elif pdf is not None:
         ms.save_cursor(sheet.id, None)
+    if m.style:
+        await feed_service.set_style(db, sheet, m.style, commit=False)
     await db.commit()
     return {"created": created, **_state(sheet)}
 

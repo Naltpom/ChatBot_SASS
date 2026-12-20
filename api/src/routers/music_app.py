@@ -692,7 +692,7 @@ async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(g
         "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "instrument": s.instrument,
         "instrument_label": s.instrument_label, "free": s.public_domain, "has_cover": s.has_cover, "cover": ms.app_cover_url(s),
         "likes": s.instagram_likes, "released_at": s.released_at.isoformat() + "Z" if s.released_at else None,
-        "level": s.level, "preview_audio": catalog_extra.audio_url(s, False),
+        "level": s.level, "preview_audio": catalog_extra.audio_url(s, False), "origin": s.origin,
     } for s in sheets]}
 
 
