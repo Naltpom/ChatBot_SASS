@@ -40,12 +40,6 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
     png = ("files", ("page.png", b"\x89PNG fake", "image/png"))
     async with Client(pg_session) as c:
         ta = await _link(c, a)
-        bad = ("files", ("x.gif", b"GIF", "image/gif"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[bad])).json()["detail"] == "invalid_files"
-        pdf = ("files", ("a.pdf", b"%PDF", "application/pdf"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[pdf, png])).json()["detail"] == "one_pdf"
-        audio = ("files", ("rec.m4a", b"m4a", "audio/mp4"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[audio, png])).json()["detail"] == "one_pdf"
         r = await c.http.post(BASE, headers=_bearer(ta), files=[png], data={"title": "Für Elise"})
         assert r.status_code == 202, r.text
         job_id = r.json()["id"]
@@ -67,6 +61,12 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
         await _pro(c, ta)
         assert (await c.http.get(song, headers=_bearer(ta))).json()["locked"] is False
         assert (await c.http.put(song, headers=_bearer(ta), json=edit)).status_code == 200
+        bad = ("files", ("x.gif", b"GIF", "image/gif"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[bad])).json()["detail"] == "invalid_files"
+        pdf = ("files", ("a.pdf", b"%PDF", "application/pdf"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[pdf, png])).json()["detail"] == "one_pdf"
+        audio = ("files", ("rec.m4a", b"m4a", "audio/mp4"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[audio, png])).json()["detail"] == "one_pdf"
 
         r = await c.http.post(BASE, headers=_bearer(ta), files=[png])
         job = await pg_session.get(GhImport, r.json()["id"])

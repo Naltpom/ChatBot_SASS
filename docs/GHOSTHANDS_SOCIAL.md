@@ -8,7 +8,7 @@ la logique, `router.py` pour l'app, `admin_router.py` pour l'admin de music). Br
 `entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Les publications de la
 communauté sont jouables en entier par tous (`playable` vaut toujours `true`). Tout compte crée et modifie ses
 compositions ; le remix et la modification d'un morceau importé d'une photo, d'un PDF ou d'un audio (`locked: true`
-dans la composition, 403 `pro_required`) demandent `pro`. Partages par mois (`api/src/ghosthands/quotas/`, table
+dans la composition, 403 `pro_required`) demandent `pro`. Ce verrou est commercial : les notes de l'aperçu restent lisibles par l'app pour l'écoute et le jeu. Partages par mois (`api/src/ghosthands/quotas/`, table
 `gh_share_uses`) : publier ou proposer (`PUT /compositions/{id}/submission`) et créer un lien (`PUT …/share`) comptent
 un morceau une fois par mois ; 1 sans abonnement, 3 en Joueur, illimité en Créateur ; au-delà 403
 `{code: "share_limit", used, limit}` ; `GET /compositions` donne `shares: {used, limit}` (`limit` null = illimité).

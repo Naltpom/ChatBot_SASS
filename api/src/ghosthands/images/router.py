@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from src.core.database import get_db
 from src.ghosthands.core.auth import require_app_user
 from src.ghosthands.images import service as images
+from src.ghosthands.imports import service as imports
 from src.models.music import MusicComposition, MusicCompositionSubmission as Sub
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
@@ -42,6 +43,8 @@ async def _set(db: AsyncSession, c: MusicComposition, s: Sub | None, field: Fiel
 
 async def _upload(db: AsyncSession, user: User, comp_id: int, file: UploadFile, field: Field) -> dict:
     c, s = await _own(db, user, comp_id)
+    if await imports.locked(db, user, c.id):
+        raise HTTPException(403, "pro_required")
     if not await limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_images")
     data = await file.read(images.MAX_BYTES + 1)

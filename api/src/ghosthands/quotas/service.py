@@ -38,6 +38,6 @@ async def use_share(db: AsyncSession, user: User, composition_id: int) -> None:
         return
     state = await shares(db, user)
     if state["limit"] is not None and state["used"] >= state["limit"]:
-        raise HTTPException(403, {"code": "share_limit", **state})
+        raise HTTPException(403, {"code": "share_limit", "message": "Monthly share limit reached.", **state})
     await db.execute(insert(GhShareUse).values(user_id=user.id, month=month, composition_id=composition_id)
                      .on_conflict_do_nothing())

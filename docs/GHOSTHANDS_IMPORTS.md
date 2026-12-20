@@ -17,7 +17,7 @@ modifiable dans l'éditeur. Un fichier MIDI est converti dans l'app elle-même (
   - `POST` multipart : `files` (JPEG, PNG, ou un seul PDF ou fichier `audio/*`, 15 Mo par fichier), `title`, `instrument`
     (`piano` par défaut, `guitare`, `violon`) -> 202 avec l'import `{id, title, instrument, status, error,
     composition_id, created_at}`. Erreurs : 400 `invalid_files` / `one_pdf` (PDF ou audio avec un autre fichier),
-    409 `import_running` (un import à la fois par compte) / `too_many_compositions`, 429 `too_many_imports` (20 par jour).
+    409 `import_running` (un import à la fois par compte) / `too_many_compositions`, 429 `too_many_imports` (20 par jour en Créateur, 3 sinon).
   - `GET /{id}`, `GET` (10 derniers) : `status` = `queued`, `running`, `done` (`composition_id` posé) ou `failed`
     (`error` : `unreadable`, `no_notes`, `too_many_compositions`, `server`).
 - **File** : la tâche de fond du worker prend les imports en attente, appelle `GHOSTHANDS_OMR_URL`

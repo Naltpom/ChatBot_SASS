@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import require_app_user
+from src.ghosthands.core.auth import entitlement, require_app_user
 from src.ghosthands.imports import service as imports
 from src.ghosthands.imports.models import GhImport
 from src.models.user import User
@@ -13,6 +13,7 @@ from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app/imports", tags=["ghosthands-imports"])
 import_limiter = RateLimiter("rl:ghimport:", 20, 86400)
+preview_limiter = RateLimiter("rl:ghimport-preview:", 3, 86400)
 
 
 @router.post("", status_code=202)
@@ -23,7 +24,8 @@ async def create_import(files: list[UploadFile] = File(...), title: str = Form("
     « My songs » une fois lue, en aperçu sans le forfait Créateur."""
     if len(files) > imports.MAX_PAGES:
         raise HTTPException(400, "invalid_files")
-    if not await import_limiter.check(f"u:{user.id}"):
+    limiter = import_limiter if (await entitlement(db, user))["pro"] else preview_limiter
+    if not await limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_imports")
     pages, total = [], 0
     for f in files:

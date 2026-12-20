@@ -226,7 +226,7 @@ async def test_shares_per_month_follow_the_plan(pg_session, ghapp):
 
         t, ids, out = await share_all(free, 2)
         assert out[0].status_code == 200
-        assert out[1].status_code == 403 and out[1].json()["detail"] == {"code": "share_limit", "used": 1, "limit": 1}
+        assert out[1].status_code == 403 and out[1].json()["detail"] == {"code": "share_limit", "message": "Monthly share limit reached.", "used": 1, "limit": 1}
         assert (await c.http.put(f"{BASE}/{ids[0]}/share", headers=_bearer(t))).status_code == 200
         assert (await c.http.put(f"{BASE}/{ids[1]}/share", headers=_bearer(t))).status_code == 403
         assert (await c.http.put(f"{BASE}/{ids[0]}/submission", headers=_bearer(t), json=ok)).status_code == 200
