@@ -40,7 +40,7 @@ class ProfileIn(BaseModel):
 
 
 def public_out(p: GhProfile) -> dict:
-    return {"handle": p.handle, "display_name": p.display_name or p.handle}
+    return {"handle": p.handle, "display_name": p.display_name or p.handle, "ring": p.ring}
 
 
 def own_out(p: GhProfile) -> dict:
