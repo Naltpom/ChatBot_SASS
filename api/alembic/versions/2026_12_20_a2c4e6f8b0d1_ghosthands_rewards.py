@@ -1,7 +1,7 @@
 """ghosthands : points, gels de série, anneaux d'avatar
 
 Revision ID: a2c4e6f8b0d1
-Revises: e1c3a5b7d9f2
+Revises: 25849d774b42
 Create Date: 2026-12-20 03:30:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'a2c4e6f8b0d1'
-down_revision: Union[str, None] = 'e1c3a5b7d9f2'
+down_revision: Union[str, None] = '25849d774b42'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
