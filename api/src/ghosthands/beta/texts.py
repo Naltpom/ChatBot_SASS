@@ -1,5 +1,5 @@
 """E-mails de la bêta de l'app : premier e-mail (« notify ») et relance (« remind »), par plateforme et par langue."""
-PLAY_TESTING = "https://play.google.com/apps/testing/fr.chapote.ghosthands"
+PLAY_TESTING = "https://play.google.com/apps/internaltest/4701662395411152133"
 TESTFLIGHT = "https://testflight.apple.com/join/BtSnHKxk"
 
 TEXTS = {
