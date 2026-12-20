@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.core.security import get_current_user
 from src.core.time import utcnow
+from src.ghosthands.beta import service as beta_service
 from src.ghosthands.catalog.service import clean_videos, videos_of
 from src.models.music import (
     BETA_INVITED,
@@ -585,9 +586,11 @@ def _beta_filter(stmt, platform: Optional[str], status: Optional[str], q: Option
     return stmt
 
 
-def _beta_out(b: MusicBetaSignup, u: User) -> dict:
+def _beta_out(b: MusicBetaSignup, u: User, connected: set[int]) -> dict:
     return {"id": b.id, "user_id": u.id, "email": u.email, "name": u.name, "platform": b.platform,
-            "play_email": b.play_email, "lang": b.lang, "status": b.status, "created_at": _iso(b.created_at)}
+            "play_email": b.play_email, "lang": b.lang, "status": b.status, "created_at": _iso(b.created_at),
+            "notified_at": _iso(b.notified_at), "reminded_at": _iso(b.reminded_at), "connected": b.id in connected,
+            "can_notify": beta_service.blocker(b, b.id in connected) is None}
 
 
 @router.get("/beta")
@@ -604,8 +607,9 @@ async def list_beta(platform: Optional[str] = None, status: Optional[str] = None
                                      .group_by(MusicBetaSignup.platform, MusicBetaSignup.status))).all():
         for k in ("all", p, s):
             counts[k] = counts.get(k, 0) + int(n)
+    done = await beta_service.connected(db, [b for b, _ in rows])
     return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
-            "counts": counts, "items": [_beta_out(b, u) for b, u in rows]}
+            "counts": counts, "items": [_beta_out(b, u, done) for b, u in rows]}
 
 
 @router.get("/beta/play-emails")
@@ -631,7 +635,7 @@ async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends
     b, u = row
     b.status = body.status
     await db.commit()
-    return _beta_out(b, u)
+    return _beta_out(b, u, await beta_service.connected(db, [b]))
 
 
 # --------------------------------------------------------------------------
