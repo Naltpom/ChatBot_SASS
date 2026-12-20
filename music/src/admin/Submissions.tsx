@@ -76,9 +76,8 @@ export default function Submissions() {
                   {playing === s.id ? t.subStop : t.subListen}
                 </button>
                 <button type="button" className="btn ghost small" onClick={() => download(s)}>{t.subDownload}</button>
-                {s.status !== 'selected' && <button type="button" className="btn small" onClick={() => decide(s, 'selected')}>{t.subSelect}</button>}
-                {s.status === 'pending' && <button type="button" className="btn ghost small" onClick={() => decide(s, 'declined')}>{t.subDecline}</button>}
-                {s.status !== 'pending' && <button type="button" className="btn ghost small" onClick={() => decide(s, 'pending')}>{t.subReset}</button>}
+                {s.status === 'pending' && <button type="button" className="btn small" onClick={() => decide(s, 'selected')}>{t.subSelect}</button>}
+                {s.status === 'selected' && <button type="button" className="btn ghost small" onClick={() => decide(s, 'pending')}>{t.subReset}</button>}
               </div>
               <GrooveGrid g={s} label={t.subPattern(s.title)} />
             </li>

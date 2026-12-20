@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.ghosthands.core.auth import app_user, music_admin, require_app_user
 from src.ghosthands.feed import service
-from src.ghosthands.feed.models import GhSheetLike, GhSheetTraits
+from src.ghosthands.feed.models import STYLES, GhSheetLike, GhSheetTraits
 from src.ghosthands.social.comments import service as comments
 from src.ghosthands.social.models import GhComment
 from src.ghosthands.social.posts import service as posts
@@ -24,7 +24,6 @@ admin_router = APIRouter(prefix="/api/admin/music/feed", tags=["admin-ghosthands
 events_limiter = RateLimiter("rl:ghfeedev:", 240, 3600)
 like_limiter = RateLimiter("rl:ghvote:", 300, 3600)
 comment_limiter = RateLimiter("rl:ghcomment:", 30, 3600)
-STYLES = ("classical", "game", "film", "anime", "pop", "rock", "electro", "jazz", "christmas", "folk")
 
 
 class StyleIn(BaseModel):

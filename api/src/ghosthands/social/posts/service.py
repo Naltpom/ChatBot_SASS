@@ -94,10 +94,14 @@ async def fill_levels(db: AsyncSession) -> None:
         await db.commit()
 
 
-async def listing(db: AsyncSession, viewer: Optional[User], sort: str, offset: int, limit: int,
-                  piece: Optional[str] = None, author: Optional[str] = None, instrument: Optional[str] = None,
-                  level: Optional[int] = None) -> dict:
-    offset, limit = max(0, offset), max(1, min(limit, 50))
+def like(text: str) -> str:
+    return "%" + text[:80].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+async def query(db: AsyncSession, viewer: Optional[User], sort: str, piece: Optional[str] = None,
+                author: Optional[str] = None, instrument: Optional[str] = None, levels: tuple[int, ...] = (),
+                bpm: Optional[tuple[int, int]] = None, q: str = ""):
+    """Publications visibles de `viewer`, filtrées et triées, chacune avec son nombre de likes."""
     await fill_levels(db)
     votes = votes_subquery()
     n = func.coalesce(votes.c.n, 0)
@@ -109,14 +113,27 @@ async def listing(db: AsyncSession, viewer: Optional[User], sort: str, offset: i
         stmt = stmt.where(Sub.user_id == (await profiles.by_handle(db, author)).user_id)
     if instrument:
         stmt = stmt.where(Sub.snapshot["instrument"].as_string() == instrument[:40])
-    if level:
-        stmt = stmt.where(Sub.level == level)
+    if levels:
+        stmt = stmt.where(Sub.level.in_(levels))
+    if bpm:
+        stmt = stmt.where(Sub.snapshot["bpm"].as_integer().between(*bpm))
+    if q.strip():
+        pattern = like(q.strip())
+        stmt = stmt.where(Sub.snapshot["title"].as_string().ilike(pattern, escape="\\") | Sub.credit_name.ilike(pattern, escape="\\"))
     order = [Sub.created_at.desc(), Sub.id.desc()]
     if sort in ("easy", "hard"):
         order.insert(0, Sub.level.asc() if sort == "easy" else Sub.level.desc())
     elif sort != "new":
         order.insert(0, n.desc())
-    rows = (await db.execute(stmt.order_by(*order).offset(offset).limit(limit + 1))).all()
+    return stmt.order_by(*order)
+
+
+async def listing(db: AsyncSession, viewer: Optional[User], sort: str, offset: int, limit: int,
+                  piece: Optional[str] = None, author: Optional[str] = None, instrument: Optional[str] = None,
+                  level: Optional[int] = None) -> dict:
+    offset, limit = max(0, offset), max(1, min(limit, 50))
+    stmt = await query(db, viewer, sort, piece, author, instrument, (level,) if level else ())
+    rows = (await db.execute(stmt.offset(offset).limit(limit + 1))).all()
     more = len(rows) > limit
     return {"items": await outs(db, rows[:limit], viewer), "next_offset": offset + limit if more else None}
 

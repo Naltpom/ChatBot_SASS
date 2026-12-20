@@ -1,4 +1,5 @@
-"""File de vérification : chaque publication est en ligne dès son partage, puis vérifiée par un admin sous 24 h.
+"""File de vérification : chaque publication est en ligne dès son partage, puis vérifiée par un admin sous 24 h ;
+`reviewed_at` dit à son auteur qu'elle est acceptée.
 Une publication revient dans la file quand sa partition (`snapshot.version`) ou son image (`snapshot.image`) change
 depuis la dernière vérification, avec ce qui a été vu la dernière fois pour comparer."""
 from datetime import timedelta
@@ -90,3 +91,4 @@ async def mark_checked(db: AsyncSession, s: Sub, admin_id: Optional[int]) -> Non
         db.add(c)
     c.version, c.image, c.snapshot = s.snapshot.get("version") or 0, s.snapshot.get("image"), dict(s.snapshot)
     c.checked_by, c.checked_at = admin_id, utcnow()
+    s.reviewed_at = c.checked_at
