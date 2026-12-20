@@ -7,7 +7,6 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.social.posts import service as posts
-from src.ghosthands.social.posts.access import playable_ids
 from src.models.music import MusicSheet
 from src.models.user import User
 from src.services import music_service as ms
@@ -47,6 +46,5 @@ async def post(db: AsyncSession, post_id: int, viewer: Optional[User]) -> Song:
     s = await posts.find(db, post_id, viewer)
     snap = s.snapshot
     step = 60.0 / snap["bpm"] / snap["steps_per_beat"]
-    return Song("post", s.id, snap.get("title") or "", sorted(cell[0] * step for cell in snap["notes"]),
-                s.id in await playable_ids(db, viewer, [s]))
+    return Song("post", s.id, snap.get("title") or "", sorted(cell[0] * step for cell in snap["notes"]), True)
 

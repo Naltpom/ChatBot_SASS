@@ -47,7 +47,9 @@ from src.ghosthands.catalog import service as catalog_extra
 from src.ghosthands.feed import service as feed_service
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
 from src.ghosthands.images import service as images
+from src.ghosthands.imports import service as imports
 from src.ghosthands.notify.service import notify, plan_changed
+from src.ghosthands.quotas import service as quotas
 from src.ghosthands.social.moderation.sanctions import moderated
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
@@ -719,7 +721,8 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
 
 
 # --------------------------------------------------------------------------
-# Compositions (éditeur, Pro pour créer et modifier ; l'auteur garde toujours la lecture et la suppression)
+# Compositions (éditeur pour tout compte ; partages comptés par forfait, remix et imports lus réservés au Créateur ;
+# l'auteur garde toujours la lecture et la suppression)
 # --------------------------------------------------------------------------
 
 async def _require_pro(db: AsyncSession, user: User) -> None:
@@ -734,8 +737,17 @@ async def _composition(db: AsyncSession, user: User, comp_id: int) -> MusicCompo
     return c
 
 
-def _composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c))}
+async def _editable(db: AsyncSession, user: User, comp_id: int) -> MusicComposition:
+    c = await _composition(db, user, comp_id)
+    if await imports.locked(db, user, c.id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "pro_required")
+    return c
+
+
+async def _composition_out(db: AsyncSession, user: User, c: MusicComposition,
+                           s: Optional[MusicCompositionSubmission] = None) -> dict:
+    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c)),
+            "locked": await imports.locked(db, user, c.id)}
 
 
 async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
@@ -744,7 +756,6 @@ async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositi
 
 
 async def _require_room(db: AsyncSession, user: User) -> None:
-    await _require_pro(db, user)
     count = (await db.execute(select(func.count(MusicComposition.id))
                               .where(MusicComposition.owner_id == user.id))).scalar_one()
     if count >= mc.MAX_COMPOSITIONS:
@@ -758,7 +769,8 @@ async def list_compositions(user: User = Depends(require_app_user), db: AsyncSes
         .outerjoin(MusicCompositionSubmission, MusicCompositionSubmission.composition_id == MusicComposition.id)
         .where(MusicComposition.owner_id == user.id)
         .order_by(MusicComposition.updated_at.desc(), MusicComposition.id.desc()))).all()
-    return {"compositions": [mc.summary_out(c, s) for c, s in rows], "limit": mc.MAX_COMPOSITIONS}
+    return {"compositions": [mc.summary_out(c, s) for c, s in rows], "limit": mc.MAX_COMPOSITIONS,
+            "shares": await quotas.shares(db, user)}
 
 
 @router.post("/compositions", status_code=201)
@@ -770,27 +782,26 @@ async def create_composition(body: mc.CompositionIn, user: User = Depends(requir
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return _composition_out(c)
+    return await _composition_out(db, user, c)
 
 
 @router.get("/compositions/{comp_id}")
 async def get_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c = await _composition(db, user, comp_id)
-    return _composition_out(c, await _submission(db, c.id))
+    return await _composition_out(db, user, c, await _submission(db, c.id))
 
 
 @router.put("/compositions/{comp_id}")
 async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: User = Depends(require_app_user),
                              db: AsyncSession = Depends(get_db)):
-    await _require_pro(db, user)
-    c = await _composition(db, user, comp_id)
+    c = await _editable(db, user, comp_id)
     if body.version != c.version:
         raise HTTPException(409, {"code": "version_conflict", "version": c.version})
     mc.apply(c, body)
     c.version += 1
     await db.commit()
     await db.refresh(c)
-    return _composition_out(c, await _submission(db, c.id))
+    return await _composition_out(db, user, c, await _submission(db, c.id))
 
 
 @router.delete("/compositions/{comp_id}", status_code=204)
@@ -810,10 +821,9 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
                              db: AsyncSession = Depends(get_db)):
     """Propose la composition, telle qu'elle est maintenant, pour les comptes Ghost Hands. Une proposition retenue
     ne change plus ; une proposition écartée peut être proposée de nouveau."""
-    await _require_pro(db, user)
     if body.terms != mc.CONSENT_TERMS:
         raise HTTPException(409, "terms_outdated")
-    c = await _composition(db, user, comp_id)
+    c = await _editable(db, user, comp_id)
     if not c.notes:
         raise HTTPException(422, "empty_composition")
     s = await _submission(db, c.id)
@@ -821,6 +831,7 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
         raise HTTPException(409, "already_selected")
     if s is not None and s.status == SUBMISSION_DECLINED and await moderated(db, s.id):
         raise HTTPException(409, "moderated")
+    await quotas.use_share(db, user, c.id)
     if s is None:
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)
@@ -852,8 +863,9 @@ async def withdraw_submission(comp_id: int, user: User = Depends(require_app_use
 
 @router.put("/compositions/{comp_id}/share")
 async def share_composition(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    c = await _composition(db, user, comp_id)
+    c = await _editable(db, user, comp_id)
     if c.share_token is None:
+        await quotas.use_share(db, user, c.id)
         c.share_token = secrets.token_urlsafe(12)
         await db.commit()
     return {"share_url": mc.share_url(c.share_token)}
@@ -890,13 +902,14 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
         snap = source_id = None
     if snap is None:
         raise HTTPException(404, "not_found")
+    await _require_pro(db, user)
     await _require_room(db, user)
     c = MusicComposition(owner_id=user.id, version=1, remix_of_id=source_id)
     mc.apply(c, mc.CompositionIn(**{**mc.grid_out(snap), "title": mc.remix_title(snap["title"])}))
     db.add(c)
     await db.commit()
     await db.refresh(c)
-    return _composition_out(c)
+    return await _composition_out(db, user, c)
 
 
 # --------------------------------------------------------------------------

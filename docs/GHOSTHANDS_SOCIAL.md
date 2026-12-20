@@ -5,20 +5,22 @@ la logique, `router.py` pour l'app, `admin_router.py` pour l'admin de music). Br
 
 ## Droits
 
-`entitlement` renvoie `pro` (abonnement créateur : éditeur, import, remix) et `plan` = `creator`, `player` ou `null`.
-L'offre joueur est l'abonnement Google Play nommé par `GHOSTHANDS_PLAYER_PRODUCT` ; tant que la variable est vide,
-toutes les publications sont jouables. Ensuite, sans abonnement, on joue ses propres publications, les morceaux élus et
-un morceau par créateur (`free_submission_id` du profil, sinon sa plus ancienne publication). Une publication non
-jouable est renvoyée sans `notes`, avec `playable: false`.
+`entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Les publications de la
+communauté sont jouables en entier par tous (`playable` vaut toujours `true`). Tout compte crée et modifie ses
+compositions ; le remix et la modification d'un morceau importé d'une photo, d'un PDF ou d'un audio (`locked: true`
+dans la composition, 403 `pro_required`) demandent `pro`. Partages par mois (`api/src/ghosthands/quotas/`, table
+`gh_share_uses`) : publier ou proposer (`PUT /compositions/{id}/submission`) et créer un lien (`PUT …/share`) comptent
+un morceau une fois par mois ; 1 sans abonnement, 3 en Joueur, illimité en Créateur ; au-delà 403
+`{code: "share_limit", used, limit}` ; `GET /compositions` donne `shares: {used, limit}` (`limit` null = illimité).
 
 ## Contrat (`/api/music/app`)
 
 | route | rôle |
 |---|---|
-| `GET/PUT /profile`, `GET /handles/{h}` | son profil (`handle` 3 à 24 caractères `a-z0-9_.`, `display_name`, `bio`, `allow_requests`, `free_submission_id`) |
+| `GET/PUT /profile`, `GET /handles/{h}` | son profil (`handle` 3 à 24 caractères `a-z0-9_.`, `display_name`, `bio`, `allow_requests`) |
 | `PUT /profile/onboarding {version}` | dernière version de l'accueil guidé vue par le compte (`onboarding_version` du profil, ne fait que monter ; 409 sans profil) : l'app remontre l'accueil quand sa version est plus récente |
 | `GET /users?q=`, `GET /users/{h}` | recherche par début de pseudo ; profil public, `relation` (`self`, `none`, `friends`, `incoming`, `outgoing`), `can_message`, `latest` |
-| `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` si `playable`, sinon `preview_notes` (25 premières secondes, pour l'écoute) |
+| `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` |
 | `GET /library?source=all\|official\|community&sort=new\|top\|easy\|hard&instrument=&level=&level=&tempo=slow\|medium\|fast&style=&q=&saved=&offset=&limit=` | bibliothèque (`src/ghosthands/library/`) : partitions (`kind: sheet`, résumé du catalogue avec `bpm`) et publications (`kind: post`, comme `/community`) dans une liste ; tempo lent < 90, moyen 90-130, rapide > 130 BPM ; `style` : une clé de `STYLES` (`feed/models.py`), posée par l'admin sur la partition, une publication prend celle de son morceau d'origine ; `total` (première page) : le nombre de résultats ; `saved=true` : favoris du compte seulement ; `top` met les likes Instagram des partitions et les likes des publications sur la même échelle |
 | `PUT/DELETE /community/{id}/vote` | like |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
@@ -131,8 +133,8 @@ communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 4
 | `GET /catalog` | chaque partition a aussi `level` (1 à 5) et `preview_audio` (extrait du son de la vidéo, ou `null`) |
 | `GET /sheets/{id}/notes` | aussi `level`, `audio` (son complet pour un morceau libre ou un abonné, sinon l'extrait ; `null` sans son) et `videos` (`[{platform, url}]`, Instagram, YouTube, TikTok) |
 | `GET /sheets/{id}/preview.mp3`, `GET /sheets/{id}/audio.mp3` | son de la vidéo ; complet : morceau libre ou abonné (403 `plan_required`) |
-| `PUT /compositions/{id}/image` (fichier `file`), `DELETE …/image` | image de la composition (Créateur), recadrée carrée par l'app, ré-encodée en JPEG 768×768 ; suit la publication existante |
-| `PUT /compositions/{id}/background` (fichier `file`), `DELETE …/background` | photo de fond verticale (Créateur), JPEG 720×1280, mêmes règles que l'image ; `background` dans la composition et la publication |
+| `PUT /compositions/{id}/image` (fichier `file`), `DELETE …/image` | image de la composition, recadrée carrée par l'app, ré-encodée en JPEG 768×768 ; suit la publication existante |
+| `PUT /compositions/{id}/background` (fichier `file`), `DELETE …/background` | photo de fond verticale, JPEG 720×1280, mêmes règles que l'image ; `background` dans la composition et la publication |
 | `GET /images/{nom}` | image ou fond, public, nom nouveau à chaque envoi |
 
 Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, sauts de main), gardé en base

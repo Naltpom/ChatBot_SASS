@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import entitlement, require_app_user
+from src.ghosthands.core.auth import require_app_user
 from src.ghosthands.imports import service as imports
 from src.ghosthands.imports.models import GhImport
 from src.models.user import User
@@ -20,9 +20,7 @@ async def create_import(files: list[UploadFile] = File(...), title: str = Form("
                         instrument: Literal["piano", "guitare", "violon"] = Form("piano"),
                         user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     """Photos (une par page) ou un PDF d'une partition, ou un enregistrement audio ; la composition arrive dans
-    « My songs » une fois lue."""
-    if not (await entitlement(db, user))["pro"]:
-        raise HTTPException(403, "pro_required")
+    « My songs » une fois lue, en aperçu sans le forfait Créateur."""
     if len(files) > imports.MAX_PAGES:
         raise HTTPException(400, "invalid_files")
     if not await import_limiter.check(f"u:{user.id}"):

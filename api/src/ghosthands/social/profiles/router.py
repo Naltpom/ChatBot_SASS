@@ -25,16 +25,12 @@ async def my_profile(user: User = Depends(require_app_user), db: AsyncSession = 
 
 @router.put("/profile")
 async def save_profile(body: profiles.ProfileIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    if body.free_submission_id is not None:
-        s = await db.get(Sub, body.free_submission_id)
-        if s is None or s.user_id != user.id or s.status == SUBMISSION_DECLINED:
-            raise HTTPException(422, "invalid_free_submission")
     p = await profiles.get(db, user.id)
     if p is None:
         p = GhProfile(user_id=user.id)
         db.add(p)
     p.handle, p.display_name, p.bio = body.handle, body.display_name, body.bio
-    p.allow_requests, p.free_submission_id = body.allow_requests, body.free_submission_id
+    p.allow_requests = body.allow_requests
     try:
         await db.commit()
     except IntegrityError:
