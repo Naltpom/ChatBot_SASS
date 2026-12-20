@@ -9,13 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.ghosthands.core.auth import app_session, music_admin
+from src.ghosthands.core.auth import app_session, music_admin, require_app_admin
 from src.ghosthands.social.models import GhReport, GhSanction
 from src.ghosthands.social.moderation import reviews
 from src.models.music import BETA_PENDING, MusicBetaSignup
-from src.services import memberships, twofa_service as tf
 from src.services import twofa_login as tl
-from src.services.crypto import decrypt_secret
 
 router = APIRouter(prefix="/api/music/app/admin", tags=["ghosthands-admin"])
 
@@ -32,34 +30,25 @@ async def unlock(body: UnlockIn, request: Request, session=Depends(app_session),
     if session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
     user, dev = session
-    if not await memberships.is_admin_db(db, user, "music"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "admin_required")
+    await require_app_admin(db, user, dev, mfa=False)
     await tl.throttle_management(request, user.id)
     if not user.totp_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")
-    if body.kind == "totp":
-        secret = decrypt_secret(user.totp_secret)
-        ok = bool(secret) and tf.verify_totp(secret, body.code)
-    else:
-        ok, remaining = tf.consume_recovery_code(user.twofa_recovery, body.code)
-        if ok:
-            user.twofa_recovery = remaining
-    if not ok:
+    if not tl.code_matches(user, body.code, body.kind):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_code")
     dev.mfa_at = utcnow()
     await db.commit()
 
 
-async def _count(db: AsyncSession, stmt) -> int:
-    return int(await db.scalar(stmt) or 0)
+def _count(model, *where):
+    return select(func.count(model.id)).where(*where).scalar_subquery()
 
 
 @router.get("/todo", dependencies=[Depends(music_admin)])
 async def todo(db: AsyncSession = Depends(get_db)) -> dict:
     """Ce qui attend un admin, par onglet de l'app."""
-    return {
-        "reports": await _count(db, select(func.count(GhReport.id)).where(GhReport.status == "open")),
-        "checks": await reviews.waiting_count(db),
-        "appeals": await _count(db, select(func.count(GhSanction.id)).where(GhSanction.appeal_status == "pending")),
-        "beta": await _count(db, select(func.count(MusicBetaSignup.id)).where(MusicBetaSignup.status == BETA_PENDING)),
-    }
+    row = (await db.execute(select(
+        _count(GhReport, GhReport.status == "open"), reviews.waiting_query().scalar_subquery(),
+        _count(GhSanction, GhSanction.appeal_status == "pending"),
+        _count(MusicBetaSignup, MusicBetaSignup.status == BETA_PENDING)))).one()
+    return dict(zip(("reports", "checks", "appeals", "beta"), (int(n or 0) for n in row)))

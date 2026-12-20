@@ -801,6 +801,8 @@ DELETE /api/music/app/sheets/{sheet_id}/like
 GET /api/music/app/sheets/{sheet_id}/comments
 POST /api/music/app/sheets/{sheet_id}/comments
 GET /api/music/app/release
+POST /api/music/app/admin/unlock
+GET /api/music/app/admin/todo
 GET /api/admin/music/telemetry
 GET /api/admin/music/feed/styles
 PUT /api/admin/music/feed/styles/{sheet_id}

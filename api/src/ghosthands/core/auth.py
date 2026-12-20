@@ -46,24 +46,20 @@ async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depe
     return user, dev
 
 
-def admin_needs_mfa() -> bool:
-    return settings.is_production and settings.TWOFA_ENFORCE_ADMIN
-
-
-async def require_app_admin(db: AsyncSession, user: User, dev: MusicAppDevice) -> None:
+async def require_app_admin(db: AsyncSession, user: User, dev: MusicAppDevice, mfa: bool = True) -> User:
     """Mode admin de l'app : admin de music, sur un appareil qui a franchi le second facteur (production)."""
     if not await memberships.is_admin_db(db, user, "music"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "admin_required")
-    if admin_needs_mfa() and dev.mfa_at is None:
+    if mfa and settings.is_production and settings.TWOFA_ENFORCE_ADMIN and dev.mfa_at is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_session_required")
+    return user
 
 
 async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDevice]] = Depends(app_session),
                       db: AsyncSession = Depends(get_db)) -> User:
     """Admin de music depuis l'app (jeton d'appareil) ou depuis le site (cookie, mêmes règles que require_admin)."""
     if session is not None:
-        await require_app_admin(db, *session)
-        return session[0]
+        return await require_app_admin(db, *session)
     return await memberships.require_admin("music")(request, await get_current_user(request, db), db)
 
 

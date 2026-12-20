@@ -1613,8 +1613,7 @@ async def _music_admin(request: Request, db: AsyncSession = Depends(get_db),
     """Admin de music (pas de chapote.fr ni de cm), session re-vérifiée en production (même 403 que les fiches), ou
     mode admin de l'app Ghost Hands."""
     if app is not None:
-        await require_app_admin(db, *app)
-        return app[0]
+        return await require_app_admin(db, *app)
     if user is None:
         raise HTTPException(401, {"code": "auth_required", "message": "Sign in first."})
     await _admin_ok(db, user, request)

@@ -64,21 +64,25 @@ async def consume_challenge(challenge_key: str) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, CHALLENGE_SPENT)
 
 
+def code_matches(user: User, code: str, kind: Literal["totp", "recovery"]) -> bool:
+    """Code TOTP du compte, ou code de secours, retiré de la liste s'il sert (commit laissé à l'appelant)."""
+    if kind == "totp":
+        secret = decrypt_secret(user.totp_secret)
+        return bool(user.totp_enabled and secret and tf.verify_totp(secret, code))
+    matched, remaining = tf.consume_recovery_code(user.twofa_recovery, code)
+    if matched:
+        user.twofa_recovery = remaining
+    return matched
+
+
 async def login_with_code(db: AsyncSession, request: Request, challenge: str, code: str,
                           kind: Literal["totp", "recovery"]) -> User:
     """Compte du challenge une fois le code TOTP ou de secours vérifié ; le challenge est consommé. Le code de secours
     utilisé est retiré (commit laissé à l'appelant, qui ouvre la session)."""
     user, challenge_key = await user_by_challenge(db, challenge)
     await enforce_verify(request, user.id, challenge_key)
-    if kind == "totp":
-        secret = decrypt_secret(user.totp_secret)
-        if not (user.totp_enabled and secret and tf.verify_totp(secret, code)):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CODE)
-    else:
-        matched, remaining = tf.consume_recovery_code(user.twofa_recovery, code)
-        if not matched:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_RECOVERY_CODE)
-        user.twofa_recovery = remaining
+    if not code_matches(user, code, kind):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CODE if kind == "totp" else WRONG_RECOVERY_CODE)
     await consume_challenge(challenge_key)
     await reset_counters(request, user.id, challenge_key)
     return user
