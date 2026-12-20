@@ -29,13 +29,13 @@ async def test_library_mixes_sheets_and_posts_with_filters(pg_session, ghapp):
             return [(x["kind"], x["id"]) for x in out["items"]]
 
         out = (await c.http.get(f"{APP}/library?instrument=batterie")).json()
-        assert set(ids(out)) == {("sheet", sheet.id), ("post", p1.id), ("post", p2.id)}
+        assert set(ids(out)) == {("sheet", sheet.id), ("post", p1.id), ("post", p2.id)} and out["total"] == 3
         assert ids((await c.http.get(f"{APP}/library?source=official")).json()) == [("sheet", sheet.id)]
         assert ids((await c.http.get(f"{APP}/library?q=swan&source=community")).json()) == [("post", p1.id)]
         assert ids((await c.http.get(f"{APP}/library?q=%25")).json()) == []
         assert ids((await c.http.get(f"{APP}/library?tempo=fast")).json()) == [("post", p2.id)]
         page = (await c.http.get(f"{APP}/library?limit=2")).json()
-        assert len(page["items"]) == 2 and page["next_offset"] == 2
+        assert len(page["items"]) == 2 and page["next_offset"] == 2 and page["total"] == 3
         assert (await c.http.get(f"{APP}/library?sort=bad")).status_code == 422
         assert (await c.http.get(f"{APP}/library?style=bad")).status_code == 422
         (await pg_session.get(GhSheetTraits, sheet.id)).style = "classical"

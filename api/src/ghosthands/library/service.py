@@ -3,7 +3,7 @@ filtrée et triée par l'API."""
 from datetime import datetime
 from typing import Literal, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.catalog import service as catalog
@@ -64,14 +64,16 @@ async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels
 
 async def listing(db: AsyncSession, viewer: Optional[User], source: Source, sort: Sort, instrument: Optional[str],
                   levels: tuple[int, ...], tempo: Optional[Tempo], style: Optional[str], q: str, saved: bool, offset: int, limit: int) -> dict:
-    """`saved` : seulement les favoris de `viewer` (rien sans compte)."""
+    """`saved` : seulement les favoris de `viewer` (rien sans compte). `total`, sur la première page seulement : le
+    nombre de morceaux qui répondent aux filtres."""
     if saved and viewer is None:
-        return {"items": [], "next_offset": None}
+        return {"items": [], "next_offset": None, "total": 0}
     mine = viewer.id if saved and viewer else None
     offset = min(max(0, offset), MAX_OFFSET)
     end = offset + limit
     bpm = TEMPOS[tempo] if tempo else None
     rows = await _sheets(db, sort, instrument, levels, bpm, style, q, mine) if source != "community" else []
+    total = len(rows)
     if source != "official":
         stmt = await posts.query(db, viewer, sort, instrument=instrument, levels=levels, bpm=bpm, q=q)
         if mine:
@@ -79,9 +81,13 @@ async def listing(db: AsyncSession, viewer: Optional[User], source: Source, sort
         if style:
             stmt = stmt.where(Sub.id.in_(_of_style(style)))
         found = (await db.execute(stmt.limit(end + 1))).all()
+        if offset == 0:
+            total += len(found) if len(found) <= end else \
+                (await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))).scalar_one()
         rows += [(_key(sort, s.created_at, s.level, int(n)), ("post", (s, n))) for s, n in found]
     rows.sort(key=lambda r: r[0])
     page = [item for _, item in rows[offset:end]]
     shared = iter(await posts.outs(db, [row for kind, row in page if kind == "post"], viewer))
     items = [{"kind": kind, **(row if kind == "sheet" else next(shared))} for kind, row in page]
-    return {"items": items, "next_offset": end if len(rows) > end and end < MAX_OFFSET else None}
+    out = {"items": items, "next_offset": end if len(rows) > end and end < MAX_OFFSET else None}
+    return {**out, "total": total} if offset == 0 else out
