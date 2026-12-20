@@ -128,6 +128,14 @@ const en = {
   playEmail: 'Google Play:', betaInvite: 'Mark invited', betaUninvite: 'Back to “to invite”',
   copyPlay: 'Copy the Google Play e-mails to invite',
   copied: (n: number) => `${n} address${n > 1 ? 'es' : ''} copied: paste them in the Play Console testers list.`,
+  betaNotify: 'Notify by e-mail', betaMailTitle: 'E-mail to send', betaTo: 'To', betaSubject: 'Subject',
+  betaBody: 'Message', betaSend: 'Send', betaMailSent: 'E-mail sent.',
+  betaSentOn: (d: string) => `E-mail sent ${d}`,
+  betaRemindOn: (d: string) => `reminder ${d} if still not connected`,
+  betaRemindedOn: (d: string) => `reminded ${d}`,
+  betaConnected: 'Connected to the app',
+  betaBlocked: { already_sent: 'This e-mail was already sent.', connected: 'This person is already connected to the app.',
+    not_invited: 'Mark this person invited first.', email_failed: 'The e-mail could not be sent: try again.' } as Record<string, string>,
 }
 
 export type AdminText = typeof en
@@ -257,6 +265,14 @@ const fr: AdminText = {
   playEmail: 'Google Play :', betaInvite: 'Marquer invité', betaUninvite: 'Remettre « à inviter »',
   copyPlay: 'Copier les e-mails Google Play à inviter',
   copied: n => `${n} adresse${s(n)} copiée${s(n)} : collez-les dans la liste des testeurs de la Play Console.`,
+  betaNotify: 'Prévenir par e-mail', betaMailTitle: 'E-mail à envoyer', betaTo: 'À', betaSubject: 'Objet',
+  betaBody: 'Message', betaSend: 'Envoyer', betaMailSent: 'E-mail envoyé.',
+  betaSentOn: d => `E-mail envoyé le ${d}`,
+  betaRemindOn: d => `relance le ${d} si toujours pas connecté`,
+  betaRemindedOn: d => `relancé le ${d}`,
+  betaConnected: 'Connecté à l’app',
+  betaBlocked: { already_sent: 'Cet e-mail est déjà parti.', connected: 'Cette personne est déjà connectée à l’app.',
+    not_invited: 'Marquez d’abord cette personne invitée.', email_failed: 'L’e-mail n’a pas pu partir : réessayez.' },
 }
 
 export const adminText = (lang: Lang): AdminText => (lang === 'fr' ? fr : en)

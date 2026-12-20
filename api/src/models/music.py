@@ -314,6 +314,8 @@ class MusicBetaSignup(Base):
     play_email = Column(String(255), nullable=True)
     lang = Column(String(5), nullable=False, default="en")
     status = Column(String(12), nullable=False, default=BETA_PENDING)
+    notified_at = Column(DateTime, nullable=True)
+    reminded_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

@@ -25,17 +25,23 @@ class UnlockIn(BaseModel):
 
 @router.post("/unlock", status_code=204)
 async def unlock(body: UnlockIn, request: Request, session=Depends(app_session), db: AsyncSession = Depends(get_db)):
-    """Appareil ouvert sans second facteur (avant le mode admin, ou par un lien du site) : un code TOTP ou de secours
-    le déverrouille pour le mode admin, tant que l'appareil reste connecté."""
+    """Appareil ouvert sans second facteur : un code TOTP ou de secours le déverrouille pour le mode admin, tant qu'il
+    reste connecté. Mêmes barrières que la connexion (limite par IP, essais comptés par appareil) ; trop d'échecs
+    bloquent l'appareil le temps d'un challenge de connexion."""
     if session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "sign_in_required")
     user, dev = session
     await require_app_admin(db, user, dev, mfa=False)
-    await tl.throttle_management(request, user.id)
     if not user.totp_enabled:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "twofa_setup_required")
+    key = f"ghunlock:{dev.id}"
+    try:
+        await tl.enforce_verify(request, user.id, key)
+    except HTTPException as e:
+        raise HTTPException(e.status_code, "too_many_attempts" if e.status_code == 429 else "device_locked")
     if not tl.code_matches(user, body.code, body.kind):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_code")
+    await tl.reset_counters(request, user.id, key)
     dev.mfa_at = utcnow()
     await db.commit()
 

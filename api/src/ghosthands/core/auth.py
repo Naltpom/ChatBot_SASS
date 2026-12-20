@@ -55,7 +55,20 @@ async def require_app_admin(db: AsyncSession, user: User, dev: MusicAppDevice, m
     return user
 
 
-async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDevice]] = Depends(app_session),
+async def admin_app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+                            db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
+    """Session de l'app sur une route admin partagée avec le site : un autre jeton Bearer (expiré, d'une autre surface)
+    laisse la main au cookie."""
+    if credentials is None:
+        return None
+    try:
+        scope = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]).get("scope")
+    except jwt.PyJWTError:
+        return None
+    return await app_session(credentials, db) if scope == SCOPE else None
+
+
+async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDevice]] = Depends(admin_app_session),
                       db: AsyncSession = Depends(get_db)) -> User:
     """Admin de music depuis l'app (jeton d'appareil) ou depuis le site (cookie, mêmes règles que require_admin)."""
     if session is not None:
