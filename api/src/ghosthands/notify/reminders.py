@@ -1,5 +1,5 @@
-"""Rappel de série : à 19 h, heure du téléphone, un compte qui a pratiqué hier mais pas encore aujourd'hui est
-prévenu (une fois par jour)."""
+"""Rappel de série : à 19 h, heure du téléphone, un compte dont la série d'au moins `MIN_STREAK` jours tient jusqu'à
+hier (jour joué ou gelé) et qui n'a pas encore joué aujourd'hui est prévenu, une fois par jour."""
 import asyncio
 import logging
 from datetime import date, datetime, timedelta
@@ -14,10 +14,13 @@ from src.ghosthands.notify import service as notify
 from src.ghosthands.notify.models import GhPushToken
 from src.ghosthands.progress import service as progress
 from src.ghosthands.progress.models import GhPracticeDay
+from src.ghosthands.rewards import service as rewards
+from src.ghosthands.rewards.models import GhFreeze
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
 HOUR = 19
+MIN_STREAK = 2
 DEFAULT_OFFSET = 60
 TICK_SECONDS = 900
 _tick_lock = SingleUseTokens("rl:ghstreaktick:", TICK_SECONDS - 5)
@@ -25,7 +28,7 @@ _task: Optional[asyncio.Task] = None
 
 
 async def due(db: AsyncSession, now: datetime) -> list[tuple[int, int, date]]:
-    """(compte, série, jour local) des comptes dont il est 19 h, qui ont pratiqué hier et pas encore aujourd'hui."""
+    """(compte, série, jour local) des comptes dont il est 19 h, à prévenir ; pose au passage les gels dus."""
     offsets = (await db.execute(select(GhPushToken.user_id, func.max(GhPushToken.utc_offset))
                                 .group_by(GhPushToken.user_id))).all()
     by_day: dict = {}
@@ -35,12 +38,17 @@ async def due(db: AsyncSession, now: datetime) -> list[tuple[int, int, date]]:
             by_day.setdefault(local.date(), []).append(user_id)
     out = []
     for day, users in by_day.items():
-        rows = dict(((u, d), n) for u, d, n in (await db.execute(
-            select(GhPracticeDay.user_id, GhPracticeDay.day, GhPracticeDay.seconds).where(
-                GhPracticeDay.user_id.in_(users), GhPracticeDay.day.in_([day, day - timedelta(days=1)])))).all())
+        played = {(u, d) for u, d in (await db.execute(select(GhPracticeDay.user_id, GhPracticeDay.day).where(
+            GhPracticeDay.user_id.in_(users), GhPracticeDay.day.in_([day, day - timedelta(days=1)]),
+            GhPracticeDay.seconds >= progress.STREAK_SECONDS))).all()}
+        frozen = set((await db.execute(select(GhFreeze.user_id).where(
+            GhFreeze.user_id.in_(users), GhFreeze.used_day.is_(None) | (GhFreeze.used_day == day - timedelta(days=1)))
+        )).scalars())
         for u in users:
-            if rows.get((u, day - timedelta(days=1)), 0) >= progress.STREAK_SECONDS and rows.get((u, day), 0) < progress.STREAK_SECONDS:
-                streak, _ = progress.streaks(await progress.active_days(db, u), day)
+            if (u, day) in played or ((u, day - timedelta(days=1)) not in played and u not in frozen):
+                continue
+            streak, _ = (await rewards.settle(db, u, day)).streak(day)
+            if streak >= MIN_STREAK:
                 out.append((u, streak, day))
     return out
 
@@ -48,7 +56,7 @@ async def due(db: AsyncSession, now: datetime) -> list[tuple[int, int, date]]:
 async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
     sent = 0
     for user_id, streak, day in await due(db, now or utcnow()):
-        await notify.notify(db, None, user_id, "streak", {"n": streak}, "/me", once=f"streak:{user_id}:{day.isoformat()}")
+        await notify.notify(db, None, user_id, "streak", {"n": streak}, "/", once=f"streak:{user_id}:{day.isoformat()}")
         sent += 1
     return sent
 
