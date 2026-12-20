@@ -5,7 +5,7 @@ from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
 import jwt
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -21,6 +21,7 @@ from src.ghosthands.game.models import GhGameScore, GhGameTrial
 from src.ghosthands.game.songs import Song
 from src.ghosthands.social.models import GhProfile
 from src.models.user import User
+from src.services import music_compositions as mc
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
@@ -46,6 +47,9 @@ class ChallengeIn(BaseModel):
     sheet_id: Optional[int] = None
     post_id: Optional[int] = None
     level: Level
+
+
+Track = Query(0, ge=0, le=mc.MAX_EXTRA_TRACKS)
 
 
 class ScoreIn(BaseModel):
@@ -77,7 +81,7 @@ async def _board(db: AsyncSession, song: Song, level: str, user: Optional[User])
                      func.row_number().over(order_by=(order, GhProfile.handle)).label("pos"),
                      func.count().over().label("total"))
               .join(GhProfile, GhProfile.user_id == GhGameScore.user_id)
-              .where(song.col(GhGameScore) == song.id, GhGameScore.level == level, GhProfile.hidden_at.is_(None))
+              .where(song.scores(GhGameScore), GhGameScore.level == level, GhProfile.hidden_at.is_(None))
               .subquery())
     rows = (await db.execute(select(ranked).where(ranked.c.pos <= TOP).order_by(ranked.c.pos))).all()
 
@@ -96,7 +100,7 @@ async def _board(db: AsyncSession, song: Song, level: str, user: Optional[User])
                 around = [entry(r) for r in near]
         else:
             own = await db.scalar(select(GhGameScore.score).where(
-                song.col(GhGameScore) == song.id, GhGameScore.level == level, GhGameScore.user_id == user.id))
+                song.scores(GhGameScore), GhGameScore.level == level, GhGameScore.user_id == user.id))
             me = {"rank": None, "handle": None, "score": own, "stars": None, "mine": True} if own is not None else None
     total = rows[0].total if rows else 0
     return {"level": level, "total": total, "top": [entry(r) for r in rows], "around": around, "me": me}
@@ -150,7 +154,7 @@ async def _check_run(token: str, user: User, song: Song, level: str) -> float:
     except jwt.PyJWTError:
         raise invalid
     mine = song.claim()
-    same_song = claims.get("sid") == mine.get("sid") and claims.get("pid") == mine.get("pid")
+    same_song = all(claims.get(k) == mine.get(k) for k in ("sid", "pid", "trk"))
     if (claims.get("scope") != RUN_SCOPE or claims.get("sub") != str(user.id) or not same_song
             or claims.get("lvl") != level or not isinstance(claims.get("at"), int)):
         raise invalid
@@ -178,15 +182,17 @@ async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, bod
     if out:
         raise HTTPException(422, "score_out_of_range")
     row = await db.scalar(select(GhGameScore).where(
-        song.col(GhGameScore) == song.id, GhGameScore.level == body.level, GhGameScore.user_id == user.id))
+        song.scores(GhGameScore), GhGameScore.level == body.level, GhGameScore.user_id == user.id))
     before = row.score if row is not None else None
     if row is None:
-        db.add(GhGameScore(**song.keys(), level=body.level, user_id=user.id, score=body.score, stars=body.stars))
+        db.add(GhGameScore(**song.keys(), track=song.track, level=body.level, user_id=user.id, score=body.score,
+                           stars=body.stars))
     elif body.score < row.score if speedrun else body.score > row.score:
         row.score, row.stars = body.score, body.stars
     await db.commit()
     best = body.score if before is None or challenges.better(body.level, body.score, before) else before
-    await challenges.after_score(db, background, user.id, song, body.level, before, best)
+    if not song.track:
+        await challenges.after_score(db, background, user.id, song, body.level, before, best)
     return await _board(db, song, body.level, user)
 
 
@@ -209,21 +215,21 @@ async def submit_score(sheet_id: int, body: ScoreIn, background: BackgroundTasks
 
 
 @router.get("/community/{post_id}/game")
-async def post_leaderboard(post_id: int, level: Level = "normal", user: Optional[User] = Depends(app_user),
-                           db: AsyncSession = Depends(get_db)):
-    return await _leaderboard(db, await songs.post(db, post_id, user), level, user)
+async def post_leaderboard(post_id: int, level: Level = "normal", track: int = Track,
+                           user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
+    return await _leaderboard(db, await songs.post(db, post_id, user, track), level, user)
 
 
 @router.post("/community/{post_id}/game/runs", status_code=201)
-async def post_start_run(post_id: int, body: RunIn, user: User = Depends(require_app_user),
+async def post_start_run(post_id: int, body: RunIn, track: int = Track, user: User = Depends(require_app_user),
                          db: AsyncSession = Depends(get_db)):
-    return await _start_run(db, await songs.post(db, post_id, user), body.level, user, body.points)
+    return await _start_run(db, await songs.post(db, post_id, user, track), body.level, user, body.points)
 
 
 @router.put("/community/{post_id}/game")
-async def post_submit_score(post_id: int, body: ScoreIn, background: BackgroundTasks,
+async def post_submit_score(post_id: int, body: ScoreIn, background: BackgroundTasks, track: int = Track,
                             user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
-    return await _submit(db, background, await songs.post(db, post_id, user), body, user)
+    return await _submit(db, background, await songs.post(db, post_id, user, track), body, user)
 
 
 @router.post("/challenges", status_code=201)

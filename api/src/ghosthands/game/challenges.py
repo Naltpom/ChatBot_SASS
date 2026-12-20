@@ -25,7 +25,7 @@ def better(level: str, a: int, b: int) -> bool:
 
 async def _best(db: AsyncSession, user_id: int, song: Song, level: str) -> Optional[int]:
     return await db.scalar(select(GhGameScore.score).where(
-        GhGameScore.user_id == user_id, song.col(GhGameScore) == song.id, GhGameScore.level == level))
+        GhGameScore.user_id == user_id, song.scores(GhGameScore), GhGameScore.level == level))
 
 
 async def send(db: AsyncSession, background: BackgroundTasks, me: int, handle: str, song: Song, level: str) -> dict:
@@ -72,7 +72,7 @@ async def after_score(db: AsyncSession, background: BackgroundTasks, me: int, so
     if before is not None:
         passed = and_(passed, (GhGameScore.score <= before) if level == "speedrun" else (GhGameScore.score >= before))
     rows = (await db.execute(select(GhGameScore.user_id).where(
-        song.col(GhGameScore) == song.id, GhGameScore.level == level, GhGameScore.user_id.in_(pals), passed))).scalars().all()
+        song.scores(GhGameScore), GhGameScore.level == level, GhGameScore.user_id.in_(pals), passed))).scalars().all()
     if not rows:
         return
     values = {"handle": await notify.handle_of(db, me) or "", "title": song.title}

@@ -351,6 +351,8 @@ class MusicComposition(Base):
     steps_per_beat = Column(Integer, nullable=False, default=4)
     bars = Column(Integer, nullable=False)
     notes = Column(JSON, nullable=False, default=list)
+    # Pistes en plus de la principale (mode orchestre) : [{instrument, sound, notes}] ; NULL = une seule piste.
+    tracks = Column(JSON, nullable=True)
     version = Column(Integer, nullable=False, default=1)
     # Lien de partage (lecture pour tous, remix pour un Pro) ; NULL = non partagée.
     share_token = Column(String(32), nullable=True, unique=True)
