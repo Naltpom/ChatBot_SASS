@@ -127,11 +127,16 @@ export type BetaStatus = 'pending' | 'invited'
 export interface BetaSignup {
   id: number; user_id: number; email: string; name: string; platform: BetaPlatform; play_email: string | null
   lang: string; status: BetaStatus; created_at: string | null
+  notified_at: string | null; reminded_at: string | null; connected: boolean; can_notify: boolean
 }
 export const getBeta = (o: { platform?: BetaPlatform; status?: BetaStatus; q?: string; offset: number }) =>
   call<Page<BetaSignup> & { counts: Record<string, number> }>(`${A}/beta?${qs({ ...o, limit: 50 })}`)
 export const getPlayEmails = () => call<{ emails: string[] }>(`${A}/beta/play-emails`).then(d => d.emails)
 export const patchBeta = (id: number, status: BetaStatus) => send<BetaSignup>('PATCH', `${A}/beta/${id}`, { status })
+export interface BetaEmail { to: string; subject: string; text: string }
+export const getBetaEmail = (id: number) => call<BetaEmail>(`${A}/beta/${id}/email`)
+export const sendBetaEmail = (id: number, body: { subject: string; text: string }) =>
+  send<{ notified_at: string }>('POST', `${A}/beta/${id}/email`, body)
 
 export type SubmissionStatus = 'pending' | 'selected' | 'declined'
 export interface Submission {

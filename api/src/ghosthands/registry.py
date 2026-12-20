@@ -1,4 +1,5 @@
 """Routeurs, modèles et tâches de fond de l'app Ghost Hands, branchés par src/main.py et src/services/schedulers.py."""
+from src.ghosthands.beta import router as beta, service as beta_service
 from src.ghosthands.catalog import router as catalog
 from src.ghosthands.favorites import models as favorite_models  # noqa: F401
 from src.ghosthands.favorites import router as favorites
@@ -32,7 +33,7 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
                                    referral, feed, release)) + (telemetry.admin_router, feed.admin_router,
-                                                       release.admin_router)
+                                                       release.admin_router, beta.admin_router)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
@@ -44,6 +45,7 @@ def start_jobs() -> None:
     imports_service.start_worker()
     telemetry_service.start_scheduler()
     reminders.start_scheduler()
+    beta_service.start_scheduler()
 
 
 async def stop_jobs() -> None:
@@ -51,3 +53,4 @@ async def stop_jobs() -> None:
     await imports_service.stop_worker()
     await telemetry_service.stop_scheduler()
     await reminders.stop_scheduler()
+    await beta_service.stop_scheduler()
