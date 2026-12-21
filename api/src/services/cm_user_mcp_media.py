@@ -97,7 +97,7 @@ def _source_body(kind: str, file: Optional[FileSpec], items: Optional[list[FileS
 @tool(app="content", level="write", destructive=True, open_world=True, description=(
     "Crée une publication avec un fichier (vidéo, image, story ou carrousel) sur un ou plusieurs comptes d'un même "
     "propriétaire, chacun avec son heure. Une seule source du fichier :\n"
-    "- `file` {name, size} (carrousel : `items`, un par élément, dans l'ordre ; Instagram 2 à 10, Threads 2 à 20) : "
+    "- `file` {name, size} (carrousel : `items`, un par élément, dans l'ordre ; Instagram et Threads 2 à 20) : "
     "pour un agent qui a le fichier sur son disque et un shell. Rend `parts_url` (carrousel : un par élément dans "
     "`items`), `part_size` (8388608), `part_count`, `cover_url`, `expires_at` (2 h). Envoyez les morceaux dans "
     "l'ordre, corps brut, en remplaçant seulement `{index}` (0, 1, 2…) dans l'adresse : "

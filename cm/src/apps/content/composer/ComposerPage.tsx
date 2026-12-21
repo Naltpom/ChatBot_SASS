@@ -569,7 +569,7 @@ export default function Composer() {
                            onChange={e => { addItems(e.target.files); e.target.value = '' }} />
                   </label>
                 )}
-                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 10 éléments au plus ; Facebook : 10 photos, sans vidéo.', { max: mediaLimits(config).carouselMax })}</span>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 20 éléments au plus ; Facebook : 10 photos, sans vidéo.', { max: mediaLimits(config).carouselMax })}</span>
               </>
             )}
             {kind === 'audio' && (

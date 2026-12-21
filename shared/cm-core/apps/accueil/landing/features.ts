@@ -177,7 +177,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   carrousel: {
     tiktok: { interne: [p('attente_a_faire')], note: 'Photos', technique: '2 à 35* photos', ticket: 48, ...PAS_PREVU },
     youtube: INEXISTANT,
-    instagram: { interne: [p('obtenu_fait')], note: '2 à 10 éléments, une seule publication', ticket: 48, ...META_FAIT },
+    instagram: { interne: [p('obtenu_fait')], note: '2 à 20 éléments, une seule publication', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: '2 à 20 éléments', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], note: 'Plusieurs photos', ticket: 48, ...META_FAIT },
   },

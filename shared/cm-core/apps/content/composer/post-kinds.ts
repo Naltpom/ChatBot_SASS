@@ -64,7 +64,7 @@ export const POST_KIND_RULES: readonly PostKindRuleEntry[] = [
   {"kind": "text", "platform": "threads", "limits": {"chars": 500}, "notes": ["Un emoji compte pour plusieurs caractères."]},
   {"kind": "text", "platform": "facebook", "limits": {"chars": 5000}, "notes": ["Un texte, un lien, ou les deux."]},
   {"kind": "text", "platform": "linkedin", "limits": {"chars": 3000}},
-  {"kind": "carousel", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP", "MP4", "MOV"], "items": [2, 10], "items_videos": true, "image_max_bytes": 8388608}, "notes": ["Une vidéo du carrousel suit les règles d’une vidéo sur ce réseau.", "Compte connecté officiellement seulement, pas par la routine."]},
+  {"kind": "carousel", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP", "MP4", "MOV"], "items": [2, 20], "items_videos": true, "image_max_bytes": 8388608}, "notes": ["Une vidéo du carrousel suit les règles d’une vidéo sur ce réseau.", "Compte connecté officiellement seulement, pas par la routine."]},
   {"kind": "carousel", "platform": "threads", "limits": {"formats": ["JPEG", "PNG", "MP4", "MOV"], "items": [2, 20], "items_videos": true, "image_max_bytes": 8388608}, "notes": ["Une vidéo du carrousel suit les règles d’une vidéo sur ce réseau."]},
   {"kind": "carousel", "platform": "facebook", "limits": {"formats": ["JPEG", "PNG"], "items": [2, 10], "items_videos": false, "image_max_bytes": 10485760}},
   {"kind": "carousel", "platform": "linkedin", "limits": {"formats": ["JPEG", "PNG", "GIF"], "items": [2, 20], "items_videos": false, "image_max_bytes": 10485760}},

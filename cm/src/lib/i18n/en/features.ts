@@ -84,7 +84,7 @@ const EN: Record<string, string> = {
   'JPEG ou PNG, 8 Mo': "JPEG or PNG, 8 MB",
   'Photos': "Photos",
   '2 à 35* photos': "2 to 35* photos",
-  '2 à 10 éléments, une seule publication': "2 to 10 items, a single post",
+  '2 à 20 éléments, une seule publication': "2 to 20 items, a single post",
   '2 à 20 éléments': "2 to 20 items",
   'Plusieurs photos': "Several photos",
   'Posts Communauté sans API': "Community posts have no API",

@@ -255,7 +255,7 @@ class CmPost(Base):
     # POST /posts/{id}/schedule. NULL : publication ordinaire.
     draft_at = Column(DateTime, nullable=True)
     # Nature de la publication : video (Reel, Short, TikTok, vidéo Threads / Facebook), image (Instagram, Threads,
-    # Facebook), text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Instagram : 2 à 10,
+    # Facebook), text (Threads, Facebook : texte, lien éventuel dans les options), carousel (Instagram,
     # Threads : 2 à 20 images / vidéos, Facebook : 2 à 10 photos), story (Instagram, Facebook : une photo, ou une
     # vidéo de 3 à 60 s ; fichier unique, comme image et video : media_path, mime_type et duration_sec disent lequel).
     kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)
