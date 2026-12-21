@@ -99,6 +99,7 @@ async def test_feed_places_native_ads_for_visitors_and_free_accounts_only(pg_ses
     await pg_session.commit()
     async with Client(pg_session) as c:
         plan = (await c.http.get(f"{APP}/feed?tab=top")).json()["ads"]
-        assert plan == {"first": 3, "every": 8, "test": True, "android": None, "ios": None}
+        assert plan == {"first": 3, "every": 8, "test": True, "android": settings.GHOSTHANDS_FEED_AD_UNIT_ANDROID,
+                        "ios": settings.GHOSTHANDS_FEED_AD_UNIT_IOS}
         h = _bearer(await _link(c, me))
         assert (await c.http.get(f"{APP}/feed?tab=top", headers=h)).json()["ads"] is None
