@@ -810,6 +810,7 @@ POST /api/music/app/rewards/moments/{moment_id}/seen
 POST /api/music/app/admin/unlock
 GET /api/music/app/admin/todo
 GET /api/music/app/library
+GET /api/music/app/backdrops/{kind}/{item_id}.jpg
 GET /api/admin/music/insights
 GET /api/admin/music/insights/members/{user_id}
 GET /api/admin/music/telemetry

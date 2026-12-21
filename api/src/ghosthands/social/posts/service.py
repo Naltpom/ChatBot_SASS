@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.catalog.difficulty import composition_level
 from src.ghosthands.images.service import url_of as image_url
 from src.ghosthands.social.common import blocked_ids
@@ -94,7 +95,7 @@ async def outs(db: AsyncSession, rows: list[tuple[Sub, int]], viewer: Optional[U
     out = []
     for s, n in rows:
         item = mc.community_out(s, int(n), s.id in mine, with_notes=with_notes)
-        item.update(image=image_url(s.snapshot.get("image")), background=image_url(s.snapshot.get("background")), level=s.level, author=by.get(s.user_id),
+        item.update(image=image_url(s.snapshot.get("image")), background=image_url(s.snapshot.get("background")) or backdrops.url_of("post", s.id), level=s.level, author=by.get(s.user_id),
                     piece=pieces.get(s.id), comments=comments.get(s.id, 0), elected=elected.get(s.id), playable=True,
                     mine=viewer is not None and s.user_id == viewer.id, friends_only=s.id in private)
         out.append(item)
