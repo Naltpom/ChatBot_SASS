@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from src.core.time import utcnow
+from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.catalog import service as catalog
 from src.ghosthands.core.auth import creators
 from src.ghosthands.feed import rank
@@ -257,14 +258,14 @@ async def outs(db: AsyncSession, viewer: Optional[User], pool: Pool, keys: Itera
         if k[0] == "s":
             s = pool.sheets[int(k[1:])]
             item.update(kind="sheet", id=s.id, title=s.piece_title, composer=s.composer, author=profiles.OFFICIAL,
-                        image=ms.app_cover_url(s), background=None, audio=catalog.audio_url(s, False),
+                        image=ms.app_cover_url(s), background=backdrops.url_of("sheet", s.id), audio=catalog.audio_url(s, False),
                         instrument_label=s.instrument_label, piece=s.piece_slug, created_at=iso(s.released_at))
         else:
             p = pool.posts[int(k[1:])]
             if p.user_id not in by:
                 continue
             item.update(kind="post", id=p.id, title=p.snapshot.get("title"), composer=None, author=by[p.user_id],
-                        image=image_url(p.snapshot.get("image")), background=image_url(p.snapshot.get("background")),
+                        image=image_url(p.snapshot.get("image")), background=image_url(p.snapshot.get("background")) or backdrops.url_of("post", p.id),
                         audio=None, instrument_label=None, piece=c.piece, created_at=iso(p.created_at))
         out.append(item)
     return out
