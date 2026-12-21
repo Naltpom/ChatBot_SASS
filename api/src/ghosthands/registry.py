@@ -1,5 +1,7 @@
 """Routeurs, modèles et tâches de fond de l'app Ghost Hands, branchés par src/main.py et src/services/schedulers.py."""
 from src.ghosthands.admin import router as admin
+from src.ghosthands.ads import models as ads_models  # noqa: F401
+from src.ghosthands.ads import router as ads
 from src.ghosthands.backdrops import router as backdrops
 from src.ghosthands.beta import router as beta, service as beta_service
 from src.ghosthands.catalog import router as catalog
@@ -39,7 +41,7 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
-                                   referral, feed, release, rewards, admin, library, backdrops, insights)) + (
+                                   referral, feed, release, rewards, admin, library, backdrops, insights, ads)) + (
                                                        telemetry.admin_router,
                                                        feed.admin_router,
                                                        release.admin_router, beta.admin_router)
@@ -47,7 +49,8 @@ MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models"
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
-                 "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today")
+                 "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today",
+                 "src.ghosthands.ads.models")
 
 
 def start_jobs() -> None:

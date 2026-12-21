@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ghosthands.ads import service as ads
 from src.ghosthands.catalog import today
 from src.ghosthands.social.posts import service as posts
 from src.models.music import MusicSheet
@@ -43,12 +44,13 @@ class Song:
         return f"/game/{self.id}?level={level}" if self.kind == "sheet" else f"/game/{self.id}?source=community&level={level}"
 
 
-async def sheet(db: AsyncSession, sheet_id: int) -> Song:
+async def sheet(db: AsyncSession, sheet_id: int, viewer: Optional[User] = None) -> Song:
     s = await db.get(MusicSheet, sheet_id)
     data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
     if data is None:
         raise HTTPException(404, "not_found")
-    return Song("sheet", s.id, s.piece_title or "", [n[0] for n in data["notes"] if n[5] == 1], await today.is_open(db, s))
+    free = await today.is_open(db, s) or await ads.song_until(db, viewer, s.id) is not None
+    return Song("sheet", s.id, s.piece_title or "", [n[0] for n in data["notes"] if n[5] == 1], free)
 
 
 async def post(db: AsyncSession, post_id: int, viewer: Optional[User], track: int = 0) -> Song:
