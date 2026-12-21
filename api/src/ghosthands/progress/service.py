@@ -16,6 +16,7 @@ STREAK_SECONDS = 60
 SLACK_S = 5
 MASTER_TEMPO = 100
 WEEK = 7
+HISTORY_MAX = 365
 RECENT = 20
 
 
@@ -93,9 +94,18 @@ async def active_days(db: AsyncSession, user_id: int) -> list[date]:
         GhPracticeDay.user_id == user_id, GhPracticeDay.seconds >= STREAK_SECONDS))).scalars())
 
 
-async def summary(db: AsyncSession, user_id: int, today: date, frozen: Iterable[date] = ()) -> dict:
+def _days(rows: dict, today: date, span: int) -> list[dict]:
+    return [{"day": (today - timedelta(days=i)).isoformat(), "seconds": rows.get(today - timedelta(days=i), 0)}
+            for i in range(span - 1, -1, -1)]
+
+
+async def summary(db: AsyncSession, user_id: int, today: date, frozen: Iterable[date] = (),
+                  full_history: bool = False) -> dict:
+    """`history` couvre les 7 derniers jours sans abonnement, tout l'historique (un an au plus) avec."""
     rows = dict((await db.execute(select(GhPracticeDay.day, GhPracticeDay.seconds)
                                   .where(GhPracticeDay.user_id == user_id))).all())
+    first = min(rows, default=today)
+    span = min(max((today - first).days + 1, WEEK), HISTORY_MAX) if full_history else WEEK
     current, best = streaks([d for d, n in rows.items() if n >= STREAK_SECONDS], today, frozen)
     songs = (await db.execute(select(GhSongProgress, MusicSheet.piece_title)
                               .join(MusicSheet, MusicSheet.id == GhSongProgress.sheet_id)
@@ -106,8 +116,9 @@ async def summary(db: AsyncSession, user_id: int, today: date, frozen: Iterable[
     return {
         "streak": current, "best_streak": best, "streak_seconds": STREAK_SECONDS,
         "today_seconds": rows.get(today, 0), "total_seconds": sum(rows.values()),
-        "week": [{"day": (today - timedelta(days=i)).isoformat(), "seconds": rows.get(today - timedelta(days=i), 0)}
-                 for i in range(WEEK - 1, -1, -1)],
+        "week": _days(rows, today, WEEK),
+        "history": _days(rows, today, span),
+        "history_full": full_history,
         "mastered": mastered or 0,
         "songs": [{"sheet_id": p.sheet_id, "title": title, "seconds": p.seconds, "best_tempo": p.best_tempo,
                    "mastered": p.mastered_at is not None} for p, title in songs],
