@@ -1,7 +1,7 @@
 """ghosthands : Créateur offert sans fin aux inscrits de la bêta, ajout au groupe des testeurs Android
 
 Revision ID: 1a2ce7189e8b
-Revises: f92186368577
+Revises: e4a6c8f0b2d4
 Create Date: 2026-12-21 02:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = '1a2ce7189e8b'
-down_revision: Union[str, None] = 'f92186368577'
+down_revision: Union[str, None] = 'e4a6c8f0b2d4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
