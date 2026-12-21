@@ -12,16 +12,16 @@ interface Shared extends GridShape { title: string; token: string }
 const TEXT: Record<Lang, { kicker: string; meta: (bpm: number, sig: string, bars: number) => string; play: string; stop: string
   open: string; get: string; hint: string; gone: string; grid: (t: string) => string }> = {
   en: { kicker: 'Drum groove made in Ghost Hands', meta: (b, s, n) => `${b} BPM · ${s} · ${n} bar${n > 1 ? 's' : ''}`, play: 'Listen',
-    stop: 'Stop', open: 'Open in the app', get: 'Get the app', hint: 'Practice it limb by limb in the Ghost Hands app, or remix it with Pro.',
+    stop: 'Stop', open: 'Open in the app', get: 'Get the app', hint: 'Practice it limb by limb in the Ghost Hands app, or remix it with Creator.',
     gone: 'This groove is no longer shared.', grid: t => `Drum grid of ${t}` },
   fr: { kicker: 'Groove de batterie créé dans Ghost Hands', meta: (b, s, n) => `${b} BPM · ${s} · ${n} mesure${n > 1 ? 's' : ''}`, play: 'Écouter',
-    stop: 'Arrêter', open: 'Ouvrir dans l’app', get: 'Obtenir l’app', hint: 'Travaillez-le membre par membre dans l’app Ghost Hands, ou remixez-le avec Pro.',
+    stop: 'Arrêter', open: 'Ouvrir dans l’app', get: 'Obtenir l’app', hint: 'Travaillez-le membre par membre dans l’app Ghost Hands, ou remixez-le avec Créateur.',
     gone: 'Ce groove n’est plus partagé.', grid: t => `Grille de batterie de ${t}` },
   es: { kicker: 'Groove de batería creado en Ghost Hands', meta: (b, s, n) => `${b} BPM · ${s} · ${n} compás${n > 1 ? 'es' : ''}`, play: 'Escuchar',
-    stop: 'Parar', open: 'Abrir en la app', get: 'Obtener la app', hint: 'Practícalo extremidad por extremidad en la app Ghost Hands, o remíxalo con Pro.',
+    stop: 'Parar', open: 'Abrir en la app', get: 'Obtener la app', hint: 'Practícalo extremidad por extremidad en la app Ghost Hands, o remíxalo con Creador.',
     gone: 'Este groove ya no se comparte.', grid: t => `Rejilla de batería de ${t}` },
   ru: { kicker: 'Барабанный грув из Ghost Hands', meta: (b, s, n) => `${b} BPM · ${s} · тактов: ${n}`, play: 'Слушать',
-    stop: 'Стоп', open: 'Открыть в приложении', get: 'Скачать приложение', hint: 'Разучите его по конечностям в приложении Ghost Hands или сделайте ремикс с Pro.',
+    stop: 'Стоп', open: 'Открыть в приложении', get: 'Скачать приложение', hint: 'Разучите его по конечностям в приложении Ghost Hands или сделайте ремикс с подпиской Создатель.',
     gone: 'Этот грув больше не доступен.', grid: t => `Барабанная сетка: ${t}` },
 }
 
