@@ -1,7 +1,7 @@
 """Demande d'accès à la bêta de l'app Ghost Hands (music.chapote.fr/beta), pour un compte connecté."""
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,7 +53,8 @@ async def get_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_
 
 
 @router.post("")
-async def join_beta(body: BetaIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(get_current_user)):
     play_email = str(body.play_email).strip().lower() if body.platform == "android" and body.play_email else None
     if body.platform == "android" and not play_email:
         raise HTTPException(422, {"code": "play_email_required", "message": "Google Play e-mail required."})
@@ -70,8 +71,9 @@ async def join_beta(body: BetaIn, db: AsyncSession = Depends(get_db), user: User
     s.lang = body.lang if body.lang in LANGS else "en"
     await record_app(db, user, "music")
     await db.commit()
-    await testers.sync(db, s)
     await db.refresh(s)
+    if s.platform == "android" and s.tester_added_at is None and testers.enabled():
+        background.add_task(testers.add_soon, s.id)
     return _out(user, s)
 
 

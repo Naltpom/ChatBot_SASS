@@ -466,7 +466,7 @@ class Settings(BaseSettings):
     # Jeton secret de l'URL de push Pub/Sub des notifications Google Play (?token=). Vide = notifications refusées.
     GOOGLE_PLAY_RTDN_TOKEN: str | None = None
     # Groupe Google (Cloud Identity) des testeurs Android de la bêta, mis comme liste de testeurs dans la Play Console.
-    # Le compte de service Google Play y ajoute chaque inscrit (rôle « Administrateur de groupes »). Vide = désactivé.
+    # Le compte de service Google Play y ajoute chaque inscrit (rôle « Administrateur de groupes »). Vide : désactivé.
     GH_BETA_TESTERS_GROUP: str = "beta-android@chapote.fr"
     # Fichiers des partitions (PDF complets, aperçus) : PRIVÉS, jamais sous
     # UPLOAD_DIR (servi publiquement). Volume Docker en production.
