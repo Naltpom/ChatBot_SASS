@@ -10,6 +10,12 @@ from helpers.music import Client, _user
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 
+@pytest.fixture(autouse=True)
+def internal_track(monkeypatch):
+    from src.core.config import settings
+    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "internal")
+
+
 async def test_beta_requires_account(pg_session):
     async with Client(pg_session) as c:
         assert (await c.http.get("/api/music/beta")).status_code == 401

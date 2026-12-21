@@ -478,7 +478,7 @@ class Settings(BaseSettings):
     # Le compte de service Google Play y ajoute chaque inscrit (rôle « Administrateur de groupes »). Vide : désactivé.
     # Piste Play des testeurs Android : "internal" (liste d'e-mails tenue à la main) ou "alpha" (test fermé ouvert au
     # groupe public GH_BETA_GROUP, que chaque inscrit rejoint lui-même).
-    GH_PLAY_TRACK: str = "internal"
+    GH_PLAY_TRACK: str = "alpha"
     GH_BETA_GROUP: str = "ghosthands-beta@googlegroups.com"
     # False : plus d'étape « rejoindre le groupe » (inutile si GH_BETA_TESTERS_GROUP, rempli par l'API, en est membre).
     GH_BETA_JOIN_STEP: bool = True
