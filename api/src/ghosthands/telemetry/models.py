@@ -27,8 +27,11 @@ class GhEvent(Base):
 
     id = Column(Integer, primary_key=True)
     install_id = Column(String(40), nullable=False, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     name = Column(String(32), nullable=False)
+    song = Column(String(16), nullable=True)      # s<id> catalogue, p<id> publication
+    detail = Column(String(48), nullable=True)    # mode de jeu, écran, tempo…
+    value = Column(Integer, nullable=True)        # score, secondes…
     platform = Column(String(8), nullable=False)
     app_version = Column(String(32), nullable=False)
     at = Column(DateTime, nullable=False, default=utcnow, index=True)

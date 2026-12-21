@@ -37,11 +37,15 @@ async def test_events_and_crashes_reach_the_admin_summary(pg_session, ghapp):
             "crashes": [{**crash, "stack": "at a (x.js:99:7)", "fatal": False}]})
         assert r.status_code == 204
         assert (await c.http.post(f"{APP}/telemetry", json={**BASE, "events": [{"name": "nope"}]})).status_code == 422
+        bad = {"name": "screen", "detail": "<script>"}
+        assert (await c.http.post(f"{APP}/telemetry", json={**BASE, "events": [bad]})).status_code == 422
+        ok = {"name": "game_end", "song": "s12", "detail": "normal", "value": 4200}
+        assert (await c.http.post(f"{APP}/telemetry", json={**BASE, "events": [ok]})).status_code == 204
 
         assert (await c.http.get("/api/admin/music/telemetry", headers=_bearer(tm))).status_code in (401, 403)
         out = (await c.as_(admin).get("/api/admin/music/telemetry?days=7")).json()
         assert out["funnel"][0] == {"name": "app_open", "installs": 2}
-        assert out["events"]["play_start"] == 1
+        assert out["events"]["play_start"] == 1 and out["events"]["game_end"] == 1
         assert [(x["count"], x["fatal"]) for x in out["crashes"]] == [(2, True)]
         assert sum(d["installs"] for d in out["active"]) == 2
 

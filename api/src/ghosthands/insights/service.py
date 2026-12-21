@@ -29,7 +29,21 @@ STEPS = ("joined", "opened", "onboarding", "played", "game", "returned")
 FEATURES = ("play_start", "game_start", "feed", "favorite", "post", "share", "challenge_sent", "referral_sent",
             "offer_view", "purchase")
 TIMELINE_EVENTS = ("app_open", "signup", "onboarding_done", "offer_view", "purchase", "share", "challenge_sent",
-                   "referral_sent", "calibrated")
+                   "referral_sent", "calibrated", "play_start", "play_end", "game_start", "game_end")
+
+
+async def _titles(db: AsyncSession, keys: set[str]) -> dict[str, str]:
+    """Titre de chaque morceau nommé `s<id>` (catalogue) ou `p<id>` (publication)."""
+    sheets = {int(k[1:]) for k in keys if k.startswith("s")}
+    posts = {int(k[1:]) for k in keys if k.startswith("p")}
+    out: dict[str, str] = {}
+    if sheets:
+        out |= {f"s{i}": t for i, t in (await db.execute(
+            select(MusicSheet.id, MusicSheet.piece_title).where(MusicSheet.id.in_(sheets)))).all()}
+    if posts:
+        out |= {f"p{i}": (snap or {}).get("title") or "" for i, snap in (await db.execute(
+            select(Sub.id, Sub.snapshot).where(Sub.id.in_(posts)))).all()}
+    return out
 
 
 def _paris_midnight(now: datetime) -> datetime:
@@ -142,6 +156,12 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         .group_by(MusicSheet.id, MusicSheet.piece_title)
         .order_by(func.count(GhSongProgress.user_id).desc(), func.sum(GhSongProgress.seconds).desc()).limit(5))).all()
 
+    screens = (await db.execute(
+        select(GhEvent.detail, func.count(distinct(o.c.user_id)), func.count())
+        .join(o, o.c.install_id == GhEvent.install_id)
+        .where(GhEvent.name == "screen", GhEvent.at >= since).group_by(GhEvent.detail)
+        .order_by(func.count(distinct(o.c.user_id)).desc(), func.count().desc()).limit(12))).all()
+
     today = _paris_midnight(now)
     idle_ids = sorted((u for u in ids if u not in seen or now - seen[u][0] >= IDLE),
                       key=lambda u: seen[u][0] if u in seen else datetime.min, reverse=True)[:30]
@@ -156,6 +176,7 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         "funnel": [{"step": s, "users": len(reached[s])} for s in STEPS],
         "features": sorted(({"name": f, "users": len(used[f])} for f in FEATURES), key=lambda x: -x["users"]),
         "songs": [{"id": i, "title": t, "users": int(n), "seconds": int(s or 0)} for i, t, n, s in songs],
+        "screens": [{"name": d or "", "users": int(u), "views": int(v)} for d, u, v in screens],
         "idle": [{"id": u, **names.get(u, {"name": "", "handle": None}), "stage": _stage(u, reached),
                   "last_seen_at": iso(seen[u][0]) if u in seen else None, "platform": seen[u][1] if u in seen else None}
                  for u in idle_ids],
@@ -167,7 +188,17 @@ async def member(db: AsyncSession, user_id: int) -> dict:
     installs = list((await db.execute(select(GhEvent.install_id).where(GhEvent.user_id == user_id).distinct())).scalars())
     mine = GhEvent.install_id.in_(installs)
     events = list((await db.execute(select(GhEvent).where(mine, GhEvent.name.in_(TIMELINE_EVENTS))
-                                    .order_by(GhEvent.at.desc()).limit(200))).scalars())
+                                    .order_by(GhEvent.at.desc()).limit(300))).scalars())
+    titles = await _titles(db, {e.song for e in events if e.song})
+    eday = func.date_trunc("day", GhEvent.at)
+    screens: dict[datetime, dict] = {}
+    for d, at, screen, n in (await db.execute(
+            select(eday, func.max(GhEvent.at), GhEvent.detail, func.count())
+            .where(mine, GhEvent.name == "screen", GhEvent.at >= now - timedelta(days=30))
+            .group_by(eday, GhEvent.detail))).all():
+        day_screens = screens.setdefault(d, {"at": at, "kind": "screens", "screens": []})
+        day_screens["at"] = max(day_screens["at"], at)
+        day_screens["screens"].append({"name": screen or "", "count": int(n)})
     stats = {n: (first, count) for n, first, count in (await db.execute(
         select(GhEvent.name, func.min(GhEvent.at), func.count()).where(mine).group_by(GhEvent.name))).all()}
     names = set(stats)
@@ -205,9 +236,13 @@ async def member(db: AsyncSession, user_id: int) -> dict:
                func.count().filter(GhFeedEvent.action == "like"))
         .where(GhFeedEvent.user_id == user_id).group_by(day).order_by(day.desc()).limit(30))).all()
 
-    timeline = [{"at": e.at, "kind": e.name, "platform": e.platform, "version": e.app_version}
-                for e in events]
-    timeline += [{"at": p.last_at, "kind": "practice", "title": t, "seconds": p.seconds} for p, t in progress[:50]]
+    timeline = [{"at": e.at, "kind": e.name, "platform": e.platform, "version": e.app_version, "song": e.song,
+                 "title": titles.get(e.song or ""), "detail": e.detail, "value": e.value} for e in events]
+    if "play_end" not in names:
+        timeline += [{"at": p.last_at, "kind": "practice", "title": t, "seconds": p.seconds} for p, t in progress[:50]]
+    for d in screens.values():
+        d["screens"].sort(key=lambda x: -x["count"])
+        timeline.append(d)
     timeline += [{"at": s.updated_at, "kind": "score", "title": t, "level": s.level, "score": s.score, "stars": s.stars}
                  for s, t in scores[:50]]
     timeline += [{"at": f.created_at, "kind": "favorite", "title": t} for f, t in favorites]
