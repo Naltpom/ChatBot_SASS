@@ -4,6 +4,8 @@ from datetime import date, timedelta
 import pytest
 
 from src.ghosthands.progress import service
+from src.ghosthands.progress.models import GhPracticeDay
+from src.models.music import MusicProGift
 from helpers.ghosthands import APP
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
@@ -46,3 +48,19 @@ async def test_sessions_build_days_songs_and_mastery(pg_session, ghapp, monkeypa
         assert out["songs"] == [{"sheet_id": sheet.id, "title": sheet.piece_title, "seconds": 70, "best_tempo": 100, "mastered": True}]
         await c.http.post(f"{APP}/practice", headers=h, json={**body, "tempo": 50})
         assert (await c.http.get(f"{APP}/progress", headers=h)).json()["songs"][0]["best_tempo"] == 100
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_history_is_seven_days_free_and_everything_for_subscribers(pg_session, ghapp):
+    free, sub = await _user(pg_session, "hist-free@t.dev"), await _user(pg_session, "hist-sub@t.dev")
+    today = service.server_day()
+    for u in (free, sub):
+        pg_session.add(GhPracticeDay(user_id=u.id, day=today - timedelta(days=20), seconds=90))
+    pg_session.add(MusicProGift(user_id=sub.id, plan="player"))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        out = (await c.http.get(f"{APP}/progress", headers=_bearer(await _link(c, free)))).json()
+        assert len(out["history"]) == 7 and out["history_full"] is False
+        out = (await c.http.get(f"{APP}/progress", headers=_bearer(await _link(c, sub)))).json()
+        assert len(out["history"]) == 21 and out["history"][0]["seconds"] == 90 and out["history_full"] is True

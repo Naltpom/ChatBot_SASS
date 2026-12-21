@@ -41,6 +41,7 @@ async def progress(day: Optional[date] = Query(None), user: User = Depends(requi
                    db: AsyncSession = Depends(get_db)):
     today = day if day is not None and service.plausible(day) else service.server_day()
     days = await rewards.settle(db, user.id, today)
-    if (await entitlement(db, user))["plan"] is not None:
+    subscribed = (await entitlement(db, user))["plan"] is not None
+    if subscribed:
         await rewards.weekly_freeze(db, user.id, today)
-    return {**await service.summary(db, user.id, today, days.frozen), **await rewards.state(db, user.id, days, today)}
+    return {**await service.summary(db, user.id, today, days.frozen, subscribed), **await rewards.state(db, user.id, days, today)}
