@@ -9,11 +9,14 @@ import os
 import re
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
 URL = "https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz"
 TIMEOUT_S = 60
+# Le délai de socket ne borne qu'une lecture : un débit au compte-gouttes tiendrait le build des dizaines de minutes.
+DEADLINE_S = 300
 MAX_BYTES = 512 * 1024 * 1024
 # Marqueur des métadonnées en fin de fichier MMDB (spécification MaxMind DB) : distingue la base d'une page d'erreur.
 MMDB_MARKER = b"\xab\xcd\xefMaxMind.com"
@@ -32,7 +35,10 @@ def fetch(month: str, target: Path) -> bool:
         with os.fdopen(fd, "wb") as out, urllib.request.urlopen(request, timeout=TIMEOUT_S) as response, \
                 gzip.GzipFile(fileobj=response) as archive:
             size = 0
-            while chunk := archive.read(1024 * 1024):
+            deadline = time.monotonic() + DEADLINE_S
+            while chunk := archive.read(64 * 1024):
+                if time.monotonic() > deadline:
+                    raise TimeoutError("téléchargement trop lent")
                 size += len(chunk)
                 if size > MAX_BYTES:
                     raise ValueError("base trop grande")
