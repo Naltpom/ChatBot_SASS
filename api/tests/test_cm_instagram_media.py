@@ -56,7 +56,7 @@ async def test_config_announces_instagram_kinds(pg_session, cmenv):
         assert {"instagram", "facebook", "threads"} <= set(kinds[kind]), kinds[kind]
     assert kinds["story"] == ["instagram", "facebook"]
     assert "instagram" not in kinds["text"]
-    assert cfg["instagram_carousel_max"] == 10 and cfg["instagram_image_max_bytes"] == 8 * 1024 * 1024
+    assert cfg["instagram_carousel_max"] == 20 and cfg["instagram_image_max_bytes"] == 8 * 1024 * 1024
     assert cfg["instagram_story_max_sec"] == 60
 
 
@@ -224,18 +224,15 @@ async def test_instagram_photo_png_converted_to_jpeg_then_published(pg_session, 
 async def test_instagram_carousel_waits_for_every_item(pg_session, cmenv, igenv, metaenv):
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_api(pg_session, u)
-    th_acc = await _threads_acc(pg_session, u)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(u)
-        # Limites : 10 éléments pour Instagram (Threads : 20), 2 au moins.
-        too_many = [JPEG] * 11
-        _, r = await _upload_items(h, {"title": "x", "kind": "carousel", "targets": [_ig(acc.id)]}, too_many)
-        assert r.status_code == 400 and r.json()["detail"] == "Instagram : un carrousel compte de 2 à 10 images ou vidéos."
+        # Limites : 20 éléments pour Instagram, 2 au moins.
+        _, r = await _upload_items(h, {"title": "x", "kind": "carousel", "targets": [_ig(acc.id)]}, [JPEG] * 21)
+        assert r.status_code == 422
         _, r = await _upload_items(h, {"title": "x", "kind": "carousel", "targets": [_ig(acc.id)]}, [JPEG])
         assert r.status_code == 400
-        pid, r = await _upload_items(h, {"title": "x", "kind": "carousel",
-                                         "targets": [{"platform": "threads", "account_id": th_acc.id}]}, too_many)
+        _, r = await _upload_items(h, {"title": "x", "kind": "carousel", "targets": [_ig(acc.id)]}, [JPEG] * 20)
         assert r.status_code == 200, r.text
 
         vid = mp4_bytes(8000)

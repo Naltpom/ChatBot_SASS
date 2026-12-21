@@ -213,7 +213,7 @@ const EN: Record<string, string> = {
   'photos seulement dans un post à plusieurs photos (pas de vidéo).': 'photos only in a multi-photo post (no video).',
   '{max} photos au plus dans un post Facebook.': '{max} photos max in a Facebook post.',
   'Une image JPEG ou PNG (WebP : Instagram seulement), 8 Mo au plus sur Instagram et Threads, 10 Mo sur Facebook.': 'One JPEG or PNG image (WebP: Instagram only), 8 MB max on Instagram and Threads, 10 MB on Facebook.',
-  'De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 10 éléments au plus ; Facebook : 10 photos, sans vidéo.': '2 to {max} images (JPEG, PNG) or videos (MP4, MOV), in display order. Instagram: 10 items max; Facebook: 10 photos, no video.',
+  'De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 20 éléments au plus ; Facebook : 10 photos, sans vidéo.': '2 to {max} images (JPEG, PNG) or videos (MP4, MOV), in display order. Instagram: 20 items max; Facebook: 10 photos, no video.',
   "{n} version(s), montrées d’abord aux non-abonnés": "{n} version(s), shown to non-followers first",
   "partage automatique s’il marche": "shared automatically if it performs well",
   "partage depuis Instagram": "shared from Instagram",

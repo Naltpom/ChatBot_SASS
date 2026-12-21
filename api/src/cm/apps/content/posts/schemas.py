@@ -52,7 +52,7 @@ class PostIn(BaseModel):
     caption: str = Field(default="", max_length=5000)
     file_name: str = Field(default="", max_length=255)
     # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
-    # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
+    # (Instagram, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
     # audio (podcast : un MP3 ou un M4A) | poll, long_text, thread (Threads, sans fichier : sondage en
     # options.poll_choices, texte long en options.long_text, suites du fil en options.thread) | document (LinkedIn :
     # un PDF, publié avec `title` comme titre du document).

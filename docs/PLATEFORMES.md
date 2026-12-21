@@ -33,7 +33,7 @@ ne sont pas passées.
 | **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 vidéo longue au-delà de 3 min : 15 min, 12 h si chaîne vérifiée (`long_uploads`) ; ≤ 3 min : traitée par cm comme un Short (lien `/shorts/`, pas de miniature), ou en vidéo longue avec l'option `format` « long » | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
 | **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm | 500 Mo (75 Ko min.) |
 | **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
-| **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
+| **Carrousel** | 🟢 2 à 20 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
 | **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – | 🟣 3 000 car.\* |
 | **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – | – |
 | **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – | – |

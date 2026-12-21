@@ -291,7 +291,7 @@ nature passe `PAUSED`, `fail_reason` `platform_off` ou `kind_off` : jamais envoy
 nouvelle publication à faire ; elle reprend seule (`SCHEDULED`) si le droit revient avant son heure, sinon passe
 `DRAFT` (`fail_reason: "pause_expired"`, à reprogrammer par `POST /posts/{id}/schedule`). `GET /accounts` →
 `can_post` (faux : `blocked_reason: "platform_off"`) dit si un compte peut recevoir une cible.
-Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10),
+Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (20),
 `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max` (500),
 `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; LinkedIn : `linkedin`
 (connexion ouverte : faux sans `LINKEDIN_CLIENT_ID` et `LINKEDIN_CLIENT_SECRET`), `linkedin_text_max` (3000),
@@ -525,7 +525,7 @@ Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagr
 | plateforme | nature | limite appliquée par cm | source |
 |---|---|---|---|
 | Instagram | `image` | JPEG envoyé (PNG et WebP reçus, convertis en JPEG par cm) ; 8 Mo (`MAX_IMAGE_SIZE`) ; proportions 4:5 à 1.91:1 non vérifiées par cm (refus d'Instagram → `FAILED`) | MEDIA |
-| Instagram | `carousel` | 2 à 10 éléments (`CAROUSEL_MIN`, `CAROUSEL_MAX`) ; Meta en autorise 20, cm garde 10 ; photos et vidéos mélangées (vidéo : MP4/MOV, 3 s à 15 min, 300 Mo) ; compte pour **une** publication ; légende et collaborateurs sur le carrousel, pas sur les éléments | CP, MEDIA |
+| Instagram | `carousel` | 2 à 20 éléments (`CAROUSEL_MIN`, `CAROUSEL_MAX`) ; photos et vidéos mélangées (vidéo : MP4/MOV, 3 s à 15 min, 300 Mo) ; compte pour **une** publication ; légende et collaborateurs sur le carrousel, pas sur les éléments | CP, MEDIA |
 | Instagram | `story` | une photo (JPEG, PNG ou WebP, convertie en JPEG par cm ; 8 Mo) ou une vidéo MP4/MOV de 3 à 60 s (`STORY_MIN_SEC`, `STORY_MAX_SEC`), 100 Mo (`STORY_MAX_VIDEO_SIZE`) ; aucune légende envoyée ; ni collaborateurs ni stickers (lien, sondage) | MEDIA, CP |
 | Instagram | toutes | 100 publications par compte sur 24 h glissantes, lues chez Instagram (`content_publishing_limit`) avant chaque envoi ; quota atteint → `FAILED`, « Ce compte a atteint la limite de 100 publications par 24 h. ». La section Carousel de la même page Meta dit 50 : contradiction de la documentation, le quota lu chez Instagram fait foi | CP |
 | Facebook | `carousel` | photos seulement (JPEG ou PNG, 10 Mo chacune), 2 à 10 (`CAROUSEL_MAX`, limite de cm : la documentation de `attached_media` n'en donne pas) | PP |
@@ -548,7 +548,7 @@ lire `detail.code` ; pour une 422, `detail` est la liste des erreurs de validati
 | `POST /posts`, trop d'envois en cours dans le tiroir | 429 « Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent. » |
 | `POST /posts`, `kind` inconnu | 422 (validation du corps) |
 | `POST /posts`, sans fichier | 400 « Choisissez une image. » (`image`) ; « Choisissez une photo ou une vidéo. » (`story`) |
-| `POST /posts`, nombre d'éléments hors limites de la plateforme | 400 « Instagram : un carrousel compte de 2 à 10 images ou vidéos. » ; « Facebook : un carrousel compte de 2 à 10 images ou vidéos. » (moins de 2 éléments : 400 « Un carrousel compte de 2 à 20 images ou vidéos. » ; plus de 20 : 422) |
+| `POST /posts`, nombre d'éléments hors limites de la plateforme | 400 « Instagram : un carrousel compte de 2 à 20 images ou vidéos. » ; « Facebook : un carrousel compte de 2 à 10 images ou vidéos. » (moins de 2 éléments : 400 « Un carrousel compte de 2 à 20 images ou vidéos. » ; plus de 20 : 422) |
 | `POST /posts`, photo du fil trop lourde (taille connue dès la création) | 400 « Instagram : image trop lourde (8 Mo maximum). » ; « Facebook : image trop lourde (10 Mo maximum). » |
 | `POST /posts`, collaborateurs sur une story Instagram | 400 « Instagram : pas de collaborateurs sur une story. » |
 | `POST /posts`, `poll`, `long_text` ou `thread` hors Threads | 400 « <Libellé> : impossible de publier un sondage. » (« … un texte long. », « … un fil. »), toute autre plateforme ; ex. « Instagram : impossible de publier un sondage. », « Facebook : impossible de publier un texte long. » ; TikTok et YouTube ajoutent « (vidéo seulement) » : « TikTok : impossible de publier un sondage (vidéo seulement). » |

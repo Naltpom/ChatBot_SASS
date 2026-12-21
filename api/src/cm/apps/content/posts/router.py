@@ -64,8 +64,8 @@ router = cm_router()
 
 
 def carousel_max() -> int:
-    """Éléments d'un carrousel au plus, toutes plateformes (Threads : 20) ; chaque plateforme vérifie sa limite
-    (`carousel_max` de son adaptateur, Instagram : 10) dans _plan_targets."""
+    """Éléments d'un carrousel au plus, toutes plateformes (Instagram, Threads : 20) ; chaque plateforme vérifie sa limite
+    (`carousel_max` de son adaptateur, Facebook : 10) dans _plan_targets."""
     return max((a.carousel_max or 0 for a in platforms.ALL), default=0) or CAROUSEL_MIN
 
 

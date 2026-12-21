@@ -65,7 +65,7 @@ Ce que Chapote CM fait sur Instagram, d'après sa page [fonctionnalités](/fonct
 - **légende** de 2 200 caractères et 30 hashtags au plus ;
 - **couverture** choisie dans la vidéo ;
 - **collaborateurs** ajoutés au Reel, ce que la programmation de l'app ne permet pas ;
-- **photo, carrousel** (2 à 10 éléments, photos et vidéos mélangées) et **story** (photo, ou vidéo de 3 à 60 secondes) ;
+- **photo, carrousel** (2 à 20 éléments, photos et vidéos mélangées) et **story** (photo, ou vidéo de 3 à 60 secondes) ;
 - **jusqu'à 6 mois d'avance**, avec un planning de la semaine qui montre le statut de chaque publication ;
 - **statistiques** et **commentaires** du compte dans un seul écran, et réponse automatique par mot-clé : un commentaire qui contient ton mot reçoit un message privé.
 

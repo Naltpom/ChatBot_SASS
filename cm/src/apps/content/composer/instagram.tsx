@@ -1,5 +1,5 @@
 // Instagram dans la Nouvelle publication. Reel : légende, Reel dans le fil, Reel d'essai (versions montrées d'abord
-// aux non-abonnés), couverture (image de la vidéo ou image envoyée à part). Photo et carrousel (2 à 10 photos et
+// aux non-abonnés), couverture (image de la vidéo ou image envoyée à part). Photo et carrousel (2 à 20 photos et
 // vidéos) : la légende seulement. Story (photo, ou vidéo de 3 à 60 s) : ni légende ni sticker par l'API.
 import type { PostKind } from '../../../lib/api'
 import { isImageFile, storyDurationOk } from './compose-kinds'
@@ -127,7 +127,7 @@ export const instagramComposer: ComposerDef<InstaOpts> = {
     const tooBig = t('image trop lourde ({max} au plus sur Instagram).', { max: fmtSize(imgMax) })
     if (kind === 'image') return file && file.size > imgMax ? [tooBig] : []
     if (kind === 'carousel') {
-      const out: string[] = [], max = config?.instagram_carousel_max || 10
+      const out: string[] = [], max = config?.instagram_carousel_max || 20
       if (items && items.length > max) out.push(t('un carrousel Instagram compte {max} éléments au plus.', { max }))
       if (items?.some(f => isImageFile(f) && f.size > imgMax)) out.push(tooBig)
       return out
@@ -148,8 +148,8 @@ export const instagramComposer: ComposerDef<InstaOpts> = {
       : [[t('Légende'), (i.text || caption).trim() || '—'], [t('Fil'), i.feed ? t('Reel + fil') : t('Reel seulement')],
     [t('Couverture'), hasCover ? t('image envoyée à part') : frameAt(i.coverMs)],
     ...(i.trial ? [[t('Reel d’essai'), `${t('{n} version(s), montrées d’abord aux non-abonnés', { n: 1 + (i.versions || []).length })} · ${i.trial === 'auto' ? t('partage automatique s’il marche') : t('partage depuis Instagram')}`] as [string, string]] : [])],
-  // Photo (8 Mo) et carrousel (10 éléments, images de 8 Mo).
-  limits: config => ({ imageMax: config?.instagram_image_max_bytes || 8 * MB, carouselMax: config?.instagram_carousel_max || 10,
+  // Photo (8 Mo) et carrousel (20 éléments, images de 8 Mo).
+  limits: config => ({ imageMax: config?.instagram_image_max_bytes || 8 * MB, carouselMax: config?.instagram_carousel_max || 20,
     carouselImageMax: config?.instagram_image_max_bytes || 8 * MB }),
   Panel: InstaPanel,
 }
