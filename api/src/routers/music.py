@@ -1700,6 +1700,18 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles) for u in users]}
 
 
+@router.get("/admin/members/{user_id}")
+async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(_music_admin)):
+    from src.services import memberships
+    target = await db.get(User, user_id)
+    apps = await memberships.load(db, target) if target else {}
+    if target is None or not memberships.status_of(target, "music"):
+        raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
+    gift = await db.get(MusicProGift, user_id)
+    return _member_out(target, apps, {}, {user_id: gift} if gift else {}, await activity(db, [user_id]),
+                       await _handles(db, [user_id]))
+
+
 async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
     """Pseudos (@handle) du réseau social de l'app Ghost Hands."""
     if not ids:
