@@ -39,6 +39,7 @@ from src.models.music import (
     MusicSheet,
 )
 from src.models.user import User
+from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import (
     SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
@@ -720,7 +721,8 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
     data.pop("cursor", None)
     await catalog_extra.fill_levels(db, [s])
     return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full,
-            "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s), "free_today": free_today}
+            "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s), "free_today": free_today,
+            "background": backdrops.url_of("sheet", s.id)}
 
 
 # --------------------------------------------------------------------------

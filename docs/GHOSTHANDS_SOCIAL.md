@@ -149,6 +149,7 @@ communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 4
 | `PUT /compositions/{id}/image` (fichier `file`), `DELETE …/image` | image de la composition, recadrée carrée par l'app, ré-encodée en JPEG 768×768 ; suit la publication existante |
 | `PUT /compositions/{id}/background` (fichier `file`), `DELETE …/background` | photo de fond verticale, JPEG 720×1280, mêmes règles que l'image ; `background` dans la composition et la publication |
 | `GET /images/{nom}` | image ou fond, public, nom nouveau à chaque envoi |
+| `GET /backdrops/{sheet|post}/{id}.jpg` | fond dessiné (`ghosthands/backdrops/`), public, rendu au premier appel puis gardé ; `background` d'un morceau du catalogue et d'une publication sans photo de fond |
 
 Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, sauts de main), gardé en base
 (`music_sheets.level`, remis à `NULL` par une nouvelle ingestion de notes ; `music_composition_submissions.level`).
