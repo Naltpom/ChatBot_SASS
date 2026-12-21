@@ -64,7 +64,7 @@ async def test_beta_signup_offers_creator_and_adds_android_tester(pg_session, mo
 
     added: list[str] = []
 
-    async def fake_add(email: str) -> None:
+    async def fake_add(client, email: str) -> None:
         added.append(email)
 
     async def later(signup_id: int) -> None:

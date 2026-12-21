@@ -63,10 +63,6 @@ async def token_for(client: httpx.AsyncClient, scope: str) -> str:
     return data["access_token"]
 
 
-async def _access_token(client: httpx.AsyncClient) -> str:
-    return await token_for(client, SCOPE)
-
-
 def _parse_time(value: Optional[str]) -> Optional[datetime]:
     if not value:
         return None
@@ -105,7 +101,7 @@ async def get_subscription(purchase_token: str) -> dict:
         return _mock(purchase_token)
     url = f"{API}/{settings.GHOSTHANDS_ANDROID_PACKAGE}/purchases/subscriptionsv2/tokens/{quote(purchase_token, safe='')}"
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(url, headers={"Authorization": f"Bearer {await _access_token(client)}"})
+        r = await client.get(url, headers={"Authorization": f"Bearer {await token_for(client, SCOPE)}"})
     if r.status_code in (400, 404, 410):
         raise PlayError(400, "Achat inconnu de Google Play")
     if r.status_code != 200:
@@ -120,6 +116,6 @@ async def acknowledge(product_id: str, purchase_token: str) -> None:
     url = (f"{API}/{settings.GHOSTHANDS_ANDROID_PACKAGE}/purchases/subscriptions/{quote(product_id, safe='')}"
            f"/tokens/{quote(purchase_token, safe='')}:acknowledge")
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.post(url, headers={"Authorization": f"Bearer {await _access_token(client)}"}, json={})
+        r = await client.post(url, headers={"Authorization": f"Bearer {await token_for(client, SCOPE)}"}, json={})
     if r.status_code not in (200, 204):
         raise PlayError(502, "Acquittement refusé par Google Play")

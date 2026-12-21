@@ -37,17 +37,16 @@ class Refused(Exception):
     """Google refuse cette adresse précise ; les suivantes peuvent passer."""
 
 
-async def add(email: str) -> None:
+async def add(client: httpx.AsyncClient, email: str) -> None:
     """Ajoute `email` au groupe ; déjà membre compte comme ajouté."""
-    async with httpx.AsyncClient(timeout=10) as client:
-        headers = {"Authorization": f"Bearer {await google_play.token_for(client, SCOPE)}"}
-        group = await _group_name(client, headers)
-        r = await client.post(f"{API}/{group}/memberships", headers=headers,
-                              json={"preferredMemberKey": {"id": email}, "roles": [{"name": "MEMBER"}]})
-        if r.status_code in (400, 404):
-            raise Refused(r.text[:200])
-        if r.status_code != 409:
-            r.raise_for_status()
+    headers = {"Authorization": f"Bearer {await google_play.token_for(client, SCOPE)}"}
+    group = await _group_name(client, headers)
+    r = await client.post(f"{API}/{group}/memberships", headers=headers,
+                          json={"preferredMemberKey": {"id": email}, "roles": [{"name": "MEMBER"}]})
+    if r.status_code in (400, 404):
+        raise Refused(r.text[:200])
+    if r.status_code != 409:
+        r.raise_for_status()
 
 
 async def sync(db: AsyncSession, only: Optional[MusicBetaSignup] = None) -> int:
@@ -55,30 +54,34 @@ async def sync(db: AsyncSession, only: Optional[MusicBetaSignup] = None) -> int:
     toute autre erreur (droits, groupe absent, réseau) arrête le passage, réessayé par le planificateur de la bêta."""
     if not enabled():
         return 0
-    rows = [only] if only is not None else (await db.execute(select(MusicBetaSignup).where(
-        MusicBetaSignup.platform == "android", MusicBetaSignup.play_email.is_not(None),
-        MusicBetaSignup.tester_added_at.is_(None)).order_by(MusicBetaSignup.id).limit(200))).scalars().all()
+    if only is not None:
+        rows = [only] if only.platform == "android" and only.play_email and only.tester_added_at is None else []
+    else:
+        rows = (await db.execute(select(MusicBetaSignup).where(
+            MusicBetaSignup.platform == "android", MusicBetaSignup.play_email.is_not(None),
+            MusicBetaSignup.tester_added_at.is_(None)).order_by(MusicBetaSignup.id).limit(200))).scalars().all()
     done = 0
-    for b in rows:
-        if b.platform != "android" or not b.play_email or b.tester_added_at is not None:
-            continue
-        try:
-            await add(b.play_email)
-        except Refused as e:
-            logger.warning("Testeur refusé par Google (inscription %s) : %s", b.id, e)
-            continue
-        except Exception as e:
-            logger.warning("Ajout au groupe des testeurs impossible : %s", e)
-            break
-        b.tester_added_at = utcnow()
-        b.status = BETA_INVITED
-        done += 1
+    async with httpx.AsyncClient(timeout=10) as client:
+        for b in rows:
+            try:
+                await add(client, b.play_email)
+            except Refused as e:
+                logger.warning("Testeur refusé par Google (inscription %s) : %s", b.id, e)
+                continue
+            except Exception as e:
+                logger.warning("Ajout au groupe des testeurs impossible : %s", e)
+                break
+            b.tester_added_at = utcnow()
+            b.status = BETA_INVITED
+            done += 1
     await db.commit()
     return done
 
 
 async def add_soon(signup_id: int) -> None:
     """Hors de la requête d'inscription : les appels à Google ne la ralentissent pas."""
+    if not enabled():
+        return
     try:
         async with AsyncSessionLocal() as db:
             b = await db.get(MusicBetaSignup, signup_id)
