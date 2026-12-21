@@ -1,4 +1,4 @@
-"""Bêta de l'app Ghost Hands : e-mail relu par un admin (envoi unique) et relance automatique à 7 jours."""
+"""Bêta de l'app Ghost Hands : e-mails automatiques lus dans l'admin, échec visible, relance unique à 7 jours."""
 from datetime import timedelta
 
 import pytest
@@ -24,38 +24,29 @@ def outbox(monkeypatch):
     return sent
 
 
-async def test_draft_then_send_once(pg_session, outbox):
+async def test_admin_reads_the_sent_emails_and_failures(pg_session, outbox, monkeypatch):
     admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
     ana = await _user(pg_session, "ana@t.dev")
     bob = await _user(pg_session, "bob@t.dev")
     pg_session.add(GhProfile(user_id=ana.id, handle="ana"))
-    a = MusicBetaSignup(user_id=ana.id, platform="android", play_email="ana.play@gmail.com", lang="fr")
+    a = MusicBetaSignup(user_id=ana.id, platform="ios", lang="fr")
     b = MusicBetaSignup(user_id=bob.id, platform="ios", lang="en")
     pg_session.add_all([a, b])
     await pg_session.commit()
-    async with Client(pg_session) as cl:
-        assert (await cl.as_(ana).get(f"/api/admin/music/beta/{a.id}/email")).status_code == 403
-        h = cl.as_(admin)
-        r = await h.get(f"/api/admin/music/beta/{a.id}/email")
-        assert r.status_code == 409 and r.json()["detail"] == "not_invited"
-        await h.patch(f"/api/admin/music/beta/{a.id}", json={"status": "invited"})
-        d = (await h.get(f"/api/admin/music/beta/{a.id}/email")).json()
-        assert d["to"] == "ana.play@gmail.com" and d["text"].startswith("Salut @ana,")
-        assert "play.google.com" in d["text"] and "ana.play@gmail.com" in d["text"]
-        r = await h.post(f"/api/admin/music/beta/{a.id}/email", json={"subject": "Yo", "text": "Texte relu"})
-        assert r.status_code == 200 and r.json()["notified_at"]
-        assert outbox == [("ana.play@gmail.com", "Yo", "Texte relu")]
-        assert (await h.post(f"/api/admin/music/beta/{a.id}/email", json={"subject": "Yo", "text": "x"})).json()["detail"] == "already_sent"
-        row = next(x for x in (await h.get("/api/admin/music/beta")).json()["items"] if x["id"] == a.id)
-        assert row["notified_at"] and not row["can_notify"] and not row["connected"]
 
-        d = (await h.get(f"/api/admin/music/beta/{b.id}/email")).json()
-        assert d["to"] == "bob@t.dev" and "testflight.apple.com" in d["text"]
-        pg_session.add(MusicAppDevice(user_id=bob.id, token_hash="b" * 64, platform="ios"))
-        await pg_session.commit()
-        assert (await h.get(f"/api/admin/music/beta/{b.id}/email")).json()["detail"] == "connected"
-        row = next(x for x in (await h.get("/api/admin/music/beta")).json()["items"] if x["id"] == b.id)
-        assert row["connected"] and not row["can_notify"]
+    async def down(to, subject, text):
+        return to != "bob@t.dev" and await ok(to, subject, text)
+    ok = service._send
+    monkeypatch.setattr(service, "_send", down)
+    assert await service.welcome(pg_session) == 1
+    async with Client(pg_session) as cl:
+        assert (await cl.as_(ana).get("/api/admin/music/beta")).status_code == 403
+        assert (await cl.as_(ana).get("/api/admin/music/beta/move")).status_code == 403
+        rows = {x["id"]: x for x in (await cl.as_(admin).get("/api/admin/music/beta")).json()["items"]}
+    [mail] = rows[a.id]["mails"]
+    assert mail["kind"] == "notify" and mail["to"] == "ana@t.dev" and mail["text"].startswith("Salut @ana,")
+    assert (mail["subject"], mail["text"]) == outbox[0][1:] and rows[a.id]["status"] == BETA_INVITED
+    assert rows[b.id]["mails"] == [] and rows[b.id]["email_failed_at"] and rows[a.id]["email_failed_at"] is None
 
 
 async def test_remind_once_after_seven_days_unless_connected(pg_session, outbox):

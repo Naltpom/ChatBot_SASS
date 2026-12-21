@@ -19,7 +19,6 @@ from src.ghosthands.beta import service as beta_service
 from src.ghosthands.catalog.service import clean_videos, videos_of
 from src.ghosthands.social.posts import service as posts
 from src.models.music import (
-    BETA_INVITED,
     BETA_PENDING,
     ORDER_PAID,
     PROMO_AMOUNT,
@@ -588,11 +587,11 @@ def _beta_filter(stmt, platform: Optional[str], status: Optional[str], q: Option
     return stmt
 
 
-def _beta_out(b: MusicBetaSignup, u: User, connected: set[int]) -> dict:
+def _beta_out(b: MusicBetaSignup, u: User, connected: set[int], mails: dict[int, list[dict]]) -> dict:
     return {"id": b.id, "user_id": u.id, "email": u.email, "name": u.name, "platform": b.platform,
             "play_email": b.play_email, "lang": b.lang, "status": b.status, "created_at": _iso(b.created_at),
-            "notified_at": _iso(b.notified_at), "reminded_at": _iso(b.reminded_at), "connected": b.id in connected,
-            "can_notify": beta_service.blocker(b, b.id in connected) is None}
+            "notified_at": _iso(b.notified_at), "reminded_at": _iso(b.reminded_at),
+            "email_failed_at": _iso(b.email_failed_at), "connected": b.id in connected, "mails": mails.get(b.id, [])}
 
 
 @router.get("/beta")
@@ -610,8 +609,9 @@ async def list_beta(platform: Optional[str] = None, status: Optional[str] = None
         for k in ("all", p, s):
             counts[k] = counts.get(k, 0) + int(n)
     done = await beta_service.connected(db, [b for b, _ in rows])
+    mails = await beta_service.history(db, rows)
     return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
-            "counts": counts, "items": [_beta_out(b, u, done) for b, u in rows]}
+            "counts": counts, "items": [_beta_out(b, u, done, mails) for b, u in rows]}
 
 
 @router.get("/beta/play-emails")
@@ -622,22 +622,6 @@ async def beta_play_emails(status: Optional[str] = BETA_PENDING, db: AsyncSessio
     if status:
         stmt = stmt.where(MusicBetaSignup.status == status)
     return {"emails": sorted(set((await db.execute(stmt)).scalars()))}
-
-
-class BetaPatch(BaseModel):
-    status: str = Field(..., pattern=f"^({BETA_PENDING}|{BETA_INVITED})$")
-
-
-@router.patch("/beta/{signup_id}")
-async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends(get_db)):
-    row = (await db.execute(select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id)
-                            .where(MusicBetaSignup.id == signup_id))).first()
-    if row is None:
-        raise HTTPException(404, "Inscription introuvable")
-    b, u = row
-    b.status = body.status
-    await db.commit()
-    return _beta_out(b, u, await beta_service.connected(db, [b]))
 
 
 # --------------------------------------------------------------------------

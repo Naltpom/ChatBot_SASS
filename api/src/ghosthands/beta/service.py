@@ -1,11 +1,13 @@
-"""E-mails de la bêta de l'app : brouillon personnalisé relu par un admin, envoi unique, relance automatique 7 jours
-après si la personne ne s'est toujours pas connectée à l'app sur sa plateforme."""
+"""E-mails de la bêta de l'app, tous automatiques : accès dès l'inscription, relance unique 7 jours après si la personne
+ne s'est toujours pas connectée à l'app sur sa plateforme, passage au test fermé pour les testeurs du test interne.
+Passage au démarrage puis toutes les heures pile."""
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -45,50 +47,71 @@ async def offer_creator(db: AsyncSession, user_id: int) -> None:
         gift.plan, gift.ends_at = "creator", None
 
 
-def blocker(b: MusicBetaSignup, is_connected: bool) -> Optional[str]:
-    if b.notified_at is not None:
-        return "already_sent"
-    if is_connected:
-        return "connected"
-    if b.platform == "android" and b.status != BETA_INVITED:
-        return "not_invited"
-    return None
-
-
 def recipient(b: MusicBetaSignup, u: User) -> str:
     return (b.play_email if b.platform == "android" and b.play_email else u.email) or ""
 
 
-async def _name(db: AsyncSession, u: User) -> str:
-    handle = (await db.execute(select(GhProfile.handle).where(GhProfile.user_id == u.id))).scalar_one_or_none()
+def _display(handle: Optional[str], u: User) -> str:
     return f"@{handle}" if handle else (u.name or "").split(" ")[0]
 
 
-async def draft(db: AsyncSession, b: MusicBetaSignup, u: User, kind: str = "notify") -> dict:
-    subject, text = texts.build(kind, b.platform, b.lang, await _name(db, u), recipient(b, u))
+async def _handles(db: AsyncSession, user_ids: set[int]) -> dict[int, str]:
+    if not user_ids:
+        return {}
+    return dict((await db.execute(select(GhProfile.user_id, GhProfile.handle)
+                                  .where(GhProfile.user_id.in_(user_ids)))).all())
+
+
+def _compose(b: MusicBetaSignup, u: User, name: str, kind: str, track: Optional[str] = None) -> dict:
+    subject, text = texts.build(kind, b.platform, b.lang, name, recipient(b, u), track)
     return {"to": recipient(b, u), "subject": subject, "text": text}
+
+
+async def draft(db: AsyncSession, b: MusicBetaSignup, u: User, kind: str = "notify") -> dict:
+    return _compose(b, u, _display((await _handles(db, {u.id})).get(u.id), u), kind)
+
+
+def _moved_later(b: MusicBetaSignup) -> bool:
+    """Prévenu du test fermé après coup : son premier e-mail donnait le lien du test interne."""
+    return bool(b.moved_at and b.notified_at and b.moved_at - b.notified_at > timedelta(minutes=1))
+
+
+async def history(db: AsyncSession, rows: list[tuple[MusicBetaSignup, User]]) -> dict[int, list[dict]]:
+    """E-mails partis, du plus ancien au plus récent, recomposés à partir des textes : l'envoi est automatique, l'admin
+    ne fait que les lire."""
+    handles = await _handles(db, {u.id for _, u in rows})
+    out: dict[int, list[dict]] = {}
+    for b, u in rows:
+        name = _display(handles.get(u.id), u)
+        sent = [("notify", b.notified_at, "internal" if _moved_later(b) else None)]
+        if _moved_later(b):
+            sent.append(("move", b.moved_at, None))
+        sent.append(("remind", b.reminded_at, "internal" if _moved_later(b) and b.reminded_at < b.moved_at else None)
+                    if b.reminded_at else ("remind", None, None))
+        out[b.id] = [{"kind": k, "at": at.isoformat() + "Z", **_compose(b, u, name, k, track)}
+                     for k, at, track in sorted((x for x in sent if x[1]), key=lambda x: x[1])]
+    return out
+
+
+async def _deliver(db: AsyncSession, b: MusicBetaSignup, u: User, d: dict) -> bool:
+    """Un échec est noté pour l'admin et réessayé au passage suivant ; un succès efface l'échec."""
+    ok = await _send(d["to"], d["subject"], d["text"])
+    b.email_failed_at = None if ok else utcnow()
+    await db.commit()
+    return ok
 
 
 async def _send(to: str, subject: str, text: str) -> bool:
     return await send_email([to], subject, text, reply_to=settings.MUSIC_REPLY_TO, from_addr=settings.MUSIC_EMAIL_FROM)
 
 
-async def notify(db: AsyncSession, b: MusicBetaSignup, u: User, subject: str, text: str) -> bool:
-    if not await _send(recipient(b, u), subject, text):
-        return False
-    b.notified_at = utcnow()
-    await db.commit()
-    return True
-
-
 async def welcome(db: AsyncSession, only: Optional[int] = None) -> int:
-    """Test fermé ouvert : un inscrit Android a accès dès qu'il est dans le groupe public (lui-même, ou par le groupe
-    rempli par l'API), il est donc invité et reçoit tout de suite l'e-mail, sans passer par l'admin. Rattrape aussi les
-    inscrits d'avant la bascule."""
-    if settings.GH_PLAY_TRACK != "alpha":
-        return 0
+    """E-mail d'accès dès l'inscription, et rattrapage des inscrits qui ne l'ont pas eu : l'inscrit a accès tout de
+    suite (lien TestFlight public ; groupe public du test fermé, qu'il rejoint lui-même ou que l'API remplit), il est
+    donc invité. Pas d'e-mail à qui a déjà relié l'app sur sa plateforme."""
+    platforms = ("android", "ios") if settings.GH_PLAY_TRACK == "alpha" else ("ios",)
     q = select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id).where(
-        MusicBetaSignup.platform == "android", MusicBetaSignup.notified_at.is_(None))
+        MusicBetaSignup.platform.in_(platforms), MusicBetaSignup.notified_at.is_(None))
     if only is not None:
         q = q.where(MusicBetaSignup.id == only)
     rows = (await db.execute(q.order_by(MusicBetaSignup.id).limit(100))).all()
@@ -99,8 +122,35 @@ async def welcome(db: AsyncSession, only: Optional[int] = None) -> int:
         if b.id in done:
             await db.commit()
             continue
-        d = await draft(db, b, u)
-        sent += await notify(db, b, u, d["subject"], d["text"])
+        if await _deliver(db, b, u, await draft(db, b, u)):
+            b.notified_at = b.moved_at = utcnow()
+            await db.commit()
+            sent += 1
+    return sent
+
+
+def _movable():
+    """Testeurs Android prévenus avec le lien du test interne, pas encore du passage au test fermé."""
+    return select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id).where(
+        MusicBetaSignup.platform == "android", MusicBetaSignup.notified_at.is_not(None),
+        MusicBetaSignup.moved_at.is_(None))
+
+
+async def move_plan(db: AsyncSession) -> dict:
+    rows = (await db.execute(_movable().order_by(MusicBetaSignup.id))).all()
+    return {"count": len(rows), "sample": await draft(db, *rows[0], "move") if rows else None}
+
+
+async def move_all(db: AsyncSession) -> int:
+    """Une seule fois par personne : `moved_at` posé à chaque e-mail parti."""
+    if settings.GH_PLAY_TRACK != "alpha":
+        return 0
+    sent = 0
+    for b, u in (await db.execute(_movable().order_by(MusicBetaSignup.id).limit(200))).all():
+        if await _deliver(db, b, u, await draft(db, b, u, "move")):
+            b.moved_at = utcnow()
+            await db.commit()
+            sent += 1
     return sent
 
 
@@ -113,15 +163,13 @@ async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
     now = now or utcnow()
     rows = (await db.execute(
         select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id).where(
-            MusicBetaSignup.notified_at <= now - REMIND_AFTER, MusicBetaSignup.reminded_at.is_(None),
-            or_(MusicBetaSignup.platform == "ios", MusicBetaSignup.status == BETA_INVITED)))).all()
+            MusicBetaSignup.notified_at <= now - REMIND_AFTER, MusicBetaSignup.reminded_at.is_(None)))).all()
     done = await connected(db, [b for b, _ in rows])
     sent = 0
     for b, u in rows:
         if b.id in done:
             continue
-        d = await draft(db, b, u, "remind")
-        if await _send(d["to"], d["subject"], d["text"]):
+        if await _deliver(db, b, u, await draft(db, b, u, "remind")):
             b.reminded_at = now
             await db.commit()
             sent += 1
@@ -129,18 +177,20 @@ async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
 
 
 async def _loop() -> None:
+    """Un passage au démarrage, puis à chaque heure pile ; le verrou garde un seul passage par heure."""
     while True:
-        await asyncio.sleep(TICK_SECONDS)
         try:
             if await _tick_lock.claim(str(int(utcnow().timestamp() // TICK_SECONDS))):
                 async with AsyncSessionLocal() as db:
                     await testers.sync(db)
                     await welcome(db)
+                    await move_all(db)
                     await tick(db)
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.exception("ghost hands : relances de la bêta en échec")
+        await asyncio.sleep(TICK_SECONDS - time.time() % TICK_SECONDS + 5)
 
 
 def start_scheduler() -> None:

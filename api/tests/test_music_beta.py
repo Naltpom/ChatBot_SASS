@@ -12,8 +12,15 @@ pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 @pytest.fixture(autouse=True)
 def internal_track(monkeypatch):
+    """Piste interne par défaut, et pas d'e-mail de bienvenue en tâche de fond : il ouvrirait sa propre session."""
     from src.core.config import settings
+    from src.ghosthands.beta import service
+
+    async def later(signup_id: int) -> None:
+        pass
+
     monkeypatch.setattr(settings, "GH_PLAY_TRACK", "internal")
+    monkeypatch.setattr(service, "welcome_soon", later)
 
 
 async def test_beta_requires_account(pg_session):
@@ -130,3 +137,56 @@ async def test_closed_test_adds_android_tester_to_the_group(pg_session, monkeypa
     row = (await pg_session.execute(select(MusicBetaSignup).execution_options(populate_existing=True))).scalar_one()
     assert added == ["dana@gmail.com"] and row.status == BETA_INVITED and row.tester_added_at is not None
     assert await testers.sync(pg_session) == 0
+
+
+async def test_internal_testers_get_the_move_email_once(pg_session, monkeypatch):
+    from datetime import timedelta
+
+    from src.core.config import settings
+    from src.core.time import utcnow
+    from src.ghosthands.beta import service
+
+    sent: list[tuple[str, str]] = []
+
+    async def fake_send(to: str, subject: str, text: str) -> bool:
+        sent.append((to, text))
+        return True
+
+    monkeypatch.setattr(service, "_send", fake_send)
+    old = await _user(pg_session, "olga@example.org")
+    olga = MusicBetaSignup(user_id=old.id, platform="android", play_email="olga@gmail.com", status=BETA_INVITED,
+                           notified_at=utcnow() - timedelta(days=2))
+    pg_session.add(olga)
+    await pg_session.commit()
+    assert await service.move_all(pg_session) == 0
+    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
+    plan = await service.move_plan(pg_session)
+    assert plan["count"] == 1 and plan["sample"]["to"] == "olga@gmail.com"
+    assert texts.PLAY_LINKS["internal"] in plan["sample"]["text"] and texts.PLAY_LINKS["alpha"] in plan["sample"]["text"]
+    assert await service.move_all(pg_session) == 1 and await service.move_all(pg_session) == 0
+    assert await service.welcome(pg_session) == 0 and len(sent) == 1
+    first, move = (await service.history(pg_session, [(olga, old)]))[olga.id]
+    assert (first["kind"], move["kind"]) == ("notify", "move") and move["text"] == sent[0][1]
+    assert texts.PLAY_LINKS["internal"] in first["text"] and texts.PLAY_LINKS["alpha"] not in first["text"]
+
+
+async def test_iphone_signup_gets_the_testflight_email_then_one_reminder(pg_session, monkeypatch):
+    from datetime import timedelta
+
+    from src.core.time import utcnow
+    from src.ghosthands.beta import service
+
+    sent: list[str] = []
+
+    async def fake_send(to: str, subject: str, text: str) -> bool:
+        sent.append(text)
+        return True
+
+    monkeypatch.setattr(service, "_send", fake_send)
+    u = await _user(pg_session, "ivy@example.org")
+    pg_session.add(MusicBetaSignup(user_id=u.id, platform="ios"))
+    await pg_session.commit()
+    assert await service.welcome(pg_session) == 1 and texts.TESTFLIGHT in sent[0]
+    assert await service.welcome(pg_session) == 0
+    assert await service.tick(pg_session, utcnow() + timedelta(days=8)) == 1
+    assert await service.tick(pg_session, utcnow() + timedelta(days=9)) == 0 and len(sent) == 2

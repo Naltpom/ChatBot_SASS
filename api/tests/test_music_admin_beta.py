@@ -8,7 +8,7 @@ from helpers.music import Client, _user
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 
-async def test_beta_list_filters_counts_play_emails_and_invite(pg_session):
+async def test_beta_list_filters_counts_and_play_emails(pg_session):
     admin = await _user(pg_session, "admin@t.dev", is_superadmin=True)
     a = await _user(pg_session, "ana@gmail.com")
     b = await _user(pg_session, "bob@t.dev")
@@ -29,9 +29,3 @@ async def test_beta_list_filters_counts_play_emails_and_invite(pg_session):
         assert [x["play_email"] for x in d["items"]] == ["ana@gmail.com"]
         assert (await h.get("/api/admin/music/beta?q=PLAY")).json()["items"][0]["email"] == "cyd@t.dev"
         assert (await h.get("/api/admin/music/beta/play-emails")).json() == {"emails": ["ana@gmail.com"]}
-        sid = d["items"][0]["id"]
-        r = await h.patch(f"/api/admin/music/beta/{sid}", json={"status": "invited"})
-        assert r.status_code == 200 and r.json()["status"] == "invited"
-        assert (await h.get("/api/admin/music/beta/play-emails")).json() == {"emails": []}
-        assert (await h.patch(f"/api/admin/music/beta/{sid}", json={"status": "nope"})).status_code == 422
-        assert (await h.patch("/api/admin/music/beta/999999", json={"status": "invited"})).status_code == 404

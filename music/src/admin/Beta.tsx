@@ -1,48 +1,33 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { ApiError } from '../api'
-import { Modal } from '../components/ui'
-import { getBeta, getBetaEmail, getPlayEmails, patchBeta, sendBetaEmail, type BetaEmail, type BetaPlatform, type BetaSignup, type BetaStatus } from './api'
-import { Chips, Debounced, errText, ListState, useAdmin, usePaged } from './shared'
-import type { AdminText } from './text'
+import { useEffect, useState } from 'react'
+import { getBeta, getBetaMove, type BetaMail, type BetaMove, type BetaPlatform, type BetaSignup, type BetaStatus } from './api'
+import { Chips, Debounced, ListState, useAdmin, usePaged } from './shared'
 
 const REMIND_DAYS = 7
-const mailErr = (e: unknown, t: AdminText) => t.betaBlocked[(e as ApiError)?.code] || errText(e, t)
+const hour = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-function MailDialog({ signup, onClose, onSent }: { signup: BetaSignup | null; onClose: () => void; onSent: (at: string) => void }) {
-  const { t, run } = useAdmin()
-  const [mail, setMail] = useState<BetaEmail | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  useEffect(() => {
-    if (!signup) return
-    let alive = true
-    setMail(null); setErr('')
-    run(() => getBetaEmail(signup.id)).then(m => { if (alive) setMail(m) }).catch(e => { if (alive) setErr(mailErr(e, t)) })
-    return () => { alive = false }
-  }, [signup?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!signup || !mail) return
-    setBusy(true); setErr('')
-    try { onSent((await run(() => sendBetaEmail(signup.id, { subject: mail.subject, text: mail.text }))).notified_at) }
-    catch (e) { setErr(mailErr(e, t)) }
-    finally { setBusy(false) }
-  }
+function Mail({ m }: { m: BetaMail }) {
+  const { t, day } = useAdmin()
   return (
-    <Modal open={!!signup} title={t.betaMailTitle} onClose={onClose}>
-      {!mail && !err && <p>{t.loading}</p>}
-      {mail && (
-        <form className="auth-form" onSubmit={submit}>
-          <p>{t.betaTo} <b>{mail.to}</b></p>
-          <label><span className="field-label">{t.betaSubject}</span>
-            <input className="field" required maxLength={200} value={mail.subject} onChange={e => setMail({ ...mail, subject: e.target.value })} /></label>
-          <label><span className="field-label">{t.betaBody}</span>
-            <textarea className="field" required maxLength={5000} rows={12} value={mail.text} onChange={e => setMail({ ...mail, text: e.target.value })} /></label>
-          <button className="btn block" type="submit" disabled={busy || !mail.subject.trim() || !mail.text.trim()}>{busy ? '…' : t.betaSend}</button>
-        </form>
-      )}
-      {err && <div className="msg err" role="status">{err}</div>}
-    </Modal>
+    <details>
+      <summary>{t.betaMail[m.kind]} {t.betaOn(day(m.at), hour(m.at))}</summary>
+      <p className="muted">{t.betaTo} {m.to}</p>
+      <p><b>{m.subject}</b></p>
+      <p style={{ whiteSpace: 'pre-wrap' }}>{m.text}</p>
+    </details>
+  )
+}
+
+function MailState({ b }: { b: BetaSignup }) {
+  const { t, day } = useAdmin()
+  const remindOn = b.notified_at && !b.reminded_at && !b.connected
+    ? new Date(new Date(b.notified_at).getTime() + REMIND_DAYS * 86400000).toISOString() : null
+  return (
+    <div className="adm-facts" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+      {b.mails.map(m => <Mail key={m.kind} m={m} />)}
+      {b.email_failed_at && <span className="msg err">{t.betaFailed(day(b.email_failed_at), hour(b.email_failed_at))}</span>}
+      {!b.notified_at && !b.email_failed_at && <span className="muted">{b.connected ? t.betaNoMail : t.betaWaiting}</span>}
+      {remindOn && <span className="muted">{t.betaRemindOn(day(remindOn))}</span>}
+    </div>
   )
 }
 
@@ -52,42 +37,21 @@ export default function Beta() {
   const [status, setStatus] = useState<'all' | BetaStatus>('all')
   const [q, setQ] = useState('')
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [move, setMove] = useState<BetaMove | null>(null)
   const list = usePaged(offset => getBeta({ platform: platform === 'all' ? undefined : platform,
     status: status === 'all' ? undefined : status, q: q || undefined, offset }).then(d => { setCounts(d.counts); return d }), `${platform}|${status}|${q}`)
-  const [mailFor, setMailFor] = useState<BetaSignup | null>(null)
   const n = (k: string) => counts[k] || 0
-  const later = (iso: string) => new Date(new Date(iso).getTime() + REMIND_DAYS * 86400000).toISOString()
-
-  const copy = async () => {
-    setMsg(null)
-    try {
-      const emails = await run(getPlayEmails)
-      await navigator.clipboard.writeText(emails.join(', '))
-      setMsg({ ok: true, text: t.copied(emails.length) })
-    } catch (e) { setMsg({ ok: false, text: errText(e, t) }) }
-  }
-  const toggle = async (b: BetaSignup) => {
-    const next: BetaStatus = b.status === 'invited' ? 'pending' : 'invited'
-    list.update(x => x.id === b.id, { status: next })
-    try { const r = await run(() => patchBeta(b.id, next)); list.update(x => x.id === b.id, r) }
-    catch (e) { list.update(x => x.id === b.id, { status: b.status }); setMsg({ ok: false, text: errText(e, t) }) }
-  }
-  const sent = (at: string) => {
-    if (mailFor) list.update(x => x.id === mailFor.id, { notified_at: at, can_notify: false })
-    setMailFor(null); setMsg({ ok: true, text: t.betaMailSent })
-  }
+  useEffect(() => { run(getBetaMove).then(setMove, () => setMove(null)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
       <p className="muted">{t.betaHint}</p>
+      {!!move?.count && <p className="msg ok" role="status">{t.betaMove(move.count)}</p>}
       <div className="adm-tools">
         <Debounced value={q} onChange={setQ} placeholder={t.betaSearch} />
         <Chips value={platform} onChange={setPlatform} options={[['all', `${t.all} ${n('all')}`], ['android', `Android ${n('android')}`], ['ios', `iOS ${n('ios')}`]]} />
         <Chips value={status} onChange={setStatus} options={[['all', t.all], ['pending', `${t.betaPending} ${n('pending')}`], ['invited', `${t.betaInvited} ${n('invited')}`]]} />
-        <div><button type="button" className="btn ghost small" onClick={copy}>{t.copyPlay}</button></div>
       </div>
-      {msg && <div className={`msg ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.text}</div>}
       <ListState list={list} empty={t.noBeta}>{items => (
         <ul className="adm-list">
           {items.map(b => (
@@ -101,18 +65,12 @@ export default function Beta() {
               <div className="adm-facts">
                 {b.play_email && <span>{t.playEmail} <b>{b.play_email}</b></span>}
                 <span className="muted">{day(b.created_at)} · {b.lang.toUpperCase()}</span>
-                {b.notified_at && <span>{t.betaSentOn(day(b.notified_at))}{!b.connected && <span className="muted">
-                  {' · '}{b.reminded_at ? t.betaRemindedOn(day(b.reminded_at)) : t.betaRemindOn(day(later(b.notified_at)))}</span>}</span>}
               </div>
-              <div className="adm-actions">
-                <button type="button" className="btn ghost small" onClick={() => toggle(b)}>{b.status === 'invited' ? t.betaUninvite : t.betaInvite}</button>
-                {b.can_notify && <button type="button" className="btn small" onClick={() => setMailFor(b)}>{t.betaNotify}</button>}
-              </div>
+              <MailState b={b} />
             </li>
           ))}
         </ul>
       )}</ListState>
-      <MailDialog signup={mailFor} onClose={() => setMailFor(null)} onSent={sent} />
     </>
   )
 }
