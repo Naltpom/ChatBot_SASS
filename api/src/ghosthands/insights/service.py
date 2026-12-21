@@ -15,6 +15,7 @@ from src.ghosthands.favorites.models import GhFavorite
 from src.ghosthands.feed.models import GhFeedEvent
 from src.ghosthands.game.models import GhGameScore
 from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
+from src.ghosthands.social.common import iso
 from src.ghosthands.social.models import GhComment, GhProfile
 from src.ghosthands.telemetry.models import GhEvent
 from src.models.music import MusicAppDevice, MusicBetaSignup, MusicCompositionSubmission as Sub, MusicSheet
@@ -29,10 +30,6 @@ FEATURES = ("play_start", "game_start", "feed", "favorite", "post", "share", "ch
             "offer_view", "purchase")
 TIMELINE_EVENTS = ("app_open", "signup", "onboarding_done", "offer_view", "purchase", "share", "challenge_sent",
                    "referral_sent", "calibrated")
-
-
-def _iso(d: Optional[datetime]) -> Optional[str]:
-    return d.isoformat() + "Z" if d else None
 
 
 def _paris_midnight(now: datetime) -> datetime:
@@ -110,8 +107,8 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
     users = cohort(scope)
     ids = set((await db.execute(users)).scalars())
     seen = await _last_seen(db, users)
-    active = await _active_days(db, users, min(since, now - timedelta(days=90)))
-    period = {d for d in (_paris_day(since + timedelta(days=i)) for i in range(days + 1))}
+    active = await _active_days(db, users, now - timedelta(days=90))
+    period = {_paris_day(since + timedelta(days=i)) for i in range(days + 1)}
     by_day: dict[date, int] = defaultdict(int)
     for ds in active.values():
         for d in ds & period:
@@ -121,7 +118,7 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
     played = set((await db.execute(select(GhSongProgress.user_id).where(GhSongProgress.user_id.in_(users)))).scalars())
     gamed = set((await db.execute(select(GhGameScore.user_id).where(GhGameScore.user_id.in_(users)))).scalars())
     devices = set((await db.execute(select(MusicAppDevice.user_id).where(MusicAppDevice.user_id.in_(users)))).scalars())
-    reached = {"joined": ids, "opened": devices & ids, "onboarding": ever["onboarding_done"],
+    reached = {"joined": ids, "opened": devices, "onboarding": ever["onboarding_done"],
                "played": ever["play_start"] | played, "game": ever["game_start"] | gamed,
                "returned": {u for u, ds in active.items() if len(ds) > 1}}
 
@@ -156,31 +153,34 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         "active": sum(1 for ds in active.values() if ds & period),
         "practice_seconds": int(practice), "games": int(games),
         "by_day": [{"day": d.isoformat(), "users": by_day.get(d, 0)} for d in sorted(period)],
-        "funnel": [{"step": s, "users": len(reached[s] & ids)} for s in STEPS],
-        "features": sorted(({"name": f, "users": len(used[f] & ids)} for f in FEATURES), key=lambda x: -x["users"]),
+        "funnel": [{"step": s, "users": len(reached[s])} for s in STEPS],
+        "features": sorted(({"name": f, "users": len(used[f])} for f in FEATURES), key=lambda x: -x["users"]),
         "songs": [{"id": i, "title": t, "users": int(n), "seconds": int(s or 0)} for i, t, n, s in songs],
         "idle": [{"id": u, **names.get(u, {"name": "", "handle": None}), "stage": _stage(u, reached),
-                  "last_seen_at": _iso(seen[u][0]) if u in seen else None, "platform": seen[u][1] if u in seen else None}
+                  "last_seen_at": iso(seen[u][0]) if u in seen else None, "platform": seen[u][1] if u in seen else None}
                  for u in idle_ids],
     }
 
 
 async def member(db: AsyncSession, user_id: int) -> dict:
     now = utcnow()
-    users = select(User.id).where(User.id == user_id)
-    o = _owners(users)
-    mine = select(GhEvent).join(o, o.c.install_id == GhEvent.install_id)
-    events = list((await db.execute(mine.where(GhEvent.name.in_(TIMELINE_EVENTS)).order_by(GhEvent.at.desc()).limit(200))).scalars())
-    first_open, games = (await db.execute(
-        select(func.min(GhEvent.at).filter(GhEvent.name == "app_open"), func.count().filter(GhEvent.name == "game_end"))
-        .join(o, o.c.install_id == GhEvent.install_id))).one()
-    names = set((await db.execute(select(GhEvent.name).join(o, o.c.install_id == GhEvent.install_id).distinct())).scalars())
+    installs = list((await db.execute(select(GhEvent.install_id).where(GhEvent.user_id == user_id).distinct())).scalars())
+    mine = GhEvent.install_id.in_(installs)
+    events = list((await db.execute(select(GhEvent).where(mine, GhEvent.name.in_(TIMELINE_EVENTS))
+                                    .order_by(GhEvent.at.desc()).limit(200))).scalars())
+    stats = {n: (first, count) for n, first, count in (await db.execute(
+        select(GhEvent.name, func.min(GhEvent.at), func.count()).where(mine).group_by(GhEvent.name))).all()}
+    names = set(stats)
+    first_open = stats.get("app_open", (None, 0))[0]
+    games = stats.get("game_end", (None, 0))[1]
     beta = await db.scalar(select(MusicBetaSignup).where(MusicBetaSignup.user_id == user_id))
 
     month = _paris_midnight(now) - timedelta(days=29)
-    active = (await _active_days(db, users, month)).get(user_id, set())
+    local = func.date(func.timezone(PARIS.key, func.timezone("UTC", GhEvent.at)))
     seconds = dict((await db.execute(select(GhPracticeDay.day, GhPracticeDay.seconds).where(
         GhPracticeDay.user_id == user_id, GhPracticeDay.day >= _paris_day(month)))).all())
+    active = set((await db.execute(select(local).where(mine, GhEvent.at >= month).distinct())).scalars())
+    active |= {d for d, n in seconds.items() if n > 0}
     calendar = [_paris_day(month) + timedelta(days=i) for i in range(30)]
 
     progress = (await db.execute(
@@ -215,10 +215,10 @@ async def member(db: AsyncSession, user_id: int) -> dict:
     timeline += [{"at": at, "kind": "feed", "views": int(v), "likes": int(lk)} for at, v, lk in feed]
     timeline.sort(key=lambda x: x["at"], reverse=True)
 
-    last = await db.scalar(mine.order_by(GhEvent.at.desc()).limit(1))
+    last = await db.scalar(select(GhEvent).where(mine).order_by(GhEvent.at.desc()).limit(1))
     return {
-        "beta": {"platform": beta.platform, "status": beta.status, "created_at": _iso(beta.created_at)} if beta else None,
-        "first_open_at": _iso(first_open),
+        "beta": {"platform": beta.platform, "status": beta.status, "created_at": iso(beta.created_at)} if beta else None,
+        "first_open_at": iso(first_open),
         "app": {"platform": last.platform, "version": last.app_version} if last else None,
         "totals": {"active_days": len(active), "practice_seconds": int(sum(p.seconds for p, _ in progress)),
                    "games": int(games),
@@ -229,5 +229,5 @@ async def member(db: AsyncSession, user_id: int) -> dict:
                   "offers": "offer_view" in names, "shared": bool(names & {"share", "challenge_sent", "referral_sent"})},
         "songs": [{"id": p.sheet_id, "title": t, "seconds": p.seconds, "best_tempo": p.best_tempo,
                    "mastered": p.mastered_at is not None, "scores": by_sheet.get(p.sheet_id, [])} for p, t in progress[:10]],
-        "timeline": [{**x, "at": _iso(x["at"])} for x in timeline[:60]],
+        "timeline": [{**x, "at": iso(x["at"])} for x in timeline[:60]],
     }

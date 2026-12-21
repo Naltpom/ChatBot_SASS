@@ -1648,7 +1648,7 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
-                activity: dict[int, list[dict]], handles: dict[int, str], betas: Optional[set[int]] = None) -> dict:
+                activity: dict[int, list[dict]], handles: dict[int, str], betas: set[int]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1661,7 +1661,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
             "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
-            "activity": activity.get(u.id, []), "beta": u.id in (betas or ())}
+            "activity": activity.get(u.id, []), "beta": u.id in betas}
 
 
 @router.get("/admin/members")
@@ -1776,4 +1776,4 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, background: Backgr
         await gh_notify.plan_changed(db, background, target.id)
     apps = await memberships.load(db, target, refresh=True)
     return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
-                       await _handles(db, [target.id]))
+                       await _handles(db, [target.id]), await _betas(db, [target.id]))
