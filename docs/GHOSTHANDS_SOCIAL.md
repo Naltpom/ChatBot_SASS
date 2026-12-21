@@ -15,8 +15,9 @@ un morceau une fois par mois ; 1 sans abonnement, 3 en Joueur, illimité en Cré
 
 Publication réservée aux amis (`friends_only` à `PUT /compositions/{id}/submission`, table `gh_private_posts`) :
 visible de l'auteur et de ses amis seulement (liste de la communauté, profil, fiche, jeu, remix ; 404 pour les autres),
-jamais dans le fil « Pour toi », le vote du jour ni les favoris. Elle compte dans les partages du mois comme une
-publication publique.
+jamais dans le fil « Pour toi », le vote du jour ni les favoris, et ne peut pas être retenue pour les comptes Ghost
+Hands (409 `friends_only`). `submission.friends_only` revient dans `GET /compositions` et `GET /compositions/{id}`.
+Elle compte dans les partages du mois comme une publication publique.
 
 ## Contrat (`/api/music/app`)
 

@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import update
 
 from src.core.config import settings
@@ -331,6 +332,13 @@ async def test_friends_only_posts_show_to_friends_and_the_author(pg_session, gha
         assert [(p["id"], p["friends_only"]) for p in mine] == [(s.id, True)]
         assert (await c.http.get(f"{APP}/community/{s.id}", headers=_bearer(ta))).status_code == 200
         assert (await c.http.get(f"{APP}/community/{s.id}/stats", headers=_bearer(tb))).status_code == 404
+        listed = (await c.http.get(f"{APP}/compositions", headers=_bearer(ta))).json()["compositions"]
+        assert listed[0]["submission"]["friends_only"] is True
+        one = (await c.http.get(f"{APP}/compositions/{s.composition_id}", headers=_bearer(ta))).json()
+        assert one["submission"]["friends_only"] is True
+    with pytest.raises(HTTPException) as refused:
+        await daily.pick(pg_session, s.id)
+    assert refused.value.status_code == 409
 
 
 @pytest.mark.real_db

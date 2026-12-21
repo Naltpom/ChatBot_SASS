@@ -17,6 +17,7 @@ from src.core.security import get_current_user
 from src.core.time import utcnow
 from src.ghosthands.beta import service as beta_service
 from src.ghosthands.catalog.service import clean_videos, videos_of
+from src.ghosthands.social.posts import service as posts
 from src.models.music import (
     BETA_INVITED,
     BETA_PENDING,
@@ -643,13 +644,13 @@ async def patch_beta(signup_id: int, body: BetaPatch, db: AsyncSession = Depends
 # Propositions de compositions de l'app pour les comptes Ghost Hands
 # --------------------------------------------------------------------------
 
-def _submission_out(s: MusicCompositionSubmission, u: User, votes: int = 0) -> dict:
+def _submission_out(s: MusicCompositionSubmission, u: User, votes: int = 0, private: bool = False) -> dict:
     snap = s.snapshot
     return {"id": s.id, "status": s.status, "title": snap["title"], "instrument": snap["instrument"],
             "bpm": snap["bpm"], "beats_per_bar": snap["beats_per_bar"], "steps_per_beat": snap["steps_per_beat"],
             "bars": snap["bars"], "notes": snap["notes"], "credit_name": s.credit_name, "user_id": u.id,
             "email": u.email, "name": u.name, "consent_terms": s.consent_terms, "consent_at": _iso(s.consent_at),
-            "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at), "votes": votes}
+            "created_at": _iso(s.created_at), "reviewed_at": _iso(s.reviewed_at), "votes": votes, "friends_only": private}
 
 
 @router.get("/submissions")
@@ -673,8 +674,9 @@ async def list_submissions(status: Optional[str] = None, sort: str = "new", offs
                                    .group_by(MusicCompositionSubmission.status))).all():
         counts[st] = int(n)
         counts["all"] += int(n)
+    private = await posts.private_ids(db, [s.id for s, _, _ in rows])
     return {"total": int(total), "next_offset": offset + limit if offset + limit < total else None,
-            "counts": counts, "items": [_submission_out(s, u, int(k)) for s, u, k in rows]}
+            "counts": counts, "items": [_submission_out(s, u, int(k), s.id in private) for s, u, k in rows]}
 
 
 class SubmissionPatch(BaseModel):
@@ -695,11 +697,14 @@ async def patch_submission(submission_id: int, body: SubmissionPatch, db: AsyncS
     s, u = await _submission_row(db, submission_id)
     if s.status == SUBMISSION_DECLINED:
         raise HTTPException(409, "moderated")
+    private = bool(await posts.private_ids(db, [s.id]))
+    if private and body.status == SUBMISSION_SELECTED:
+        raise HTTPException(409, "friends_only")
     s.status = body.status
     await db.commit()
     n = (await db.execute(select(func.count(MusicCompositionVote.id))
                           .where(MusicCompositionVote.submission_id == s.id))).scalar_one()
-    return _submission_out(s, u, int(n))
+    return _submission_out(s, u, int(n), private)
 
 
 @router.get("/submissions/{submission_id}/notes.json")

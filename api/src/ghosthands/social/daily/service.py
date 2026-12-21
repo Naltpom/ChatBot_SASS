@@ -75,6 +75,8 @@ async def pick(db: AsyncSession, submission_id: int, auto: bool = False, day: Op
     s = await db.get(Sub, submission_id)
     if s is None:
         raise HTTPException(404, "not_found")
+    if await posts.private_ids(db, [s.id]):
+        raise HTTPException(409, "friends_only")
     piece = await db.get(GhPostPiece, s.id)
     p = GhDailyPick(day=day, submission_id=s.id, piece_slug=piece.piece_slug if piece else None, auto=auto, videos=[])
     db.add(p)

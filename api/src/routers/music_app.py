@@ -749,8 +749,11 @@ async def _editable(db: AsyncSession, user: User, comp_id: int) -> MusicComposit
 
 async def _composition_out(db: AsyncSession, user: User, c: MusicComposition,
                            s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c)),
-            "locked": await imports.locked(db, user, c.id)}
+    out = {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c)),
+           "locked": await imports.locked(db, user, c.id)}
+    if s is not None:
+        out["submission"]["friends_only"] = bool(await posts.private_ids(db, [s.id]))
+    return out
 
 
 async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
@@ -772,8 +775,12 @@ async def list_compositions(user: User = Depends(require_app_user), db: AsyncSes
         .outerjoin(MusicCompositionSubmission, MusicCompositionSubmission.composition_id == MusicComposition.id)
         .where(MusicComposition.owner_id == user.id)
         .order_by(MusicComposition.updated_at.desc(), MusicComposition.id.desc()))).all()
-    return {"compositions": [mc.summary_out(c, s) for c, s in rows], "limit": mc.MAX_COMPOSITIONS,
-            "shares": await quotas.shares(db, user)}
+    private = await posts.private_ids(db, [s.id for _, s in rows if s is not None])
+    out = [mc.summary_out(c, s) for c, s in rows]
+    for item, (_, s) in zip(out, rows):
+        if s is not None:
+            item["submission"]["friends_only"] = s.id in private
+    return {"compositions": out, "limit": mc.MAX_COMPOSITIONS, "shares": await quotas.shares(db, user)}
 
 
 @router.post("/compositions", status_code=201)
