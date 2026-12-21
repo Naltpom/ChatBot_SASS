@@ -51,6 +51,7 @@ from src.ghosthands.imports import service as imports
 from src.ghosthands.notify.service import notify, plan_changed
 from src.ghosthands.quotas import service as quotas
 from src.ghosthands.social.moderation.sanctions import moderated
+from src.ghosthands.social.posts import service as posts
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
 from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, memberships, signup_guard
@@ -756,8 +757,11 @@ async def _editable(db: AsyncSession, user: User, comp_id: int) -> MusicComposit
 
 async def _composition_out(db: AsyncSession, user: User, c: MusicComposition,
                            s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c)),
-            "locked": await imports.locked(db, user, c.id)}
+    out = {**mc.composition_out(c, s), "level_auto": composition_level(mc.snapshot(c)),
+           "locked": await imports.locked(db, user, c.id)}
+    if s is not None:
+        out["submission"]["friends_only"] = bool(await posts.private_ids(db, [s.id]))
+    return out
 
 
 async def _submission(db: AsyncSession, comp_id: int) -> Optional[MusicCompositionSubmission]:
@@ -779,8 +783,12 @@ async def list_compositions(user: User = Depends(require_app_user), db: AsyncSes
         .outerjoin(MusicCompositionSubmission, MusicCompositionSubmission.composition_id == MusicComposition.id)
         .where(MusicComposition.owner_id == user.id)
         .order_by(MusicComposition.updated_at.desc(), MusicComposition.id.desc()))).all()
-    return {"compositions": [mc.summary_out(c, s) for c, s in rows], "limit": mc.MAX_COMPOSITIONS,
-            "shares": await quotas.shares(db, user)}
+    private = await posts.private_ids(db, [s.id for _, s in rows if s is not None])
+    out = [mc.summary_out(c, s) for c, s in rows]
+    for item, (_, s) in zip(out, rows):
+        if s is not None:
+            item["submission"]["friends_only"] = s.id in private
+    return {"compositions": out, "limit": mc.MAX_COMPOSITIONS, "shares": await quotas.shares(db, user)}
 
 
 @router.post("/compositions", status_code=201)
@@ -856,9 +864,11 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
     s.status = SUBMISSION_PENDING
     s.reviewed_at = None
     s.created_at = now
+    await db.flush()
+    await posts.set_private(db, s.id, body.friends_only)
     await db.commit()
     await db.refresh(s)
-    return {"submission": mc.submission_out(s)}
+    return {"submission": {**mc.submission_out(s), "friends_only": body.friends_only}}
 
 
 @router.delete("/compositions/{comp_id}/submission")
@@ -908,7 +918,7 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
         snap, source_id = (mc.snapshot(src), src.id) if src is not None else (None, None)
     elif body.submission_id:
         sub = await db.get(MusicCompositionSubmission, body.submission_id)
-        visible = sub is not None and sub.status != SUBMISSION_DECLINED
+        visible = sub is not None and sub.status != SUBMISSION_DECLINED and await posts.can_see(db, sub, user)
         snap, source_id = (sub.snapshot, sub.composition_id) if visible else (None, None)
     else:
         snap = source_id = None

@@ -721,6 +721,7 @@ POST /api/music/beta
 DELETE /api/music/beta
 GET /api/music/app/community
 GET /api/music/app/community/{submission_id}
+GET /api/music/app/community/{submission_id}/stats
 PUT /api/music/app/community/{submission_id}/vote
 DELETE /api/music/app/community/{submission_id}/vote
 PUT /api/music/app/community/{submission_id}/piece

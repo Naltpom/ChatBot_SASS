@@ -140,5 +140,24 @@ async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
     return player or floor
 
 
+async def creators(db: AsyncSession, user_ids: set[int]) -> set[int]:
+    """Comptes de `user_ids` abonnés Créateur, par les mêmes règles que `entitlement`, en trois requêtes."""
+    if not user_ids:
+        return set()
+    now = utcnow()
+    gifts = await db.execute(select(MusicProGift.user_id).where(
+        MusicProGift.user_id.in_(user_ids), MusicProGift.plan == "creator",
+        (MusicProGift.ends_at.is_(None)) | (MusicProGift.ends_at > now)))
+    out = set(gifts.scalars())
+    bought = await db.execute(select(MusicAppPurchase.user_id, MusicAppPurchase.state, MusicAppPurchase.expires_at,
+                                     MusicAppPurchase.product_id).where(MusicAppPurchase.user_id.in_(user_ids)))
+    out |= {r.user_id for r in bought if google_play.entitled(r.state, r.expires_at) and not is_player_product(r.product_id)}
+    web = await db.execute(select(MusicSubscription.user_id, MusicSubscription.current_period_end).where(
+        MusicSubscription.user_id.in_(user_ids), MusicSubscription.status.in_(SUB_ACTIVE_STATES)))
+    out |= {r.user_id for r in web if (r.current_period_end is None and settings.MOCK_BILLING)
+            or (r.current_period_end is not None and r.current_period_end > now)}
+    return out
+
+
 async def plan_of(db: AsyncSession, user: Optional[User]) -> Plan:
     return (await entitlement(db, user))["plan"]

@@ -13,6 +13,12 @@ dans la composition, 403 `pro_required`) demandent `pro`. Ce verrou est commerci
 un morceau une fois par mois ; 1 sans abonnement, 3 en Joueur, illimité en Créateur ; au-delà 403
 `{code: "share_limit", used, limit}` ; `GET /compositions` donne `shares: {used, limit}` (`limit` null = illimité).
 
+Publication réservée aux amis (`friends_only` à `PUT /compositions/{id}/submission`, table `gh_private_posts`) :
+visible de l'auteur et de ses amis seulement (liste de la communauté, profil, fiche, jeu, remix ; 404 pour les autres),
+jamais dans le fil « Pour toi », le vote du jour ni les favoris, et ne peut pas être retenue pour les comptes Ghost
+Hands (409 `friends_only`). `submission.friends_only` revient dans `GET /compositions` et `GET /compositions/{id}`.
+Elle compte dans les partages du mois comme une publication publique.
+
 ## Contrat (`/api/music/app`)
 
 | route | rôle |
@@ -20,9 +26,10 @@ un morceau une fois par mois ; 1 sans abonnement, 3 en Joueur, illimité en Cré
 | `GET/PUT /profile`, `GET /handles/{h}` | son profil (`handle` 3 à 24 caractères `a-z0-9_.`, `display_name`, `bio`, `allow_requests`) |
 | `PUT /profile/onboarding {version}` | dernière version de l'accueil guidé vue par le compte (`onboarding_version` du profil, ne fait que monter ; 409 sans profil) : l'app remontre l'accueil quand sa version est plus récente |
 | `GET /users?q=`, `GET /users/{h}` | recherche par début de pseudo ; profil public, `relation` (`self`, `none`, `friends`, `incoming`, `outgoing`), `can_message`, `latest` |
-| `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` |
+| `GET /community?sort=top\|new\|easy\|hard&piece=&author=&instrument=&level=` | publications ; chaque élément a `author`, `piece`, `comments`, `elected` (`day`, `videos`), `playable`, `mine`, `friends_only`, `image`, `level` ; la fiche (`GET /community/{id}`) donne `notes` |
 | `GET /library?source=all\|official\|community&sort=new\|top\|easy\|hard&instrument=&level=&level=&tempo=slow\|medium\|fast&style=&q=&saved=&offset=&limit=` | bibliothèque (`src/ghosthands/library/`) : partitions (`kind: sheet`, résumé du catalogue avec `bpm`) et publications (`kind: post`, comme `/community`) dans une liste ; tempo lent < 90, moyen 90-130, rapide > 130 BPM ; `style` : une clé de `STYLES` (`feed/models.py`), posée par l'admin sur la partition, une publication prend celle de son morceau d'origine ; `total` (première page) : le nombre de résultats ; `saved=true` : favoris du compte seulement ; `top` met les likes Instagram des partitions et les likes des publications sur la même échelle |
 | `PUT/DELETE /community/{id}/vote` | like |
+| `GET /community/{id}/stats` | auteur seul (404 sinon), sur les 90 jours d'événements gardés : `views`, `likes`, `full` ; avec Créateur, `completes`, `players` (joueurs du jeu) et `curve` (écoutes des 30 derniers jours) |
 | `PUT /community/{id}/piece` | morceau d'origine (`piece_slug` du catalogue) ou `null` |
 | `GET/POST /community/{id}/comments`, `DELETE /comments/{id}` | commentaires (pagination `before`) ; supprimer : l'auteur du commentaire ou de la publication |
 | `POST /reports` | `kind` = `post`, `image` (l'image d'une publication), `comment`, `message` (avec `target_id`) ou `profile` (avec `handle`) ; `motive` parmi ceux du type (422 `motive_not_allowed` sinon) : post `spam sexual hate copyright other`, image `sexual violence hate copyright impersonation other`, commentaire et message `spam harassment hate sexual other`, profil `impersonation spam hate other` ; `reason` texte libre (300 car.) |
@@ -119,7 +126,7 @@ l'app : ces bornes ralentissent la triche sans la rendre impossible.
 
 Saison (`game/season.py`, table `gh_season_scores`) : chaque score accepté y garde les étoiles de la meilleure partie du
 mois par morceau et par mode ; le classement d'un mode est la somme de ces étoiles, à égalité le premier arrivé à son
-total passe devant. Le profil public (`GET /users/{handle}`) porte `season_badge` (`{month, rank, level}`, meilleure
+total passe devant. Le profil public (`GET /users/{handle}`) porte `creator` (abonné Créateur) et `season_badge` (`{month, rank, level}`, meilleure
 place dans un top 10 du mois écoulé) ou null.
 
 ## Favoris (`src/ghosthands/favorites/`)
@@ -190,7 +197,7 @@ dans « Top du jour »). Les notes se chargent par `GET /sheets/{id}/notes` ou `
 Classement « Pour toi » (`rank.py`) : goûts = somme des gestes pondérés (`WEIGHTS`) sur les traits des cartes
 (instrument, niveau, tempo et densité en trois classes, compositeur, morceau d'origine, style, auteur), divisée par 2
 tous les 14 jours ; score = 0,55 goût + 0,25 qualité (likes et écoutes complètes lissés) + 0,10 fraîcheur (72 h) +
-0,10 amis ; une carte vue depuis moins de 3 jours compte pour un quart sauf si elle a été aimée ; `nope` l'écarte
+0,10 amis, plus 0,04 pour une publication d'un abonné Créateur ; une carte vue depuis moins de 3 jours compte pour un quart sauf si elle a été aimée ; `nope` l'écarte
 90 jours. Par page de 10 : 3 cartes d'exploration hors de l'instrument et du style dominants (5 pour un nouveau
 profil), jamais le même auteur ou le même morceau d'origine d'affilée. « Amis » : publications des amis, récentes
 d'abord. « Top du jour » : likes depuis minuit (heure de Paris). Tempo et densité du catalogue lus une fois dans les

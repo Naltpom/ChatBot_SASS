@@ -117,6 +117,7 @@ class SubmissionIn(BaseModel):
     level: Optional[int] = Field(None, ge=1, le=5)
     consent: Literal[True]
     terms: str = Field(..., max_length=20)
+    friends_only: bool = False
 
 
 def apply(c: MusicComposition, body: CompositionIn) -> None:

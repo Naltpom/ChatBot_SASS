@@ -7,9 +7,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import app_user, require_app_user
+from src.ghosthands.core.auth import app_user, entitlement, require_app_user
 from src.ghosthands.notify import service as notify
-from src.ghosthands.social.posts import service as posts
+from src.ghosthands.social.posts import service as posts, stats
 from src.models.music import MusicCompositionVote as Vote
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
@@ -34,6 +34,14 @@ async def community(sort: str = "top", offset: int = 0, limit: int = 30, piece: 
 @router.get("/community/{submission_id}")
 async def community_item(submission_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
     return await posts.detail(db, await posts.find(db, submission_id, user), user)
+
+
+@router.get("/community/{submission_id}/stats")
+async def post_stats(submission_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    s = await posts.find(db, submission_id, user)
+    if s.user_id != user.id:
+        raise HTTPException(404, "not_found")
+    return await stats.of(db, s, (await entitlement(db, user))["plan"] == "creator")
 
 
 @router.put("/community/{submission_id}/vote")

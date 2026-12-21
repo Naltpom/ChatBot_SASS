@@ -1,5 +1,6 @@
 """Publications de la communauté : liste filtrée (morceau d'origine, auteur, instrument), fiche, likes. Une
-publication d'un compte bloqué ou masqué par la modération n'apparaît pas."""
+publication d'un compte bloqué ou masqué par la modération n'apparaît pas ; une publication réservée aux amis
+n'apparaît qu'à eux et à son auteur."""
 from typing import Optional
 
 from fastapi import HTTPException
@@ -9,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.ghosthands.catalog.difficulty import composition_level
 from src.ghosthands.images.service import url_of as image_url
 from src.ghosthands.social.common import blocked_ids
-from src.ghosthands.social.models import GhComment, GhDailyPick, GhPostPiece, GhProfile
+from src.ghosthands.social.friends.service import are_friends, friend_ids
+from src.ghosthands.social.models import GhComment, GhDailyPick, GhPostPiece, GhPrivatePost, GhProfile
 from src.ghosthands.social.profiles import service as profiles
 from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote, MusicSheet
 from src.models.user import User
@@ -22,10 +24,34 @@ def votes_subquery():
     return select(Vote.submission_id, func.count(Vote.id).label("n")).group_by(Vote.submission_id).subquery()
 
 
-def visible(stmt, viewer_blocks: set[int]):
+def visible(stmt, viewer_blocks: set[int], allowed: set[int] = frozenset()):
+    """`allowed` : auteurs dont les publications réservées aux amis restent visibles (le lecteur et ses amis)."""
+    public = Sub.id.notin_(select(GhPrivatePost.submission_id))
     stmt = (stmt.outerjoin(GhProfile, GhProfile.user_id == Sub.user_id)
-            .where(Sub.status != SUBMISSION_DECLINED, GhProfile.hidden_at.is_(None)))
+            .where(Sub.status != SUBMISSION_DECLINED, GhProfile.hidden_at.is_(None),
+                   public | Sub.user_id.in_(allowed) if allowed else public))
     return stmt.where(Sub.user_id.notin_(viewer_blocks)) if viewer_blocks else stmt
+
+
+async def private_ids(db: AsyncSession, ids: list[int]) -> set[int]:
+    if not ids:
+        return set()
+    return set((await db.execute(select(GhPrivatePost.submission_id).where(GhPrivatePost.submission_id.in_(ids)))).scalars())
+
+
+async def can_see(db: AsyncSession, s: Sub, viewer: Optional[User]) -> bool:
+    """Une publication réservée aux amis ne s'ouvre qu'à l'auteur et à ses amis."""
+    if not await private_ids(db, [s.id]):
+        return True
+    return viewer is not None and (viewer.id == s.user_id or await are_friends(db, viewer.id, s.user_id))
+
+
+async def set_private(db: AsyncSession, submission_id: int, private: bool) -> None:
+    row = await db.get(GhPrivatePost, submission_id)
+    if private and row is None:
+        db.add(GhPrivatePost(submission_id=submission_id))
+    elif not private and row is not None:
+        await db.delete(row)
 
 
 async def _voted(db: AsyncSession, user: Optional[User], ids: list[int]) -> set[int]:
@@ -64,12 +90,13 @@ async def outs(db: AsyncSession, rows: list[tuple[Sub, int]], viewer: Optional[U
     mine = await _voted(db, viewer, ids)
     by = await profiles.authors(db, {s.user_id for s, _ in rows})
     pieces, comments, elected = await _pieces(db, ids), await _comment_counts(db, ids), await _elections(db, ids)
+    private = await private_ids(db, ids)
     out = []
     for s, n in rows:
         item = mc.community_out(s, int(n), s.id in mine, with_notes=with_notes)
         item.update(image=image_url(s.snapshot.get("image")), background=image_url(s.snapshot.get("background")), level=s.level, author=by.get(s.user_id),
                     piece=pieces.get(s.id), comments=comments.get(s.id, 0), elected=elected.get(s.id), playable=True,
-                    mine=viewer is not None and s.user_id == viewer.id)
+                    mine=viewer is not None and s.user_id == viewer.id, friends_only=s.id in private)
         out.append(item)
     return out
 
@@ -94,8 +121,9 @@ async def query(db: AsyncSession, viewer: Optional[User], sort: str, piece: Opti
     await fill_levels(db)
     votes = votes_subquery()
     n = func.coalesce(votes.c.n, 0)
+    allowed = {viewer.id} | await friend_ids(db, viewer.id) if viewer else set()
     stmt = visible(select(Sub, n).outerjoin(votes, votes.c.submission_id == Sub.id),
-                   await blocked_ids(db, viewer.id if viewer else None))
+                   await blocked_ids(db, viewer.id if viewer else None), allowed)
     if piece:
         stmt = stmt.join(GhPostPiece, GhPostPiece.submission_id == Sub.id).where(GhPostPiece.piece_slug == piece[:160])
     if author:
@@ -131,7 +159,8 @@ async def find(db: AsyncSession, submission_id: int, viewer: Optional[User]) -> 
     s = await db.get(Sub, submission_id)
     author = await db.get(GhProfile, s.user_id) if s is not None else None
     hidden = author is not None and author.hidden_at is not None
-    if s is None or s.status == SUBMISSION_DECLINED or hidden or s.user_id in await blocked_ids(db, viewer and viewer.id):
+    if (s is None or s.status == SUBMISSION_DECLINED or hidden or s.user_id in await blocked_ids(db, viewer and viewer.id)
+            or not await can_see(db, s, viewer)):
         raise HTTPException(404, "not_found")
     return s
 

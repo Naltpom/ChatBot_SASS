@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import app_user, require_app_user
+from src.ghosthands.core.auth import app_user, creators, require_app_user
 from src.ghosthands.game import season
 from src.ghosthands.social.common import blocked_ids
 from src.ghosthands.social.friends import service as friends
@@ -77,7 +77,7 @@ async def user_profile(handle: str, user: User | None = Depends(app_user), db: A
                                                                Sub.status != SUBMISSION_DECLINED))).scalar_one()
     out = {**profiles.public_out(p), "bio": p.bio, "posts": int(count),
            "relation": "self" if user and user.id == p.user_id else None,
-           "season_badge": await season.badge(db, p.user_id)}
+           "season_badge": await season.badge(db, p.user_id), "creator": p.user_id in await creators(db, {p.user_id})}
     if user is not None and out["relation"] is None:
         out["relation"] = await friends.status(db, user.id, p.user_id)
         out["can_message"] = out["relation"] == "friends" or p.allow_requests

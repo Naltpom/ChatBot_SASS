@@ -59,6 +59,12 @@ def test_score_prefers_taste_and_sinks_seen_cards():
     assert cards[2].score == pytest.approx(cards[0].score)
 
 
+def test_creator_posts_get_a_small_boost():
+    plain, boosted = _card("p1"), _card("p2", creator=True)
+    rank.score_all([plain, boosted], {}, NOW, set(), set())
+    assert boosted.score == pytest.approx(plain.score + rank.CREATOR_BOOST)
+
+
 def test_select_explores_and_never_repeats_an_author_in_a_row():
     cards = [_card(f"p{i}", "piano", author=1 if i % 2 else 2) for i in range(20)]
     cards += [_card(f"s{i}", "guitare", author=None) for i in range(5)]

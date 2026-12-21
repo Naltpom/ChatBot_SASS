@@ -14,12 +14,14 @@ from starlette.concurrency import run_in_threadpool
 
 from src.core.time import utcnow
 from src.ghosthands.catalog import service as catalog
+from src.ghosthands.core.auth import creators
 from src.ghosthands.feed import rank
 from src.ghosthands.feed.models import GhFeedEvent, GhSheetLike, GhSheetTraits
 from src.ghosthands.images.service import url_of as image_url
 from src.ghosthands.social.common import blocked_ids, iso
-from src.ghosthands.social.models import GhComment, GhFriendship, GhPostPiece
+from src.ghosthands.social.models import GhComment, GhPostPiece
 from src.ghosthands.social.posts.service import fill_levels as fill_post_levels, visible
+from src.ghosthands.social.friends.service import friend_ids
 from src.ghosthands.social.profiles import service as profiles
 from src.models.music import MusicCompositionSubmission as Sub, MusicCompositionVote as Vote, MusicSheet
 from src.models.user import User
@@ -101,14 +103,6 @@ async def sheet_traits(db: AsyncSession, sheets: list[MusicSheet]) -> dict[int, 
 def post_rhythm(snap: dict) -> tuple[Optional[int], Optional[float]]:
     seconds = snap["bars"] * snap["beats_per_bar"] * 60.0 / snap["bpm"] if snap.get("bpm") else 0
     return snap.get("bpm"), round(len(snap.get("notes") or []) / seconds, 2) if seconds > 0 else None
-
-
-async def friend_ids(db: AsyncSession, user_id: Optional[int]) -> set[int]:
-    if user_id is None:
-        return set()
-    rows = (await db.execute(select(GhFriendship.low_id, GhFriendship.high_id).where(
-        or_(GhFriendship.low_id == user_id, GhFriendship.high_id == user_id), GhFriendship.status == "accepted"))).all()
-    return {b if a == user_id else a for a, b in rows}
 
 
 async def _sheets(db: AsyncSession) -> list[MusicSheet]:
@@ -229,13 +223,14 @@ async def build(db: AsyncSession, viewer: Optional[User], friends: set[int], she
             key=key_of("s", s.id), instrument=s.instrument, level=s.level, bpm=t and t.bpm, density=t and t.density,
             composer=s.composer, piece=s.piece_slug, style=t and t.style, author_id=None,
             created_at=s.released_at)
+    boosted = await creators(db, {p.user_id for p in posts})
     for p in posts:
         bpm, density = post_rhythm(p.snapshot)
         piece = pieces.get(p.id)
         pool.cards[key_of("p", p.id)] = rank.Card(
             key=key_of("p", p.id), instrument=p.snapshot["instrument"], level=p.level, bpm=bpm, density=density,
             composer=None, piece=piece, style=style_of_piece.get(piece), author_id=p.user_id, created_at=p.created_at,
-            friend_author=p.user_id in friends)
+            friend_author=p.user_id in friends, creator=p.user_id in boosted)
     stats = await _view_stats(db, list(pool.cards), now)
     for k, c in pool.cards.items():
         c.likes, c.friend_likes = likes.get(k, 0), friend_likes.get(k, 0)
