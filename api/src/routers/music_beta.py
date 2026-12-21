@@ -1,13 +1,15 @@
 """Demande d'accès à la bêta de l'app Ghost Hands (music.chapote.fr/beta), pour un compte connecté."""
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.security import get_current_user
+from src.ghosthands.beta import service as beta, testers
+from src.ghosthands.notify import service as gh_notify
 from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.models.user import User
 from src.services.user_apps import record_app
@@ -52,22 +54,30 @@ async def get_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_
 
 
 @router.post("")
-async def join_beta(body: BetaIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(get_current_user)):
     play_email = str(body.play_email).strip().lower() if body.platform == "android" and body.play_email else None
     if body.platform == "android" and not play_email:
         raise HTTPException(422, {"code": "play_email_required", "message": "Google Play e-mail required."})
     s = await _mine(db, user)
-    if s is None:
+    new = s is None
+    if new:
+        await beta.offer_creator(db, user.id)
         s = MusicBetaSignup(user_id=user.id)
         db.add(s)
     elif (s.platform, s.play_email) != (body.platform, play_email):
         s.status = BETA_PENDING
+        s.tester_added_at = None
     s.platform = body.platform
     s.play_email = play_email
     s.lang = body.lang if body.lang in LANGS else "en"
     await record_app(db, user, "music")
     await db.commit()
     await db.refresh(s)
+    if new:
+        await gh_notify.plan_changed(db, background, user.id)
+    if s.platform == "android" and s.tester_added_at is None:
+        background.add_task(testers.add_soon, s.id)
     return _out(user, s)
 
 

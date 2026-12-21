@@ -55,3 +55,33 @@ async def test_beta_upsert_resets_invitation_and_leave(pg_session):
 
         assert (await h.delete("/api/music/beta")).json()["signup"] is None
         assert (await pg_session.execute(select(MusicBetaSignup))).scalar_one_or_none() is None
+
+
+async def test_beta_signup_offers_creator_and_adds_android_tester(pg_session, monkeypatch):
+    from src.core.config import settings
+    from src.ghosthands.beta import testers
+    from src.models.music import MusicProGift
+
+    added: list[str] = []
+
+    async def fake_add(client, email: str) -> None:
+        added.append(email)
+
+    async def later(signup_id: int) -> None:
+        pass
+
+    monkeypatch.setattr(settings, "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "{}")
+    monkeypatch.setattr(testers, "add", fake_add)
+    monkeypatch.setattr(testers, "add_soon", later)
+    u = await _user(pg_session, "dana@example.org")
+    pg_session.add(MusicProGift(user_id=u.id, plan="player", ends_at=None))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(u).post("/api/music/beta", json={"platform": "android", "play_email": "dana@gmail.com"})
+        assert r.status_code == 200, r.text
+    gift = await pg_session.get(MusicProGift, u.id, populate_existing=True)
+    assert (gift.plan, gift.ends_at) == ("creator", None)
+    assert await testers.sync(pg_session) == 1
+    row = (await pg_session.execute(select(MusicBetaSignup).execution_options(populate_existing=True))).scalar_one()
+    assert added == ["dana@gmail.com"] and row.status == BETA_INVITED and row.tester_added_at is not None
+    assert await testers.sync(pg_session) == 0

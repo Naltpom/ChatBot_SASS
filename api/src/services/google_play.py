@@ -22,7 +22,7 @@ SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 ENTITLED_STATES = ("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED")
 MOCK_PREFIX = "mock-"
 
-_token: dict = {}
+_token: dict[str, dict] = {}
 
 
 class PlayError(Exception):
@@ -45,20 +45,22 @@ def _service_account() -> dict:
     return json.loads(raw)
 
 
-async def _access_token(client: httpx.AsyncClient) -> str:
-    if _token.get("value") and _token.get("exp", 0) > time.time() + 60:
-        return _token["value"]
+async def token_for(client: httpx.AsyncClient, scope: str) -> str:
+    """Jeton d'accès du compte de service pour `scope`, gardé jusqu'à une minute avant son expiration."""
+    cached = _token.get(scope)
+    if cached and cached["exp"] > time.time() + 60:
+        return cached["value"]
     sa = _service_account()
     now = int(time.time())
-    assertion = jwt.encode({"iss": sa["client_email"], "scope": SCOPE, "aud": TOKEN_URL, "iat": now, "exp": now + 3600},
+    assertion = jwt.encode({"iss": sa["client_email"], "scope": scope, "aud": TOKEN_URL, "iat": now, "exp": now + 3600},
                            sa["private_key"], algorithm="RS256")
     r = await client.post(TOKEN_URL, data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
                                            "assertion": assertion})
     if r.status_code != 200:
-        raise PlayError(502, "Connexion à Google Play refusée")
+        raise PlayError(502, "Connexion à Google refusée")
     data = r.json()
-    _token.update(value=data["access_token"], exp=now + int(data.get("expires_in", 3600)))
-    return _token["value"]
+    _token[scope] = {"value": data["access_token"], "exp": now + int(data.get("expires_in", 3600))}
+    return data["access_token"]
 
 
 def _parse_time(value: Optional[str]) -> Optional[datetime]:
@@ -99,7 +101,7 @@ async def get_subscription(purchase_token: str) -> dict:
         return _mock(purchase_token)
     url = f"{API}/{settings.GHOSTHANDS_ANDROID_PACKAGE}/purchases/subscriptionsv2/tokens/{quote(purchase_token, safe='')}"
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(url, headers={"Authorization": f"Bearer {await _access_token(client)}"})
+        r = await client.get(url, headers={"Authorization": f"Bearer {await token_for(client, SCOPE)}"})
     if r.status_code in (400, 404, 410):
         raise PlayError(400, "Achat inconnu de Google Play")
     if r.status_code != 200:
@@ -114,6 +116,6 @@ async def acknowledge(product_id: str, purchase_token: str) -> None:
     url = (f"{API}/{settings.GHOSTHANDS_ANDROID_PACKAGE}/purchases/subscriptions/{quote(product_id, safe='')}"
            f"/tokens/{quote(purchase_token, safe='')}:acknowledge")
     async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.post(url, headers={"Authorization": f"Bearer {await _access_token(client)}"}, json={})
+        r = await client.post(url, headers={"Authorization": f"Bearer {await token_for(client, SCOPE)}"}, json={})
     if r.status_code not in (200, 204):
         raise PlayError(502, "Acquittement refusé par Google Play")

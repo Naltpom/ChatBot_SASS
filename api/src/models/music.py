@@ -312,7 +312,7 @@ BETA_PLATFORMS = ("android", "ios")
 
 class MusicBetaSignup(Base):
     """Demande d'accès à la bêta de l'app Ghost Hands, une par compte. Sur Android, `play_email` est l'adresse du compte
-    Google Play à inviter comme testeur."""
+    Google Play à inviter comme testeur ; `tester_added_at` : ajoutée au groupe Google des testeurs."""
     __tablename__ = "music_beta_signups"
 
     id = Column(Integer, primary_key=True)
@@ -323,6 +323,7 @@ class MusicBetaSignup(Base):
     status = Column(String(12), nullable=False, default=BETA_PENDING)
     notified_at = Column(DateTime, nullable=True)
     reminded_at = Column(DateTime, nullable=True)
+    tester_added_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
