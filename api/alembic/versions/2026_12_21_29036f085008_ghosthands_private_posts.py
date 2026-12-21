@@ -1,8 +1,8 @@
 """ghosthands : publications réservées aux amis
 
 Revision ID: 29036f085008
-Revises: f92186368577
-Create Date: 2026-12-21 01:10:00.000000
+Revises: e4a6c8f0b2d4
+Create Date: 2026-12-21 01:40:00.000000
 """
 from typing import Sequence, Union
 
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = '29036f085008'
-down_revision: Union[str, None] = 'f92186368577'
+down_revision: Union[str, None] = 'e4a6c8f0b2d4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
