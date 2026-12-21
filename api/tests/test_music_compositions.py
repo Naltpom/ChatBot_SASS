@@ -19,6 +19,21 @@ def test_clean_notes_dedupes_and_drops_out_of_grid_cells():
     assert body.clean_notes() == [[0, 1, 90], [0, 8, 100], [4, 3, 60]]
 
 
+def test_extra_tracks_keep_their_instrument_sound_and_grid():
+    body = mc.CompositionIn(**{**SONG, "tracks": [
+        {"instrument": "piano", "sound": "electric", "notes": [[0, 60, 90], [0, 8, 90], [40, 64, 90]]},
+        {"instrument": "violon", "sound": "nope", "notes": []},
+    ]})
+    assert body.clean_tracks() == [{"instrument": "piano", "sound": "electric", "notes": [[0, 60, 90]]},
+                                   {"instrument": "violon", "sound": None, "notes": []}]
+    assert mc.CompositionIn(**SONG).clean_tracks() is None
+    snap = {"notes": [[0, 1, 90]], "tracks": body.clean_tracks()}
+    assert mc.track_cells(snap, 0) == [[0, 1, 90]] and mc.track_cells(snap, 1) == [[0, 60, 90]]
+    assert mc.track_cells(snap, 3) is None
+    with pytest.raises(ValueError):
+        mc.CompositionIn(**{**SONG, "tracks": [{"instrument": "piano"}] * 4})
+
+
 def test_production_notes_times_lanes_and_limbs():
     snap = {**SONG, "title": "G", "instrument": "batterie", "notes": [[0, 8, 100], [4, 3, 60], [6, 0, 80]]}
     out = mc.production_notes(snap)
@@ -60,16 +75,24 @@ async def test_compositions_crud_for_any_account_version_and_owner_only(pg_sessi
         assert r.status_code == 201, r.text
         comp = r.json()
         assert comp["title"] == "First groove" and comp["version"] == 1 and comp["note_count"] == 3
-        assert comp["notes"] == [[0, 1, 90], [0, 8, 100], [4, 3, 60]]
+        assert comp["notes"] == [[0, 1, 90], [0, 8, 100], [4, 3, 60]] and comp["tracks"] == []
         cid = comp["id"]
         assert (await c.http.post(BASE, headers=_bearer(ta), json={**SONG, "steps_per_beat": 5})).status_code == 422
         assert (await c.http.post(BASE, headers=_bearer(ta), json={**SONG, "bars": 999})).status_code == 422
 
-        upd = {**SONG, "title": "Second", "bars": 4, "notes": [[40, 3, 110]], "version": 1}
+        piano = {"instrument": "piano", "sound": None, "notes": [[40, 60, 80]]}
+        upd = {**SONG, "title": "Second", "bars": 4, "notes": [[40, 3, 110]], "tracks": [piano], "version": 1}
+        r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json=upd)
+        assert r.status_code == 403 and r.json()["detail"] == "pro_required"
+        assert (await c.http.post(BASE, headers=_bearer(tb), json={**SONG, "tracks": [piano]})).status_code == 403
+        await _pro(c, ta)
         r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json=upd)
         assert r.status_code == 200 and r.json()["version"] == 2 and r.json()["notes"] == [[40, 3, 110]]
+        assert r.json()["tracks"] == [piano]
+        r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json={**SONG, "title": "Second", "bars": 4, "version": 2})
+        assert r.status_code == 200 and r.json()["tracks"] == [piano]
         r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json=upd)
-        assert r.status_code == 409 and r.json()["detail"] == {"code": "version_conflict", "version": 2}
+        assert r.status_code == 409 and r.json()["detail"] == {"code": "version_conflict", "version": 3}
 
         r = await c.http.get(BASE, headers=_bearer(ta))
         assert [x["title"] for x in r.json()["compositions"]] == ["Second"]
@@ -135,7 +158,8 @@ async def test_share_link_remix_and_community_votes(pg_session, ghapp):
     async with Client(pg_session) as c:
         ta, tb = await _link(c, a), await _link(c, b)
         await _pro(c, ta)
-        comp = (await c.http.post(BASE, headers=_bearer(ta), json=SONG)).json()
+        bass = {"instrument": "guitare", "sound": "steel", "notes": [[0, 45, 90]]}
+        comp = (await c.http.post(BASE, headers=_bearer(ta), json={**SONG, "tracks": [bass]})).json()
         assert comp["share_url"] is None
         r = await c.http.put(f"{BASE}/{comp['id']}/share", headers=_bearer(ta))
         url = r.json()["share_url"]
@@ -144,14 +168,14 @@ async def test_share_link_remix_and_community_votes(pg_session, ghapp):
         token = url.rsplit("/", 1)[1]
         r = await c.http.get(f"/api/music/app/shared/{token}")
         assert r.status_code == 200 and r.json()["title"] == "First groove" and "owner_id" not in r.json()
-        assert len(r.json()["notes"]) == 3
+        assert len(r.json()["notes"]) == 3 and r.json()["tracks"] == [bass]
 
         r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": token})
         assert r.status_code == 403
         await _pro(c, tb)
         r = await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": token})
         assert r.status_code == 201 and r.json()["title"] == "First groove (remix)" and r.json()["remix_of_id"] == comp["id"]
-        assert r.json()["notes"] == comp["notes"]
+        assert r.json()["notes"] == comp["notes"] and r.json()["tracks"] == comp["tracks"]
         assert (await c.http.post(f"{BASE}/remix", headers=_bearer(tb), json={"token": "nope"})).status_code == 404
 
         assert (await c.http.delete(f"{BASE}/{comp['id']}/share", headers=_bearer(ta))).json()["share_url"] is None
@@ -161,6 +185,7 @@ async def test_share_link_remix_and_community_votes(pg_session, ghapp):
         await c.http.put(f"{BASE}/{comp['id']}/submission", headers=_bearer(ta), json=ok)
         d = (await c.http.get("/api/music/app/community")).json()
         assert len(d["items"]) == 1 and d["items"][0]["votes"] == 0 and "notes" not in d["items"][0]
+        assert "tracks" not in d["items"][0]
         sid = d["items"][0]["id"]
         assert (await c.http.put(f"/api/music/app/community/{sid}/vote")).status_code == 401
         assert (await c.http.put(f"/api/music/app/community/{sid}/vote", headers=_bearer(ta))).status_code == 409

@@ -732,6 +732,14 @@ async def _require_pro(db: AsyncSession, user: User) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "pro_required")
 
 
+async def _require_tracks(db: AsyncSession, user: User, body: mc.CompositionIn,
+                          c: Optional[MusicComposition] = None) -> None:
+    """Plusieurs instruments dans un morceau (mode orchestre) : réservé au Créateur, qui seul ajoute ou change une
+    piste en plus."""
+    if body.tracks is not None and body.clean_tracks() != (c.tracks if c is not None else None):
+        await _require_pro(db, user)
+
+
 async def _composition(db: AsyncSession, user: User, comp_id: int) -> MusicComposition:
     c = await db.get(MusicComposition, comp_id)
     if c is None or c.owner_id != user.id:
@@ -779,6 +787,7 @@ async def list_compositions(user: User = Depends(require_app_user), db: AsyncSes
 async def create_composition(body: mc.CompositionIn, user: User = Depends(require_app_user),
                              db: AsyncSession = Depends(get_db)):
     await _require_room(db, user)
+    await _require_tracks(db, user, body)
     c = MusicComposition(owner_id=user.id, version=1)
     mc.apply(c, body)
     db.add(c)
@@ -799,6 +808,7 @@ async def update_composition(comp_id: int, body: mc.CompositionUpdate, user: Use
     c = await _editable(db, user, comp_id)
     if body.version != c.version:
         raise HTTPException(409, {"code": "version_conflict", "version": c.version})
+    await _require_tracks(db, user, body, c)
     mc.apply(c, body)
     c.version += 1
     await db.commit()

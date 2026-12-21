@@ -37,10 +37,41 @@ SOUNDS = {
     "violon": ("violin", "pizzicato", "strings"),
 }
 Instrument = Literal["batterie", "piano", "guitare", "violon"]
+# Pistes en plus de la principale (mode orchestre) : la composition joue jusqu'à 4 instruments ensemble.
+MAX_EXTRA_TRACKS = 3
 
 
 def lane_range(instrument: str) -> tuple[int, int]:
     return PITCH_RANGES.get(instrument, (0, len(LANES) - 1))
+
+
+def clean_cells(notes: list[list[int]], instrument: str, steps: int) -> list[list[int]]:
+    """Cases valides de la grille, une par (pas, piste ou note), triées. Aux instruments à hauteur, une 4e valeur
+    impose la main (1 gauche, 2 droite, 0 selon la note de partage ; piano et guitare) et une 5e la durée en pas."""
+    lo, hi = lane_range(instrument)
+    pitched = instrument in PITCH_RANGES
+    handed = SPLITS.get(instrument, 0) > 0
+    cells: dict[tuple[int, int], list[int]] = {}
+    for n in notes:
+        if len(n) not in (3, 4, 5):
+            continue
+        step, lane, vel = n[:3]
+        if not (0 <= step < steps and lo <= lane <= hi and 1 <= vel <= 127):
+            continue
+        hand = n[3] if len(n) >= 4 and handed and n[3] in HANDS else 0
+        length = min(n[4], steps - step) if len(n) == 5 and pitched and n[4] > 0 else 0
+        cells[(step, lane)] = [vel, hand, length] if length else [vel, hand] if hand else [vel]
+    return [[s, lane, *rest] for (s, lane), rest in sorted(cells.items())]
+
+
+def sound_of(instrument: str, sound: Optional[str]) -> Optional[str]:
+    return sound if sound in SOUNDS[instrument][1:] else None
+
+
+class TrackIn(BaseModel):
+    instrument: Instrument
+    sound: Optional[str] = Field(None, max_length=20)
+    notes: list[list[int]] = Field(default_factory=list, max_length=MAX_NOTES)
 
 
 class CompositionIn(BaseModel):
@@ -52,6 +83,8 @@ class CompositionIn(BaseModel):
     steps_per_beat: Literal[3, 4] = 4
     bars: int = Field(..., ge=1, le=MAX_BARS)
     notes: list[list[int]] = Field(default_factory=list, max_length=MAX_NOTES)
+    # Absent (app d'avant les pistes) : les pistes en plus restent telles quelles.
+    tracks: Optional[list[TrackIn]] = Field(None, max_length=MAX_EXTRA_TRACKS)
 
     @field_validator("title")
     @classmethod
@@ -61,24 +94,18 @@ class CompositionIn(BaseModel):
             raise ValueError("title required")
         return v
 
+    @property
+    def steps(self) -> int:
+        return self.bars * self.beats_per_bar * self.steps_per_beat
+
     def clean_notes(self) -> list[list[int]]:
-        """Cases valides de la grille, une par (pas, piste ou note), triées. Aux instruments à hauteur, une 4e valeur
-        impose la main (1 gauche, 2 droite, 0 selon la note de partage ; piano et guitare) et une 5e la durée en pas."""
-        steps = self.bars * self.beats_per_bar * self.steps_per_beat
-        lo, hi = lane_range(self.instrument)
-        pitched = self.instrument in PITCH_RANGES
-        handed = SPLITS.get(self.instrument, 0) > 0
-        cells: dict[tuple[int, int], list[int]] = {}
-        for n in self.notes:
-            if len(n) not in (3, 4, 5):
-                continue
-            step, lane, vel = n[:3]
-            if not (0 <= step < steps and lo <= lane <= hi and 1 <= vel <= 127):
-                continue
-            hand = n[3] if len(n) >= 4 and handed and n[3] in HANDS else 0
-            length = min(n[4], steps - step) if len(n) == 5 and pitched and n[4] > 0 else 0
-            cells[(step, lane)] = [vel, hand, length] if length else [vel, hand] if hand else [vel]
-        return [[s, lane, *rest] for (s, lane), rest in sorted(cells.items())]
+        return clean_cells(self.notes, self.instrument, self.steps)
+
+    def clean_tracks(self) -> Optional[list[dict]]:
+        """Pistes en plus, chacune avec son instrument, son son et ses cases ; `None` quand il n'y en a pas."""
+        out = [{"instrument": t.instrument, "sound": sound_of(t.instrument, t.sound),
+                "notes": clean_cells(t.notes, t.instrument, self.steps)} for t in self.tracks or []]
+        return out or None
 
 
 class CompositionUpdate(CompositionIn):
@@ -95,12 +122,15 @@ class SubmissionIn(BaseModel):
 def apply(c: MusicComposition, body: CompositionIn) -> None:
     c.title = body.title
     c.instrument = body.instrument
-    c.sound = body.sound if body.sound in SOUNDS[body.instrument][1:] else None
+    c.sound = sound_of(body.instrument, body.sound)
     c.bpm = body.bpm
     c.beats_per_bar = body.beats_per_bar
     c.steps_per_beat = body.steps_per_beat
     c.bars = body.bars
     c.notes = body.clean_notes()
+    if body.tracks is None and c.tracks:
+        body = body.model_copy(update={"tracks": [TrackIn(**t) for t in c.tracks]})
+    c.tracks = body.clean_tracks()
 
 
 def _iso(d) -> Optional[str]:
@@ -109,7 +139,7 @@ def _iso(d) -> Optional[str]:
 
 def snapshot(c: MusicComposition) -> dict:
     return {"title": c.title, "instrument": c.instrument, "sound": c.sound, "bpm": c.bpm, "beats_per_bar": c.beats_per_bar,
-            "steps_per_beat": c.steps_per_beat, "bars": c.bars, "notes": c.notes, "version": c.version}
+            "steps_per_beat": c.steps_per_beat, "bars": c.bars, "notes": c.notes, "tracks": c.tracks or [], "version": c.version}
 
 
 def submission_out(s: Optional[MusicCompositionSubmission]) -> Optional[dict]:
@@ -132,14 +162,22 @@ def share_url(token: Optional[str]) -> Optional[str]:
 
 
 def composition_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = None) -> dict:
-    return {**summary_out(c, s), "notes": c.notes, "created_at": _iso(c.created_at), "share_url": share_url(c.share_token),
-            "remix_of_id": c.remix_of_id}
+    return {**summary_out(c, s), "notes": c.notes, "tracks": c.tracks or [], "created_at": _iso(c.created_at),
+            "share_url": share_url(c.share_token), "remix_of_id": c.remix_of_id}
 
 
 def grid_out(snap: dict) -> dict:
     """Grille seule, pour une page partagée ou la communauté (ni auteur, ni identifiant interne)."""
     return {**{k: snap[k] for k in ("title", "instrument", "bpm", "beats_per_bar", "steps_per_beat", "bars", "notes")},
-            "sound": snap.get("sound")}
+            "sound": snap.get("sound"), "tracks": snap.get("tracks") or []}
+
+
+def track_cells(snap: dict, track: int) -> Optional[list[list[int]]]:
+    """Cases d'une piste (0 = la principale) ; `None` si la piste n'existe pas."""
+    if track == 0:
+        return snap["notes"]
+    extra = snap.get("tracks") or []
+    return extra[track - 1]["notes"] if track <= len(extra) else None
 
 
 class RemixIn(BaseModel):
@@ -158,6 +196,7 @@ def community_out(s: MusicCompositionSubmission, votes: int, voted: bool, with_n
     if not with_notes:
         out.pop("notes")
         out["note_count"] = len(snap["notes"])
+        out.pop("tracks")
     return out
 
 
