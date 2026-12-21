@@ -59,5 +59,5 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
         assert len(me["calendar"]) == 30 and me["calendar"][-1]["seconds"] == 600
 
         one = (await h.get(f"/api/music/admin/members/{tom.id}")).json()
-        assert one["id"] == tom.id and one["activity"]
+        assert one["id"] == tom.id and one["activity"] and one["beta"]
         assert (await h.get(f"{URL}/members/999999")).status_code == 404

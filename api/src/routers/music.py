@@ -32,6 +32,7 @@ from src.models.music import (
     PROMO_TRIAL,
     SUB_ACTIVE_STATES,
     MusicAppDevice,
+    MusicBetaSignup,
     MusicOrder,
     MusicOrderItem,
     MusicProGift,
@@ -1647,7 +1648,7 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
-                activity: dict[int, list[dict]], handles: dict[int, str]) -> dict:
+                activity: dict[int, list[dict]], handles: dict[int, str], betas: Optional[set[int]] = None) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1660,7 +1661,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
             "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
-            "activity": activity.get(u.id, [])}
+            "activity": activity.get(u.id, []), "beta": u.id in (betas or ())}
 
 
 @router.get("/admin/members")
@@ -1697,7 +1698,15 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
     seen = await activity(db, ids)
     handles = await _handles(db, ids)
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles) for u in users]}
+    betas = await _betas(db, ids)
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles, betas)
+                                           for u in users]}
+
+
+async def _betas(db: AsyncSession, ids: list[int]) -> set[int]:
+    if not ids:
+        return set()
+    return set((await db.execute(select(MusicBetaSignup.user_id).where(MusicBetaSignup.user_id.in_(ids)))).scalars())
 
 
 @router.get("/admin/members/{user_id}")
@@ -1709,7 +1718,7 @@ async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: 
         raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
     gift = await db.get(MusicProGift, user_id)
     return _member_out(target, apps, {}, {user_id: gift} if gift else {}, await activity(db, [user_id]),
-                       await _handles(db, [user_id]))
+                       await _handles(db, [user_id]), await _betas(db, [user_id]))
 
 
 async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
