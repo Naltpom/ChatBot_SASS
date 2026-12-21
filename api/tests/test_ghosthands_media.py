@@ -1,4 +1,5 @@
 """Écoute, image et niveau des morceaux de l'app Ghost Hands (src/ghosthands/catalog, src/ghosthands/images)."""
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import pytest
@@ -6,6 +7,7 @@ from PIL import Image
 
 from src.ghosthands.catalog import difficulty
 from src.ghosthands.catalog.service import clean_videos
+from src.ghosthands.catalog import today
 from src.models.music import MusicProGift
 from src.services import music_compositions as mc
 from src.services import music_service as ms
@@ -58,9 +60,14 @@ def _png(w=1200, h=600) -> bytes:
     return out.getvalue()
 
 
+
+async def _none(db, now=None):
+    return None
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_catalog_level_audio_and_videos(pg_session, ghapp):
+async def test_catalog_level_audio_and_videos(pg_session, ghapp, monkeypatch):
+    monkeypatch.setattr(today, "free_sheet_id", _none)
     free = await _user(pg_session, "listen-free@t.dev")
     sub = await _user(pg_session, "listen-sub@t.dev")
     pg_session.add(MusicProGift(user_id=sub.id, plan="player"))
@@ -131,3 +138,25 @@ async def test_composition_image_follows_the_post_and_level_filters_the_communit
         assert (await c.http.get(second)).status_code == 404
         assert (await c.http.get(f"{APP}/community/{post['id']}")).json()["image"] is None
         assert (await c.http.get(f"{APP}/images/..%2Fx.jpg")).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_free_song_of_the_day_opens_in_full_for_everyone(pg_session, ghapp):
+    a = await _sheet(pg_session, "gh/day-a", piece="Day A", instrument="batterie")
+    b = await _sheet(pg_session, "gh/day-b", piece="Day B", instrument="batterie")
+    a.public_domain = b.public_domain = False
+    for s in (a, b):
+        s.has_notes = ms.save_notes(s.id, {"instrument": "batterie", "bpm": 120, "mesure": "4/4", "duree": 60.0, "notes": [
+            {"t": float(t), "d": 0.1, "p": 38, "v": 90, "element": "caisse_claire", "membre": "G"} for t in range(0, 60, 5)]})
+    await pg_session.commit()
+    day = await today.free_sheet_id(pg_session)
+    assert day in (a.id, b.id)
+    other = b.id if day == a.id else a.id
+    async with Client(pg_session) as c:
+        sheets = {s["id"]: s for s in (await c.http.get(f"{APP}/catalog")).json()["sheets"]}
+        assert sheets[day]["free_today"] is True and sheets[other]["free_today"] is False
+        assert (await c.http.get(f"{APP}/sheets/{day}/notes")).json()["full"] is True
+        assert (await c.http.get(f"{APP}/sheets/{other}/notes")).json()["full"] is False
+    tomorrow = await today.free_sheet_id(pg_session, datetime.now(today.PARIS) + timedelta(days=1))
+    assert tomorrow != day
