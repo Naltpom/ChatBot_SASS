@@ -39,6 +39,7 @@ from src.models.music import (
     MusicSheet,
 )
 from src.models.user import User
+from src.ghosthands.ads import service as ads
 from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import (
@@ -716,13 +717,15 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
         raise HTTPException(404, "not_found")
     free_today = not s.public_domain and await today.is_open(db, s)
     full = bool(s.public_domain) or free_today or (await entitlement(db, user))["plan"] is not None
+    ad_until = None if full else await ads.song_until(db, user, s.id)
+    full = full or ad_until is not None
     if not full:
         data = ms.preview_notes(data)
     data.pop("cursor", None)
     await catalog_extra.fill_levels(db, [s])
     return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full,
             "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s), "free_today": free_today,
-            "background": backdrops.url_of("sheet", s.id)}
+            "ad_until": ad_until.isoformat() + "Z" if ad_until else None, "background": backdrops.url_of("sheet", s.id)}
 
 
 # --------------------------------------------------------------------------

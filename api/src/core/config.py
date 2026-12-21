@@ -459,6 +459,15 @@ class Settings(BaseSettings):
     # personnelle sur iOS.
     GHOSTHANDS_IOS_OFFER_KEY_ID: str | None = None
     GHOSTHANDS_IOS_OFFER_PRIVATE_KEY: str | None = None
+    # Pubs récompensées réelles (app publique). Faux pendant la bêta : l'app montre les pubs de test de Google, qui
+    # n'envoient pas de rappel signé, et l'API crédite la récompense sur la parole du téléphone (quota inchangé).
+    GHOSTHANDS_ADS_LIVE: bool = False
+    # Pubs natives du fil de la communauté pour les comptes sans abonnement : la première après FIRST cartes, puis une
+    # toutes les EVERY cartes (0 = aucune). Blocs « natif avancé » d'AdMob (publics) ; vides = blocs de test de Google.
+    GHOSTHANDS_FEED_AD_FIRST: int = 3
+    GHOSTHANDS_FEED_AD_EVERY: int = 8
+    GHOSTHANDS_FEED_AD_UNIT_ANDROID: str = "ca-app-pub-9475470822149471/4723206303"
+    GHOSTHANDS_FEED_AD_UNIT_IOS: str = "ca-app-pub-9475470822149471/5607903400"
     # Service interne de lecture des partitions (omr/, photos et PDF -> notes).
     GHOSTHANDS_OMR_URL: str = "http://omr:8000"
     # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.
