@@ -303,7 +303,6 @@
     "src/routers/music.py -> pathlib": 2,
     "src/routers/music.py -> sqlalchemy": 4,
     "src/routers/music.py -> src.core.security": 2,
-    "src/routers/music.py -> src.models.user": 1,
     "src/routers/music.py -> src.services.memberships": 6,
     "src/routers/music.py -> starlette.concurrency": 1,
     "src/routers/tiktok.py -> src.cm.core.account_data": 2,

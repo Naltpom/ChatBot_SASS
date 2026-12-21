@@ -1,0 +1,63 @@
+"""Activité des comptes de l'app pour l'admin (src/ghosthands/insights), sur la vraie base jetable."""
+from datetime import timedelta
+
+import pytest
+
+from src.core.time import utcnow
+from src.ghosthands.game.models import GhGameScore
+from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
+from src.ghosthands.telemetry.models import GhEvent
+from src.models.music import MusicBetaSignup
+from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
+from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
+
+URL = "/api/admin/music/insights"
+
+
+def _ev(name, *, install, user=None, ago=timedelta(hours=1)):
+    return GhEvent(install_id=install, user_id=user, name=name, platform="android", app_version="1.4.0+21",
+                   at=utcnow() - ago)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_overview_and_member_sheet(pg_session, ghapp):
+    admin = await _user(pg_session, "ins-boss@t.dev", is_superadmin=True)
+    tom, lea = await _user(pg_session, "tom@t.dev"), await _user(pg_session, "lea@t.dev")
+    sheet = await _sheet(pg_session, "jingle", piece="Jingle Bells")
+    pg_session.add_all([MusicBetaSignup(user_id=tom.id, platform="android"), MusicBetaSignup(user_id=lea.id, platform="ios")])
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        tm = await _link(c, tom)
+        pg_session.add_all([
+            _ev("onboarding_done", install="inst-tom00001", ago=timedelta(days=2)),
+            _ev("app_open", install="inst-tom00001", user=tom.id, ago=timedelta(days=2)),
+            _ev("play_start", install="inst-tom00001", user=tom.id),
+            _ev("game_end", install="inst-tom00001", user=tom.id),
+            GhPracticeDay(user_id=tom.id, day=utcnow().date(), seconds=600),
+            GhSongProgress(user_id=tom.id, sheet_id=sheet.id, seconds=600, best_tempo=90, last_at=utcnow()),
+            GhGameScore(user_id=tom.id, sheet_id=sheet.id, level="normal", score=4200, stars=2),
+        ])
+        await pg_session.commit()
+
+        assert (await c.http.get(URL, headers=_bearer(tm))).status_code in (401, 403)
+        h = c.as_(admin)
+        out = (await h.get(f"{URL}?scope=beta&days=7")).json()
+        assert out["size"] == 2 and out["active"] == 1 and out["practice_seconds"] == 600 and out["games"] == 1
+        assert {f["step"]: f["users"] for f in out["funnel"]} == {
+            "joined": 2, "opened": 1, "onboarding": 1, "played": 1, "game": 1, "returned": 1}
+        assert out["songs"] == [{"id": sheet.id, "title": "Jingle Bells", "users": 1, "seconds": 600}]
+        assert [(i["id"], i["stage"]) for i in out["idle"]] == [(lea.id, "joined")]
+        assert len(out["by_day"]) == 8 and sum(d["users"] for d in out["by_day"]) == 2
+
+        me = (await h.get(f"{URL}/members/{tom.id}")).json()
+        assert me["beta"]["platform"] == "android" and me["app"]["version"] == "1.4.0+21"
+        assert me["totals"]["games"] == 1 and me["totals"]["songs"] == 1 and me["totals"]["active_days"] == 2
+        assert me["steps"]["onboarding"] and me["steps"]["game"] and not me["steps"]["offers"]
+        assert me["songs"][0]["scores"] == [{"level": "normal", "score": 4200, "stars": 2}]
+        assert {x["kind"] for x in me["timeline"]} >= {"app_open", "onboarding_done", "practice", "score"}
+        assert len(me["calendar"]) == 30 and me["calendar"][-1]["seconds"] == 600
+
+        one = (await h.get(f"/api/music/admin/members/{tom.id}")).json()
+        assert one["id"] == tom.id and one["activity"] and one["beta"]
+        assert (await h.get(f"{URL}/members/999999")).status_code == 404

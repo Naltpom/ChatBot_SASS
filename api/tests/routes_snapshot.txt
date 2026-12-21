@@ -672,6 +672,7 @@ GET /api/music/account/avatar
 POST /api/music/subscription/retention
 POST /api/music/subscription/retain
 GET /api/music/admin/members
+GET /api/music/admin/members/{user_id}
 PUT /api/music/admin/members/{user_id}
 GET /api/music/app/connect.js
 GET /api/music/app/connect
@@ -810,6 +811,8 @@ POST /api/music/app/admin/unlock
 GET /api/music/app/admin/todo
 GET /api/music/app/library
 GET /api/music/app/backdrops/{kind}/{item_id}.jpg
+GET /api/admin/music/insights
+GET /api/admin/music/insights/members/{user_id}
 GET /api/admin/music/telemetry
 GET /api/admin/music/feed/styles
 PUT /api/admin/music/feed/styles/{sheet_id}

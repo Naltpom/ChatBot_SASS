@@ -12,6 +12,7 @@ from src.ghosthands.game import router as game
 from src.ghosthands.images import router as images
 from src.ghosthands.imports import models as import_models  # noqa: F401
 from src.ghosthands.imports import router as imports, service as imports_service
+from src.ghosthands.insights import router as insights
 from src.ghosthands.library import router as library
 from src.ghosthands.notify import models as notify_models  # noqa: F401
 from src.ghosthands.notify import reminders, router as notify
@@ -38,7 +39,8 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
-                                   referral, feed, release, rewards, admin, library, backdrops)) + (telemetry.admin_router,
+                                   referral, feed, release, rewards, admin, library, backdrops, insights)) + (
+                                                       telemetry.admin_router,
                                                        feed.admin_router,
                                                        release.admin_router, beta.admin_router)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",

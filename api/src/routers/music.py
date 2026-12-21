@@ -32,6 +32,7 @@ from src.models.music import (
     PROMO_TRIAL,
     SUB_ACTIVE_STATES,
     MusicAppDevice,
+    MusicBetaSignup,
     MusicOrder,
     MusicOrderItem,
     MusicProGift,
@@ -42,7 +43,7 @@ from src.models.music import (
     MusicTrackEvent,
     MusicTrackLink,
 )
-from src.models.user import User
+from src.models.user import User, UserApp
 from src.services.user_activity import activity
 from src.ghosthands.core.auth import admin_app_session, require_app_admin
 from src.ghosthands.feed import service as feed_service
@@ -1647,7 +1648,7 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
-                activity: dict[int, list[dict]], handles: dict[int, str]) -> dict:
+                activity: dict[int, list[dict]], handles: dict[int, str], betas: set[int]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1660,7 +1661,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
             "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
-            "activity": activity.get(u.id, [])}
+            "activity": activity.get(u.id, []), "beta": u.id in betas}
 
 
 @router.get("/admin/members")
@@ -1669,7 +1670,6 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     """Les comptes de music.chapote.fr (pas ceux de chapote.fr ou de cm qui n'y sont jamais venus), avec leurs
     achats payés."""
     from sqlalchemy import func as _f, or_ as _or
-    from src.models.user import UserApp
     from src.services import memberships
     stmt = select(User).where(memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))
     if q and q.strip():
@@ -1681,11 +1681,7 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
         stmt = stmt.where(memberships.admin_filter("music"))
     users = list((await db.execute(stmt.order_by(User.created_at.desc()).limit(500))).scalars())
     ids = [u.id for u in users]
-    apps: dict[int, dict] = {i: {} for i in ids}
-    if ids:
-        for uid, app, st, r in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
-                                                 .where(UserApp.user_id.in_(ids)))).all():
-            apps[uid][app] = (st, r)
+    apps = await _apps(db, ids)
     orders = {}
     if ids:
         orders = {uid: (int(n), int(c or 0)) for uid, n, c in (await db.execute(
@@ -1697,7 +1693,34 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
         memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))) or 0
     seen = await activity(db, ids)
     handles = await _handles(db, ids)
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles) for u in users]}
+    betas = await _betas(db, ids)
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles, betas)
+                                           for u in users]}
+
+
+async def _betas(db: AsyncSession, ids: list[int]) -> set[int]:
+    if not ids:
+        return set()
+    return set((await db.execute(select(MusicBetaSignup.user_id).where(MusicBetaSignup.user_id.in_(ids)))).scalars())
+
+
+@router.get("/admin/members/{user_id}")
+async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(_music_admin)):
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
+    gift = await db.get(MusicProGift, user_id)
+    return _member_out(target, (await _apps(db, [user_id]))[user_id], {}, {user_id: gift} if gift else {},
+                       await activity(db, [user_id]), await _handles(db, [user_id]), await _betas(db, [user_id]))
+
+
+async def _apps(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
+    apps: dict[int, dict] = {i: {} for i in ids}
+    if ids:
+        for uid, app, st, r in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
+                                                 .where(UserApp.user_id.in_(ids)))).all():
+            apps[uid][app] = (st, r)
+    return apps
 
 
 async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
@@ -1755,4 +1778,4 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, background: Backgr
         await gh_notify.plan_changed(db, background, target.id)
     apps = await memberships.load(db, target, refresh=True)
     return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
-                       await _handles(db, [target.id]))
+                       await _handles(db, [target.id]), await _betas(db, [target.id]))
