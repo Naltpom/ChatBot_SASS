@@ -8,7 +8,6 @@ from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.social.posts import service as posts
-from src.ghosthands.social.posts.access import playable_ids
 from src.models.music import MusicSheet
 from src.models.user import User
 from src.services import music_compositions as mc
@@ -58,6 +57,5 @@ async def post(db: AsyncSession, post_id: int, viewer: Optional[User], track: in
     if cells is None:
         raise HTTPException(404, "not_found")
     step = 60.0 / snap["bpm"] / snap["steps_per_beat"]
-    return Song("post", s.id, snap.get("title") or "", sorted(cell[0] * step for cell in cells),
-                s.id in await playable_ids(db, viewer, [s]), track)
+    return Song("post", s.id, snap.get("title") or "", sorted(cell[0] * step for cell in cells), True, track)
 

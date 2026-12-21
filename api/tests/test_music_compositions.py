@@ -2,6 +2,7 @@
 (/api/admin/music/submissions), sur la vraie base jetable."""
 import pytest
 
+from src.models.music import MusicProGift
 from src.services import music_compositions as mc
 
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
@@ -63,16 +64,13 @@ async def _pro(c, tokens):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_compositions_pro_crud_version_and_owner_only(pg_session, ghapp):
+async def test_compositions_crud_for_any_account_version_and_owner_only(pg_session, ghapp):
     a = await _user(pg_session, "comp-a@t.dev")
     b = await _user(pg_session, "comp-b@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         assert (await c.http.get(BASE)).status_code == 401
         ta, tb = await _link(c, a), await _link(c, b)
-        r = await c.http.post(BASE, headers=_bearer(ta), json=SONG)
-        assert r.status_code == 403 and r.json()["detail"] == "pro_required"
-        await _pro(c, ta)
         r = await c.http.post(BASE, headers=_bearer(ta), json=SONG)
         assert r.status_code == 201, r.text
         comp = r.json()
@@ -84,6 +82,10 @@ async def test_compositions_pro_crud_version_and_owner_only(pg_session, ghapp):
 
         piano = {"instrument": "piano", "sound": None, "notes": [[40, 60, 80]]}
         upd = {**SONG, "title": "Second", "bars": 4, "notes": [[40, 3, 110]], "tracks": [piano], "version": 1}
+        r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json=upd)
+        assert r.status_code == 403 and r.json()["detail"] == "pro_required"
+        assert (await c.http.post(BASE, headers=_bearer(tb), json={**SONG, "tracks": [piano]})).status_code == 403
+        await _pro(c, ta)
         r = await c.http.put(f"{BASE}/{cid}", headers=_bearer(ta), json=upd)
         assert r.status_code == 200 and r.json()["version"] == 2 and r.json()["notes"] == [[40, 3, 110]]
         assert r.json()["tracks"] == [piano]
@@ -232,3 +234,36 @@ def test_sound_kept_only_when_the_instrument_offers_it():
         assert c.sound is None
     old = {k: v for k, v in mc.snapshot(c).items() if k != "sound"}
     assert mc.grid_out(old)["sound"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_shares_per_month_follow_the_plan(pg_session, ghapp):
+    free, player, creator = [await _user(pg_session, f"quota-{n}@t.dev") for n in ("free", "player", "creator")]
+    pg_session.add(MusicProGift(user_id=player.id, plan="player"))
+    await pg_session.commit()
+    ok = {"credit_name": "Ana", "consent": True, "terms": mc.CONSENT_TERMS}
+    async with Client(pg_session) as c:
+        async def share_all(user, n):
+            t = await _link(c, user)
+            ids = [(await c.http.post(BASE, headers=_bearer(t), json=SONG)).json()["id"] for _ in range(n)]
+            return t, ids, [await c.http.put(f"{BASE}/{i}/submission", headers=_bearer(t), json=ok) for i in ids]
+
+        t, ids, out = await share_all(free, 2)
+        assert out[0].status_code == 200
+        assert out[1].status_code == 403 and out[1].json()["detail"] == {"code": "share_limit", "message": "Monthly share limit reached.", "used": 1, "limit": 1}
+        assert (await c.http.put(f"{BASE}/{ids[0]}/share", headers=_bearer(t))).status_code == 200
+        assert (await c.http.put(f"{BASE}/{ids[1]}/share", headers=_bearer(t))).status_code == 403
+        assert (await c.http.put(f"{BASE}/{ids[0]}/submission", headers=_bearer(t), json=ok)).status_code == 200
+        assert (await c.http.delete(f"{BASE}/{ids[0]}/submission", headers=_bearer(t))).status_code == 200
+        assert (await c.http.put(f"{BASE}/{ids[1]}/submission", headers=_bearer(t), json=ok)).status_code == 403
+        assert (await c.http.get(BASE, headers=_bearer(t))).json()["shares"] == {"used": 1, "limit": 1}
+
+        _, _, out = await share_all(player, 4)
+        assert [r.status_code for r in out] == [200, 200, 200, 403]
+
+        t = await _link(c, creator)
+        await _pro(c, t)
+        _, _, out = await share_all(creator, 4)
+        assert [r.status_code for r in out] == [200] * 4
+        assert (await c.http.get(BASE, headers=_bearer(t))).json()["shares"]["limit"] is None

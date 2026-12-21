@@ -40,14 +40,6 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
     png = ("files", ("page.png", b"\x89PNG fake", "image/png"))
     async with Client(pg_session) as c:
         ta = await _link(c, a)
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[png])).status_code == 403
-        await _pro(c, ta)
-        bad = ("files", ("x.gif", b"GIF", "image/gif"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[bad])).json()["detail"] == "invalid_files"
-        pdf = ("files", ("a.pdf", b"%PDF", "application/pdf"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[pdf, png])).json()["detail"] == "one_pdf"
-        audio = ("files", ("rec.m4a", b"m4a", "audio/mp4"))
-        assert (await c.http.post(BASE, headers=_bearer(ta), files=[audio, png])).json()["detail"] == "one_pdf"
         r = await c.http.post(BASE, headers=_bearer(ta), files=[png], data={"title": "Für Elise"})
         assert r.status_code == 202, r.text
         job_id = r.json()["id"]
@@ -61,6 +53,20 @@ async def test_import_queue_creates_a_composition_and_drops_the_pages(pg_session
         comp = await pg_session.get(MusicComposition, done["composition_id"])
         assert comp.owner_id == a.id and comp.instrument == "piano" and comp.notes[0] == [0, 48, 90, 0, 12]
         assert (await pg_session.execute(GhImportPage.__table__.select())).first() is None
+        song = f"/api/music/app/compositions/{comp.id}"
+        assert (await c.http.get(song, headers=_bearer(ta))).json()["locked"] is True
+        edit = {"title": "Mine", "bpm": 90, "bars": 1, "notes": [], "version": 1}
+        assert (await c.http.put(song, headers=_bearer(ta), json=edit)).json()["detail"] == "pro_required"
+        assert (await c.http.put(f"{song}/share", headers=_bearer(ta))).status_code == 403
+        await _pro(c, ta)
+        assert (await c.http.get(song, headers=_bearer(ta))).json()["locked"] is False
+        assert (await c.http.put(song, headers=_bearer(ta), json=edit)).status_code == 200
+        bad = ("files", ("x.gif", b"GIF", "image/gif"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[bad])).json()["detail"] == "invalid_files"
+        pdf = ("files", ("a.pdf", b"%PDF", "application/pdf"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[pdf, png])).json()["detail"] == "one_pdf"
+        audio = ("files", ("rec.m4a", b"m4a", "audio/mp4"))
+        assert (await c.http.post(BASE, headers=_bearer(ta), files=[audio, png])).json()["detail"] == "one_pdf"
 
         r = await c.http.post(BASE, headers=_bearer(ta), files=[png])
         job = await pg_session.get(GhImport, r.json()["id"])

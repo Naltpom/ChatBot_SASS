@@ -12,9 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.ghosthands.core.auth import entitlement
 from src.ghosthands.imports import grid
 from src.ghosthands.imports.models import DONE, FAILED, QUEUED, RUNNING, GhImport, GhImportPage
 from src.models.music import MusicComposition
+from src.models.user import User
 from src.services import music_compositions as mc
 
 logger = logging.getLogger(__name__)
@@ -34,6 +36,13 @@ def is_audio(content_type: str) -> bool:
 def import_out(job: GhImport) -> dict:
     return {"id": job.id, "title": job.title, "instrument": job.instrument, "status": job.status, "error": job.error,
             "composition_id": job.composition_id, "created_at": job.created_at.isoformat() + "Z"}
+
+
+async def locked(db: AsyncSession, user: User, composition_id: int) -> bool:
+    """Un morceau lu d'une photo, d'un PDF ou d'un audio reste un aperçu (écoute et jeu) sans le forfait Créateur."""
+    if (await entitlement(db, user))["pro"]:
+        return False
+    return (await db.execute(select(GhImport.id).where(GhImport.composition_id == composition_id))).first() is not None
 
 
 async def require_room(db: AsyncSession, user_id: int) -> None:
