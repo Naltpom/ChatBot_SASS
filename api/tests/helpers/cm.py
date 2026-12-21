@@ -72,7 +72,7 @@ class FakeMeta:
         if path == f"{v}/{IG_ID}/media":
             return httpx.Response(200, json={"data": [
                 {"id": "media9", "caption": "Clair de lune", "media_type": "VIDEO", "media_product_type": "REELS",
-                 "permalink": "https://www.instagram.com/reel/ABC/", "timestamp": "2026-11-20T10:00:00+0000",
+                 "permalink": "https://www.instagram.com/reel/ABC/", "timestamp": (utcnow() - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%S+0000"),
                  "like_count": 300, "comments_count": 12},
                 {"id": "img1", "media_type": "IMAGE", "like_count": 5, "timestamp": "2026-11-01T10:00:00+0000"},
             ]})
