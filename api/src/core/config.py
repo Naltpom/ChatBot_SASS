@@ -459,6 +459,9 @@ class Settings(BaseSettings):
     # personnelle sur iOS.
     GHOSTHANDS_IOS_OFFER_KEY_ID: str | None = None
     GHOSTHANDS_IOS_OFFER_PRIVATE_KEY: str | None = None
+    # Pubs récompensées réelles (app publique). Faux pendant la bêta : l'app montre les pubs de test de Google, qui
+    # n'envoient pas de rappel signé, et l'API crédite la récompense sur la parole du téléphone (quota inchangé).
+    GHOSTHANDS_ADS_LIVE: bool = False
     # Service interne de lecture des partitions (omr/, photos et PDF -> notes).
     GHOSTHANDS_OMR_URL: str = "http://omr:8000"
     # Clé JSON du compte de service Google Play (contenu, ou chemin d'un fichier) : vérifie les abonnements.

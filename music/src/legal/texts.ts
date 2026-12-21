@@ -135,6 +135,7 @@ Nathan Provost, personne physique, éditeur du service Chapote. Contact : rgpd@c
 - **Pseudo Instagram (facultatif) :** pour vous envoyer aussi vos partitions dans la conversation Instagram où vous les avez demandées.
 - **Bêta de l'app Ghost Hands (facultatif) :** plateforme choisie (Android ou iPhone) et, sur Android, l'adresse e-mail de votre compte Google Play, transmise à Google pour vous inscrire comme testeur. Conservées jusqu'à ce que vous quittiez la bêta ou supprimiez votre compte.
 - **Studio (bêta) :** le son du micro est analysé dans votre navigateur, sur votre appareil ; il n'est ni envoyé à nos serveurs ni enregistré par nous.
+- **Pubs récompensées de l'app Ghost Hands (Android, compte gratuit, seulement si vous choisissez d'en regarder une) :** la pub est fournie par Google AdMob, qui traite l'identifiant publicitaire de l'appareil, l'adresse IP, des informations sur l'appareil et vos interactions avec la pub. Les pubs ne sont personnalisées qu'avec votre accord, demandé par le message de consentement de Google, que vous pouvez modifier dans Moi › « Choix de confidentialité des pubs ». De notre côté, nous gardons le type de récompense, sa date et l'identifiant de la transaction envoyé par Google, pour compter les 3 pubs par jour, jusqu'à la suppression du compte.
 - **Suivi d'un lien envoyé (seulement avec votre accord) :** si vous arrivez par un lien que nous vous avons envoyé sur Instagram, il porte un code ; avec votre accord (bannière), nous enregistrons avec ce code les pages vues et les actions faites sur le site pendant vos visites (lecture, panier, paiement), pour savoir si nos liens sont utiles. Ce code nous permet de savoir à quel compte Instagram nous avons envoyé le lien. Refuser ne change rien au site. Conservation : 13 mois. Vous pouvez changer d'avis par le lien « Statistiques de visite » en bas de page.
 - **Compte (facultatif) :** nom, adresse e-mail, mot de passe (conservé sous forme chiffrée irréversible) ou identifiant Google, service par lequel le compte a été créé et services utilisés (music.chapote.fr, chapote.fr).
 - **Avis :** note, commentaire et date, publiés avec le nom affiché du compte.
@@ -148,12 +149,14 @@ Le site n'utilise ni cookie publicitaire, ni outil de mesure d'audience tiers, n
 - Compte et avis : exécution du contrat (conditions d'utilisation), à votre demande.
 - Conservation des pièces de la vente : obligation légale (comptabilité, art. L123-22 du Code de commerce).
 - Sécurité du site et prévention des abus : intérêt légitime.
+- Pubs personnalisées : consentement. Pubs non personnalisées, mesure et lutte contre la fraude publicitaire : intérêt légitime.
 
 ## Destinataires
 - **${STRIPE_FR}** : paiement. Stripe peut traiter certaines données hors de l'Union européenne dans le cadre de garanties appropriées (clauses contractuelles types).
 - **OVH SAS** : hébergement (serveurs en France) et envoi des e-mails (serveurs dans l'Union européenne).
 - **Meta Platforms (Instagram)** : seulement si vous indiquez votre pseudo Instagram, pour l'envoi dans votre conversation.
 - **Google** : seulement si vous choisissez « Continuer avec Google », ou si vous rejoignez la bêta Android (Google Play).
+- **Google (AdMob)** : seulement si vous regardez une pub récompensée dans l'app ; Google peut traiter ces données hors de l'Union européenne dans le cadre de garanties appropriées (clauses contractuelles types).
 
 ## Durées de conservation
 - Données de commande : 10 ans (obligation comptable).
@@ -289,6 +292,7 @@ Nathan Provost, individual, publisher of the Chapote service. Contact: rgpd@chap
 - **Instagram username (optional):** to also send your sheets in the Instagram conversation where you asked for them.
 - **Ghost Hands app beta (optional):** the platform you choose (Android or iPhone) and, on Android, the e-mail address of your Google Play account, shared with Google to add you as a tester. Kept until you leave the beta or delete your account.
 - **Studio (beta):** the microphone sound is analysed in your browser, on your device; it is neither sent to our servers nor stored by us.
+- **Rewarded ads in the Ghost Hands app (Android, free account, only when you choose to watch one):** the ad is served by Google AdMob, which processes the device's advertising ID, IP address, device information and your interactions with the ad. Ads are personalised only with your consent, asked by Google's consent message, which you can change in Me › "Ad privacy choices". On our side, we keep the reward type, its date and the transaction ID sent by Google, to count the 3 ads a day, until the account is deleted.
 - **Tracking of a link we sent (only with your consent):** if you arrive through a link we sent you on Instagram, it carries a code; with your consent (banner), we record with this code the pages viewed and the actions taken on the website during your visits (playing, cart, payment), to know whether our links are useful. This code tells us which Instagram account we sent the link to. Refusing changes nothing on the website. Retention: 13 months. You can change your mind with the "Visit statistics" link at the bottom of the page.
 - **Account (optional):** name, e-mail address, password (stored as an irreversible hash) or Google identifier, service where the account was created and services used (music.chapote.fr, chapote.fr).
 - **Reviews:** rating, comment and date, published with the account's display name.
@@ -302,12 +306,14 @@ The website uses no advertising cookie, no third-party audience measurement tool
 - Account and reviews: performance of the contract (terms of use), at your request.
 - Keeping sales records: legal obligation (accounting, art. L123-22 of the French Commercial Code).
 - Website security and abuse prevention: legitimate interest.
+- Personalised ads: consent. Non-personalised ads, measurement and ad fraud prevention: legitimate interest.
 
 ## Recipients
 - **${STRIPE_EN}**: payment. Stripe may process some data outside the European Union under appropriate safeguards (standard contractual clauses).
 - **OVH SAS**: hosting (servers in France) and e-mail sending (servers in the European Union).
 - **Meta Platforms (Instagram)**: only if you give your Instagram username, for delivery in your conversation.
 - **Google**: only if you choose "Continue with Google", or join the Android beta (Google Play).
+- **Google (AdMob)**: only if you watch a rewarded ad in the app; Google may process this data outside the European Union under appropriate safeguards (standard contractual clauses).
 
 ## Retention
 - Order data: 10 years (accounting obligation).
@@ -443,6 +449,7 @@ Nathan Provost, persona física, editor del servicio Chapote. Contacto: rgpd@cha
 - **Usuario de Instagram (opcional):** para enviarte también las partituras en la conversación de Instagram donde las pediste.
 - **Beta de la app Ghost Hands (opcional):** la plataforma elegida (Android o iPhone) y, en Android, el e-mail de tu cuenta de Google Play, que se comparte con Google para añadirte como tester. Se conservan hasta que dejes la beta o elimines tu cuenta.
 - **Estudio (beta):** el sonido del micrófono se analiza en tu navegador, en tu dispositivo; no se envía a nuestros servidores ni lo guardamos.
+- **Anuncios con recompensa de la app Ghost Hands (Android, cuenta gratuita, solo si eliges ver uno):** el anuncio lo sirve Google AdMob, que trata el identificador de publicidad del dispositivo, la dirección IP, información del dispositivo y tus interacciones con el anuncio. Los anuncios solo se personalizan con tu consentimiento, pedido por el mensaje de consentimiento de Google, que puedes cambiar en la app. Por nuestra parte, guardamos el tipo de recompensa, su fecha y el identificador de la transacción enviado por Google, para contar los 3 anuncios al día, hasta que se elimine la cuenta.
 - **Seguimiento de un enlace enviado (solo con tu consentimiento):** si llegas por un enlace que te enviamos en Instagram, lleva un código; con tu consentimiento (banner), registramos con ese código las páginas vistas y las acciones en el sitio durante tus visitas (reproducción, carrito, pago), para saber si nuestros enlaces son útiles. Este código nos indica a qué cuenta de Instagram enviamos el enlace. Rechazar no cambia nada en el sitio. Conservación: 13 meses. Puedes cambiar de opinión con el enlace «Estadísticas de visita» al pie de la página.
 - **Cuenta (opcional):** nombre, e-mail, contraseña (guardada como hash irreversible) o identificador de Google, servicio desde el que se creó la cuenta y servicios usados (music.chapote.fr, chapote.fr).
 - **Opiniones:** nota, comentario y fecha, publicados con el nombre visible de la cuenta.
@@ -456,12 +463,14 @@ El sitio no usa cookies publicitarias, ni herramientas de medición de audiencia
 - Cuenta y opiniones: ejecución del contrato (condiciones de uso), a petición tuya.
 - Conservación de los justificantes de venta: obligación legal (contabilidad, art. L123-22 del Código de Comercio francés).
 - Seguridad del sitio y prevención de abusos: interés legítimo.
+- Anuncios personalizados: consentimiento. Anuncios no personalizados, medición y lucha contra el fraude publicitario: interés legítimo.
 
 ## Destinatarios
 - **${STRIPE_ES}**: pago. Stripe puede tratar algunos datos fuera de la Unión Europea con garantías adecuadas (cláusulas contractuales tipo).
 - **OVH SAS**: alojamiento (servidores en Francia) y envío de e-mails (servidores en la Unión Europea).
 - **Meta Platforms (Instagram)**: solo si indicas tu usuario de Instagram, para el envío en tu conversación.
 - **Google**: solo si eliges «Continuar con Google» o te unes a la beta de Android (Google Play).
+- **Google (AdMob)**: solo si ves un anuncio con recompensa en la app; Google puede tratar estos datos fuera de la Unión Europea con garantías adecuadas (cláusulas contractuales tipo).
 
 ## Plazos de conservación
 - Datos del pedido: 10 años (obligación contable).
@@ -597,6 +606,7 @@ music@chapote.fr`,
 - **Ник в Instagram (необязательно):** чтобы также отправить ноты в диалог Instagram, где вы их просили.
 - **Бета приложения Ghost Hands (по желанию):** выбранная платформа (Android или iPhone) и, на Android, адрес электронной почты вашего аккаунта Google Play, который передаётся Google, чтобы добавить вас в тестировщики. Хранятся, пока вы не выйдете из бета-версии или не удалите аккаунт.
 - **Студия (бета):** звук микрофона анализируется в вашем браузере, на вашем устройстве; он не отправляется на наши серверы и не сохраняется нами.
+- **Реклама с вознаграждением в приложении Ghost Hands (Android, бесплатный аккаунт, только если вы сами решите её посмотреть):** рекламу показывает Google AdMob, который обрабатывает рекламный идентификатор устройства, IP-адрес, сведения об устройстве и ваши действия с рекламой. Реклама персонализируется только с вашего согласия, которое запрашивает сообщение Google и которое можно изменить в приложении. Мы храним тип награды, её дату и идентификатор транзакции от Google, чтобы считать 3 рекламы в день, до удаления аккаунта.
 - **Отслеживание присланной ссылки (только с вашего согласия):** если вы пришли по ссылке, которую мы отправили вам в Instagram, в ней есть код; с вашего согласия (баннер) мы записываем с этим кодом просмотренные страницы и действия на сайте во время ваших визитов (прослушивание, корзина, оплата), чтобы понять, полезны ли наши ссылки. Этот код показывает, какому аккаунту Instagram мы отправили ссылку. Отказ ничего не меняет на сайте. Срок хранения: 13 месяцев. Передумать можно по ссылке «Статистика посещений» внизу страницы.
 - **Аккаунт (необязательно):** имя, e-mail, пароль (хранится в виде необратимого хеша) или идентификатор Google, сервис, через который создан аккаунт, и используемые сервисы (music.chapote.fr, chapote.fr).
 - **Отзывы:** оценка, комментарий и дата, публикуются с отображаемым именем аккаунта.
@@ -610,12 +620,14 @@ music@chapote.fr`,
 - Аккаунт и отзывы: исполнение договора (условия использования) по вашему запросу.
 - Хранение документов о продаже: требование закона (бухгалтерский учёт, ст. L123-22 Торгового кодекса Франции).
 - Безопасность сайта и предотвращение злоупотреблений: законный интерес.
+- Персонализированная реклама: согласие. Неперсонализированная реклама, измерение и борьба с рекламным мошенничеством: законный интерес.
 
 ## Получатели
 - **${STRIPE_RU}**: оплата. Stripe может обрабатывать часть данных за пределами Европейского союза при надлежащих гарантиях (типовые договорные условия).
 - **OVH SAS**: хостинг (серверы во Франции) и отправка писем (серверы в Европейском союзе).
 - **Meta Platforms (Instagram)**: только если вы укажете ник в Instagram — для отправки в ваш диалог.
 - **Google**: только если вы выберете «Продолжить с Google» или присоединитесь к бета-версии для Android (Google Play).
+- **Google (AdMob)**: только если вы смотрите рекламу с вознаграждением в приложении; Google может обрабатывать эти данные за пределами Европейского союза при надлежащих гарантиях (стандартные договорные условия).
 
 ## Сроки хранения
 - Данные заказов: 10 лет (бухгалтерское требование).
