@@ -21,7 +21,10 @@ _group: dict[str, str] = {}
 
 
 def enabled() -> bool:
-    return bool(settings.GH_BETA_TESTERS_GROUP and settings.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)
+    """Seulement une fois le test fermé ouvert : le groupe ne donne accès qu'à lui, un inscrit marqué invité avant
+    recevrait un lien qui ne l'accepte pas."""
+    return bool(settings.GH_PLAY_TRACK == "alpha" and settings.GH_BETA_TESTERS_GROUP
+                and settings.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)
 
 
 async def _group_name(client: httpx.AsyncClient, headers: dict) -> str:

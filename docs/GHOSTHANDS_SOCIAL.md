@@ -305,3 +305,6 @@ dernier build disponible pour tous sur chaque store. Saisi par un admin de music
   testeurs dans la Play Console) par le compte de service Google Play, qui doit y avoir le rôle « Administrateur de
   groupes ». Réussi : `tester_added_at` posé et statut `invited`. Échec ou groupe absent : réessayé à chaque passage
   horaire du planificateur de la bêta. Changer d'adresse Play remet l'inscription en attente.
+- `GH_PLAY_TRACK` choisit la piste des testeurs Android : `internal` (liste d'e-mails tenue à la main, ajout au groupe
+  coupé) ou `alpha` (test fermé ouvert au groupe, ajout automatique actif). Le lien Play de l'e-mail et de /beta
+  (`play_url` de `GET /api/music/beta`) suit cette piste.

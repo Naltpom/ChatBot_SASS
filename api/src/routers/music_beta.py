@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.security import get_current_user
-from src.ghosthands.beta import service as beta, testers
+from src.ghosthands.beta import service as beta, testers, texts
 from src.ghosthands.notify import service as gh_notify
 from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.models.user import User
@@ -41,6 +41,7 @@ def _out(user: User, s: Optional[MusicBetaSignup]) -> dict:
             "created_at": s.created_at.isoformat() + "Z",
         },
         "suggested_play_email": _suggested_play_email(user),
+        "play_url": texts.play_link(),
     }
 
 

@@ -6,7 +6,6 @@ import { useLandingText } from '../landing-text'
 import { Center } from '../components/ui'
 import { AuthForm } from './Account'
 
-const PLAY_TESTING = 'https://play.google.com/apps/internaltest/4701662395411152133'
 const TESTFLIGHT = 'https://testflight.apple.com/join/BtSnHKxk'
 
 export default function BetaPage() {
@@ -62,7 +61,7 @@ export default function BetaPage() {
         <div className="beta-done">
           <h1>{invited ? L.betaInvitedH : L.betaDoneH}</h1>
           <p>{invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos}</p>
-          {invited && <a className="btn block" href={PLAY_TESTING} target="_blank" rel="noreferrer">{L.betaInstall}</a>}
+          {invited && <a className="btn block" href={view.play_url} target="_blank" rel="noreferrer">{L.betaInstall}</a>}
           {s.platform === 'ios' && (
             <>
               <section className="beta-steps" aria-labelledby="beta-steps-h">

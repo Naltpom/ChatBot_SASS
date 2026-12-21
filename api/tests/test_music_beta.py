@@ -2,6 +2,7 @@
 import pytest
 from sqlalchemy import select
 
+from src.ghosthands.beta import texts
 from src.models.music import BETA_INVITED, MusicBetaSignup
 
 from helpers.music import Client, _user
@@ -21,7 +22,7 @@ async def test_beta_suggests_google_email_and_requires_it_on_android(pg_session)
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.as_(google).get("/api/music/beta")
-        assert r.json() == {"signup": None, "suggested_play_email": "ana@gmail.com"}
+        assert r.json() == {"signup": None, "suggested_play_email": "ana@gmail.com", "play_url": texts.PLAY_LINKS["internal"]}
         h = c.as_(local)
         assert (await h.get("/api/music/beta")).json()["suggested_play_email"] is None
         r = await h.post("/api/music/beta", json={"platform": "android"})
@@ -79,6 +80,9 @@ async def test_beta_signup_offers_creator_and_adds_android_tester(pg_session, mo
     async with Client(pg_session) as c:
         r = await c.as_(u).post("/api/music/beta", json={"platform": "android", "play_email": "dana@gmail.com"})
         assert r.status_code == 200, r.text
+        assert "internaltest" in r.json()["play_url"]
+    assert await testers.sync(pg_session) == 0
+    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
     gift = await pg_session.get(MusicProGift, u.id, populate_existing=True)
     assert (gift.plan, gift.ends_at) == ("creator", None)
     assert await testers.sync(pg_session) == 1

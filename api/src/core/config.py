@@ -468,6 +468,8 @@ class Settings(BaseSettings):
     # Groupe Google (Cloud Identity) des testeurs Android de la bêta, mis comme liste de testeurs dans la Play Console.
     # Le compte de service Google Play y ajoute chaque inscrit (rôle « Administrateur de groupes »). Vide : désactivé.
     GH_BETA_TESTERS_GROUP: str = "beta-android@chapote.fr"
+    # Piste Play des testeurs Android : "internal" (liste d'e-mails à la main) ou "alpha" (test fermé ouvert au groupe).
+    GH_PLAY_TRACK: str = "internal"
     # Fichiers des partitions (PDF complets, aperçus) : PRIVÉS, jamais sous
     # UPLOAD_DIR (servi publiquement). Volume Docker en production.
     MUSIC_DIR: str = "/app/music_files"

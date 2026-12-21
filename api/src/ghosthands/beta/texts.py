@@ -1,5 +1,14 @@
 """E-mails de la bêta de l'app : premier e-mail (« notify ») et relance (« remind »), par plateforme et par langue."""
-PLAY_TESTING = "https://play.google.com/apps/internaltest/4701662395411152133"
+from src.core.config import settings
+
+PLAY_LINKS = {"internal": "https://play.google.com/apps/internaltest/4701662395411152133",
+              "alpha": "https://play.google.com/apps/testing/fr.chapote.ghosthands"}
+
+
+def play_link() -> str:
+    return PLAY_LINKS.get(settings.GH_PLAY_TRACK, PLAY_LINKS["internal"])
+
+
 TESTFLIGHT = "https://testflight.apple.com/join/BtSnHKxk"
 
 TEXTS = {
@@ -54,5 +63,5 @@ def build(kind: str, platform: str, lang: str, name: str, play_email: str) -> tu
     t = TEXTS.get(lang, TEXTS["en"])
     subject, body = t[(kind, platform)]
     hey = t["hey"].format(name=name) if name else t["hey_anon"]
-    link = PLAY_TESTING if platform == "android" else TESTFLIGHT
+    link = play_link() if platform == "android" else TESTFLIGHT
     return subject, f"{hey}\n\n{body.format(link=link, play_email=play_email)}\n\n{t['sign']}"
