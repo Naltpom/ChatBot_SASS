@@ -43,7 +43,7 @@ from src.models.music import (
     MusicTrackEvent,
     MusicTrackLink,
 )
-from src.models.user import User
+from src.models.user import User, UserApp
 from src.services.user_activity import activity
 from src.ghosthands.core.auth import admin_app_session, require_app_admin
 from src.ghosthands.feed import service as feed_service
@@ -1670,7 +1670,6 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     """Les comptes de music.chapote.fr (pas ceux de chapote.fr ou de cm qui n'y sont jamais venus), avec leurs
     achats payés."""
     from sqlalchemy import func as _f, or_ as _or
-    from src.models.user import UserApp
     from src.services import memberships
     stmt = select(User).where(memberships.member_filter("music", (memberships.ACTIVE, memberships.BLOCKED)))
     if q and q.strip():
@@ -1682,11 +1681,7 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
         stmt = stmt.where(memberships.admin_filter("music"))
     users = list((await db.execute(stmt.order_by(User.created_at.desc()).limit(500))).scalars())
     ids = [u.id for u in users]
-    apps: dict[int, dict] = {i: {} for i in ids}
-    if ids:
-        for uid, app, st, r in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
-                                                 .where(UserApp.user_id.in_(ids)))).all():
-            apps[uid][app] = (st, r)
+    apps = await _apps(db, ids)
     orders = {}
     if ids:
         orders = {uid: (int(n), int(c or 0)) for uid, n, c in (await db.execute(
@@ -1711,14 +1706,21 @@ async def _betas(db: AsyncSession, ids: list[int]) -> set[int]:
 
 @router.get("/admin/members/{user_id}")
 async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(_music_admin)):
-    from src.services import memberships
     target = await db.get(User, user_id)
-    apps = await memberships.load(db, target) if target else {}
-    if target is None or not memberships.status_of(target, "music"):
+    if target is None:
         raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
     gift = await db.get(MusicProGift, user_id)
-    return _member_out(target, apps, {}, {user_id: gift} if gift else {}, await activity(db, [user_id]),
-                       await _handles(db, [user_id]), await _betas(db, [user_id]))
+    return _member_out(target, (await _apps(db, [user_id]))[user_id], {}, {user_id: gift} if gift else {},
+                       await activity(db, [user_id]), await _handles(db, [user_id]), await _betas(db, [user_id]))
+
+
+async def _apps(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
+    apps: dict[int, dict] = {i: {} for i in ids}
+    if ids:
+        for uid, app, st, r in (await db.execute(select(UserApp.user_id, UserApp.app, UserApp.status, UserApp.role)
+                                                 .where(UserApp.user_id.in_(ids)))).all():
+            apps[uid][app] = (st, r)
+    return apps
 
 
 async def _handles(db: AsyncSession, ids: list[int]) -> dict[int, str]:
