@@ -104,6 +104,9 @@ const en = {
   betaInvitedH: 'You are in.',
   betaInvitedP: (e: string) => `${e} can install the app from Google Play.`,
   betaInstall: 'Install from Google Play',
+  betaGroupP: (e: string) => `With ${e}: first join the testers group, then install the app. Stay in the group during the test.`,
+  betaJoinGroup: '1. Join the testers group',
+  betaInstallThen: '2. Install from Google Play',
   betaTestflight: 'Open in TestFlight',
   betaIosStepsH: 'Before you tap the link',
   betaIosSteps: [
@@ -222,6 +225,9 @@ const fr: LandingText = {
   betaInvitedH: 'C’est ouvert pour toi.',
   betaInvitedP: (e: string) => `${e} peut installer l’app depuis Google Play.`,
   betaInstall: 'Installer depuis Google Play',
+  betaGroupP: (e: string) => `Avec ${e} : rejoins d’abord le groupe des testeurs, puis installe l’app. Reste dans le groupe pendant le test.`,
+  betaJoinGroup: '1. Rejoindre le groupe des testeurs',
+  betaInstallThen: '2. Installer depuis Google Play',
   betaTestflight: 'Ouvrir dans TestFlight',
   betaIosStepsH: 'Avant d’appuyer sur le lien',
   betaIosSteps: [
@@ -339,6 +345,9 @@ const es: LandingText = {
   betaInvitedH: 'Ya tienes acceso.',
   betaInvitedP: (e: string) => `${e} puede instalar la app desde Google Play.`,
   betaInstall: 'Instalar desde Google Play',
+  betaGroupP: (e: string) => `Con ${e}: primero únete al grupo de testers y luego instala la app. Quédate en el grupo durante la prueba.`,
+  betaJoinGroup: '1. Unirme al grupo de testers',
+  betaInstallThen: '2. Instalar desde Google Play',
   betaTestflight: 'Abrir en TestFlight',
   betaIosStepsH: 'Antes de tocar el enlace',
   betaIosSteps: [
@@ -456,6 +465,9 @@ const ru: LandingText = {
   betaInvitedH: 'Доступ открыт.',
   betaInvitedP: (e: string) => `С аккаунта ${e} можно установить приложение из Google Play.`,
   betaInstall: 'Установить из Google Play',
+  betaGroupP: (e: string) => `С аккаунта ${e}: сначала вступите в группу тестировщиков, затем установите приложение. Оставайтесь в группе во время теста.`,
+  betaJoinGroup: '1. Вступить в группу тестировщиков',
+  betaInstallThen: '2. Установить из Google Play',
   betaTestflight: 'Открыть в TestFlight',
   betaIosStepsH: 'Прежде чем нажать на ссылку',
   betaIosSteps: [

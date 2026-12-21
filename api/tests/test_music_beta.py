@@ -22,7 +22,8 @@ async def test_beta_suggests_google_email_and_requires_it_on_android(pg_session)
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.as_(google).get("/api/music/beta")
-        assert r.json() == {"signup": None, "suggested_play_email": "ana@gmail.com", "play_url": texts.PLAY_LINKS["internal"]}
+        assert r.json() == {"signup": None, "suggested_play_email": "ana@gmail.com",
+                            "play_url": texts.PLAY_LINKS["internal"], "group_url": None}
         h = c.as_(local)
         assert (await h.get("/api/music/beta")).json()["suggested_play_email"] is None
         r = await h.post("/api/music/beta", json={"platform": "android"})
@@ -58,9 +59,44 @@ async def test_beta_upsert_resets_invitation_and_leave(pg_session):
         assert (await pg_session.execute(select(MusicBetaSignup))).scalar_one_or_none() is None
 
 
-async def test_beta_signup_offers_creator_and_adds_android_tester(pg_session, monkeypatch):
+async def test_beta_signup_offers_creator_and_opens_the_group_with_the_closed_test(pg_session, monkeypatch):
     from src.core.config import settings
-    from src.ghosthands.beta import testers
+    from src.models.music import MusicProGift
+
+    u = await _user(pg_session, "dana@example.org")
+    pg_session.add(MusicProGift(user_id=u.id, plan="player", ends_at=None))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.as_(u).post("/api/music/beta", json={"platform": "android", "play_email": "dana@gmail.com"})
+        assert r.status_code == 200, r.text
+        assert r.json()["play_url"] == texts.PLAY_LINKS["internal"] and r.json()["group_url"] is None
+        monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
+        body = (await c.as_(u).get("/api/music/beta")).json()
+        assert body["play_url"] == texts.PLAY_LINKS["alpha"]
+        assert body["group_url"] == "https://groups.google.com/g/ghosthands-beta"
+    gift = await pg_session.get(MusicProGift, u.id, populate_existing=True)
+    assert (gift.plan, gift.ends_at) == ("creator", None)
+    from src.ghosthands.beta import service
+
+    sent: list[tuple[str, str]] = []
+
+    async def fake_send(to: str, subject: str, text: str) -> bool:
+        sent.append((to, text))
+        return True
+
+    monkeypatch.setattr(service, "_send", fake_send)
+    assert await service.welcome(pg_session) == 1
+    row = (await pg_session.execute(select(MusicBetaSignup).execution_options(populate_existing=True))).scalar_one()
+    assert row.status == BETA_INVITED and row.notified_at is not None
+    assert sent[0][0] == "dana@gmail.com" and "groups.google.com/g/ghosthands-beta" in sent[0][1]
+    assert await service.welcome(pg_session) == 0
+    subject, text = texts.build("notify", "android", "fr", "dana", "dana@gmail.com")
+    assert "groups.google.com/g/ghosthands-beta" in text and texts.PLAY_LINKS["alpha"] in text
+
+
+async def test_closed_test_adds_android_tester_to_the_group(pg_session, monkeypatch):
+    from src.core.config import settings
+    from src.ghosthands.beta import service, testers
     from src.models.music import MusicProGift
 
     added: list[str] = []
@@ -72,17 +108,16 @@ async def test_beta_signup_offers_creator_and_adds_android_tester(pg_session, mo
         pass
 
     monkeypatch.setattr(settings, "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "{}")
+    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
     monkeypatch.setattr(testers, "add", fake_add)
     monkeypatch.setattr(testers, "add_soon", later)
+    monkeypatch.setattr(service, "welcome_soon", later)
     u = await _user(pg_session, "dana@example.org")
     pg_session.add(MusicProGift(user_id=u.id, plan="player", ends_at=None))
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.as_(u).post("/api/music/beta", json={"platform": "android", "play_email": "dana@gmail.com"})
         assert r.status_code == 200, r.text
-        assert "internaltest" in r.json()["play_url"]
-    assert await testers.sync(pg_session) == 0
-    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
     gift = await pg_session.get(MusicProGift, u.id, populate_existing=True)
     assert (gift.plan, gift.ends_at) == ("creator", None)
     assert await testers.sync(pg_session) == 1

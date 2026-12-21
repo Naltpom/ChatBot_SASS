@@ -164,7 +164,7 @@ export const getConfig = () => call<{ google_client_id: string | null; apple_web
 
 export type BetaPlatform = 'android' | 'ios'
 export interface BetaSignup { platform: BetaPlatform; play_email: string | null; status: 'pending' | 'invited'; created_at: string }
-export interface BetaView { signup: BetaSignup | null; suggested_play_email: string | null; play_url: string }
+export interface BetaView { signup: BetaSignup | null; suggested_play_email: string | null; play_url: string; group_url: string | null }
 export const getBeta = () => call<BetaView>('/api/music/beta')
 export const joinBeta = (body: { platform: BetaPlatform; play_email: string | null; lang: string }) => post<BetaView>('/api/music/beta', body)
 export const leaveBeta = () => call<BetaView>('/api/music/beta', { method: 'DELETE' })

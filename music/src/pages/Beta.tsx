@@ -54,14 +54,16 @@ export default function BetaPage() {
 
   const s = view.signup
   if (s && !editing) {
-    const invited = s.status === 'invited' && s.platform === 'android'
+    const group = s.platform === 'android' ? view.group_url : null
+    const invited = !!group || (s.status === 'invited' && s.platform === 'android')
     return (
       <main className="beta-page">
         <p className="eyebrow">{L.betaEyebrow}</p>
         <div className="beta-done">
           <h1>{invited ? L.betaInvitedH : L.betaDoneH}</h1>
-          <p>{invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos}</p>
-          {invited && <a className="btn block" href={view.play_url} target="_blank" rel="noreferrer">{L.betaInstall}</a>}
+          <p>{group ? L.betaGroupP(s.play_email!) : invited ? L.betaInvitedP(s.play_email!) : s.platform === 'android' ? L.betaDoneAndroid(s.play_email!) : L.betaDoneIos}</p>
+          {group && <a className="btn block" href={group} target="_blank" rel="noreferrer">{L.betaJoinGroup}</a>}
+          {invited && <a className="btn block" href={view.play_url} target="_blank" rel="noreferrer">{group ? L.betaInstallThen : L.betaInstall}</a>}
           {s.platform === 'ios' && (
             <>
               <section className="beta-steps" aria-labelledby="beta-steps-h">

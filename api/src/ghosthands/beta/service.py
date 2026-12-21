@@ -81,6 +81,34 @@ async def notify(db: AsyncSession, b: MusicBetaSignup, u: User, subject: str, te
     return True
 
 
+async def welcome(db: AsyncSession, only: Optional[int] = None) -> int:
+    """Test fermé ouvert : un inscrit Android a accès dès qu'il est dans le groupe public (lui-même, ou par le groupe
+    rempli par l'API), il est donc invité et reçoit tout de suite l'e-mail, sans passer par l'admin. Rattrape aussi les
+    inscrits d'avant la bascule."""
+    if settings.GH_PLAY_TRACK != "alpha":
+        return 0
+    q = select(MusicBetaSignup, User).join(User, User.id == MusicBetaSignup.user_id).where(
+        MusicBetaSignup.platform == "android", MusicBetaSignup.notified_at.is_(None))
+    if only is not None:
+        q = q.where(MusicBetaSignup.id == only)
+    rows = (await db.execute(q.order_by(MusicBetaSignup.id).limit(100))).all()
+    done = await connected(db, [b for b, _ in rows])
+    sent = 0
+    for b, u in rows:
+        b.status = BETA_INVITED
+        if b.id in done:
+            await db.commit()
+            continue
+        d = await draft(db, b, u)
+        sent += await notify(db, b, u, d["subject"], d["text"])
+    return sent
+
+
+async def welcome_soon(signup_id: int) -> None:
+    async with AsyncSessionLocal() as db:
+        await welcome(db, signup_id)
+
+
 async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
     now = now or utcnow()
     rows = (await db.execute(
@@ -106,8 +134,9 @@ async def _loop() -> None:
         try:
             if await _tick_lock.claim(str(int(utcnow().timestamp() // TICK_SECONDS))):
                 async with AsyncSessionLocal() as db:
-                    await tick(db)
                     await testers.sync(db)
+                    await welcome(db)
+                    await tick(db)
         except asyncio.CancelledError:
             raise
         except Exception:

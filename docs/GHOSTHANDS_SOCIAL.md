@@ -301,10 +301,11 @@ dernier build disponible pour tous sur chaque store. Saisi par un admin de music
 
 - `POST /api/music/beta` (compte connecté) : une inscription par compte. La première offre le forfait Créateur sans date
   de fin (`music_pro_gifts`, retirable dans l'admin Membres).
-- Android : l'adresse Google Play est ajoutée au groupe `GH_BETA_TESTERS_GROUP` (Cloud Identity, mis comme liste de
-  testeurs dans la Play Console) par le compte de service Google Play, qui doit y avoir le rôle « Administrateur de
-  groupes ». Réussi : `tester_added_at` posé et statut `invited`. Échec ou groupe absent : réessayé à chaque passage
-  horaire du planificateur de la bêta. Changer d'adresse Play remet l'inscription en attente.
-- `GH_PLAY_TRACK` choisit la piste des testeurs Android : `internal` (liste d'e-mails tenue à la main, ajout au groupe
-  coupé) ou `alpha` (test fermé ouvert au groupe, ajout automatique actif). Le lien Play de l'e-mail et de /beta
-  (`play_url` de `GET /api/music/beta`) suit cette piste.
+- Android, `GH_PLAY_TRACK` choisit la piste des testeurs : `internal` (liste d'e-mails de la Play Console tenue à la
+  main, statut `invited` posé dans l'admin) ou `alpha` (test fermé ouvert au groupe public `GH_BETA_GROUP`
+  @googlegroups.com : la Play Console n'accepte pas un groupe Workspace d'un autre domaine que le compte développeur).
+  En `alpha`, chaque inscrit Android est invité et reçoit l'e-mail dès l'inscription (`service.welcome`, rattrapé au
+  passage horaire), et son adresse est ajoutée au groupe `GH_BETA_TESTERS_GROUP` (Cloud Identity, par le compte de
+  service Google Play, rôle « Administrateur de groupes », `tester_added_at`). Si ce groupe, membre du groupe public,
+  suffit au Play Store, `GH_BETA_JOIN_STEP=false` retire l'étape « rejoindre le groupe » ; sinon /beta et l'e-mail
+  montrent rejoindre puis installer. `GET /api/music/beta` renvoie `play_url` et `group_url` (null sans cette étape).

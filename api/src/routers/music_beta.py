@@ -6,6 +6,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_current_user
 from src.ghosthands.beta import service as beta, testers, texts
@@ -42,6 +43,7 @@ def _out(user: User, s: Optional[MusicBetaSignup]) -> dict:
         },
         "suggested_play_email": _suggested_play_email(user),
         "play_url": texts.play_link(),
+        "group_url": texts.group_link(),
     }
 
 
@@ -79,6 +81,8 @@ async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession 
         await gh_notify.plan_changed(db, background, user.id)
     if s.platform == "android" and s.tester_added_at is None:
         background.add_task(testers.add_soon, s.id)
+    if s.platform == "android" and s.notified_at is None and settings.GH_PLAY_TRACK == "alpha":
+        background.add_task(beta.welcome_soon, s.id)
     return _out(user, s)
 
 

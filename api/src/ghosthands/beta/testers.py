@@ -21,8 +21,7 @@ _group: dict[str, str] = {}
 
 
 def enabled() -> bool:
-    """Seulement une fois le test fermé ouvert : le groupe ne donne accès qu'à lui, un inscrit marqué invité avant
-    recevrait un lien qui ne l'accepte pas."""
+    """Seulement avec le test fermé : la Play Console n'accepte ce groupe que s'il est membre du groupe public."""
     return bool(settings.GH_PLAY_TRACK == "alpha" and settings.GH_BETA_TESTERS_GROUP
                 and settings.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)
 
