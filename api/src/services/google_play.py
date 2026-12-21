@@ -22,7 +22,7 @@ SCOPE = "https://www.googleapis.com/auth/androidpublisher"
 ENTITLED_STATES = ("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED")
 MOCK_PREFIX = "mock-"
 
-_token: dict = {}
+_token: dict[str, dict] = {}
 
 
 class PlayError(Exception):
@@ -45,20 +45,26 @@ def _service_account() -> dict:
     return json.loads(raw)
 
 
-async def _access_token(client: httpx.AsyncClient) -> str:
-    if _token.get("value") and _token.get("exp", 0) > time.time() + 60:
-        return _token["value"]
+async def token_for(client: httpx.AsyncClient, scope: str) -> str:
+    """Jeton d'accès du compte de service pour `scope`, gardé jusqu'à une minute avant son expiration."""
+    cached = _token.get(scope)
+    if cached and cached["exp"] > time.time() + 60:
+        return cached["value"]
     sa = _service_account()
     now = int(time.time())
-    assertion = jwt.encode({"iss": sa["client_email"], "scope": SCOPE, "aud": TOKEN_URL, "iat": now, "exp": now + 3600},
+    assertion = jwt.encode({"iss": sa["client_email"], "scope": scope, "aud": TOKEN_URL, "iat": now, "exp": now + 3600},
                            sa["private_key"], algorithm="RS256")
     r = await client.post(TOKEN_URL, data={"grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
                                            "assertion": assertion})
     if r.status_code != 200:
-        raise PlayError(502, "Connexion à Google Play refusée")
+        raise PlayError(502, "Connexion à Google refusée")
     data = r.json()
-    _token.update(value=data["access_token"], exp=now + int(data.get("expires_in", 3600)))
-    return _token["value"]
+    _token[scope] = {"value": data["access_token"], "exp": now + int(data.get("expires_in", 3600))}
+    return data["access_token"]
+
+
+async def _access_token(client: httpx.AsyncClient) -> str:
+    return await token_for(client, SCOPE)
 
 
 def _parse_time(value: Optional[str]) -> Optional[datetime]:

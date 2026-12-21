@@ -288,3 +288,12 @@ dernier build disponible pour tous sur chaque store. Saisi par un admin de music
 (`GET/PUT /api/admin/music/release/{android|ios} {build, version}`), ou par le workflow « Build publié Ghost Hands »
 (`ghosthands-release.yml`, script `api/scripts/ghosthands_release.py`). L'app dont le build est plus ancien affiche
 « Nouvelle version disponible » avec un bouton vers son store.
+
+## Bêta de l'app
+
+- `POST /api/music/beta` (compte connecté) : une inscription par compte. La première offre le forfait Créateur sans date
+  de fin (`music_pro_gifts`, retirable dans l'admin Membres).
+- Android : l'adresse Google Play est ajoutée au groupe `GH_BETA_TESTERS_GROUP` (Cloud Identity, mis comme liste de
+  testeurs dans la Play Console) par le compte de service Google Play, qui doit y avoir le rôle « Administrateur de
+  groupes ». Réussi : `tester_added_at` posé et statut `invited`. Échec ou groupe absent : réessayé à chaque passage
+  horaire du planificateur de la bêta. Changer d'adresse Play remet l'inscription en attente.

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.security import get_current_user
+from src.ghosthands.beta import service as beta, testers
 from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.models.user import User
 from src.services.user_apps import record_app
@@ -58,15 +59,18 @@ async def join_beta(body: BetaIn, db: AsyncSession = Depends(get_db), user: User
         raise HTTPException(422, {"code": "play_email_required", "message": "Google Play e-mail required."})
     s = await _mine(db, user)
     if s is None:
+        await beta.offer_creator(db, user.id)
         s = MusicBetaSignup(user_id=user.id)
         db.add(s)
     elif (s.platform, s.play_email) != (body.platform, play_email):
         s.status = BETA_PENDING
+        s.tester_added_at = None
     s.platform = body.platform
     s.play_email = play_email
     s.lang = body.lang if body.lang in LANGS else "en"
     await record_app(db, user, "music")
     await db.commit()
+    await testers.sync(db, s)
     await db.refresh(s)
     return _out(user, s)
 
