@@ -14,9 +14,9 @@ from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 URL = "/api/admin/music/insights"
 
 
-def _ev(name, *, install, user=None, ago=timedelta(hours=1)):
+def _ev(name, *, install, user=None, ago=timedelta(hours=1), **kw):
     return GhEvent(install_id=install, user_id=user, name=name, platform="android", app_version="1.4.0+21",
-                   at=utcnow() - ago)
+                   at=utcnow() - ago, **kw)
 
 
 @pytest.mark.real_db
@@ -33,7 +33,9 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
             _ev("onboarding_done", install="inst-tom00001", ago=timedelta(days=2)),
             _ev("app_open", install="inst-tom00001", user=tom.id, ago=timedelta(days=2)),
             _ev("play_start", install="inst-tom00001", user=tom.id),
-            _ev("game_end", install="inst-tom00001", user=tom.id),
+            _ev("game_end", install="inst-tom00001", user=tom.id, song=f"s{sheet.id}", detail="normal", value=4200),
+            _ev("screen", install="inst-tom00001", user=tom.id, detail="library"),
+            _ev("screen", install="inst-tom00001", user=tom.id, detail="library"),
             GhPracticeDay(user_id=tom.id, day=utcnow().date(), seconds=600),
             GhSongProgress(user_id=tom.id, sheet_id=sheet.id, seconds=600, best_tempo=90, last_at=utcnow()),
             GhGameScore(user_id=tom.id, sheet_id=sheet.id, level="normal", score=4200, stars=2),
@@ -48,6 +50,7 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
             "joined": 2, "opened": 1, "onboarding": 1, "played": 1, "game": 1, "returned": 1}
         assert out["songs"] == [{"id": sheet.id, "title": "Jingle Bells", "users": 1, "seconds": 600}]
         assert [(i["id"], i["stage"]) for i in out["idle"]] == [(lea.id, "joined")]
+        assert out["screens"] == [{"name": "library", "users": 1, "views": 2}]
         assert len(out["by_day"]) == 8 and sum(d["users"] for d in out["by_day"]) == 2
 
         me = (await h.get(f"{URL}/members/{tom.id}")).json()
@@ -55,7 +58,10 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
         assert me["totals"]["games"] == 1 and me["totals"]["songs"] == 1 and me["totals"]["active_days"] == 2
         assert me["steps"]["onboarding"] and me["steps"]["game"] and not me["steps"]["offers"]
         assert me["songs"][0]["scores"] == [{"level": "normal", "score": 4200, "stars": 2}]
-        assert {x["kind"] for x in me["timeline"]} >= {"app_open", "onboarding_done", "practice", "score"}
+        assert {x["kind"] for x in me["timeline"]} >= {"app_open", "onboarding_done", "practice", "score", "game_end", "screens"}
+        end = next(x for x in me["timeline"] if x["kind"] == "game_end")
+        assert (end["title"], end["detail"], end["value"]) == ("Jingle Bells", "normal", 4200)
+        assert next(x for x in me["timeline"] if x["kind"] == "screens")["screens"] == [{"name": "library", "count": 2}]
         assert len(me["calendar"]) == 30 and me["calendar"][-1]["seconds"] == 600
 
         one = (await h.get(f"/api/music/admin/members/{tom.id}")).json()

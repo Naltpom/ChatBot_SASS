@@ -23,8 +23,8 @@ PURGE_SECONDS = 6 * 3600
 _purge_lock = SingleUseTokens("rl:ghtelemetrypurge:", PURGE_SECONDS - 5)
 _task: Optional[asyncio.Task] = None
 
-Name = Literal["app_open", "signup", "onboarding_done", "offer_view", "purchase", "play_start", "game_start",
-               "game_end", "share", "challenge_sent", "referral_sent", "calibrated"]
+Name = Literal["app_open", "signup", "onboarding_done", "offer_view", "purchase", "play_start", "play_end", "game_start",
+               "game_end", "share", "challenge_sent", "referral_sent", "calibrated", "screen"]
 FUNNEL: tuple[str, ...] = ("app_open", "onboarding_done", "signup", "play_start", "game_start", "offer_view",
                            "purchase")
 _ADDR = re.compile(r"0x[0-9a-f]+|:\d+:\d+|\d{3,}", re.I)
@@ -33,6 +33,9 @@ _ADDR = re.compile(r"0x[0-9a-f]+|:\d+:\d+|\d{3,}", re.I)
 class EventIn(BaseModel):
     name: Name
     at: Optional[datetime] = None
+    song: Optional[str] = Field(None, pattern=r"^[sp]\d{1,12}$")
+    detail: Optional[str] = Field(None, max_length=48, pattern=r"^[A-Za-z0-9_/:\[\]().-]*$")
+    value: Optional[int] = Field(None, ge=0, le=2_000_000_000)
 
 
 class CrashIn(BaseModel):
@@ -68,7 +71,8 @@ async def record(db: AsyncSession, batch: BatchIn, user_id: Optional[int]) -> No
     if batch.events:
         await db.execute(insert(GhEvent), [
             {"install_id": batch.install_id, "user_id": user_id, "name": e.name, "platform": batch.platform,
-             "app_version": batch.version, "at": _when(e.at, now)} for e in batch.events])
+             "app_version": batch.version, "at": _when(e.at, now), "song": e.song, "detail": e.detail, "value": e.value}
+            for e in batch.events])
     for c in batch.crashes:
         values = {"fingerprint": fingerprint(c.message, c.stack), "app_version": batch.version,
                   "platform": batch.platform, "fatal": int(c.fatal), "message": c.message[:300],

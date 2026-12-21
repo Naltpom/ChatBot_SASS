@@ -12,7 +12,7 @@ from src.services.rate_limit import RateLimiter
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-telemetry"])
 admin_router = APIRouter(prefix="/api/admin/music/telemetry", tags=["admin-ghosthands-telemetry"],
                          dependencies=[Depends(music_admin)])
-limiter = RateLimiter("rl:ghtelemetry:", 120, 3600)
+limiter = RateLimiter("rl:ghtelemetry:", 240, 3600)
 
 
 @router.post("/telemetry", status_code=204)
