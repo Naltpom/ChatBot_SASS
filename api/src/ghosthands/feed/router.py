@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.ads import service as ads
 from src.ghosthands.core.auth import app_user, music_admin, require_app_user
 from src.ghosthands.feed import service
 from src.ghosthands.feed.models import STYLES, GhSheetLike, GhSheetTraits
@@ -37,10 +38,12 @@ async def feed(tab: service.Tab = "foryou", skip: Optional[str] = Query(None, ma
                user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
     seen = service.parse_skip(skip)
     if tab == "friends":
-        return await service.friends_tab(db, user, seen)
-    if tab == "top":
-        return await service.top_tab(db, user, seen)
-    return await service.for_you(db, user, install_id, seen, service.parse_instruments(instrument), level)
+        page = await service.friends_tab(db, user, seen)
+    elif tab == "top":
+        page = await service.top_tab(db, user, seen)
+    else:
+        page = await service.for_you(db, user, install_id, seen, service.parse_instruments(instrument), level)
+    return {**page, "ads": await ads.feed_plan(db, user)}
 
 
 @router.post("/feed/events", status_code=204)

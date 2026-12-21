@@ -12,6 +12,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.ghosthands.ads.models import GhAdReward
 from src.ghosthands.catalog.today import PARIS
+from src.ghosthands.core.auth import entitlement
 from src.models.music import MusicSheet
 from src.models.user import User
 
@@ -86,3 +87,12 @@ async def state(db: AsyncSession, user_id: int) -> dict:
     runs = await db.scalar(select(func.count()).select_from(GhAdReward).where(*_open_runs(user_id)))
     return {"left": max(0, DAILY - await _used_today(db, user_id)), "daily": DAILY, "runs": int(runs),
             "test": not settings.GHOSTHANDS_ADS_LIVE}
+
+
+async def feed_plan(db: AsyncSession, user: Optional[User]) -> Optional[dict]:
+    """Place des pubs natives dans le fil : aucune pour un abonné Joueur ou Créateur."""
+    if not settings.GHOSTHANDS_FEED_AD_EVERY or (await entitlement(db, user))["plan"] is not None:
+        return None
+    return {"first": settings.GHOSTHANDS_FEED_AD_FIRST, "every": settings.GHOSTHANDS_FEED_AD_EVERY,
+            "test": not settings.GHOSTHANDS_ADS_LIVE, "android": settings.GHOSTHANDS_FEED_AD_UNIT_ANDROID or None,
+            "ios": settings.GHOSTHANDS_FEED_AD_UNIT_IOS or None}

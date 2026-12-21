@@ -145,7 +145,7 @@ async def test_feed_mixes_catalog_and_posts_with_likes_comments_and_tabs(pg_sess
         assert top[0]["key"] == f"s{s1.id}" and top[0]["likes_today"] == 2 and top[0]["comments"] == 1
         friends = (await c.http.get(f"{APP}/feed", params={"tab": "friends"}, headers=h)).json()["items"]
         assert [i["key"] for i in friends] == [f"p{fp.id}"]
-        assert (await c.http.get(f"{APP}/feed", params={"tab": "friends"})).json() == {"items": [], "more": False}
+        assert (await c.http.get(f"{APP}/feed", params={"tab": "friends"})).json()["items"] == []
 
         ev = {"install_id": "install-feed-1", "events": [{"item": f"s{s2.id}", "action": "nope"},
                                                          {"item": f"p{p.id}", "action": "view", "ms": 900}]}

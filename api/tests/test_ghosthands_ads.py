@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from src.core.config import settings
 from src.ghosthands.ads import service, ssv
 from src.ghosthands.catalog import today
+from src.models.music import MusicProGift
 from src.services import music_service as ms
 
 from helpers.ghosthands import APP
@@ -88,3 +89,16 @@ async def test_beta_test_ads_are_credited_from_the_phone_until_ads_go_live(pg_se
         monkeypatch.setattr(settings, "GHOSTHANDS_ADS_LIVE", True)
         assert (await c.http.post(f"{APP}/ads/test-reward", headers=h, json={"custom_data": "run"})).status_code == 404
         assert (await c.http.get(f"{APP}/ads", headers=h)).json()["test"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_feed_places_native_ads_for_visitors_and_free_accounts_only(pg_session, ghapp):
+    me = await _user(pg_session, "ads-feed@t.dev")
+    pg_session.add(MusicProGift(user_id=me.id, plan="player"))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        plan = (await c.http.get(f"{APP}/feed?tab=top")).json()["ads"]
+        assert plan == {"first": 3, "every": 8, "test": True, "android": None, "ios": None}
+        h = _bearer(await _link(c, me))
+        assert (await c.http.get(f"{APP}/feed?tab=top", headers=h)).json()["ads"] is None
