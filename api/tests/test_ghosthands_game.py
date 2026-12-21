@@ -10,10 +10,10 @@ from helpers.ghosthands import APP, _post, _profile
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
-async def _play(c, url, token, body):
-    r = await c.http.post(f"{url}/runs", headers=_bearer(token), json={"level": body["level"]})
+async def _play(c, url, token, body, query=""):
+    r = await c.http.post(f"{url}/runs{query}", headers=_bearer(token), json={"level": body["level"]})
     run = r.json()["run"] if r.status_code == 201 else "none"
-    return await c.http.put(url, headers=_bearer(token), json={**body, "run": run})
+    return await c.http.put(f"{url}{query}", headers=_bearer(token), json={**body, "run": run})
 
 
 RAW = {"instrument": "batterie", "bpm": 120, "mesure": "4/4", "duree": 4.0, "notes": [
@@ -263,3 +263,26 @@ async def test_season_sums_the_month_stars_and_badges_last_month_top(pg_session,
         assert (await c.http.get(f"{APP}/users/seb")).json()["season_badge"] == {
             "month": season.previous(season.month_of()).isoformat()[:7], "rank": 1, "level": "easy"}
         assert (await c.http.get(f"{APP}/users/sea")).json()["season_badge"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_each_track_of_a_post_has_its_own_leaderboard(pg_session, ghapp):
+    a = await _user(pg_session, "trk-a@t.dev")
+    post = await _post(pg_session, a, title="Orchestre")
+    post.snapshot = {**post.snapshot, "tracks": [{"instrument": "piano", "sound": None, "notes": [[0, 60, 90]]}]}
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, a)
+        await _profile(c, ta, "ana")
+        url = f"{APP}/community/{post.id}/game"
+        assert (await c.http.get(f"{url}?track=2")).status_code == 404
+        assert (await c.http.get(f"{url}?track=9")).status_code == 422
+        assert (await _play(c, url, ta, {"level": "normal", "score": 500, "stars": 2})).status_code == 200
+        main_run = (await c.http.post(f"{url}/runs", headers=_bearer(ta), json={"level": "normal"})).json()["run"]
+        r = await c.http.put(f"{url}?track=1", headers=_bearer(ta), json={"level": "normal", "score": 100, "stars": 1,
+                                                                            "run": main_run})
+        assert r.status_code == 422 and r.json()["detail"] == "invalid_run"
+        assert (await _play(c, url, ta, {"level": "normal", "score": 300, "stars": 1}, "?track=1")).status_code == 200
+        assert [e["score"] for e in (await c.http.get(url)).json()["top"]] == [500]
+        assert [e["score"] for e in (await c.http.get(f"{url}?track=1")).json()["top"]] == [300]

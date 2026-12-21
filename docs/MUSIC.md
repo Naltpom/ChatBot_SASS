@@ -73,7 +73,11 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   même main, une mesure au plus (export `notes.json` et app). `sound` : son choisi par l'auteur, `null` pour le son
   par défaut, sinon un des autres sons de l'instrument (`SOUNDS` de `music_compositions.py` : batterie `power`,
   `brush` ; piano `electric`, `harpsichord` ; guitare `steel`, `electric` ; violon `pizzicato`, `strings`) ; repris
-  dans les pages partagées, la communauté et les remix.
+  dans les pages partagées, la communauté et les remix. `tracks` : jusqu'à 3 pistes en plus de la principale
+  (orchestre), chacune `{instrument, sound, notes}` aux mêmes règles, sur la même grille ; les ajouter ou les changer
+  demande le Créateur ; absent d'une écriture, elles restent telles quelles. Le jeu d'une publication classe chaque
+  piste à part (`?track=0..3` sur `/community/{id}/game`, ses parties et ses scores) ; les défis portent sur la
+  piste principale.
 - **Pseudo Instagram** facultatif à la commande : `GET /api/music/ingest/instagram-pending` +
   `POST /api/music/ingest/instagram-done`, traités par la production (message privé si la fenêtre de 24 h est ouverte).
 - **IP réelle** : le nginx de music transmet la vraie IP (`X-Music-Client-IP`) signée par la clé partagée `X-Music-Proxy-Key` (= `MUSIC_INGEST_TOKEN`), utilisée par les limiteurs de connexion.

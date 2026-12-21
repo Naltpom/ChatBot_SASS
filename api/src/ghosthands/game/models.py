@@ -1,5 +1,6 @@
-"""Meilleur score de chaque compte au jeu de rythme de l'app, par morceau et par mode (chrono en ms au speedrun). Un
-morceau est une partition du catalogue (`sheet_id`) ou une publication de la communauté (`post_id`), jamais les deux."""
+"""Meilleur score de chaque compte au jeu de rythme de l'app, par morceau, piste et mode (chrono en ms au speedrun). Un
+morceau est une partition du catalogue (`sheet_id`) ou une publication de la communauté (`post_id`), jamais les deux ;
+`track` est la piste jouée d'une publication à plusieurs instruments (0 = la principale)."""
 from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Integer, SmallInteger, String, UniqueConstraint
 
 from src.core.database import Base
@@ -8,13 +9,14 @@ from src.core.time import utcnow
 
 class GhGameScore(Base):
     __tablename__ = "gh_game_scores"
-    __table_args__ = (UniqueConstraint("sheet_id", "level", "user_id", name="uq_gh_game_score"),
-                      UniqueConstraint("post_id", "level", "user_id", name="uq_gh_game_score_post"),
+    __table_args__ = (UniqueConstraint("sheet_id", "track", "level", "user_id", name="uq_gh_game_score"),
+                      UniqueConstraint("post_id", "track", "level", "user_id", name="uq_gh_game_score_post"),
                       CheckConstraint("(sheet_id IS NULL) <> (post_id IS NULL)", name="ck_gh_game_score_song"))
 
     id = Column(Integer, primary_key=True)
     sheet_id = Column(Integer, ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=True)
     post_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), nullable=True)
+    track = Column(SmallInteger, nullable=False, default=0, server_default="0")
     level = Column(String(12), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     score = Column(Integer, nullable=False)
