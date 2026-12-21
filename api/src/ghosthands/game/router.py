@@ -16,7 +16,7 @@ from src.core.database import get_db
 from src.core.security import _encode
 from src.ghosthands.core.auth import app_user, entitlement, require_app_user
 from src.ghosthands.rewards import service as rewards
-from src.ghosthands.game import challenges, songs
+from src.ghosthands.game import challenges, season, songs
 from src.ghosthands.game.models import GhGameScore, GhGameTrial
 from src.ghosthands.game.songs import Song
 from src.ghosthands.social.models import GhProfile
@@ -184,6 +184,7 @@ async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, bod
         db.add(GhGameScore(**song.keys(), level=body.level, user_id=user.id, score=body.score, stars=body.stars))
     elif body.score < row.score if speedrun else body.score > row.score:
         row.score, row.stars = body.score, body.stars
+    await season.record(db, user.id, f"{song.kind[0]}{song.id}", body.level, body.stars)
     await db.commit()
     best = body.score if before is None or challenges.better(body.level, body.score, before) else before
     await challenges.after_score(db, background, user.id, song, body.level, before, best)
@@ -224,6 +225,12 @@ async def post_start_run(post_id: int, body: RunIn, user: User = Depends(require
 async def post_submit_score(post_id: int, body: ScoreIn, background: BackgroundTasks,
                             user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     return await _submit(db, background, await songs.post(db, post_id, user), body, user)
+
+
+@router.get("/season")
+async def season_board(level: Level = "normal", user: Optional[User] = Depends(app_user),
+                       db: AsyncSession = Depends(get_db)):
+    return await season.board(db, level, user)
 
 
 @router.post("/challenges", status_code=201)
