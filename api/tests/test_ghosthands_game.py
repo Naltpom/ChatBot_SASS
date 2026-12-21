@@ -1,6 +1,8 @@
 """Classement du jeu de rythme de l'app Ghost Hands (src/ghosthands/game), sur la vraie base jetable."""
 import pytest
 
+from src.ghosthands.game import season
+from src.ghosthands.game.models import GhSeasonScore
 from src.models.music import MusicProGift
 from src.services import music_service as ms
 
@@ -231,6 +233,36 @@ async def test_community_posts_have_their_own_leaderboard_and_challenges(pg_sess
         assert [(x["post_id"], x["sheet_id"], x["title"], x["score"]) for x in items] == [(post.id, None, "Mon groove", 900)]
         await _play(c, url, ta, {"level": "normal", "score": 1000, "stars": 3})
         assert (await c.http.get(f"{APP}/challenges", headers=_bearer(ta))).json()["items"][0]["beaten"] is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_season_sums_the_month_stars_and_badges_last_month_top(pg_session, ghapp):
+    a, b, z = await _user(pg_session, "se-a@t.dev"), await _user(pg_session, "se-b@t.dev"), await _user(pg_session, "se-z@t.dev")
+    s = await _sheet(pg_session, "season-1", instrument="batterie")
+    s.has_notes = ms.save_notes(s.id, RAW)
+    pg_session.add(GhSeasonScore(user_id=b.id, month=season.previous(season.month_of()), song="s1", level="easy", stars=3))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb, tz = await _link(c, a), await _link(c, b), await _link(c, z)
+        await _profile(c, ta, "sea")
+        await _profile(c, tb, "seb")
+        await _profile(c, tz, "sez")
+        url = f"{APP}/sheets/{s.id}/game"
+        await _play(c, url, ta, {"level": "normal", "score": 500, "stars": 2})
+        await _play(c, url, ta, {"level": "normal", "score": 100, "stars": 1})
+        await _play(c, url, ta, {"level": "easy", "score": 100, "stars": 1})
+        await _play(c, url, tb, {"level": "normal", "score": 600, "stars": 3})
+        await _play(c, url, tz, {"level": "normal", "score": 0, "stars": 3})
+
+        board = (await c.http.get(f"{APP}/season?level=normal", headers=_bearer(ta))).json()
+        assert [(e["rank"], e["handle"], e["stars"]) for e in board["top"]] == [(1, "seb", 3), (2, "sea", 2)]
+        assert board["me"]["rank"] == 2 and board["month"] == season.month_of().isoformat()[:7]
+        easy = (await c.http.get(f"{APP}/season?level=easy")).json()
+        assert [(e["handle"], e["stars"]) for e in easy["top"]] == [("sea", 1)] and easy["me"] is None
+        assert (await c.http.get(f"{APP}/users/seb")).json()["season_badge"] == {
+            "month": season.previous(season.month_of()).isoformat()[:7], "rank": 1, "level": "easy"}
+        assert (await c.http.get(f"{APP}/users/sea")).json()["season_badge"] is None
 
 
 @pytest.mark.real_db

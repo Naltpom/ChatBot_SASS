@@ -46,3 +46,16 @@ class GhChallenge(Base):
     score = Column(Integer, nullable=False)
     created_at = Column(DateTime, nullable=False, default=utcnow, index=True)
     beaten_at = Column(DateTime, nullable=True)
+
+
+class GhSeasonScore(Base):
+    """Étoiles d'un compte sur un morceau et un mode pendant un mois (heure de Paris) : la meilleure partie du mois, pas
+    le record de toujours, pour que chaque saison reparte de zéro. `song` vaut `s<id>` (catalogue) ou `p<id>`."""
+    __tablename__ = "gh_season_scores"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    month = Column(Date, primary_key=True, index=True)
+    song = Column(String(16), primary_key=True)
+    level = Column(String(12), primary_key=True)
+    stars = Column(SmallInteger, nullable=False)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)

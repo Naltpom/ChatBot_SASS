@@ -1,7 +1,7 @@
 """ghosthands : compositions à plusieurs pistes, classement du jeu par piste
 
 Revision ID: e4a6c8f0b2d4
-Revises: 61afc0dfa4e6
+Revises: f92186368577
 Create Date: 2026-12-20 23:40:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'e4a6c8f0b2d4'
-down_revision: Union[str, None] = '61afc0dfa4e6'
+down_revision: Union[str, None] = 'f92186368577'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

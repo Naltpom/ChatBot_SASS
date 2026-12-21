@@ -5,7 +5,7 @@ la logique, `router.py` pour l'app, `admin_router.py` pour l'admin de music). Br
 
 ## Droits
 
-`entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Les publications de la
+`entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Morceau offert du jour (`api/src/ghosthands/catalog/today.py`) : chaque jour (heure de Paris), un morceau du catalogue sous droits, à tour de rôle, est ouvert en entier à tous (notes, son, jeu) ; `GET /catalog` le marque `free_today: true`. Les publications de la
 communauté sont jouables en entier par tous (`playable` vaut toujours `true`). Tout compte crée et modifie ses
 compositions ; le remix et la modification d'un morceau importé d'une photo, d'un PDF ou d'un audio (`locked: true`
 dans la composition, 403 `pro_required`) demandent `pro`. Ce verrou est commercial : les notes de l'aperçu restent lisibles par l'app pour l'écoute et le jeu. Partages par mois (`api/src/ghosthands/quotas/`, table
@@ -106,6 +106,7 @@ masquée, refusée ou d'un compte bloqué est en 404, son « morceau entier » e
 | `GET /sheets/{id}/game?level=` | `total` (joueurs classés), `top` (10 premiers : `rank`, `handle`, `score`, `stars`, `mine`), `around` (3 places devant le joueur, lui et 1 derrière, s'il est après le top ; sinon vide) et `me` (son score ; `rank` nul sans profil) ; ouvert sans compte |
 | `POST /sheets/{id}/game/runs` `{level}` | connecté ; ouvre une partie et rend `run`, jeton signé (2 h, usage unique) qui date le départ |
 | `PUT /sheets/{id}/game` `{level, score, stars, run}` | connecté ; garde le meilleur score et renvoie le classement |
+| `GET /season?level=` | saison du mois (heure de Paris) du mode : `month` (`AAAA-MM`), `total`, `top` (10 premiers : `rank`, `handle`, `stars`, `mine`), `me` ; ouvert sans compte |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
 (403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
@@ -115,6 +116,11 @@ l'ouverture dans `gh_game_trials` (403 `hard_trial_used` ensuite, `full_song_req
 est refusé (422 `invalid_run`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée atteinte depuis
 le départ (avec 3 s de marge), ou un speedrun sous 20 ms par tuile (100 tuiles au plus). Le score reste calculé par
 l'app : ces bornes ralentissent la triche sans la rendre impossible.
+
+Saison (`game/season.py`, table `gh_season_scores`) : chaque score accepté y garde les étoiles de la meilleure partie du
+mois par morceau et par mode ; le classement d'un mode est la somme de ces étoiles, à égalité le premier arrivé à son
+total passe devant. Le profil public (`GET /users/{handle}`) porte `season_badge` (`{month, rank, level}`, meilleure
+place dans un top 10 du mois écoulé) ou null.
 
 ## Favoris (`src/ghosthands/favorites/`)
 
@@ -208,7 +214,7 @@ Compte connecté seulement. `day` est la date du téléphone (à un jour au plus
 | route | rôle |
 |---|---|
 | `POST /practice` | `{day, seconds (1-3600), sheet_id?, tempo (10-190), full_pass}` : ajoute le temps au jour et au morceau du catalogue ; `full_pass` à 100 % du tempo ou plus marque le morceau maîtrisé (pour toujours) ; le temps compté est borné par le temps réellement écoulé entre l'envoi précédent du compte (ou la connexion de l'appareil) et celui-ci, plus 5 s (`gh_practice_clocks`) ; 204 |
-| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué ; un jour gelé relie la série sans la faire monter), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé), plus les récompenses : `points`, `freezes`, `max_freezes`, `frozen` (jours gelés de la semaine), `moment` (dernier moment fort pas vu : `{id, kind: milestone\|mastered\|freeze_used\|freeze_won, points, n, title}` ou null), `ring` (choisi), `rings` (achetés), `all_rings`, `costs` |
+| `GET /progress?day=` | `streak` (jours consécutifs d'au moins 60 s, jusqu'à hier tant qu'aujourd'hui n'est pas joué ; un jour gelé relie la série sans la faire monter), `best_streak`, `today_seconds`, `total_seconds`, `week` (7 jours), `history` (7 jours sans abonnement, tout l'historique avec, un an au plus) et `history_full`, `mastered`, `songs` (20 derniers : temps, meilleur tempo, maîtrisé), plus les récompenses : `points`, `freezes`, `max_freezes`, `frozen` (jours gelés de la semaine), `moment` (dernier moment fort pas vu : `{id, kind: milestone\|mastered\|freeze_used\|freeze_won, points, n, title}` ou null), `ring` (choisi), `rings` (achetés), `all_rings`, `costs` |
 
 ## Récompenses (`src/ghosthands/rewards/`)
 

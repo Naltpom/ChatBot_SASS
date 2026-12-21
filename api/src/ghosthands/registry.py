@@ -44,7 +44,7 @@ MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models"
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
-                 "src.ghosthands.rewards.models", "src.ghosthands.quotas.models")
+                 "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today")
 
 
 def start_jobs() -> None:

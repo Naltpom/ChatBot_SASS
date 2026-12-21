@@ -5,6 +5,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.catalog import today
 from src.ghosthands.core.auth import app_user, entitlement
 from src.models.music import MusicSheet
 from src.models.user import User
@@ -31,9 +32,9 @@ async def preview_audio(sheet_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.get("/sheets/{sheet_id}/audio.mp3")
 async def full_audio(sheet_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
-    """Son complet de la vidéo : morceau libre, ou abonné (comme les notes complètes)."""
+    """Son complet de la vidéo : morceau libre ou offert du jour, ou abonné (comme les notes complètes)."""
     s = await _sheet(db, sheet_id)
-    if not (s.public_domain or (await entitlement(db, user))["plan"] is not None):
+    if not (await today.is_open(db, s) or (await entitlement(db, user))["plan"] is not None):
         raise HTTPException(403, "plan_required")
     path = ms.audio_path(s.id)
     if not path.exists():

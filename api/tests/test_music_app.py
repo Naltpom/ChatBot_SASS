@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from src.core.config import settings
+from src.ghosthands.catalog import today
 from src.core.time import utcnow
 from src.models.user import UserApp
 from src.routers import music_app
@@ -159,7 +160,10 @@ async def test_blocked_member_cannot_sign_in_to_the_app(pg_session, ghapp):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_catalog_and_notes_preview_or_full(pg_session, ghapp):
+async def test_catalog_and_notes_preview_or_full(pg_session, ghapp, monkeypatch):
+    async def none(db, now=None):
+        return None
+    monkeypatch.setattr(today, "free_sheet_id", none)
     free = await _sheet(pg_session, "gh/free", piece="Light Cavalry", instrument="batterie")
     prot = await _sheet(pg_session, "gh/prot", piece="Rights Cleared", instrument="batterie")
     prot.public_domain = False
