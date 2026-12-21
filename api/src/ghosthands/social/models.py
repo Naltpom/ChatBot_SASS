@@ -18,7 +18,6 @@ class GhProfile(Base):
     display_name = Column(String(40), nullable=False, default="")
     bio = Column(String(160), nullable=False, default="")
     allow_requests = Column(Boolean, nullable=False, default=True)
-    free_submission_id = Column(Integer, ForeignKey(SUBMISSIONS, ondelete="SET NULL"), nullable=True)
     hidden_at = Column(DateTime, nullable=True)
     # Dernière version de l'accueil guidé de l'app vue par le compte : une nouvelle version le remontre.
     onboarding_version = Column(SmallInteger, nullable=False, default=0, server_default="0")

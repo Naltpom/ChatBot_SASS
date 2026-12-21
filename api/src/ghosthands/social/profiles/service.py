@@ -23,7 +23,6 @@ class ProfileIn(BaseModel):
     display_name: str = Field("", max_length=40)
     bio: str = Field("", max_length=160)
     allow_requests: bool = True
-    free_submission_id: Optional[int] = None
 
     @field_validator("handle")
     @classmethod
@@ -45,7 +44,7 @@ def public_out(p: GhProfile) -> dict:
 
 def own_out(p: GhProfile) -> dict:
     return {**public_out(p), "bio": p.bio, "allow_requests": p.allow_requests,
-            "free_submission_id": p.free_submission_id, "onboarding_version": p.onboarding_version}
+            "onboarding_version": p.onboarding_version}
 
 
 async def get(db: AsyncSession, user_id: int) -> Optional[GhProfile]:

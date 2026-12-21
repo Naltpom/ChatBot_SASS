@@ -13,6 +13,7 @@ from src.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/api/music/app/imports", tags=["ghosthands-imports"])
 import_limiter = RateLimiter("rl:ghimport:", 20, 86400)
+preview_limiter = RateLimiter("rl:ghimport-preview:", 3, 86400)
 
 
 @router.post("", status_code=202)
@@ -20,12 +21,11 @@ async def create_import(files: list[UploadFile] = File(...), title: str = Form("
                         instrument: Literal["piano", "guitare", "violon"] = Form("piano"),
                         user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     """Photos (une par page) ou un PDF d'une partition, ou un enregistrement audio ; la composition arrive dans
-    « My songs » une fois lue."""
-    if not (await entitlement(db, user))["pro"]:
-        raise HTTPException(403, "pro_required")
+    « My songs » une fois lue, en aperçu sans le forfait Créateur."""
     if len(files) > imports.MAX_PAGES:
         raise HTTPException(400, "invalid_files")
-    if not await import_limiter.check(f"u:{user.id}"):
+    limiter = import_limiter if (await entitlement(db, user))["pro"] else preview_limiter
+    if not await limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_imports")
     pages, total = [], 0
     for f in files:

@@ -188,22 +188,17 @@ async def test_daily_pick_hall_of_fame_and_no_repeat(pg_session, ghapp):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_player_paywall_opens_one_song_per_creator(pg_session, ghapp, monkeypatch):
+async def test_community_songs_play_in_full_for_everyone(pg_session, ghapp, monkeypatch):
     a, b = await _user(pg_session, "w-a@t.dev"), await _user(pg_session, "w-b@t.dev")
     first, second = await _post(pg_session, a, "First"), await _post(pg_session, a, "Second")
     await pg_session.commit()
+    monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "ghosthands_player")
     async with Client(pg_session) as c:
-        ta, tb = await _link(c, a), await _link(c, b)
-        monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "")
-        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
-        monkeypatch.setattr(settings, "GHOSTHANDS_PLAYER_PRODUCT", "ghosthands_player")
-        r = (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()
-        assert r["playable"] is False and "notes" not in r
-        assert (await c.http.get(f"{APP}/community/{first.id}", headers=_bearer(tb))).json()["playable"] is True
-        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(ta))).json()["playable"] is True
-        await _profile(c, ta, "ana", free_submission_id=second.id)
-        assert (await c.http.get(f"{APP}/community/{second.id}", headers=_bearer(tb))).json()["playable"] is True
-        assert (await c.http.get(f"{APP}/community/{first.id}", headers=_bearer(tb))).json()["playable"] is False
+        tb = await _link(c, b)
+        for post in (first, second):
+            for headers in ({}, _bearer(tb)):
+                r = (await c.http.get(f"{APP}/community/{post.id}", headers=headers)).json()
+                assert r["playable"] is True and r["notes"]
 
 
 @pytest.mark.real_db

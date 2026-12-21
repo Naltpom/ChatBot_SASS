@@ -10,20 +10,12 @@ from src.ghosthands.catalog.difficulty import composition_level
 from src.ghosthands.images.service import url_of as image_url
 from src.ghosthands.social.common import blocked_ids
 from src.ghosthands.social.models import GhComment, GhDailyPick, GhPostPiece, GhProfile
-from src.ghosthands.social.posts.access import playable_ids
 from src.ghosthands.social.profiles import service as profiles
 from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote, MusicSheet
 from src.models.user import User
 from src.services import music_compositions as mc
 
 SORTS = ("top", "new", "easy", "hard")
-PREVIEW_SECONDS = 25.0
-
-
-def preview_cells(snap: dict) -> list:
-    """Début d'un morceau qu'on ne peut pas encore jouer, pour l'écouter comme l'aperçu du catalogue."""
-    steps = PREVIEW_SECONDS * snap["bpm"] * snap["steps_per_beat"] / 60
-    return [n for n in snap["notes"] if n[0] < steps]
 
 
 def votes_subquery():
@@ -72,14 +64,11 @@ async def outs(db: AsyncSession, rows: list[tuple[Sub, int]], viewer: Optional[U
     mine = await _voted(db, viewer, ids)
     by = await profiles.authors(db, {s.user_id for s, _ in rows})
     pieces, comments, elected = await _pieces(db, ids), await _comment_counts(db, ids), await _elections(db, ids)
-    playable = await playable_ids(db, viewer, (s for s, _ in rows))
     out = []
     for s, n in rows:
-        item = mc.community_out(s, int(n), s.id in mine, with_notes=with_notes and s.id in playable)
-        if with_notes and s.id not in playable:
-            item["preview_notes"] = preview_cells(s.snapshot)
+        item = mc.community_out(s, int(n), s.id in mine, with_notes=with_notes)
         item.update(image=image_url(s.snapshot.get("image")), background=image_url(s.snapshot.get("background")), level=s.level, author=by.get(s.user_id),
-                    piece=pieces.get(s.id), comments=comments.get(s.id, 0), elected=elected.get(s.id), playable=s.id in playable,
+                    piece=pieces.get(s.id), comments=comments.get(s.id, 0), elected=elected.get(s.id), playable=True,
                     mine=viewer is not None and s.user_id == viewer.id)
         out.append(item)
     return out

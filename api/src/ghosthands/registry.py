@@ -17,6 +17,7 @@ from src.ghosthands.notify import reminders, router as notify
 from src.ghosthands.progress import models as progress_models  # noqa: F401
 from src.ghosthands.progress import router as progress
 from src.ghosthands.referral import models as referral_models  # noqa: F401
+from src.ghosthands.quotas import models as quota_models  # noqa: F401
 from src.ghosthands.release import models as release_models  # noqa: F401
 from src.ghosthands.release import router as release
 from src.ghosthands.referral import router as referral
@@ -43,7 +44,7 @@ MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models"
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
-                 "src.ghosthands.rewards.models")
+                 "src.ghosthands.rewards.models", "src.ghosthands.quotas.models")
 
 
 def start_jobs() -> None:
