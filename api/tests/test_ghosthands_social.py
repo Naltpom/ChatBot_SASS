@@ -6,8 +6,10 @@ from sqlalchemy import update
 
 from src.core.config import settings
 from src.ghosthands.social.daily import service as daily
+from src.ghosthands.feed.models import GhFeedEvent
 from src.ghosthands.social.models import GhSettings
-from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission, MusicCompositionVote
+from src.ghosthands.social.posts import service as posts
+from src.models.music import SUBMISSION_DECLINED, MusicCompositionSubmission, MusicCompositionVote, MusicProGift
 from src.models.user import UserApp
 
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
@@ -303,3 +305,51 @@ async def test_review_queue_sanctions_and_appeals(pg_session, ghapp):
         assert (await h.patch(f"/api/admin/music/social/appeals/{sid}", json={"action": "uphold"})).status_code == 409
         h.cookies.clear()
         assert (await c.http.get(f"{APP}/community/{s1.id}")).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_friends_only_posts_show_to_friends_and_the_author(pg_session, ghapp):
+    ana, bob, eve = (await _user(pg_session, "fo-a@t.dev"), await _user(pg_session, "fo-b@t.dev"),
+                     await _user(pg_session, "fo-e@t.dev"))
+    s = await _post(pg_session, ana, "Secret")
+    await posts.set_private(pg_session, s.id, True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta, tb, te = await _link(c, ana), await _link(c, bob), await _link(c, eve)
+        for t, h in ((ta, "foa"), (tb, "fob"), (te, "foe")):
+            await _profile(c, t, h)
+        await c.http.put(f"{APP}/friends/fob", headers=_bearer(ta))
+        await c.http.put(f"{APP}/friends/foa", headers=_bearer(tb))
+
+        def ids(r):
+            return [p["id"] for p in r.json()["items"]]
+        assert s.id not in ids(await c.http.get(f"{APP}/community?sort=new"))
+        assert s.id not in ids(await c.http.get(f"{APP}/community?sort=new", headers=_bearer(te)))
+        assert (await c.http.get(f"{APP}/community/{s.id}", headers=_bearer(te))).status_code == 404
+        mine = (await c.http.get(f"{APP}/community?sort=new&author=foa", headers=_bearer(tb))).json()["items"]
+        assert [(p["id"], p["friends_only"]) for p in mine] == [(s.id, True)]
+        assert (await c.http.get(f"{APP}/community/{s.id}", headers=_bearer(ta))).status_code == 200
+        assert (await c.http.get(f"{APP}/community/{s.id}/stats", headers=_bearer(tb))).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_post_stats_for_the_author_and_creator_badge(pg_session, ghapp):
+    ana, bob = await _user(pg_session, "st-a@t.dev"), await _user(pg_session, "st-b@t.dev")
+    s = await _post(pg_session, ana, "Counted")
+    pg_session.add_all([GhFeedEvent(user_id=bob.id, install_id="i1", item=f"p{s.id}", action=a) for a in ("view", "view", "done")])
+    pg_session.add(MusicCompositionVote(submission_id=s.id, user_id=bob.id))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        ta = await _link(c, ana)
+        await _profile(c, ta, "sta")
+        out = (await c.http.get(f"{APP}/community/{s.id}/stats", headers=_bearer(ta))).json()
+        assert out == {"views": 2, "likes": 1, "full": False}
+        assert (await c.http.get(f"{APP}/users/sta")).json()["creator"] is False
+        pg_session.add(MusicProGift(user_id=ana.id, plan="creator"))
+        await pg_session.commit()
+        out = (await c.http.get(f"{APP}/community/{s.id}/stats", headers=_bearer(ta))).json()
+        assert (out["full"], out["completes"], out["players"], len(out["curve"])) == (True, 1, 0, 30)
+        assert out["curve"][-1]["views"] == 2
+        assert (await c.http.get(f"{APP}/users/sta")).json()["creator"] is True

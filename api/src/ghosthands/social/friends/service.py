@@ -36,6 +36,14 @@ async def are_friends(db: AsyncSession, a: int, b: int) -> bool:
     return await status(db, a, b) == "friends"
 
 
+async def friend_ids(db: AsyncSession, user_id: Optional[int]) -> set[int]:
+    if user_id is None:
+        return set()
+    rows = (await db.execute(select(GhFriendship.low_id, GhFriendship.high_id).where(
+        or_(GhFriendship.low_id == user_id, GhFriendship.high_id == user_id), GhFriendship.status == "accepted"))).all()
+    return {b if a == user_id else a for a, b in rows}
+
+
 async def request_or_accept(db: AsyncSession, me: int, other: int) -> Status:
     if me == other:
         raise HTTPException(422, "self")

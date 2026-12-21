@@ -51,6 +51,7 @@ from src.ghosthands.imports import service as imports
 from src.ghosthands.notify.service import notify, plan_changed
 from src.ghosthands.quotas import service as quotas
 from src.ghosthands.social.moderation.sanctions import moderated
+from src.ghosthands.social.posts import service as posts
 from src.models.apple_identity import AppleIdentity
 from src.models.user import UserRegister
 from src.services import account_deletion, apple_oauth, auth_sessions, cm_provisional, google_play, memberships, signup_guard
@@ -846,9 +847,11 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
     s.status = SUBMISSION_PENDING
     s.reviewed_at = None
     s.created_at = now
+    await db.flush()
+    await posts.set_private(db, s.id, body.friends_only)
     await db.commit()
     await db.refresh(s)
-    return {"submission": mc.submission_out(s)}
+    return {"submission": {**mc.submission_out(s), "friends_only": body.friends_only}}
 
 
 @router.delete("/compositions/{comp_id}/submission")
@@ -898,7 +901,7 @@ async def remix_composition(body: mc.RemixIn, user: User = Depends(require_app_u
         snap, source_id = (mc.snapshot(src), src.id) if src is not None else (None, None)
     elif body.submission_id:
         sub = await db.get(MusicCompositionSubmission, body.submission_id)
-        visible = sub is not None and sub.status != SUBMISSION_DECLINED
+        visible = sub is not None and sub.status != SUBMISSION_DECLINED and await posts.can_see(db, sub, user)
         snap, source_id = (sub.snapshot, sub.composition_id) if visible else (None, None)
     else:
         snap = source_id = None

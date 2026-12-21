@@ -18,6 +18,8 @@ SEEN_DAYS = 3
 FRESH_HOURS = 72.0
 SEEN_FACTOR = 0.25
 MIX = {"taste": 0.55, "quality": 0.25, "fresh": 0.10, "friends": 0.10}
+# Petit bonus des publications d'un abonné Créateur : départage sans passer devant les goûts.
+CREATOR_BOOST = 0.04
 PAGE = 10
 EXPLORE = 3
 EXPLORE_NEW = 5
@@ -42,6 +44,7 @@ class Card:
     completes: int = 0
     friend_likes: int = 0
     friend_author: bool = False
+    creator: bool = False
     score: float = 0.0
     traits: list[str] = field(default_factory=list)
 
@@ -121,7 +124,7 @@ def score_all(cards: list[Card], prefs: dict[str, float], now: datetime, seen: s
     for c, raw in zip(cards, raws):
         social = 1.0 if c.friend_author else min(1.0, c.friend_likes / 3)
         c.score = (MIX["taste"] * (0.5 + 0.5 * math.tanh(raw / scale)) + MIX["quality"] * quality(c)
-                   + MIX["fresh"] * freshness(c, now) + MIX["friends"] * social)
+                   + MIX["fresh"] * freshness(c, now) + MIX["friends"] * social + CREATOR_BOOST * c.creator)
         if c.key in seen and c.key not in loved:
             c.score *= SEEN_FACTOR
 

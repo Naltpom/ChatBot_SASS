@@ -164,3 +164,10 @@ class GhSanction(Base):
     appeal_at = Column(DateTime, nullable=True)
     appeal_status = Column(String(10), nullable=True, index=True)
     decided_at = Column(DateTime, nullable=True)
+
+
+class GhPrivatePost(Base):
+    """Publication visible des seuls amis de l'auteur (et de lui) : hors du fil, de la communauté et du vote du jour."""
+    __tablename__ = "gh_private_posts"
+
+    submission_id = Column(Integer, ForeignKey("music_composition_submissions.id", ondelete="CASCADE"), primary_key=True)
