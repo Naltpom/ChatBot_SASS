@@ -32,7 +32,7 @@ TEXTS = {
         ("notify", "android_group"): (
             "You're in the Ghost Hands beta",
             "You can try Ghost Hands on Android now, in two steps with the Google account {play_email}:\n\n"
-            "1. Join the testers group (tap « Join group »):\n{group}\n\n2. Install the app from Google Play:\n{link}\n\n"
+            "1. Join the testers group (tap “Join group”):\n{group}\n\n2. Install the app from Google Play:\n{link}\n\n"
             "Already testing with an older link? Leave that test first:\n{old}\n\nStay in the group during the test. If Google Play says the app isn't available, wait a few minutes and try "
             "again.\n\nTell me what you think by replying to this e-mail."),
         ("notify", "ios"): (
@@ -47,14 +47,14 @@ TEXTS = {
         ("move", "android"): (
             "Ghost Hands beta: new link on Google Play",
             "The Ghost Hands beta is moving to a new test on Google Play. To keep getting updates, with the Google "
-            "account {play_email}:\n\n1. Leave the old test: open {old} and tap « Leave the program ».\n\n"
+            "account {play_email}:\n\n1. Leave the old test: open {old} and tap “Leave the program”.\n\n"
             "2. Accept the new test, then update the app:\n{link}\n\n3. Keep the app installed for at least 14 days: "
             "Google requires it before the public release.\n\nAny trouble? Just reply to this e-mail."),
         ("move", "android_group"): (
             "Ghost Hands beta: new link on Google Play",
             "The Ghost Hands beta is moving to a new test on Google Play. To keep getting updates, with the Google "
-            "account {play_email}:\n\n1. Leave the old test: open {old} and tap « Leave the program ».\n\n"
-            "2. Join the testers group (tap « Join group »):\n{group}\n\n3. Accept the new test, then update the app:\n"
+            "account {play_email}:\n\n1. Leave the old test: open {old} and tap “Leave the program”.\n\n"
+            "2. Join the testers group (tap “Join group”):\n{group}\n\n3. Accept the new test, then update the app:\n"
             "{link}\n\n4. Keep the app installed and stay in the group for at least 14 days: Google requires it before "
             "the public release.\n\nAny trouble? Just reply to this e-mail."),
         ("remind", "android_group"): (
