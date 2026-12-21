@@ -156,7 +156,8 @@ async def test_free_song_of_the_day_opens_in_full_for_everyone(pg_session, ghapp
     async with Client(pg_session) as c:
         sheets = {s["id"]: s for s in (await c.http.get(f"{APP}/catalog")).json()["sheets"]}
         assert sheets[day]["free_today"] is True and sheets[other]["free_today"] is False
-        assert (await c.http.get(f"{APP}/sheets/{day}/notes")).json()["full"] is True
+        r = (await c.http.get(f"{APP}/sheets/{day}/notes")).json()
+        assert r["full"] is True and r["free_today"] is True
         assert (await c.http.get(f"{APP}/sheets/{other}/notes")).json()["full"] is False
     tomorrow = await today.free_sheet_id(pg_session, datetime.now(today.PARIS) + timedelta(days=1))
     assert tomorrow != day

@@ -712,13 +712,14 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
     data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
     if data is None:
         raise HTTPException(404, "not_found")
-    full = await today.is_open(db, s) or (await entitlement(db, user))["plan"] is not None
+    free_today = not s.public_domain and await today.is_open(db, s)
+    full = bool(s.public_domain) or free_today or (await entitlement(db, user))["plan"] is not None
     if not full:
         data = ms.preview_notes(data)
     data.pop("cursor", None)
     await catalog_extra.fill_levels(db, [s])
     return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full,
-            "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s)}
+            "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s), "free_today": free_today}
 
 
 # --------------------------------------------------------------------------
