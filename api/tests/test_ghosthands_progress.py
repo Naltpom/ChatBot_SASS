@@ -4,6 +4,8 @@ from datetime import date, timedelta
 import pytest
 
 from src.ghosthands.progress import service
+from src.ghosthands.progress.models import GhPracticeDay
+from src.models.music import MusicProGift
 from helpers.ghosthands import APP
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
@@ -51,9 +53,6 @@ async def test_sessions_build_days_songs_and_mastery(pg_session, ghapp, monkeypa
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_history_is_seven_days_free_and_everything_for_subscribers(pg_session, ghapp):
-    from src.ghosthands.progress.models import GhPracticeDay
-    from src.models.music import MusicProGift
-
     free, sub = await _user(pg_session, "hist-free@t.dev"), await _user(pg_session, "hist-sub@t.dev")
     today = service.server_day()
     for u in (free, sub):

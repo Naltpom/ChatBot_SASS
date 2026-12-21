@@ -1,4 +1,4 @@
-"""ghosthands : saison du mois du jeu
+"""ghosthands : saison du mois du jeu, morceau offert du jour
 
 Revision ID: f92186368577
 Revises: 61afc0dfa4e6
@@ -27,8 +27,14 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False),
     )
     op.create_index("ix_gh_season_scores_month", "gh_season_scores", ["month"])
+    op.create_table(
+        "gh_daily_songs",
+        sa.Column("day", sa.Date(), primary_key=True),
+        sa.Column("sheet_id", sa.Integer(), sa.ForeignKey("music_sheets.id", ondelete="CASCADE"), nullable=False),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("gh_daily_songs")
     op.drop_index("ix_gh_season_scores_month", table_name="gh_season_scores")
     op.drop_table("gh_season_scores")

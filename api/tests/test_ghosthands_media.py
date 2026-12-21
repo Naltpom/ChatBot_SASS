@@ -159,5 +159,9 @@ async def test_free_song_of_the_day_opens_in_full_for_everyone(pg_session, ghapp
         r = (await c.http.get(f"{APP}/sheets/{day}/notes")).json()
         assert r["full"] is True and r["free_today"] is True
         assert (await c.http.get(f"{APP}/sheets/{other}/notes")).json()["full"] is False
+    late = await _sheet(pg_session, "gh/day-c", piece="Day C", instrument="batterie")
+    late.public_domain, late.has_notes = False, True
+    await pg_session.commit()
+    assert await today.free_sheet_id(pg_session) == day
     tomorrow = await today.free_sheet_id(pg_session, datetime.now(today.PARIS) + timedelta(days=1))
     assert tomorrow != day

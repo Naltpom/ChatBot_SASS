@@ -33,6 +33,8 @@ MIN_MS_PER_TILE = 20
 TOP = 10
 AHEAD, BEHIND = 3, 1
 MAX_POINTS_PER_NOTE = 600
+MIN_POINTS_PER_HIT = 50
+STAR_ACCURACY = (0.6, 0.8, 0.95)
 RUN_SCOPE = "gh_game_run"
 RUN_TTL = timedelta(hours=2)
 LATE_S = 3.0
@@ -159,6 +161,13 @@ async def _check_run(token: str, user: User, song: Song, level: str) -> float:
     return max(0.0, time.time() - claims["at"] / 1000)
 
 
+def _stars(stars: int, score: int, reached: int, played: int) -> int:
+    """Étoiles retenues pour la saison : pas plus que ce que permettent les notes atteintes depuis le départ et le
+    score (chaque note réussie rapporte au moins 50 points), pour qu'un score nul ne rapporte pas 3 étoiles."""
+    hits = min(reached, score // MIN_POINTS_PER_HIT)
+    return min(stars, sum(1 for a in STAR_ACCURACY if hits >= a * played))
+
+
 async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, body: ScoreIn, user: User) -> dict:
     """Garde le meilleur score du compte. Un aperçu (morceau non débloqué) ne compte pas : le classement compare des
     parties sur le morceau entier. Deathmatch et speedrun, réservés aux abonnés, s'ouvrent aussi contre des points : le
@@ -169,11 +178,11 @@ async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, bod
     elapsed = await _check_run(body.run, user, song, body.level)
     played = len(song.onsets)
     speedrun = body.level == "speedrun"
+    reached = sum(1 for t in song.onsets if t <= elapsed + LATE_S)
     if speedrun:
         # Le chrono compte les pénalités (une seconde par faute) : seul le plancher par tuile le borne.
         out = body.score < MIN_MS_PER_TILE * min(played, SPEEDRUN_TILES)
     else:
-        reached = sum(1 for t in song.onsets if t <= elapsed + LATE_S)
         out = body.score > MAX_POINTS_PER_NOTE * reached
     if out:
         raise HTTPException(422, "score_out_of_range")
@@ -184,7 +193,8 @@ async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, bod
         db.add(GhGameScore(**song.keys(), level=body.level, user_id=user.id, score=body.score, stars=body.stars))
     elif body.score < row.score if speedrun else body.score > row.score:
         row.score, row.stars = body.score, body.stars
-    await season.record(db, user.id, f"{song.kind[0]}{song.id}", body.level, body.stars)
+    stars = body.stars if speedrun else _stars(body.stars, body.score, reached, played)
+    await season.record(db, user.id, f"{song.kind[0]}{song.id}", body.level, stars)
     await db.commit()
     best = body.score if before is None or challenges.better(body.level, body.score, before) else before
     await challenges.after_score(db, background, user.id, song, body.level, before, best)
