@@ -83,7 +83,7 @@ automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure 
   session du site déjà vérifiée, ou par `POST /api/music/app/admin/unlock` `{code, kind: totp|recovery}`, limité par IP et par appareil comme la
   connexion). Un jeton Bearer qui n'est pas celui de l'app laisse la main au cookie. Sinon 403
   `admin_required` ou `twofa_session_required`.
-- `GET /api/music/app/me` renvoie `admin`. `GET /api/music/app/admin/todo` : `{reports, checks, appeals, beta}`, ce qui
+- `GET /api/music/app/me` renvoie `admin`. `GET /api/music/app/admin/todo` : `{reports, checks, appeals, beta, feedback}`, ce qui
   attend un admin, pour les badges des onglets.
 
 ## Notifications push (`src/ghosthands/notify/`)
@@ -314,6 +314,22 @@ dernier build disponible pour tous sur chaque store. Saisi par un admin de music
 (`GET/PUT /api/admin/music/release/{android|ios} {build, version}`), ou par le workflow « Build publié Ghost Hands »
 (`ghosthands-release.yml`, script `api/scripts/ghosthands_release.py`). L'app dont le build est plus ancien affiche
 « Nouvelle version disponible » avec un bouton vers son store.
+
+## Avis des testeurs (`src/ghosthands/feedback/`)
+
+Compte connecté seulement ; 20 envois par heure et par compte. `platform`, `version` et `device` accompagnent chaque envoi.
+
+| route | rôle |
+|---|---|
+| `POST /feedback` | `{kind: bug\|idea\|other, body, screen?, song? (s<id>\|p<id>), platform, version, device}` : 201 `{id}`, chaque admin de music reçoit une notification |
+| `PUT /feedback/{id}/image` | capture (12 Mo au plus) de son propre avis, réduite, ré-encodée et gardée en base ; seule la route admin la sert |
+| `GET /feedback` | ses 20 derniers avis, avec statut et réponse |
+| `GET /feedback/ask` | `{due}` : vrai à partir d'une heure d'utilisation, tant que la demande de notes ne s'est jamais affichée ; `POST /feedback/ask/seen` l'enregistre. L'utilisation est la somme des écarts de 10 min au plus entre deux événements du compte (`gh_events`, 90 jours) |
+| `POST /feedback/rating` | `{overall?, ease?, sound? (1 à 5, une au moins), body?}` |
+| admin `GET /api/admin/music/feedback?status=new\|doing\|done&offset=` | avis avec auteur, téléphone, écran, morceau |
+| admin `GET …/ratings` | nombre de notes et moyenne par question |
+| admin `PATCH …/{id}` | `{status?, reply?}` : l'auteur est prévenu d'une réponse nouvelle, ou d'un bug réglé (`data.url` = `/feedback`) |
+| admin `GET …/{id}/image` | la capture |
 
 ## Bêta de l'app
 

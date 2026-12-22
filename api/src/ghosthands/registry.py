@@ -10,6 +10,8 @@ from src.ghosthands.favorites import models as favorite_models  # noqa: F401
 from src.ghosthands.favorites import router as favorites
 from src.ghosthands.feed import models as feed_models  # noqa: F401
 from src.ghosthands.feed import router as feed
+from src.ghosthands.feedback import models as feedback_models  # noqa: F401
+from src.ghosthands.feedback import router as feedback
 from src.ghosthands.game import models as game_models  # noqa: F401
 from src.ghosthands.game import router as game
 from src.ghosthands.images import router as images
@@ -44,16 +46,18 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
                                    referral, feed, release, rewards, admin, library, backdrops, insights, ads,
-                                   widget)) + (
+                                   widget, feedback)) + (
                                                        telemetry.admin_router,
                                                        feed.admin_router,
-                                                       release.admin_router, beta.admin_router)
+                                                       release.admin_router, beta.admin_router,
+                                                       feedback.admin_router)
 MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models", "src.ghosthands.notify.models",
                  "src.ghosthands.game.models", "src.ghosthands.favorites.models",
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
                  "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today",
-                 "src.ghosthands.ads.models", "src.ghosthands.beta.models")
+                 "src.ghosthands.ads.models", "src.ghosthands.beta.models",
+                 "src.ghosthands.feedback.models")
 
 
 def start_jobs() -> None:
