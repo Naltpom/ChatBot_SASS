@@ -3,7 +3,7 @@
 // (compte à reconnecter, permissions à donner, changement de propriétaire proposé, demande de reprise reçue) ;
 // puis la liste, triée (à traiter d'abord, puis plateforme et nom), avec des outils qui apparaissent selon le
 // nombre de comptes (accounts-logic.ts). Une ligne ouvre la fiche du compte (?compte=<platform>:<id>), où se font
-// toutes ses actions. Les groupes et le partage se gèrent dans Partage. La liste ignore le filtre « Afficher ».
+// toutes ses actions. Onglet Groupes : GroupsPage.tsx ; le partage se gère dans Partage. La liste ignore le filtre « Afficher ».
 // Une seule liste pour tous les réseaux : les chaînes Twitch de Clip Maker y figurent (AccountsTwitch.tsx), et un compte
 // d'un réseau fermé pour la personne y reste, avec ses statistiques, marqué « Publication fermée ». « Connecter un
 // compte » ne propose que les réseaux ouverts à la personne.
@@ -32,6 +32,7 @@ import { patchNotifSettings } from '../../../lib/notifications-api'
 import { GiveAccessSheet } from '../sharing'
 import type { ManagedGroup } from '../sharing'
 import { AccountSheet } from './AccountSheet'
+import { NetworksTabs } from './NetworksTabs'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'
 import { TwitchLogo } from './TwitchLogo'
@@ -226,6 +227,7 @@ export default function Accounts() {
           </div>
         )}
       </div>
+      {loaded && <NetworksTabs />}
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {networks.error && <Msg kind="err">{networks.error}</Msg>}
       {twitch.loadError && <Msg kind="err">{twitch.loadError}</Msg>}
@@ -286,7 +288,7 @@ export default function Accounts() {
             </ul>
           )}
           {gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
-          <p className="small muted">{t('Pour organiser vos comptes en groupes ou les partager :')} <Link to="/partage">{t('Partage')}</Link></p>
+          <p className="small muted">{t('Pour ranger vos comptes en groupes :')} <Link to="/comptes/groupes">{t('Groupes')}</Link> · {t('pour les partager :')} <Link to="/partage">{t('Partage')}</Link></p>
           {selecting && (
             <div className="card row acc-bulk" role="toolbar" aria-label={t('Actions sur la sélection')}>
               <span className="strong">{selected.size > 1 ? t('{n} sélectionnés', { n: selected.size }) : t('{n} sélectionné', { n: selected.size })}</span>
