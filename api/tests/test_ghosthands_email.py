@@ -19,7 +19,7 @@ PASSWORD = "correct horse"
 
 
 async def _local(db, email, **kw):
-    user = await _user(db, email, **kw)
+    user = await _user(db, email, **{"email_verified": True, **kw})
     user.hashed_password = hash_password(PASSWORD)
     return user
 

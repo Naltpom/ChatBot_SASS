@@ -64,6 +64,6 @@ async def test_remind_once_after_seven_days_unless_connected(pg_session, outbox)
                         MusicAppDevice(user_id=users[3].id, token_hash="o" * 64, platform="android")])
     await pg_session.commit()
     assert await service.tick(pg_session, now) == 2
-    assert sorted(to for to, _, _ in outbox) == ["u0@gmail.com", "u3@t.dev"]
+    assert sorted(to for to, _, _ in outbox) == ["u0@t.dev", "u3@t.dev"]
     assert late.reminded_at == now and joined.reminded_at is None and fresh.reminded_at is None
     assert await service.tick(pg_session, now + timedelta(hours=1)) == 0

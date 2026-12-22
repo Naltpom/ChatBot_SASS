@@ -355,3 +355,51 @@ async def test_sheet_cover_uploaded_by_admin_shows_in_app_catalog(pg_session, gh
         assert url == r.json()["cover"] and url.startswith(f"/api/music/app/sheets/{s.id}/cover.jpg?v=")
         r = await c.http.get(url)
         assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unproven_address_gets_a_code_instead_of_a_session(pg_session, ghapp, monkeypatch):
+    from src.core.security import hash_password
+    from src.services import rate_limit
+
+    monkeypatch.setattr(settings, "REDIS_URL", None)
+    mails = []
+    monkeypatch.setattr(music_app, "_notify", lambda to, subject, text: mails.append((to, subject)))
+    monkeypatch.setattr(rate_limit.auth_limiter, "check", _allow)
+    new = await _user(pg_session, "unproven@t.dev")
+    old = await _user(pg_session, "older@t.dev")
+    new.hashed_password = old.hashed_password = hash_password("Secret!42-long")
+    old.created_at = settings.GHOSTHANDS_PROVEN_EMAIL_FROM - timedelta(days=1)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        async def login(email):
+            return await c.http.post("/api/music/app/login", json={"email": email, "password": "Secret!42-long"})
+
+        assert (await login("older@t.dev")).status_code == 200
+        r = await login("unproven@t.dev")
+        assert r.status_code == 403 and r.json()["detail"] == "email_unverified" and "refresh_token" not in r.json()
+        to, subject = mails[-1]
+        assert to == "unproven@t.dev"
+        r = await c.http.post("/api/music/app/signup/verify", json={"token": r.json()["token"], "code": subject[:6]})
+        assert r.status_code == 200, r.text
+        assert (await login("unproven@t.dev")).status_code == 200
+
+
+async def _allow(key):
+    return True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_signing_out_everywhere_signs_out_the_ghost_hands_phone(pg_session, ghapp):
+    """Fonction commune au changement de mot de passe, à « déconnecter partout » et à l'adoption par Google ou Apple."""
+    from src.services import auth_sessions
+    u = await _user(pg_session, "stolen@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        stolen = await _link(c, u)
+        assert await auth_sessions.revoke_others(pg_session, u.id, None) == 1
+        assert (await c.http.get("/api/music/app/me", headers=_bearer(stolen))).status_code == 401
+        r = await c.http.post("/api/music/app/refresh", json={"refresh_token": stolen["refresh_token"]})
+        assert r.status_code == 401

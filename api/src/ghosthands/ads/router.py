@@ -19,11 +19,13 @@ class TestRewardIn(BaseModel):
 
 @router.get("/ssv", include_in_schema=False)
 async def server_side_verification(request: Request, db: AsyncSession = Depends(get_db)):
-    """Appelé par Google à chaque pub récompensée vue. Un rappel signé mais sans compte (test d'AdMob) répond 200."""
+    """Appelé par Google à chaque pub récompensée vue. Un rappel signé mais sans compte (test d'AdMob) ou d'un
+    bloc étranger à l'app répond 200 sans rien donner."""
     params = await ssv.verify(request.url.query)
     if params is None:
         raise HTTPException(403, "bad_signature")
-    await service.grant(db, params)
+    if params.get("ad_unit") in settings.GHOSTHANDS_REWARD_AD_UNITS:
+        await service.grant(db, params)
     return Response(status_code=200)
 
 

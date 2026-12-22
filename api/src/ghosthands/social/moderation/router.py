@@ -19,7 +19,7 @@ report_limiter = RateLimiter("rl:ghreport:", 30, 3600)
 async def report(body: moderation.ReportIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     if not await report_limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_reports")
-    await moderation.report(db, user.id, body)
+    await moderation.report(db, user, body)
     await db.commit()
 
 

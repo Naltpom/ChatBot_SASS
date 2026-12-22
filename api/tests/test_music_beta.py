@@ -101,7 +101,7 @@ async def test_beta_signup_offers_creator_and_opens_the_group_with_the_closed_te
     assert await service.welcome(pg_session) == 1
     row = (await pg_session.execute(select(MusicBetaSignup).execution_options(populate_existing=True))).scalar_one()
     assert row.status == BETA_INVITED and row.notified_at is not None
-    assert sent[0][0] == "dana@gmail.com" and "groups.google.com/g/ghosthands-beta" in sent[0][1]
+    assert sent[0][0] == "dana@example.org" and "dana@gmail.com" in sent[0][1] and "groups.google.com/g/ghosthands-beta" in sent[0][1]
     assert await service.welcome(pg_session) == 0
     subject, text = texts.build("notify", "android", "fr", "dana", "dana@gmail.com")
     assert "groups.google.com/g/ghosthands-beta" in text and texts.PLAY_LINKS["alpha"] in text
@@ -161,7 +161,7 @@ async def test_internal_testers_get_the_move_email_once(pg_session, monkeypatch)
     assert await service.move_all(pg_session) == 0
     monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
     plan = await service.move_plan(pg_session)
-    assert plan["count"] == 1 and plan["sample"]["to"] == "olga@gmail.com"
+    assert plan["count"] == 1 and plan["sample"]["to"] == "olga@example.org"
     assert texts.PLAY_LINKS["internal"] in plan["sample"]["text"] and texts.PLAY_LINKS["alpha"] in plan["sample"]["text"]
     assert await service.move_all(pg_session) == 1 and await service.move_all(pg_session) == 0
     assert await service.welcome(pg_session) == 0 and len(sent) == 1
@@ -190,3 +190,58 @@ async def test_iphone_signup_gets_the_testflight_email_then_one_reminder(pg_sess
     assert await service.welcome(pg_session) == 0
     assert await service.tick(pg_session, utcnow() + timedelta(days=8)) == 1
     assert await service.tick(pg_session, utcnow() + timedelta(days=9)) == 0 and len(sent) == 2
+
+
+async def test_beta_welcome_and_gift_are_given_once_and_never_to_a_typed_address(pg_session, monkeypatch):
+    from src.core.config import settings
+    from src.ghosthands.beta import service
+    from src.models.music import MusicProGift
+    from src.routers import music_beta
+
+    sent = []
+
+    async def send(to, subject, text):
+        sent.append((to, text.split("\n")[0]))
+        return True
+
+    async def now(signup_id):
+        await service.welcome(pg_session, signup_id)
+
+    monkeypatch.setattr(settings, "GH_PLAY_TRACK", "alpha")
+    monkeypatch.setattr(service, "_send", send)
+    monkeypatch.setattr(service, "welcome_soon", now)
+    for limiter in (music_beta.join_limiter, music_beta.ip_limiter):
+        monkeypatch.setattr(limiter, "check", _always)
+    u = await _user(pg_session, "loop@example.org")
+    u.name = "https://phish.example/gift"
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        for i in range(3):
+            r = await h.post("/api/music/beta", json={"platform": "android", "play_email": f"stranger{i}@example.com"})
+            assert r.status_code == 200, r.text
+            await h.delete("/api/music/beta")
+        assert sent == [("loop@example.org", "Hey,")]
+
+        await pg_session.delete(await pg_session.get(MusicProGift, u.id, populate_existing=True))
+        await pg_session.commit()
+        assert (await h.post("/api/music/beta", json={"platform": "ios"})).json()["signup"]["status"] == BETA_INVITED
+        assert await pg_session.get(MusicProGift, u.id, populate_existing=True) is None
+
+
+async def _always(key):
+    return True
+
+
+async def test_beta_signups_are_limited(pg_session, monkeypatch):
+    from src.core.config import settings
+    from src.services.rate_limit import RateLimiter
+    from src.routers import music_beta
+
+    monkeypatch.setattr(settings, "REDIS_URL", None)
+    monkeypatch.setattr(music_beta, "join_limiter", RateLimiter("test:ghbeta:", 2, 3600))
+    u = await _user(pg_session, "many@example.org")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        codes = [(await c.as_(u).post("/api/music/beta", json={"platform": "ios"})).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]

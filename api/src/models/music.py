@@ -269,6 +269,7 @@ class MusicAppPurchase(Base):
     state = Column(String(60), nullable=False)
     expires_at = Column(DateTime, nullable=True)
     acknowledged = Column(Boolean, nullable=False, default=False)
+    signed_at = Column(DateTime, nullable=True)  # Apple : date de signature de la transaction qui donne l'état
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

@@ -197,3 +197,26 @@ async def test_connect_page_and_music_config_offer_apple(ghapp, configured, monk
         assert f'data-client="{settings.APPLE_WEB_SERVICE_ID}"' in r.text and 'data-redirect="https://music.test/account"' in r.text
         csp = r.headers["content-security-policy"]
         assert "appleid.cdn-apple.com" in csp and "accounts.google.com" not in csp
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_an_older_transaction_does_not_undo_a_refund(pg_session, ghapp, store):
+    a = await _user(pg_session, "refund@t.dev")
+    await pg_session.commit()
+    product, now = f"{BUNDLE}.pro.yearly", int(time.time() * 1000)
+    old = _tx(product=product, signedDate=now - 60_000)
+    async with Client(pg_session) as c:
+        from helpers.music_app import _link
+        h = _bearer(await _link(c, a))
+
+        async def send(tx):
+            r = await c.http.post("/api/music/app/billing/apple", headers=h, json={"signed_transaction": tx})
+            assert r.status_code == 200, r.text
+            return r.json()["entitlement"]["plan"]
+
+        assert await send(old) == "creator"
+        await c.http.post("/api/music/app/billing/apple/notifications",
+                          json={"signedPayload": _notification(_tx(product=product, signedDate=now, revocationDate=now))})
+        assert await send(old) is None
+        assert await send(_tx(product=product, signedDate=now + 60_000)) == "creator", "nouvel achat après remboursement"

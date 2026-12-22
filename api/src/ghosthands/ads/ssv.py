@@ -34,15 +34,15 @@ async def _key(key_id: int) -> Optional[ec.EllipticCurvePublicKey]:
 
 async def verify(query: str) -> Optional[dict[str, str]]:
     """Paramètres du rappel si Google l'a signé : le message signé est la requête jusqu'à `&signature=`, que suivent
-    la signature et `key_id`."""
+    la signature et `key_id`. Seuls les paramètres signés sont rendus."""
     cut = query.find("&signature=")
     if cut < 0:
         return None
-    params = dict(parse_qsl(query, keep_blank_values=True))
+    proof = dict(parse_qsl(query[cut:]))
     try:
-        sig = params["signature"]
+        sig = proof["signature"]
         signature = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
-        key = await _key(int(params["key_id"]))
+        key = await _key(int(proof["key_id"]))
     except (KeyError, ValueError, httpx.HTTPError):
         return None
     if key is None:
@@ -51,4 +51,4 @@ async def verify(query: str) -> Optional[dict[str, str]]:
         key.verify(signature, query[:cut].encode(), ec.ECDSA(hashes.SHA256()))
     except InvalidSignature:
         return None
-    return params
+    return dict(parse_qsl(query[:cut], keep_blank_values=True))

@@ -16,6 +16,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.emails import McpOAuthToken
+from src.models.music import MusicAppDevice
 from src.models.oauth import OAuthToken
 from src.models.user import User
 from src.services.user_apps import app_from_request, client_ip
@@ -447,10 +448,11 @@ async def revoke_api_grants(db: AsyncSession, user_id: int) -> None:
                      .values(revoked_at=now))
 
 
-async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Request]) -> int:
-    """Déconnecte tous les AUTRES appareils de la personne : sessions des navigateurs, téléphones (app) et
-    appareils de confiance. Garde la session, le téléphone et la confiance de cette requête. Renvoie le nombre de
-    sessions et de téléphones déconnectés. Committe."""
+async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Request],
+                        keep_music_device: Optional[int] = None) -> int:
+    """Déconnecte tous les AUTRES appareils de la personne : sessions des navigateurs, téléphones (apps cm et Ghost
+    Hands) et appareils de confiance. Garde la session, le téléphone et la confiance de cette requête, et le téléphone
+    Ghost Hands `keep_music_device`. Renvoie le nombre de sessions et de téléphones déconnectés. Committe."""
     from src.models.cm_mobile import CmMobileDevice
 
     claims = session_claims(request) or {}
@@ -482,6 +484,11 @@ async def revoke_others(db: AsyncSession, user_id: int, request: Optional[Reques
                 dev.revoked_at, dev.push_token = now, None
                 forget_device(dev.id)
                 count += 1
+    for dev in (await db.execute(select(MusicAppDevice).where(
+            MusicAppDevice.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).scalars().all():
+        if dev.id != keep_music_device:
+            dev.revoked_at = now
+            count += 1
     kept = {_sha(t) for t in _trusted_tokens(request)} if mine else set()
     for dev in (await db.execute(select(TrustedDevice).where(
             TrustedDevice.user_id == user_id, TrustedDevice.revoked_at.is_(None)))).scalars().all():
