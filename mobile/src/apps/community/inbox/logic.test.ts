@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Comment } from '../../../lib/api'
-import { agentBadge, applyChanges, byVideo, commentActions, dmName, personalize } from './logic.ts'
+import { agentBadge, applyChanges, byVideo, commentActions, dmName, loadOneByOne, oneByOneStart, personalize } from './logic.ts'
 
 const cm = (o: Partial<Comment>): Comment => ({
   id: 1, platform: 'instagram', account_id: 1, account_name: 'a', media_id: 'm1', video_title: 'V1', video_url: null,
@@ -93,3 +93,26 @@ test('commentActions : une référence sans valeur bloque réponse privée et co
   assert.equal(commentActions(cm({ can_private_reply: true, message: 'Bonjour' }), true).main?.id, 'private')
 })
 
+
+test('loadOneByOne lit vidéo après vidéo, page après page, et saute les traités', async () => {
+  const pages: Record<string, { items: Comment[]; next: string | null }> = {
+    'a:': { items: [cm({ id: 1 }), cm({ id: 2, status: 'replied' })], next: 'c2' },
+    'a:c2': { items: [cm({ id: 3, pending: 'reply' })], next: null },
+    'b:': { items: [cm({ id: 4 }), cm({ id: 5 })], next: null },
+  }
+  const asked: string[] = []
+  const page = async (media: string, cursor: string | null) => { asked.push(`${media}:${cursor || ''}`); return pages[`${media}:${cursor || ''}`] }
+  const src = oneByOneStart(2)
+  assert.deepEqual((await loadOneByOne(src, ['a', 'b'], page)).map(c => c.id), [1])
+  assert.equal(src.done, false)
+  assert.deepEqual((await loadOneByOne(src, ['a', 'b'], page)).map(c => c.id), [4, 5])
+  assert.equal(src.done, true)
+  assert.deepEqual(await loadOneByOne(src, ['a', 'b'], page), [])
+  assert.deepEqual(asked, ['a:', 'a:c2', 'b:'])
+})
+
+test('loadOneByOne sans vidéo : fini tout de suite', async () => {
+  const src = oneByOneStart(0)
+  assert.equal(src.done, true)
+  assert.deepEqual(await loadOneByOne(src, [], async () => { throw new Error('jamais') }), [])
+})
