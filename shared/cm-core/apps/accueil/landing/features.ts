@@ -19,7 +19,7 @@ import type { Platform } from '../../../socle/platforms.ts'
  *  la vérification d'entreprise ET l'App Review sont passées (le test refuse sinon toute case Meta disponible). */
 export const ACCES_META: 'standard' | 'avance' = 'standard'
 /** Audit « Direct Post » de TikTok : tant qu'il est en revue, les vidéos d'un client arrivent en brouillon ou en privé. */
-export const AUDIT_TIKTOK: 'en_revue' | 'accepte' = 'en_revue'
+export const AUDIT_TIKTOK: 'en_revue' | 'accepte' = 'accepte'
 /** Date du relevé (pages publiques des concurrents et consoles des plateformes). */
 export const RELEVE = '2026-12-04'
 /** Plateformes qui dépendent de l'app Meta. */
@@ -140,42 +140,33 @@ const META_FAIT = { aujourdhui: v('bientot', ['meta']), finalisation: v('oui', [
 const META_DEV = { aujourdhui: v('bientot', ['meta', 'dev']), finalisation: v('oui', ['meta', 'dev']) }
 // Pas encore prévu (droits non demandés, ou droits obtenus sans développement en cours).
 const PAS_PREVU = { aujourdhui: v('non'), finalisation: v('non') }
-// TikTok : cm le fait, mais l'audit Direct Post n'est pas passé : brouillon ou privé.
-// Sans pronom : la note sert aux pages qui tutoient comme à celles qui vouvoient.
-const TIKTOK_BETA_NOTE = 'Publication à valider dans l’app TikTok'
-const TIKTOK_AUDIT = {
-  aujourdhui: v('limite', ['tiktok'], 'En brouillon ou en privé jusqu’à l’audit TikTok'),
-  finalisation: v('oui', ['tiktok']),
-  beta: v('oui', undefined, TIKTOK_BETA_NOTE),
-}
 const OUI = { aujourdhui: v('oui'), finalisation: v('oui') }
 
 export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   video_verticale: {
-    tiktok: { interne: [p('attente_fait')], note: '3 s → plafond du compte (souvent 3 min, 10 min au plus)',
-      technique: 'Public bloqué par l’audit Direct Post', ...TIKTOK_AUDIT },
+    tiktok: { interne: [p('obtenu_fait')], note: '3 s → plafond du compte (souvent 3 min, 10 min au plus)', ...OUI },
     youtube: { interne: [p('obtenu_fait')], note: 'Short jusqu’à 3 min', ...OUI },
     instagram: { interne: [p('obtenu_fait')], note: 'Reel de 3 s à 15 min (au-delà de 90 s, absent de l’onglet Reels)', ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: 'Jusqu’à 5 min', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], note: 'Reel de 3 à 90 s', ...META_FAIT },
   },
   video_horizontale: {
-    tiktok: { interne: [p('attente_fait')], note: 'Mêmes durées', ...TIKTOK_AUDIT },
+    tiktok: { interne: [p('obtenu_fait')], note: 'Mêmes durées', ...OUI },
     youtube: { interne: [p('obtenu_fait')], note: 'Jusqu’à 15 min (12 h si la chaîne est vérifiée)', ...OUI },
     instagram: { interne: [p('obtenu_fait')], note: 'Publiée en Reel, avec des bandes noires', ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: 'Jusqu’à 5 min', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], note: 'Vidéo classique', technique: 'Durée ≤ 4 h* (à revérifier)', ...META_FAIT },
   },
   image: {
-    tiktok: { interne: [p('attente_a_faire')], note: 'JPEG ou WebP, 20 Mo (en carrousel)', ticket: 48,
-      technique: 'Prévu avec le carrousel photo, après l’audit TikTok', ...PAS_PREVU },
+    tiktok: { interne: [p('obtenu_a_faire')], note: 'JPEG ou WebP, 20 Mo (en carrousel)', ticket: 48,
+      technique: 'Prévu avec le carrousel photo', ...PAS_PREVU },
     youtube: IMPOSSIBLE,
     instagram: { interne: [p('obtenu_fait')], note: 'JPEG, 8 Mo, format 4:5 à 1,91:1', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: 'JPEG ou PNG, 8 Mo', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
   },
   carrousel: {
-    tiktok: { interne: [p('attente_a_faire')], note: 'Photos', technique: '2 à 35* photos', ticket: 48, ...PAS_PREVU },
+    tiktok: { interne: [p('obtenu_a_faire')], note: 'Photos', technique: '2 à 35* photos', ticket: 48, ...PAS_PREVU },
     youtube: INEXISTANT,
     instagram: { interne: [p('obtenu_fait')], note: '2 à 20 éléments, une seule publication', ticket: 48, ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: '2 à 20 éléments', ...META_FAIT },
@@ -233,14 +224,14 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     facebook: { interne: [p('obtenu_a_faire')], note: 'Post avec lien', ...PAS_PREVU },
   },
   legende: {
-    tiktok: { interne: [p('attente_fait')], note: '2 200 caractères', technique: 'Règle maison des routines : 5 hashtags au plus', ...TIKTOK_AUDIT },
+    tiktok: { interne: [p('obtenu_fait')], note: '2 200 caractères', technique: 'Règle maison des routines : 5 hashtags au plus', ...OUI },
     youtube: { interne: [p('obtenu_fait')], note: 'Titre de 100 caractères, description de 5 000', ...OUI },
     instagram: { interne: [p('obtenu_fait')], note: '2 200 caractères, 30 hashtags', ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], note: '500 caractères, 1 sujet', ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
   },
   couverture: {
-    tiktok: { interne: [p('attente_fait')], note: 'Une image de la vidéo, au choix', ...TIKTOK_AUDIT },
+    tiktok: { interne: [p('obtenu_fait')], note: 'Une image de la vidéo, au choix', ...OUI },
     youtube: { interne: [p('obtenu_a_faire')], note: 'Vidéos longues', ...PAS_PREVU },
     instagram: { interne: [p('obtenu_fait')], ...META_FAIT },
     threads: IMPOSSIBLE,
@@ -299,8 +290,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     facebook: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé ; message privé reçu → message privé', ...META_FAIT },
   },
   statistiques: {
-    tiktok: { interne: [p('attente_fait')], technique: 'En revue (relevé en échec, normal)',
-      aujourdhui: v('bientot', ['tiktok'], 'Après la revue TikTok'), finalisation: v('oui', ['tiktok']) },
+    tiktok: { interne: [p('obtenu_fait')], note: 'Abonnés, j’aime, vues de chaque vidéo publique', ...OUI },
     youtube: { interne: [p('obtenu_fait', 'publiques'), p('non_demande_a_faire', 'Analytics')], note: 'Chiffres publics : vues, j’aime, commentaires, abonnés',
       technique: 'Analytics : yt-analytics.readonly jamais déclaré', ...OUI },
     instagram: { interne: [p('obtenu_fait')], ...META_FAIT },
@@ -319,12 +309,11 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
 
 export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   tiktok: {
-    aujourdhui: { ...v('limite', ['tiktok']), etiquette: 'Brouillon ou privé', resume: 'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.' },
-    finalisation: { ...v('oui', ['tiktok']), resume: 'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.' },
-    beta: { ...v('oui', undefined, TIKTOK_BETA_NOTE), resume: 'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.' },
+    aujourdhui: { ...v('oui'), resume: 'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.' },
+    finalisation: { ...v('oui'), resume: 'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.' },
     taille: '4 Go',
-    envois: '≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé',
-    blocage: 'Audit Direct Post en revue',
+    envois: '≈ 15 / jour par compte',
+    blocage: 'Aucun',
   },
   youtube: {
     aujourdhui: { ...v('oui'), resume: 'Disponible : Shorts et vidéos publiés à l’heure choisie (audit de Google accepté le 1er décembre 2026).' },
@@ -422,8 +411,8 @@ export const validationsDe = (x: VueClient): string[] => (x.attente || []).filte
 export interface Revue { plateforme: 'TikTok' | 'Google' | 'Meta'; element: string; etat: string; source: string; ok: boolean }
 export const REVUES: readonly Revue[] = [
   { plateforme: 'TikTok', element: 'user.info.basic, video.upload, video.publish', etat: 'Live depuis le 16/11/2026', source: 'console + mail du 16/11', ok: true },
-  { plateforme: 'TikTok', element: 'Publication directe (Direct Post)', etat: 'En revue, 2ᵉ dépôt du 01/12 ; réponse annoncée par TikTok entre le 15 et le 29/12', source: 'mail du 01/12 + console', ok: false },
-  { plateforme: 'TikTok', element: 'user.info.profile, user.info.stats, video.list', etat: 'En revue depuis le 01/12 (aucune date donnée ; estimation 7-12/12 d’après les revues précédentes)', source: 'historique de la console', ok: false },
+  { plateforme: 'TikTok', element: 'Publication directe (Direct Post)', etat: 'Accepté le 22/12/2026', source: 'console', ok: true },
+  { plateforme: 'TikTok', element: 'user.info.profile, user.info.stats, video.list', etat: 'Acceptés le 22/12/2026', source: 'console', ok: true },
   { plateforme: 'Google', element: 'Audit de conformité YouTube API Services', etat: 'Accepté le 01/12/2026 (100 envois/jour, plus de vidéos forcées en privé)', source: 'mail du 01/12', ok: true },
   { plateforme: 'Google', element: 'youtube.upload, youtube.readonly', etat: 'Validés le 26/11', source: 'console', ok: true },
   { plateforme: 'Google', element: 'youtube.force-ssl', etat: 'En revue (relance de Google le 03/12)', source: 'mails', ok: false },

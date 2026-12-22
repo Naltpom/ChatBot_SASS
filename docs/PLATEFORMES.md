@@ -29,11 +29,11 @@ ne sont pas passées.
 
 | règle | Instagram | TikTok | YouTube | Threads | Facebook | Podcast | LinkedIn |
 |---|---|---|---|---|---|---|---|
-| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min (sauf option `format` « long ») ; au-delà, vidéo longue (ligne suivante) | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
-| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 vidéo longue au-delà de 3 min : 15 min, 12 h si chaîne vérifiée (`long_uploads`) ; ≤ 3 min : traitée par cm comme un Short (lien `/shorts/`, pas de miniature), ou en vidéo longue avec l'option `format` « long » | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
+| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟢 3 s → plafond du compte (souvent 3 min, 10 min max) | 🟢 Short ≤ 3 min (sauf option `format` « long ») ; au-delà, vidéo longue (ligne suivante) | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
+| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟢 mêmes durées | 🟢 vidéo longue au-delà de 3 min : 15 min, 12 h si chaîne vérifiée (`long_uploads`) ; ≤ 3 min : traitée par cm comme un Short (lien `/shorts/`, pas de miniature), ou en vidéo longue avec l'option `format` « long » | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
 | **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm | 500 Mo (75 Ko min.) |
-| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
-| **Carrousel** | 🟢 2 à 20 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
+| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | ⚪ JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
+| **Carrousel** | 🟢 2 à 20 éléments (= 1 publication) | ⚪ photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
 | **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – | 🟣 3 000 car.\* |
 | **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – | – |
 | **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – | – |
@@ -43,15 +43,15 @@ ne sont pas passées.
 | **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🔵\* |
 | **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – | – |
 | **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | 🟢 vidéos longues (description) · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · ⚪ aperçu d'article |
-| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 | 🟣 3 000 car.\*, caractères réservés échappés par cm |
-| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | 🟢 vidéos longues (`format` « long » compris) : couverture du post en miniature (chaîne vérifiée) · Shorts : image choisie par YouTube | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
+| **Légende** | 🟢 2 200 car., 30 hashtags | 🟢 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 | 🟣 3 000 car.\*, caractères réservés échappés par cm |
+| **Couverture** | 🟢 | 🟢 image de la vidéo, ou image importée ajoutée 0,5 s en fin de vidéo | 🟢 vidéos longues (`format` « long » compris) : couverture du post en miniature (chaîne vérifiée) · Shorts : image choisie par YouTube | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
 | **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – | ❌ |
 | **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ | – | – |
 | **Commentaires** | 🟢 | ❌ | 🟢 lecture et réponse | 🟢 | 🟢 | – | ❌ lecture réservée (`r_member_social`) |
 | **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
 | **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
 | **Réponse auto par mot-clé** | 🟢 commentaire → message privé (et réponse publique) ; message privé reçu → message privé | ❌ | 🟢 commentaire → réponse publique (plafond par jour) | 🟢 commentaire → réponse publique | 🟢 commentaire → message privé (et réponse publique) ; message reçu sur Messenger → message privé | – | ❌ |
-| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) | ❌ profil personnel (lecture réservée) |
+| **Statistiques** | 🟢 | 🟢 abonnés, j'aime ; vues de chaque vidéo publique (60 récentes chaque heure, toutes chaque jour) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) | ❌ profil personnel (lecture réservée) |
 | **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – | ❌ |
 | **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) | 150 requêtes / jour par membre, 100 000 pour l'app |
 | **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé | aucun | app LinkedIn et variables à configurer |
@@ -141,8 +141,8 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
 | plateforme | élément | état | source |
 |---|---|---|---|
 | TikTok | `user.info.basic`, `video.upload`, `video.publish` | Live depuis le 16/11/2026 | console + mail du 16/11 |
-| TikTok | Publication directe (Direct Post) | en revue, 2ᵉ dépôt du 01/12 ; réponse annoncée par TikTok **entre le 15 et le 29/12** | mail du 01/12 + console |
-| TikTok | `user.info.profile`, `user.info.stats`, `video.list` | en revue depuis le 01/12 (aucune date donnée ; estimation 7-12/12 d'après les revues précédentes) | historique de la console |
+| TikTok | Publication directe (Direct Post) | accepté le 22/12/2026 | console |
+| TikTok | `user.info.profile`, `user.info.stats`, `video.list` | acceptés le 22/12/2026 (`TIKTOK_EXTRA_SCOPES`) | console |
 | Google | audit de conformité YouTube API Services | **accepté le 01/12/2026** (100 envois/jour, plus de vidéos forcées en privé) | mail du 01/12 |
 | Google | `youtube.upload`, `youtube.readonly` | validés le 26/11 | console |
 | Google | `youtube.force-ssl` | **accordé** : les chaînes connectées l'ont (relevé du 11/12/2026) | comptes connectés à cm |

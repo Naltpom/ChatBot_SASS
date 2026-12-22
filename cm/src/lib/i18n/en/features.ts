@@ -297,6 +297,12 @@ const EN: Record<string, string> = {
   'En partie': "Partly",
   'Validation en cours': "Review in progress",
   'Pas encore prévu': "Not planned yet",
+  'Prévu avec le carrousel photo': "Planned with the photo carousel",
+  'Abonnés, j’aime, vues de chaque vidéo publique': "Followers, likes, views of each public video",
+  'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.': "Available: videos published directly at the chosen time, with the chosen visibility.",
+  '≈ 15 / jour par compte': "≈ 15 / day per account",
+  'Accepté le 22/12/2026': "Accepted on 22/12/2026",
+  'Acceptés le 22/12/2026': "Accepted on 22/12/2026",
   'Impossible chez le réseau': "Not possible on the network",
   'N’existe pas': "Does not exist",
 }

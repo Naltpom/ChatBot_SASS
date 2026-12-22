@@ -27,7 +27,7 @@ test('la réponse sur les réseaux décrit la vue bêta de plateformes-logic', (
   assert.doesNotMatch(answer, /bientôt|audit|dès que|brouillon|validation|testeur/i)
   assert.match(answer, /Instagram, Threads et Facebook : tes publications partent à l’heure choisie\./)
   assert.deepEqual(betaNetworkStates().map(s => [s.platform, s.access]), [
-    ['tiktok', 'limite'], ['youtube', 'oui'], ['instagram', 'oui'], ['threads', 'oui'], ['facebook', 'oui'],
+    ['tiktok', 'oui'], ['youtube', 'oui'], ['instagram', 'oui'], ['threads', 'oui'], ['facebook', 'oui'],
     ['podcast', 'oui'], ['linkedin', 'limite'],
   ])
 })

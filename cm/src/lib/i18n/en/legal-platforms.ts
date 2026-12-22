@@ -2,8 +2,8 @@
 // (apps/accueil/legal/PlatformLegal.tsx, registre legal/platform-legal.ts) et leurs liens du pied de page des pages légales.
 const EN: Record<string, string> = {
   'Politique de confidentialité TikTok': 'TikTok Privacy Policy',
-  'Données TikTok traitées par Chapote CM : autorisations demandées, publication en brouillon ou en privé avant l’audit de TikTok, conservation, retrait de l’accès et suppression.':
-    'TikTok data processed by Chapote CM: permissions requested, draft or private posting before TikTok’s audit, retention, removing access and deletion.',
+  'Données TikTok traitées par Chapote CM : autorisations demandées, publication directe ou en brouillon, statistiques, conservation, retrait de l’accès et suppression.':
+    'TikTok data processed by Chapote CM: permissions requested, direct or draft posting, statistics, retention, removing access and deletion.',
   'Politique de confidentialité YouTube': 'YouTube Privacy Policy',
   'Données YouTube traitées par Chapote CM avec les services d’API de YouTube : autorisations Google demandées, usage limité, conservation, révocation et suppression.':
     'YouTube data processed by Chapote CM with YouTube API Services: Google permissions requested, limited use, retention, revocation and deletion.',
