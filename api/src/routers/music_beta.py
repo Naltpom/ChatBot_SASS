@@ -81,7 +81,7 @@ async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession 
         await gh_notify.plan_changed(db, background, user.id)
     if s.platform == "android" and s.tester_added_at is None:
         background.add_task(testers.add_soon, s.id)
-    if s.platform == "android" and s.notified_at is None and settings.GH_PLAY_TRACK == "alpha":
+    if s.notified_at is None and (s.platform == "ios" or settings.GH_PLAY_TRACK == "alpha"):
         background.add_task(beta.welcome_soon, s.id)
     return _out(user, s)
 

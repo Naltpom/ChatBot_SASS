@@ -309,3 +309,10 @@ dernier build disponible pour tous sur chaque store. Saisi par un admin de music
   service Google Play, rôle « Administrateur de groupes », `tester_added_at`). Si ce groupe, membre du groupe public,
   suffit au Play Store, `GH_BETA_JOIN_STEP=false` retire l'étape « rejoindre le groupe » ; sinon /beta et l'e-mail
   montrent rejoindre puis installer. `GET /api/music/beta` renvoie `play_url` et `group_url` (null sans cette étape).
+- E-mails tous automatiques (`ghosthands/beta/service.py`, passage au démarrage puis à chaque heure pile) : accès dès
+  l'inscription (iPhone : lien TestFlight public ; Android en `alpha`), sauf à qui a déjà relié l'app sur sa
+  plateforme ; relance unique 7 jours après si toujours pas connecté ; testeurs prévenus avec le lien du test interne :
+  un e-mail unique du passage au test fermé (`moved_at`). Un envoi raté pose `email_failed_at` et se réessaie au
+  passage suivant. L'admin ne fait que lire : `GET /api/admin/music/beta` donne `mails` (type, date, destinataire,
+  objet, texte recomposé) et `email_failed_at` ; `GET /api/admin/music/beta/move` le nombre restant à prévenir et un
+  exemple.

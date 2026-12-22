@@ -821,8 +821,7 @@ GET /api/admin/music/feed/styles
 PUT /api/admin/music/feed/styles/{sheet_id}
 GET /api/admin/music/release
 PUT /api/admin/music/release/{platform}
-GET /api/admin/music/beta/{signup_id}/email
-POST /api/admin/music/beta/{signup_id}/email
+GET /api/admin/music/beta/move
 GET /api/admin/music/overview
 GET /api/admin/music/sheets
 GET /api/admin/music/sheets/{sheet_id}/owners
@@ -844,7 +843,6 @@ GET /api/admin/music/tracking
 GET /api/admin/music/tracking/{code}
 GET /api/admin/music/beta
 GET /api/admin/music/beta/play-emails
-PATCH /api/admin/music/beta/{signup_id}
 GET /api/admin/music/submissions
 PATCH /api/admin/music/submissions/{submission_id}
 GET /api/admin/music/submissions/{submission_id}/notes.json
