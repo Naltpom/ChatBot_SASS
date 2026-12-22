@@ -3,6 +3,13 @@
 Code : `api/src/ghosthands/` (`core/auth.py` : session de l'app et droits ; `social/<fonction>/` : `service.py` pour
 la logique, `router.py` pour l'app, `admin_router.py` pour l'admin de music). Branché par `src/ghosthands/registry.py`.
 
+## Widgets
+
+`GET /api/music/app/widget/song` (public, `api/src/ghosthands/widget/`) : morceau du jour affiché par les widgets
+Android et iPhone, `{song: {day, title, subtitle, image, play} | null}`. `image` est un chemin de l'API, `play` un chemin
+de l'app. L'élu de la communauté s'il date d'aujourd'hui ou d'hier, sinon le morceau offert du jour, sinon un morceau
+libre tiré au sort pour la journée (heure de Paris).
+
 ## Droits
 
 `entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Morceau offert du jour (`api/src/ghosthands/catalog/today.py`) : chaque jour (heure de Paris), un morceau du catalogue sous droits, à tour de rôle, est ouvert en entier à tous (notes, son, jeu) ; `GET /catalog` le marque `free_today: true`. Les publications de la
