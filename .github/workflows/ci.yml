@@ -175,11 +175,12 @@ jobs:
           pip install -r api/requirements.txt
 
       # Un avis sans correctif bloque aussi : il s'écarte alors par --ignore-vuln <id>, avec sa raison.
+      # CVE-2026-137940 (pillow) : plantage d'ImageMath sur une division par -1 ; l'API n'utilise pas ImageMath.
       - name: pip-audit (avis connus des dépendances de l'API)
         if: matrix.shard == 0
         run: |
           pip install pip-audit
-          pip-audit -r api/requirements.txt
+          pip-audit -r api/requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Image du service de copie de la base
         run: |
