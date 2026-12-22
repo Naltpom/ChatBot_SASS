@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import BinaryIO, Callable, Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -46,6 +46,10 @@ FOLLOW_DURATION = 120
 # Brouillons dans la boîte de réception : statut relu toutes les 10 min, 7 jours.
 INBOX_POLL_EVERY = timedelta(minutes=10)
 INBOX_FOLLOW_FOR = timedelta(days=7)
+# Publication publique : TikTok ne donne son identifiant (donc son lien) qu'après la modération, souvent après
+# PUBLISH_COMPLETE ; statut relu toutes les 2 min pendant 24 h.
+POST_ID_POLL_EVERY = timedelta(minutes=2)
+POST_ID_FOLLOW_FOR = timedelta(hours=24)
 # Traitement TikTok sans issue au bout de 24 h -> échec.
 PROCESSING_TIMEOUT = timedelta(hours=24)
 # Envoi vers Chapote abandonné / envoi TikTok interrompu (redémarrage).
@@ -238,7 +242,7 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
 
 async def poll_post(db: AsyncSession, post: TikTokPost) -> None:
     """Relit le statut TikTok (post/publish/status/fetch) et met à jour le post."""
-    if not post.publish_id or post.status not in (POST_PROCESSING, POST_INBOX):
+    if not post.publish_id or (post.status not in (POST_PROCESSING, POST_INBOX) and not _awaits_post_id(post)):
         return
     acc = await db.get(TikTokAccount, post.tiktok_account_id)
     if acc is None:
@@ -266,7 +270,28 @@ async def poll_post(db: AsyncSession, post: TikTokPost) -> None:
             remove_tmp(post)     # PULL_FROM_URL : TikTok a fini de télécharger
         if data.get("publicaly_available_post_id"):
             post.post_ids = [str(x) for x in data["publicaly_available_post_id"]]
+            if post.status == POST_COMPLETE:
+                await _link_targets(db, post)
     await db.commit()
+
+
+def _awaits_post_id(post: TikTokPost) -> bool:
+    return (post.status == POST_COMPLETE and post.mode == "direct" and post.privacy_level == "PUBLIC_TO_EVERYONE"
+            and not post.post_ids)
+
+
+async def _link_targets(db: AsyncSession, post: TikTokPost) -> None:
+    """Cibles cm déjà publiées sans lien : identifiant, lien et carte de la vidéo."""
+    from src.cm.platforms.tiktok import _tiktok_url
+    from src.services import cm_service as cm
+    targets = (await db.execute(select(CmTarget).where(
+        CmTarget.tiktok_post_id == post.id, CmTarget.external_id.is_(None)))).scalars().all()
+    for t in targets:
+        t.external_id = post.post_ids[0]
+        t.url = _tiktok_url(t, t.external_id)
+        o = t.options or {}
+        await cm.upsert_video(db, "tiktok", t.account_id, t.external_id, target_id=t.id, url=t.url,
+                              title=o.get("title"), published_at=t.published_at)
 
 
 async def run_post(post_id: int, session_factory: Callable = AsyncSessionLocal) -> None:
@@ -319,10 +344,14 @@ async def refresh_due_tokens(db: AsyncSession) -> None:
 
 async def poll_pending(db: AsyncSession) -> None:
     now = utcnow()
-    posts = (await db.execute(
-        select(TikTokPost).where(TikTokPost.status.in_((POST_PROCESSING, POST_INBOX)))
-    )).scalars().all()
+    posts = (await db.execute(select(TikTokPost).where(or_(
+        TikTokPost.status.in_((POST_PROCESSING, POST_INBOX)),
+        (TikTokPost.status == POST_COMPLETE) & (TikTokPost.created_at > now - POST_ID_FOLLOW_FOR),
+    )))).scalars().all()
     for post in posts:
+        if post.status == POST_COMPLETE:
+            if not _awaits_post_id(post) or now - post.updated_at < POST_ID_POLL_EVERY:
+                continue
         if post.status == POST_PROCESSING and now - post.created_at > PROCESSING_TIMEOUT:
             _fail(post, "timeout", "TikTok n'a pas terminé le traitement de la vidéo dans les 24 h.")
             await db.commit()

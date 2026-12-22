@@ -95,8 +95,13 @@ _tick_lock = SingleUseTokens("rl:cmsched:", TICK_SECONDS - 5)
 # Verrou Postgres (de session) tenu pendant tout un passage : un seul passage à la fois, tous workers confondus,
 # même s'il dure plus que DISPATCH_SECONDS ; libéré avec la connexion si le worker tombe.
 DISPATCH_LOCK_KEY = 0x636D_6469  # « cmdi »
+# Relecture des dossiers Drive : boucle à part, plusieurs minutes pour une grosse bibliothèque, qui bloquerait sinon
+# le suivi des publications et les relevés du tick.
+LIBRARY_SECONDS = 60
+LIBRARY_LOCK_KEY = 0x636D_6C69  # « cmli »
 _scheduler_task: Optional[asyncio.Task] = None
 _dispatch_task: Optional[asyncio.Task] = None
+_library_task: Optional[asyncio.Task] = None
 _dispatch_sessions: Callable = AsyncSessionLocal
 
 
@@ -538,7 +543,7 @@ SLOW_TICK_SECONDS = 30
 async def tick(db: AsyncSession) -> None:
     durations: list[tuple[str, float]] = []
     for step in (follow_pending, upload_ahead, refresh_instagram_tokens, sync_due, cleanup,
-                 direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
+                 direct_downloads, cm_library.organize_published,
                  cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  *cm_registry.jobs(), twitch_service.validate_due, housekeeping):
@@ -592,6 +597,33 @@ async def dispatch_pass(session_factory: Callable = AsyncSessionLocal) -> list[i
     return done
 
 
+async def library_pass(session_factory: Callable = AsyncSessionLocal) -> None:
+    async with session_factory() as lock_db:
+        conn = await lock_db.connection()
+        if not (await conn.execute(select(func.pg_try_advisory_lock(LIBRARY_LOCK_KEY)))).scalar():
+            return
+        try:
+            for step in (cm_library.detect_shared, cm_library.scan_due):
+                async with session_factory() as db:
+                    try:
+                        await step(db)
+                    except Exception:
+                        logger.exception("cm : tâche de la bibliothèque %s en échec", step.__name__)
+        finally:
+            await conn.execute(select(func.pg_advisory_unlock(LIBRARY_LOCK_KEY)))
+
+
+async def library_loop() -> None:
+    while True:
+        await asyncio.sleep(_until_next(LIBRARY_SECONDS))
+        try:
+            await library_pass()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("cm : boucle de la bibliothèque en échec")
+
+
 def configure_dispatch(concurrency: int, session_factory: Callable) -> None:
     """Worker (src/worker.py) : envois simultanés de `dispatch_loop` et réserve de connexions qui leur est propre."""
     global DISPATCH_CONCURRENCY, _dispatch_sessions
@@ -610,20 +642,22 @@ async def dispatch_loop() -> None:
 
 
 def start_scheduler() -> None:
-    global _scheduler_task, _dispatch_task
+    global _scheduler_task, _dispatch_task, _library_task
     if _scheduler_task is None:
         _scheduler_task = asyncio.create_task(scheduler_loop())
     if _dispatch_task is None:
         _dispatch_task = asyncio.create_task(dispatch_loop())
+    if _library_task is None:
+        _library_task = asyncio.create_task(library_loop())
 
 
 async def stop_scheduler() -> None:
-    global _scheduler_task, _dispatch_task
-    for task in (_scheduler_task, _dispatch_task):
+    global _scheduler_task, _dispatch_task, _library_task
+    for task in (_scheduler_task, _dispatch_task, _library_task):
         if task is not None:
             task.cancel()
             try:
                 await task
             except asyncio.CancelledError:
                 pass
-    _scheduler_task = _dispatch_task = None
+    _scheduler_task = _dispatch_task = _library_task = None
