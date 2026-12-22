@@ -9,7 +9,7 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -549,6 +549,14 @@ async def backfill_history(db: AsyncSession, platform: str, account_id: int, day
             added += 1
     await db.commit()
     return added
+
+
+async def videos_views_total(db: AsyncSession, platform: str, account_id: int) -> Optional[int]:
+    """Vues cumulées de toutes les vidéos connues du compte : l'API ne relit que les plus récentes, les autres
+    gardent leur dernier chiffre."""
+    total = (await db.execute(select(func.sum(CmVideo.views)).where(
+        CmVideo.platform == platform, CmVideo.account_id == account_id))).scalar()
+    return None if total is None else int(total)
 
 
 def _sum(values) -> Optional[int]:

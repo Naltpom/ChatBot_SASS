@@ -1114,3 +1114,56 @@ async def test_webhook_authorization_removed_checks_with_tiktok(pg_session, tikt
     await webhook.pop()
     await pg_session.refresh(acc)
     assert acc.needs_reconnect is True and acc.access_token_enc is None
+
+
+class _SyncDb:
+    def __init__(self):
+        self.commits = 0
+
+    async def flush(self):
+        pass
+
+    async def commit(self):
+        self.commits += 1
+
+
+@pytest.mark.asyncio
+async def test_sync_stats_counts_the_views_of_every_known_video(monkeypatch):
+    from types import SimpleNamespace
+    from src.cm import platforms
+    from src.services import cm_service
+
+    async def token(db, acc):
+        return "act.token"
+
+    async def info(access_token):
+        return {"display_name": "Ghost Hands"}
+
+    async def stats(access_token):
+        return {"follower_count": 4875, "likes_count": 90, "video_count": 226}
+
+    async def videos(access_token):
+        return [{"id": "1", "view_count": 100}, {"id": "2", "view_count": 50}]
+
+    async def upsert(db, platform, account_id, external_id, **fields):
+        return None
+
+    async def total(db, platform, account_id):
+        assert (platform, account_id) == ("tiktok", 5)
+        return 2_341_988
+
+    async def snapshot(db, platform, account_id, **values):
+        return values
+
+    monkeypatch.setattr(tt, "valid_access_token", token)
+    monkeypatch.setattr(tt, "user_info", info)
+    monkeypatch.setattr(tt, "user_stats", stats)
+    monkeypatch.setattr(tt, "list_videos", videos)
+    monkeypatch.setattr(cm_service, "upsert_video", upsert)
+    monkeypatch.setattr(cm_service, "videos_views_total", total)
+    monkeypatch.setattr(cm_service, "save_snapshot", snapshot)
+    monkeypatch.setattr(tt, "is_enabled", lambda: True)
+    acc = SimpleNamespace(id=5, display_name=None, avatar_url=None,
+                          scopes="user.info.basic,video.publish,video.upload,user.info.stats,video.list")
+    row = await platforms.find("tiktok").sync_stats(_SyncDb(), acc)
+    assert row == {"followers": 4875, "views": 2_341_988, "likes": 90, "videos": 226}

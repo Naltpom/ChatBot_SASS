@@ -297,7 +297,8 @@ class Adapter(PlatformAdapter):
                                           duration_sec=v.get("duration"), views=cm._num(v.get("view_count")),
                                           likes=cm._num(v.get("like_count")), comments=cm._num(v.get("comment_count")),
                                           shares=cm._num(v.get("share_count")))
-            views = cm._sum(cm._num(v.get("view_count")) for v in videos)
+            await db.flush()
+            views = await cm.videos_views_total(db, "tiktok", acc.id)
         row = await cm.save_snapshot(db, "tiktok", acc.id, followers=followers, views=views, likes=likes, videos=count)
         await db.commit()
         return row
