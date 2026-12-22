@@ -281,17 +281,14 @@ def _awaits_post_id(post: TikTokPost) -> bool:
 
 
 async def _link_targets(db: AsyncSession, post: TikTokPost) -> None:
-    """Cibles cm déjà publiées sans lien : identifiant, lien et carte de la vidéo."""
-    from src.cm.platforms.tiktok import _tiktok_url
-    from src.services import cm_service as cm
+    """Cibles cm déjà publiées sans lien : identifiant et lien. La carte de la vidéo s'y relie au relevé suivant
+    (cm_service.upsert_video, par l'identifiant)."""
     targets = (await db.execute(select(CmTarget).where(
         CmTarget.tiktok_post_id == post.id, CmTarget.external_id.is_(None)))).scalars().all()
     for t in targets:
         t.external_id = post.post_ids[0]
-        t.url = _tiktok_url(t, t.external_id)
-        o = t.options or {}
-        await cm.upsert_video(db, "tiktok", t.account_id, t.external_id, target_id=t.id, url=t.url,
-                              title=o.get("title"), published_at=t.published_at)
+        user = (t.options or {}).get("username")
+        t.url = f"https://www.tiktok.com/@{user}/video/{t.external_id}" if user else None
 
 
 async def run_post(post_id: int, session_factory: Callable = AsyncSessionLocal) -> None:
