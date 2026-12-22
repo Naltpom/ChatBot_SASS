@@ -403,6 +403,7 @@ const EN: Record<string, string> = {
   'Nouvelles permissions disponibles': 'New permissions available',
   'La connexion à {platform} a expiré ou a été retirée : les publications sur ce compte sont en pause jusqu’à la reconnexion.': 'The {platform} connection expired or was removed: posts on this account are paused until you reconnect.',
   'Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.': 'Instagram can now give Chapote access to this account’s comments and messages. Reconnect it and accept the new permissions: nothing else changes.',
+  'TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.': 'TikTok can now give Chapote this account’s profile and statistics. Reconnect it and accept the new permissions: nothing else changes.',
   'Ce compte est déjà à jour : rien à faire.': 'This account is already up to date: nothing to do.',
   'Reconnecter maintenant': 'Reconnect now',
   'Activer maintenant': 'Enable now',

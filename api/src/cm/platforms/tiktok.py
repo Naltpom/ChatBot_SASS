@@ -106,9 +106,13 @@ class Adapter(PlatformAdapter):
         return tt.is_enabled() and ("video.publish" in (acc.scopes or "").split(",")
                                     or "video.upload" in (acc.scopes or "").split(","))
 
+    def missing_scopes(self, acc) -> list[str]:
+        return tt.missing_scopes(acc)
+
     def view_extras(self, acc) -> dict[str, Any]:
         return {"can_direct": "video.publish" in (acc.scopes or "").split(","),
-                "can_draft": "video.upload" in (acc.scopes or "").split(",")}
+                "can_draft": "video.upload" in (acc.scopes or "").split(","),
+                "missing_scopes": tt.missing_scopes(acc)}
 
     # ---- Publication -------------------------------------------------------------------------------------
     def normalize_options(self, acc, options: dict, post_title: str, post_caption: str) -> dict:

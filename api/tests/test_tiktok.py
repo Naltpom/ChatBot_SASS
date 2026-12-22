@@ -115,6 +115,18 @@ def test_chunk_ranges_follow_tiktok_rules(size):
         assert cs <= sizes[-1] <= tt.MAX_LAST_CHUNK
 
 
+def test_missing_scopes_follow_requested_ones(monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_EXTRA_SCOPES", "user.info.profile,user.info.stats")
+    acc = TikTokAccount(scopes="user.info.basic,video.upload,video.publish")
+    assert tt.missing_scopes(acc) == ["user.info.profile", "user.info.stats"]
+    acc.scopes = "user.info.basic,video.upload,video.publish,user.info.profile,user.info.stats"
+    assert tt.missing_scopes(acc) == []
+    acc.scopes, acc.sandbox = "user.info.basic", True
+    assert tt.missing_scopes(acc) == []
+    monkeypatch.setattr(settings, "TIKTOK_EXTRA_SCOPES", "")
+    assert tt.missing_scopes(TikTokAccount(scopes="user.info.basic,video.upload,video.publish")) == []
+
+
 def test_chunk_plan_rejects_oversize():
     with pytest.raises(ValueError):
         tt.chunk_plan(tt.MAX_VIDEO_SIZE + 1)
