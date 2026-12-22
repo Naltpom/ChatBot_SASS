@@ -135,7 +135,7 @@ test('état affiché : validation d’abord aujourd’hui, développement ensuit
   assert.equal(affichage(CASES.image.instagram.aujourdhui), 'validation')
   assert.equal(affichage(CASES.image.instagram.finalisation), 'disponible')
   assert.equal(affichage(CASES.sondage.threads.finalisation), 'disponible')
-  assert.equal(affichage(CASES.video_verticale.tiktok.aujourdhui), 'en_partie')
+  assert.equal(affichage(CASES.video_verticale.tiktok.aujourdhui), 'disponible')
   assert.equal(affichage(CASES.lien.youtube.aujourdhui), 'pas_prevu')
   for (const { f, pl, c } of toutes()) for (const vue of VUES) {
     if (affichage(c[vue]) === 'disponible') assert.ok(c[vue].acces === 'oui' && !c[vue].attente?.includes('dev'), `${f}/${pl}/${vue}`)

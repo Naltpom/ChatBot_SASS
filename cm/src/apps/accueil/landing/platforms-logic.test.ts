@@ -43,12 +43,7 @@ test('accès Meta « avance » : Instagram, Threads et Facebook s’ouvrent, les
   assert.equal(before.filter(s => !isOpen(s)).length, 3)
 })
 
-test('TikTok : brouillon ou privé tant que l’audit est en revue, disponible ensuite', () => {
-  const review = networkState('tiktok', { meta: 'standard', tiktok: 'en_revue' })
-  assert.equal(review.access, 'limite')
-  assert.equal(review.badge, 'Brouillon ou privé')
-  assert.equal(review.detail, 'Audit TikTok en cours')
-  assert.ok(isOpen(review))
+test('TikTok : audit accepté, disponible', () => {
   const accepted = networkState('tiktok', { meta: 'standard', tiktok: 'accepte' })
   assert.equal(accepted.access, 'oui')
   assert.equal(accepted.badge, 'Disponible')
@@ -82,7 +77,7 @@ test('vue bêta : sept réseaux disponibles, la limite dite par ce que la person
   }
   const by = Object.fromEntries(beta.map(s => [s.platform, s]))
   for (const p of META) assert.deepEqual([by[p].access, by[p].detail], ['oui', null], p)
-  assert.deepEqual([by.tiktok.access, by.tiktok.detail], ['limite', 'Publication à valider dans l’app TikTok'])
+  assert.deepEqual([by.tiktok.access, by.tiktok.detail], ['oui', null])
   assert.deepEqual([by.linkedin.access, by.linkedin.detail], ['limite', 'Sans statistiques pour l’instant'])
   assert.deepEqual([by.youtube.detail, by.podcast.detail], [null, 'Par flux RSS'])
 })
