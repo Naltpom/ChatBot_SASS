@@ -32,7 +32,7 @@ TIMELINE_EVENTS = ("app_open", "signup", "onboarding_done", "offer_view", "purch
                    "referral_sent", "calibrated", "play_start", "play_end", "game_start", "game_end")
 
 
-async def _titles(db: AsyncSession, keys: set[str]) -> dict[str, str]:
+async def song_titles(db: AsyncSession, keys: set[str]) -> dict[str, str]:
     """Titre de chaque morceau nommé `s<id>` (catalogue) ou `p<id>` (publication)."""
     sheets = {int(k[1:]) for k in keys if k.startswith("s")}
     posts = {int(k[1:]) for k in keys if k.startswith("p")}
@@ -189,7 +189,7 @@ async def member(db: AsyncSession, user_id: int) -> dict:
     mine = GhEvent.install_id.in_(installs)
     events = list((await db.execute(select(GhEvent).where(mine, GhEvent.name.in_(TIMELINE_EVENTS))
                                     .order_by(GhEvent.at.desc()).limit(300))).scalars())
-    titles = await _titles(db, {e.song for e in events if e.song})
+    titles = await song_titles(db, {e.song for e in events if e.song})
     eday = func.date_trunc("day", GhEvent.at)
     screens: dict[datetime, dict] = {}
     for d, at, screen, n in (await db.execute(

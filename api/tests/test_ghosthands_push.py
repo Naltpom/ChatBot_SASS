@@ -1,29 +1,12 @@
 """Notifications push de l'app Ghost Hands (src/ghosthands/notify), sur la vraie base jetable ; Expo est simulé."""
-import json
 
-import httpx
 import pytest
 
-from src.ghosthands.notify import service as notify
 
+from helpers.expo import TOKEN_A, TOKEN_B, expo  # noqa: F401  (fixture)
 from helpers.ghosthands import APP, _post, _profile
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
-
-TOKEN_A, TOKEN_B = "ExponentPushToken[aaa]", "ExponentPushToken[bbb]"
-
-
-@pytest.fixture
-def expo(monkeypatch):
-    sent: list[dict] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        batch = json.loads(request.content)
-        sent.extend(batch)
-        return httpx.Response(200, json={"data": [{"status": "ok", "id": "x"} for _ in batch]})
-
-    monkeypatch.setattr(notify, "_transport", httpx.MockTransport(handler))
-    return sent
 
 
 @pytest.mark.real_db
