@@ -7,7 +7,7 @@
 // Partager = ajouter quelqu'un à un groupe : pas d'accès « tous les comptes » ni de compte seul.
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getInvitations } from '../../../lib/api'
 import { removeGroupShare } from './api'
@@ -16,9 +16,9 @@ import {
   acceptInviteLink, getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, previewInviteLink, removeEverywhere,
   resendPerson, saveDisplayName, setPersonRole, type ManagedGroup, type SharePerson, type SharedWithMe,
 } from './api'
-import { GiveAccessSheet, GroupEditor, GroupSheet, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from './groups'
+import { GiveAccessSheet, GroupEditor, GroupSheet, GroupsView, KeywordsCheck, RightsNote, RoleSelect, ShareRow } from './groups'
 import {
-  filterPeople, hasPending, listTools, peopleByGroup, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
+  filterPeople, hasPending, listTools, readParams, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View,
 } from './groups-logic'
 import { SearchBox } from '../../../ui/list'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../../../ui/ui'
@@ -26,7 +26,7 @@ import { confirmDialog } from '../../../ui/confirm'
 import { useLoad, useSession } from '../../../lib/session'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { t } from '../../../lib/i18n'
-import { GroupAvatar, GroupAvatarOf } from '../../../ui/GroupAvatar'
+import { GroupAvatarOf } from '../../../ui/GroupAvatar'
 import { canLeaveAll, sharedGroupDescription } from '../../../core/socle/groups.ts'
 
 const n_comptes = (n: number) => (n > 1 ? t('{n} comptes', { n }) : t('{n} compte', { n }))
@@ -166,48 +166,6 @@ function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose: () =>
         </div>
       )}
     </Sheet>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Mes groupes
-// ---------------------------------------------------------------------------
-
-function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: ManagedGroup[]; people: SharePerson[]; canCreate: boolean; onOpen: (g: ManagedGroup) => void; onCreate: () => void }) {
-  const [q, setQ] = useState('')
-  const count = useMemo(() => peopleByGroup(people), [people])
-  const shown = groups.filter(g => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase()))
-  return (
-    <section className="col" style={{ gap: 10 }} aria-label={t('Mes groupes')}>
-      <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
-        <p className="small muted" style={{ margin: 0, flex: '1 1 240px' }}>{t('Un groupe réunit les comptes d’un client ou d’un projet, pour les partager d’un coup.')}</p>
-        {canCreate && <button type="button" className="btn btn-sm" onClick={onCreate}><Icon name="plus" size={16} />{t('Nouveau groupe')}</button>}
-      </div>
-      {listTools(groups.length).search && <SearchBox value={q} onChange={setQ} label={t('Rechercher un groupe')} />}
-      {groups.length === 0 && <p className="small muted" style={{ margin: 0 }}>{t('Aucun groupe pour l’instant.')}</p>}
-      {groups.length > 0 && !shown.length && <p className="small muted" style={{ margin: 0 }}>{t('Aucun groupe ne correspond.')}</p>}
-      {shown.length > 0 && (
-        <ul className="list card">
-          {shown.map(g => {
-            const n = count.get(g.id) || 0
-            return (
-              <li key={g.id}>
-                <button type="button" className="row-nw grow" onClick={() => onOpen(g)}
-                        style={{ border: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0, gap: 12, minWidth: 0, minHeight: 44 }}>
-                  <GroupAvatar group={g} size={36} />
-                  <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
-                    <span className="strong ellipsis">{g.name}</span>
-                    <span className="tiny muted">{n_comptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</span>
-                    {g.description && <span className="tiny muted ellipsis">{g.description}</span>}
-                  </span>
-                  <Icon name="right" size={16} />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
   )
 }
 

@@ -198,6 +198,15 @@ export function splitForGroup<A extends { org_id?: number | null }>(picked: A[],
   return { send: picked.filter(a => (a.org_id ?? null) === org), otherOwner: picked.filter(a => (a.org_id ?? null) !== org) }
 }
 
+/** Groupes existants où ranger ces comptes depuis leur fiche : ceux dont je suis admin, du même propriétaire qu'au
+ *  moins un des comptes, et qui ne les contiennent pas déjà tous. */
+export function joinableGroups<G extends { can_share?: boolean; org_id?: number | null; accounts: { platform: Platform; id: number }[] }>(
+  groups: G[], picked: { platform: Platform; id: number; org_id?: number | null }[],
+): G[] {
+  return groupChoices(groups).filter(g => picked.some(a => (a.org_id ?? null) === (g.org_id ?? null)
+    && !g.accounts.some(x => x.platform === a.platform && x.id === a.id)))
+}
+
 /** Bilan d'un ajout : réponse du serveur + comptes d'un autre propriétaire écartés avant l'envoi. */
 export function groupAddReport(counts: Partial<Record<'added' | 'already' | 'not_yours' | 'not_found' | 'full', number>>, otherOwner: number) {
   const c = (k: keyof typeof counts) => counts[k] || 0

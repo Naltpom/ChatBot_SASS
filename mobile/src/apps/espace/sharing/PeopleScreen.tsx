@@ -2,10 +2,10 @@
 // Action principale : « Donner accès ». En haut, seulement s'il y en a : les invitations reçues (?invitation= la met
 // en avant). Puis Personnes · Mes groupes · Partagé avec moi, chaque vue seulement si elle a du contenu.
 // Paramètres : ?group=<id> ouvre un groupe, ?person=<e-mail> une personne, ?view=personnes|groupes|avec-moi.
-// Les groupes se créent et se gèrent ici (plus dans Comptes) : photo, titre, description, membres. Partager = ajouter
+// Les groupes se créent et se gèrent ici et dans Mes réseaux › Groupes : photo, titre, description, membres. Partager = ajouter
 // quelqu'un à un groupe : pas d'accès « tous les comptes » ni de compte seul.
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { acceptInvitation, declineInvitation, requestEmailVerification, type Invitation } from '../../../lib/api'
 import {
@@ -14,13 +14,13 @@ import {
 import { useLoad, useSession } from '../../../lib/session'
 import { useChanged, useChangedOrMount } from '../../../lib/hooks'
 import { t } from '../../../lib/i18n'
-import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from './components'
+import { GiveAccessSheet, GroupEditor, GroupSheet, GroupsView, nComptes, PersonSheet } from './components'
 import { JoinByLink } from './JoinByLink'
-import { filterPeople, hasPending, listTools, peopleByGroup, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from './logic'
+import { filterPeople, hasPending, listTools, ROLE_NAME, shareableAccounts, STATUS_NAME, views, type View as Vue } from './logic'
 import { showDialog } from '../../../ui/dialog'
 import { Avatar, Button, Card, Chip, Empty, Field, Icon, Label, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { GroupAvatar, GroupAvatarOf } from '../../../ui/GroupAvatar'
+import { GroupAvatarOf } from '../../../ui/GroupAvatar'
 import { canLeaveAll, sharedGroupDescription } from '../../../core/socle/groups.ts'
 
 const VIEW_LABEL: Record<Vue, string> = { personnes: 'Personnes', groupes: 'Mes groupes', 'avec-moi': 'Partagé avec moi' }
@@ -100,37 +100,6 @@ function PeopleView({ people, onOpen }: { people: SharePerson[]; onOpen: (p: Sha
           </Row>
         </Card>
       ))}
-    </View>
-  )
-}
-
-function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: ManagedGroup[]; people: SharePerson[]; canCreate: boolean; onOpen: (g: ManagedGroup) => void; onCreate: () => void }) {
-  const { c } = useTheme()
-  const [q, setQ] = useState('')
-  const count = useMemo(() => peopleByGroup(people), [people])
-  const shown = groups.filter(g => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase()))
-  return (
-    <View style={{ gap: space.sm }}>
-      <Txt small muted>{t('Un groupe réunit les comptes d’un client ou d’un projet, pour les partager d’un coup.')}</Txt>
-      {canCreate ? <Button small icon="plus" title={t('Nouveau groupe')} style={{ alignSelf: 'flex-start' }} onPress={onCreate} /> : null}
-      {listTools(groups.length).search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher un groupe')} /> : null}
-      {!groups.length ? <Txt small muted>{t('Aucun groupe pour l’instant.')}</Txt> : groups.length && !shown.length ? <Txt small muted>{t('Aucun groupe ne correspond.')}</Txt> : null}
-      {shown.map(g => {
-        const n = count.get(g.id) || 0
-        return (
-          <Card key={g.id} onPress={() => onOpen(g)} accessibilityLabel={g.name}>
-            <Row gap={space.md}>
-              <GroupAvatar group={g} size={40} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Txt bold numberOfLines={1}>{g.name}</Txt>
-                <Txt small muted>{nComptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</Txt>
-                {g.description ? <Txt small muted numberOfLines={1}>{g.description}</Txt> : null}
-              </View>
-              <Icon name="right" size={16} color={c.faint} />
-            </Row>
-          </Card>
-        )
-      })}
     </View>
   )
 }
