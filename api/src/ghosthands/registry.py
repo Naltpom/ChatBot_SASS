@@ -3,6 +3,7 @@ from src.ghosthands.admin import router as admin
 from src.ghosthands.ads import models as ads_models  # noqa: F401
 from src.ghosthands.ads import router as ads
 from src.ghosthands.backdrops import router as backdrops
+from src.ghosthands.beta import models as beta_models  # noqa: F401
 from src.ghosthands.beta import router as beta, service as beta_service
 from src.ghosthands.catalog import router as catalog
 from src.ghosthands.favorites import models as favorite_models  # noqa: F401
@@ -50,7 +51,7 @@ MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models"
                  "src.ghosthands.telemetry.models", "src.ghosthands.progress.models",
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
                  "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today",
-                 "src.ghosthands.ads.models")
+                 "src.ghosthands.ads.models", "src.ghosthands.beta.models")
 
 
 def start_jobs() -> None:

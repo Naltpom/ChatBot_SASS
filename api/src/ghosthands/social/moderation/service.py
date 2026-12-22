@@ -11,8 +11,10 @@ from src.core.time import utcnow
 from src.ghosthands.social.common import iso
 from src.ghosthands.social.models import GhBlock, GhComment, GhFriendship, GhMessage, GhProfile, GhReport, GhThread
 from src.ghosthands.social.moderation import sanctions
+from src.ghosthands.social.posts import service as posts
 from src.ghosthands.social.profiles import service as profiles
 from src.models.music import SUBMISSION_DECLINED, SUBMISSION_PENDING, MusicCompositionSubmission as Sub, MusicCompositionVote as Vote, MusicSheet
+from src.models.user import User
 
 Kind = Literal["post", "image", "comment", "message", "profile"]
 Motive = Literal["spam", "harassment", "hate", "sexual", "violence", "copyright", "impersonation", "other"]
@@ -88,11 +90,22 @@ def unhide(kind: str, t, shown: dict) -> None:
         t.hidden_at = None
 
 
-async def report(db: AsyncSession, reporter_id: int, body: ReportIn) -> None:
+async def _within_reach(db: AsyncSession, kind: str, t, reporter: User) -> bool:
+    """Un message privé se signale par un participant, un contenu réservé aux amis par qui le voit : sinon, deviner un
+    numéro mettrait la conversation d'autrui sous les yeux de l'admin."""
+    if kind == "message":
+        thread = await db.get(GhThread, t.thread_id)
+        return reporter.id in (thread.low_id, thread.high_id)
+    post = t if kind in ("post", "image") else await db.get(Sub, t.submission_id) if kind == "comment" and t.submission_id else None
+    return post is None or await posts.can_see(db, post, reporter)
+
+
+async def report(db: AsyncSession, reporter: User, body: ReportIn) -> None:
+    reporter_id = reporter.id
     if body.kind == "profile" and body.handle:
         body.target_id = (await profiles.by_handle(db, body.handle)).user_id
     t = await target(db, body.kind, body.target_id) if body.target_id is not None else None
-    if t is None:
+    if t is None or not await _within_reach(db, body.kind, t, reporter):
         raise HTTPException(404, "not_found")
     if author_of(body.kind, t) == reporter_id:
         raise HTTPException(409, "own_content")

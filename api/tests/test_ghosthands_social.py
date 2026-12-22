@@ -361,3 +361,21 @@ async def test_post_stats_for_the_author_and_creator_badge(pg_session, ghapp):
         assert (out["full"], out["completes"], out["players"], len(out["curve"])) == (True, 1, 0, 30)
         assert out["curve"][-1]["views"] == 2
         assert (await c.http.get(f"{APP}/users/sta")).json()["creator"] is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_only_a_participant_reports_a_private_message(pg_session, ghapp):
+    from src.ghosthands.social.models import GhMessage, GhThread
+    a, b, other = [await _user(pg_session, f"msg-{n}@t.dev") for n in ("a", "b", "c")]
+    thread = GhThread(low_id=min(a.id, b.id), high_id=max(a.id, b.id))
+    pg_session.add(thread)
+    await pg_session.flush()
+    msg = GhMessage(thread_id=thread.id, sender_id=a.id, body="secret")
+    pg_session.add(msg)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        body = {"kind": "message", "target_id": msg.id, "motive": "spam"}
+        for user, expected in ((other, 404), (b, 204)):
+            r = await c.http.post("/api/music/app/reports", headers=_bearer(await _link(c, user)), json=body)
+            assert r.status_code == expected, r.text

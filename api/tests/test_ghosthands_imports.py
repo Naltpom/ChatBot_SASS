@@ -104,3 +104,16 @@ async def test_a_recording_goes_to_the_transcription(monkeypatch):
     await imports._read([GhImportPage(position=0, content_type="image/png", data=b"p"),
                          GhImportPage(position=1, content_type="image/png", data=b"q")])
     assert calls == [("transcribe", ["file"]), ("read", ["files", "files"])]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_an_interrupted_reading_goes_back_to_the_queue(pg_session):
+    from src.ghosthands.imports import service
+    u = await _user(pg_session, "cut@t.dev")
+    await pg_session.commit()
+    job = await service.create(pg_session, u.id, "Cut", "piano", [("image/png", b"x")])
+    await service._claim(pg_session)
+    assert await service._claim(pg_session) is None
+    await service.requeue_interrupted(pg_session)
+    assert (await service._claim(pg_session)).id == job.id

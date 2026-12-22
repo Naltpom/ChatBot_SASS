@@ -92,3 +92,21 @@ async def test_latest_release_is_public_and_set_by_music_admins(pg_session, ghap
         assert (await c.as_(admin).put("/api/admin/music/release/web", json={"build": 1})).status_code == 422
         out = (await c.http.get(f"{APP}/release")).json()
     assert out["android"] == {"build": 28, "version": "0.2.0"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_changing_install_id_does_not_escape_the_limit(pg_session, monkeypatch):
+    from src.core.config import settings
+    from src.ghosthands.feed import router as feed
+    from src.ghosthands.telemetry import router as telemetry
+    from src.services.rate_limit import RateLimiter
+
+    monkeypatch.setattr(settings, "REDIS_URL", None)
+    monkeypatch.setattr(telemetry, "ip_limiter", RateLimiter("test:ghtelemetryip:", 2, 3600))
+    monkeypatch.setattr(feed, "events_ip_limiter", RateLimiter("test:ghfeedevip:", 2, 3600))
+    async with Client(pg_session) as c:
+        for path, extra in (("telemetry", {"platform": "android", "version": "1"}), ("feed/events", {"events": []})):
+            got = [(await c.http.post(f"/api/music/app/{path}", json={"install_id": f"install-{i:08d}", **extra})).status_code
+                   for i in range(3)]
+            assert got == [204, 204, 429], path

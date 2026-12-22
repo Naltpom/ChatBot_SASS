@@ -1,9 +1,9 @@
 """Demande d'accès à la bêta de l'app Ghost Hands (music.chapote.fr/beta), pour un compte connecté."""
 from typing import Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -13,11 +13,14 @@ from src.ghosthands.beta import service as beta, testers, texts
 from src.ghosthands.notify import service as gh_notify
 from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.models.user import User
-from src.services.user_apps import record_app
+from src.services.rate_limit import RateLimiter
+from src.services.user_apps import client_ip, record_app
 
 router = APIRouter(prefix="/api/music/beta", tags=["music-beta"])
 
 GOOGLE_DOMAINS = ("gmail.com", "googlemail.com")
+join_limiter = RateLimiter("rl:ghbeta:", 10, 3600)
+ip_limiter = RateLimiter("rl:ghbetaip:", 30, 3600)
 LANGS = ("en", "fr", "es", "ru")
 
 
@@ -57,17 +60,17 @@ async def get_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_
 
 
 @router.post("")
-async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
+async def join_beta(body: BetaIn, request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
                     user: User = Depends(get_current_user)):
     play_email = str(body.play_email).strip().lower() if body.platform == "android" and body.play_email else None
     if body.platform == "android" and not play_email:
         raise HTTPException(422, {"code": "play_email_required", "message": "Google Play e-mail required."})
+    if not (await join_limiter.check(f"u:{user.id}") and await ip_limiter.check(client_ip(request))):
+        raise HTTPException(429, "Too many attempts: try again in an hour.")
     s = await _mine(db, user)
     new = s is None
     if new:
-        await beta.offer_creator(db, user.id)
-        s = MusicBetaSignup(user_id=user.id)
-        db.add(s)
+        s = await beta.join(db, user.id)
     elif (s.platform, s.play_email) != (body.platform, play_email):
         s.status = BETA_PENDING
         s.tester_added_at = None
@@ -88,6 +91,8 @@ async def join_beta(body: BetaIn, background: BackgroundTasks, db: AsyncSession 
 
 @router.delete("")
 async def leave_beta(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    await db.execute(delete(MusicBetaSignup).where(MusicBetaSignup.user_id == user.id))
-    await db.commit()
+    signup = await _mine(db, user)
+    if signup is not None:
+        await beta.leave(db, signup)
+        await db.commit()
     return _out(user, None)

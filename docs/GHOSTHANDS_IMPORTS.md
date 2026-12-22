@@ -22,6 +22,7 @@ modifiable dans l'éditeur. Un fichier MIDI est converti dans l'app elle-même (
     (`error` : `unreadable`, `no_notes`, `too_many_compositions`, `server`).
 - **File** : la tâche de fond du worker prend les imports en attente, appelle `GHOSTHANDS_OMR_URL`
   (`http://omr:8000`) et efface les pages dès la lecture finie, réussie ou non : seule la transcription reste.
+  Une lecture coupée par l'arrêt du worker repart à son démarrage.
 - **Conversion** (`grid.py`) : doubles croches, ou triolets si les notes y tombent mieux ; mesure prise sur la
   partition ; portée du haut = main droite, les autres = main gauche (piano) ; notes ramenées par octaves dans la
   tessiture ; chaque note garde sa durée écrite (5e valeur de la case, voir `docs/MUSIC.md`) ; tempo écrit, sinon 90.

@@ -51,7 +51,7 @@ def _time(ms: Optional[int]) -> Optional[datetime]:
 
 
 def summarize(tx, renewal=None) -> dict:
-    """Transaction (et renouvellement s'il est connu) -> {key, state, expires_at, product_id, order_id, linked}.
+    """Transaction (et renouvellement s'il est connu) -> {key, state, expires_at, signed_at, product_id, order_id, linked}.
     `key` : identifiant d'origine, le même pour tous les renouvellements et changements de niveau de l'abonnement."""
     expires = _time(tx.expiresDate)
     grace = _time(getattr(renewal, "gracePeriodExpiresDate", None))
@@ -64,6 +64,7 @@ def summarize(tx, renewal=None) -> dict:
     else:
         state = EXPIRED
     return {"key": f"apple:{tx.originalTransactionId}", "state": state, "expires_at": expires,
+            "signed_at": _time(tx.signedDate),
             "product_id": tx.productId, "order_id": tx.transactionId, "acknowledged": True, "linked": None,
             "offer_id": getattr(tx, "offerIdentifier", None), "yearly": (tx.productId or "").endswith(".yearly"),
             "account_token": str(tx.appAccountToken).lower() if getattr(tx, "appAccountToken", None) else None}

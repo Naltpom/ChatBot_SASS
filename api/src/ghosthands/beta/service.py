@@ -3,6 +3,7 @@ ne s'est toujours pas connectée à l'app sur sa plateforme, passage au test fer
 Passage au démarrage puis toutes les heures pile."""
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timedelta
 from typing import Optional
@@ -14,6 +15,7 @@ from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.ghosthands.beta import testers, texts
+from src.ghosthands.beta.models import GhBetaLeaver
 from src.ghosthands.social.models import GhProfile
 from src.models.music import BETA_INVITED, MusicAppDevice, MusicBetaSignup, MusicProGift
 from src.models.user import User
@@ -39,7 +41,7 @@ async def connected(db: AsyncSession, signups: list[MusicBetaSignup]) -> set[int
 
 
 async def offer_creator(db: AsyncSession, user_id: int) -> None:
-    """Chaque inscrit de la bêta a le forfait Créateur offert, sans date de fin (retirable dans l'admin)."""
+    """Forfait Créateur offert à la première inscription, sans date de fin (retirable dans l'admin)."""
     gift = await db.get(MusicProGift, user_id)
     if gift is None:
         db.add(MusicProGift(user_id=user_id, plan="creator", ends_at=None))
@@ -47,12 +49,35 @@ async def offer_creator(db: AsyncSession, user_id: int) -> None:
         gift.plan, gift.ends_at = "creator", None
 
 
-def recipient(b: MusicBetaSignup, u: User) -> str:
-    return (b.play_email if b.platform == "android" and b.play_email else u.email) or ""
+async def leave(db: AsyncSession, signup: MusicBetaSignup) -> None:
+    """Retire l'inscription et garde ce qui a déjà été donné : revenir ne rend ni le forfait offert, ni l'e-mail."""
+    await db.merge(GhBetaLeaver(user_id=signup.user_id, notified_at=signup.notified_at))
+    await db.delete(signup)
+
+
+async def join(db: AsyncSession, user_id: int) -> MusicBetaSignup:
+    past = await db.get(GhBetaLeaver, user_id)
+    if past is None:
+        await offer_creator(db, user_id)
+    signup = MusicBetaSignup(user_id=user_id)
+    if past is not None and past.notified_at is not None:
+        signup.notified_at = signup.moved_at = past.notified_at
+        signup.status = BETA_INVITED
+    db.add(signup)
+    return signup
+
+
+def recipient(u: User) -> str:
+    """L'adresse du compte, jamais `play_email` : saisie sans preuve, elle ferait écrire à n'importe qui."""
+    return u.email or ""
 
 
 def _display(handle: Optional[str], u: User) -> str:
-    return f"@{handle}" if handle else (u.name or "").split(" ")[0]
+    """Un nom de compte qui n'est pas fait de lettres (lien, adresse) n'entre pas dans l'e-mail."""
+    if handle:
+        return f"@{handle}"
+    first = (u.name or "").split(" ")[0]
+    return first if len(first) <= 40 and re.fullmatch(r"[^\W\d_]+(?:['’-][^\W\d_]+)*", first) else ""
 
 
 async def _handles(db: AsyncSession, user_ids: set[int]) -> dict[int, str]:
@@ -63,8 +88,8 @@ async def _handles(db: AsyncSession, user_ids: set[int]) -> dict[int, str]:
 
 
 def _compose(b: MusicBetaSignup, u: User, name: str, kind: str, track: Optional[str] = None) -> dict:
-    subject, text = texts.build(kind, b.platform, b.lang, name, recipient(b, u), track)
-    return {"to": recipient(b, u), "subject": subject, "text": text}
+    subject, text = texts.build(kind, b.platform, b.lang, name, b.play_email or u.email or "", track)
+    return {"to": recipient(u), "subject": subject, "text": text}
 
 
 async def draft(db: AsyncSession, b: MusicBetaSignup, u: User, kind: str = "notify") -> dict:

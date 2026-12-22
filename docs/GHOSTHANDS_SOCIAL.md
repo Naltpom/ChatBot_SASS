@@ -176,6 +176,17 @@ aussi le fond. Posts des vidéos du catalogue : admin music, onglet Partitions, 
 - La notification silencieuse part en priorité normale (exigence d'Apple) ; l'app déclare le mode d'arrière-plan
   `remote-notification`. Un compte bloqué ne reçoit plus de notification.
 - Les achats Sandbox (TestFlight, vérification d'Apple) donnent les mêmes droits que la production : choix de Nathan.
+- Une transaction Apple signée avant la dernière reçue ne change pas l'état de l'abonnement (`signed_at`) : renvoyer une
+  ancienne preuve d'achat n'annule pas un remboursement.
+- Changer ou réinitialiser son mot de passe, « déconnecter partout » et la reprise d'un compte par Google ou Apple
+  déconnectent aussi les téléphones Ghost Hands (`auth_sessions.revoke_others`).
+- `POST /login` d'une adresse jamais prouvée : 403 `email_unverified` avec `token` ; le code reçu par e-mail se rend à
+  `POST /signup/verify`. Les comptes créés avant `GHOSTHANDS_PROVEN_EMAIL_FROM` en sont dispensés.
+- Rappels AdMob : seuls les paramètres signés comptent, et seuls les blocs `GHOSTHANDS_REWARD_AD_UNITS` donnent une
+  récompense.
+- Bêta : le forfait offert et l'e-mail d'accès ne se donnent qu'une fois par compte (`gh_beta_leavers`) ; l'e-mail part
+  à l'adresse du compte, jamais à l'adresse Google Play saisie.
+- Un message privé ne se signale que par un participant, un contenu réservé aux amis que par qui le voit (404 sinon).
 - Tout quota d'un forfait se compte en base par l'API, jamais sur le téléphone.
 
 ## Feed (`src/ghosthands/feed/`)

@@ -6,7 +6,7 @@ from typing import Optional
 
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -128,9 +128,20 @@ async def run_once() -> bool:
         return True
 
 
+async def requeue_interrupted(db: AsyncSession) -> None:
+    """Lectures coupées par un arrêt du worker, seul à lire la file : ses pages sont encore là, elles repartent."""
+    await db.execute(update(GhImport).where(GhImport.status == RUNNING).values(status=QUEUED))
+    await db.commit()
+
+
 async def _loop() -> None:
+    fresh = True
     while True:
         try:
+            if fresh:
+                async with AsyncSessionLocal() as db:
+                    await requeue_interrupted(db)
+                fresh = False
             if not await run_once():
                 await asyncio.sleep(POLL_SECONDS)
         except asyncio.CancelledError:

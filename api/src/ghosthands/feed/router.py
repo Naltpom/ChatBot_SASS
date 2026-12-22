@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -18,11 +18,14 @@ from src.ghosthands.social.profiles import service as profiles
 from src.models.music import MusicSheet
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
+from src.services.user_apps import client_ip
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-feed"])
 admin_router = APIRouter(prefix="/api/admin/music/feed", tags=["admin-ghosthands-feed"],
                          dependencies=[Depends(music_admin)])
 events_limiter = RateLimiter("rl:ghfeedev:", 240, 3600)
+# `install_id` est choisi par le téléphone : l'adresse borne aussi, large pour un réseau partagé.
+events_ip_limiter = RateLimiter("rl:ghfeedevip:", 2400, 3600)
 like_limiter = RateLimiter("rl:ghvote:", 300, 3600)
 comment_limiter = RateLimiter("rl:ghcomment:", 30, 3600)
 
@@ -47,8 +50,8 @@ async def feed(tab: service.Tab = "foryou", skip: Optional[str] = Query(None, ma
 
 
 @router.post("/feed/events", status_code=204)
-async def events(body: service.EventsIn, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
-    if not await events_limiter.check(body.install_id):
+async def events(body: service.EventsIn, request: Request, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
+    if not (await events_ip_limiter.check(client_ip(request)) and await events_limiter.check(body.install_id)):
         raise HTTPException(429, "too_many_requests")
     await service.record(db, body, user.id if user else None)
     return Response(status_code=204)

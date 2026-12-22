@@ -335,7 +335,8 @@ class LoginIn(BaseModel):
 @router.post("/login")
 async def email_login(body: LoginIn, request: Request, db: AsyncSession = Depends(get_db)):
     """Connexion par e-mail et mot de passe, avec les barrières du site (limite par IP, tentatives par compte rendues
-    si le mot de passe est juste), puis le second facteur s'il y en a un."""
+    si le mot de passe est juste), puis le second facteur s'il y en a un. Adresse jamais prouvée : 403
+    `email_unverified` avec le jeton d'un code envoyé par e-mail, à rendre à POST /signup/verify."""
     await _check_ip(request)
     email = body.email.lower().strip()
     slot = await login_account_limiter.take(email)
@@ -348,6 +349,9 @@ async def email_login(body: LoginIn, request: Request, db: AsyncSession = Depend
     await login_account_limiter.give_back(email, slot)
     if user.auth_source != "local" or await cm_provisional.is_provisional(db, user.id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_credentials")
+    if not user.email_verified and user.created_at >= settings.GHOSTHANDS_PROVEN_EMAIL_FROM:
+        return JSONResponse(status_code=status.HTTP_403_FORBIDDEN,
+                            content={"detail": "email_unverified", "token": await _resend_signup_code(email, user)})
     return await _open_or_challenge(db, user, body.platform)
 
 
@@ -403,6 +407,13 @@ async def _user_for_code(db: AsyncSession, claims: dict) -> User:
     return user
 
 
+async def _resend_signup_code(email: str, user: Optional[User]) -> str:
+    if (user is not None and user.is_active and user.auth_source == "local" and not user.email_verified
+            and await password_reset_email_limiter.check(email)):
+        return _signup_code(user)
+    return codes.issue(email, "signup")[0]
+
+
 class ResendIn(BaseModel):
     email: str = Field(..., max_length=320)
 
@@ -414,10 +425,7 @@ async def signup_resend(body: ResendIn, request: Request, db: AsyncSession = Dep
     await _check_ip(request)
     email = body.email.lower().strip()
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    if (user is not None and user.is_active and user.auth_source == "local" and not user.email_verified
-            and await password_reset_email_limiter.check(email)):
-        return {"token": _signup_code(user)}
-    return {"token": codes.issue(email, "signup")[0]}
+    return {"token": await _resend_signup_code(email, user)}
 
 
 class EmailCodeIn(BaseModel):
@@ -472,8 +480,7 @@ async def reset_password(body: ResetIn, request: Request, db: AsyncSession = Dep
     if await cm_provisional.is_provisional(db, user.id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "code_expired")
     user.hashed_password = hash_password(body.new_password)
-    await db.execute(update(MusicAppDevice).where(
-        MusicAppDevice.user_id == user.id, MusicAppDevice.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    user.email_verified = True
     await auth_sessions.revoke_api_grants(db, user.id)
     await auth_sessions.revoke_others(db, user.id, None)
     await db.commit()
@@ -578,11 +585,8 @@ async def change_password(body: PasswordIn, session: tuple[User, MusicAppDevice]
     if len(body.new_password) < PASSWORD_MIN_LENGTH:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"At least {PASSWORD_MIN_LENGTH} characters.")
     user.hashed_password = hash_password(body.new_password)
-    await db.execute(update(MusicAppDevice).where(
-        MusicAppDevice.user_id == user.id, MusicAppDevice.id != dev.id, MusicAppDevice.revoked_at.is_(None)
-    ).values(revoked_at=utcnow()))
     await auth_sessions.revoke_api_grants(db, user.id)
-    await auth_sessions.revoke_others(db, user.id, None)
+    await auth_sessions.revoke_others(db, user.id, None, keep_music_device=dev.id)
     _notify(user.email, "Your Ghost Hands password was changed",
             "Hello,\n\nThe password of your Ghost Hands account was just changed from the app. Your other devices "
             "were signed out.\n\nNot you? Reset your password on music.chapote.fr and write to contact@chapote.fr.")
@@ -978,7 +982,8 @@ async def _push_offer(db: AsyncSession, background: BackgroundTasks, offer) -> N
 
 async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, user: Optional[User],
                           store: str = "google"):
-    """Enregistre l'état de l'achat ; rend (ligne, offre créée par une baisse de niveau ou None)."""
+    """Enregistre l'état de l'achat ; rend (ligne, offre créée par une baisse de niveau ou None). Une transaction Apple
+    signée avant la dernière reçue ne change pas l'état : elle ignorerait un remboursement."""
     row = (await db.execute(select(MusicAppPurchase).where(
         MusicAppPurchase.token_hash == _hash(purchase_token)))).scalar_one_or_none()
     before = _level(row.product_id, row.state, held=True) if row is not None else None
@@ -997,6 +1002,10 @@ async def _store_purchase(db: AsyncSession, purchase_token: str, info: dict, use
             raise HTTPException(status.HTTP_409_CONFLICT, "purchase_owned_by_another_account")
         if old is not None and old is not row:
             old.state = "SUBSCRIPTION_STATE_EXPIRED"
+    signed_at = info.get("signed_at")
+    if signed_at and row.signed_at and signed_at < row.signed_at:
+        return row, None
+    row.signed_at = signed_at
     row.state, row.expires_at = info["state"], info["expires_at"]
     row.product_id, row.order_id = info.get("product_id") or row.product_id, info.get("order_id") or row.order_id
     row.acknowledged = row.acknowledged or info.get("acknowledged", False)

@@ -21,8 +21,8 @@ KEY = ec.generate_private_key(ec.SECP256R1())
 OTHER = ec.generate_private_key(ec.SECP256R1())
 
 
-def _callback(custom: str, user_id: str, txid: str, key=KEY) -> str:
-    query = urlencode({"ad_network": "5450213213286189855", "ad_unit": "1234", "custom_data": custom,
+def _callback(custom: str, user_id: str, txid: str, key=KEY, unit: str = "4543756256") -> str:
+    query = urlencode({"ad_network": "5450213213286189855", "ad_unit": unit, "custom_data": custom,
                        "reward_amount": "1", "reward_item": "reward", "timestamp": "1766354400000",
                        "transaction_id": txid, "user_id": user_id})
     sig = base64.urlsafe_b64encode(key.sign(query.encode(), ec.ECDSA(hashes.SHA256()))).decode().rstrip("=")
@@ -103,3 +103,16 @@ async def test_feed_places_native_ads_for_visitors_and_free_accounts_only(pg_ses
                         "ios": settings.GHOSTHANDS_FEED_AD_UNIT_IOS}
         h = _bearer(await _link(c, me))
         assert (await c.http.get(f"{APP}/feed?tab=top", headers=h)).json()["ads"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_only_signed_parameters_of_our_ad_units_give_a_reward(pg_session, ghapp, google_key):
+    me = await _user(pg_session, "ads-forge@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _bearer(await _link(c, me))
+        added = f"&user_id={me.id}&custom_data=run&transaction_id=forged"
+        assert (await c.http.get(_callback("run", "999999", "f1") + added)).status_code == 200
+        assert (await c.http.get(_callback("run", str(me.id), "f2", unit="1234"))).status_code == 200
+        assert (await c.http.get(f"{APP}/ads", headers=h)).json()["left"] == service.DAILY

@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -459,9 +461,15 @@ class Settings(BaseSettings):
     # personnelle sur iOS.
     GHOSTHANDS_IOS_OFFER_KEY_ID: str | None = None
     GHOSTHANDS_IOS_OFFER_PRIVATE_KEY: str | None = None
+    # Comptes à mot de passe créés à partir de cette date : adresse prouvée exigée à la connexion de l'app. Les plus
+    # anciens ont pu s'inscrire sur le site, où la vérification n'est pas bloquante.
+    GHOSTHANDS_PROVEN_EMAIL_FROM: datetime = datetime(2026, 12, 22)
     # Pubs récompensées réelles (app publique). Faux pendant la bêta : l'app montre les pubs de test de Google, qui
     # n'envoient pas de rappel signé, et l'API crédite la récompense sur la parole du téléphone (quota inchangé).
     GHOSTHANDS_ADS_LIVE: bool = False
+    # Blocs AdMob récompensés de l'app (publics) : les clés de signature de Google sont communes à tous les éditeurs, un
+    # rappel d'un autre bloc est donc signé lui aussi.
+    GHOSTHANDS_REWARD_AD_UNITS: tuple[str, ...] = ("4543756256", "9478865656", "3039102896", "2739719998")
     # Pubs natives du fil de la communauté pour les comptes sans abonnement : la première après FIRST cartes, puis une
     # toutes les EVERY cartes (0 = aucune). Blocs « natif avancé » d'AdMob (publics) ; vides = blocs de test de Google.
     GHOSTHANDS_FEED_AD_FIRST: int = 3
