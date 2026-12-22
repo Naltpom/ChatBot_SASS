@@ -116,6 +116,7 @@ export interface AdminMember {
   created_at: string | null; last_login: string | null; status: 'active' | 'blocked'; role: 'member' | 'admin'
   owner: boolean; signup_app: string | null; orders: number; spent_cents: number; gift: Gift | null
   activity: Activity[]
+  app_versions: Record<string, string>
 }
 export const getMembers = (o: { q?: string; role?: 'admin' }) =>
   call<{ total: number; items: AdminMember[] }>(`/api/music/admin/members?${qs(o)}`)

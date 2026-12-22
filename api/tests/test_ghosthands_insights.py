@@ -55,6 +55,8 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
 
         me = (await h.get(f"{URL}/members/{tom.id}")).json()
         assert me["beta"]["platform"] == "android" and me["app"]["version"] == "1.4.0+21"
+        listed = {m["id"]: m for m in (await h.get("/api/music/admin/members")).json()["items"]}
+        assert listed[tom.id]["app_versions"] == {"android": "1.4.0+21"}
         assert me["totals"]["games"] == 1 and me["totals"]["songs"] == 1 and me["totals"]["active_days"] == 2
         assert me["steps"]["onboarding"] and me["steps"]["game"] and not me["steps"]["offers"]
         assert me["songs"][0]["scores"] == [{"level": "normal", "score": 4200, "stars": 2}]

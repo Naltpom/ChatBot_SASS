@@ -7,7 +7,7 @@ import { ApiError } from '../api'
 import { useI18n } from '../i18n'
 import { Modal } from '../components/ui'
 import { getMembers, putMember, type AdminMember, type GiftPlan } from './api'
-import { ago, isOnline, type Activity } from './activity'
+import { ago, appVersion, isOnline, type Activity } from './activity'
 import { Chips, Debounced, errText, eur, Retry, useAdmin } from './shared'
 import MemberModeration from './social/MemberModeration'
 import { socialText } from './social/text'
@@ -114,7 +114,8 @@ function MemberList() {
 
   const online = (m: AdminMember) => m.activity.some(a => isOnline(a, now))
   const when = (a: Activity) => (isOnline(a, now) ? t.online : ago(a.last_seen_at, lang, now, t.justNow) || day(a.last_seen_at))
-  const where = (a: Activity) => `${t.apps[a.app] || a.app} · ${t.platforms[a.platform] || a.platform}`
+  const where = (a: Activity, m: AdminMember) => `${t.apps[a.app] || a.app} · ${t.platforms[a.platform] || a.platform}${
+    a.app === 'ghosthands' ? ` · ${appVersion(m.app_versions[a.platform]) || t.versionUnknown}` : ''}`
   const close = () => { setOpenId(null); setConfirmBlock(false); setSheetMsg('') }
 
   const all = data?.items || []
@@ -157,7 +158,7 @@ function MemberList() {
                           </span>
                         </span>
                         <span className={`mbr-seen${live ? ' live' : ''}`}>
-                          {last ? <><b>{when(last)}</b><small>{where(last)}</small></> : <small>{t.noActivity}</small>}
+                          {last ? <><b>{when(last)}</b><small>{where(last, m)}</small></> : <small>{t.noActivity}</small>}
                         </span>
                         <span className="mbr-spent">{m.orders ? <><b>{eur(m.spent_cents)}</b><small>{t.orders(m.orders)}</small></> : <small>—</small>}</span>
                         <span className="mbr-joined"><b>{day(m.created_at)}</b><small>{t.apps[m.signup_app || ''] || m.signup_app || '—'}</small></span>
@@ -189,7 +190,7 @@ function MemberList() {
                 <ul className="mbr-apps">
                   {open.activity.map(a => (
                     <li key={`${a.app}-${a.platform}`} className={isOnline(a, now) ? 'live' : ''}>
-                      <span>{where(a)}</span><b>{when(a)}</b>
+                      <span>{where(a, open)}</span><b>{when(a)}</b>
                     </li>
                   ))}
                 </ul>

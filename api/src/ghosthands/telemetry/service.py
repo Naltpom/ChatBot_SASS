@@ -140,3 +140,17 @@ async def stop_scheduler() -> None:
         except asyncio.CancelledError:
             pass
         _task = None
+
+
+async def last_versions(db: AsyncSession, user_ids: list[int]) -> dict[int, dict[str, str]]:
+    """Version de l'app (« 0.2.0+31 ») à la dernière ouverture de chaque compte, par plateforme."""
+    if not user_ids:
+        return {}
+    rows = (await db.execute(
+        select(GhEvent.user_id, GhEvent.platform, GhEvent.app_version).where(GhEvent.user_id.in_(user_ids))
+        .distinct(GhEvent.user_id, GhEvent.platform)
+        .order_by(GhEvent.user_id, GhEvent.platform, GhEvent.at.desc()))).all()
+    out: dict[int, dict[str, str]] = {}
+    for uid, platform, version in rows:
+        out.setdefault(uid, {})[platform] = version
+    return out
