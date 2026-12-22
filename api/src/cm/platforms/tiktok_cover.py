@@ -1,5 +1,5 @@
 """Couverture TikTok importée : l'API TikTok ne prend qu'un instant de la vidéo comme couverture, alors l'image est
-ajoutée en toute dernière image de la vidéo et cet instant est donné à TikTok."""
+ajoutée à la toute fin de la vidéo et le milieu de ce passage est donné à TikTok."""
 import asyncio
 import json
 import logging
@@ -20,6 +20,9 @@ MAX_FPS = Fraction(120)
 # TikTok affiche au plus en 1080p : au-delà, l'encodage serait plus long et le fichier plus lourd pour rien.
 MAX_LONG_SIDE = 1920
 HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
+# Durée de l'image à la fin : une seule image (1/30 s) ne survit pas au réencodage de TikTok, qui prend alors la
+# précédente comme couverture.
+COVER_HOLD_S = Fraction(1, 2)
 
 
 class CoverMergeError(Exception):
@@ -96,20 +99,20 @@ async def _probe(video: str) -> _Probe:
 
 
 def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
-    """Vidéo suivie d'une seule image : l'image remplit le cadre de la vidéo (recadrée, sans bandes), le son se tait.
-    Sortie en SDR bt709, celle d'une image JPEG ou PNG : une vidéo HDR (iPhone) est ramenée en SDR."""
-    frame = 1 / p.fps
+    """Vidéo suivie de l'image pendant COVER_HOLD_S : l'image remplit le cadre de la vidéo (recadrée, sans bandes), le
+    son se tait. Sortie en SDR bt709, celle d'une image JPEG ou PNG : une vidéo HDR (iPhone) est ramenée en SDR."""
+    frames = hold_frames(p.fps)
     size = f"{p.width}:{p.height}"
     sdr = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
            "zscale=t=bt709:m=bt709:r=tv," if p.hdr else "")
     graph = (f"[0:v]{sdr}scale={size}:out_color_matrix=bt709,setsar=1,format=yuv420p[v0];"
              f"[1:v]scale={size}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
              f"crop={size},setsar=1,format=yuv420p,"
-             f"fps={p.fps.numerator}/{p.fps.denominator},trim=end_frame=1,setpts=PTS-STARTPTS[img];"
+             f"fps={p.fps.numerator}/{p.fps.denominator},trim=end_frame={frames},setpts=PTS-STARTPTS[img];"
              "[v0][img]concat=n=2:v=1:a=0[v]")
     maps = ["-map", "[v]"]
     if p.has_audio:
-        graph += f";[0:a]apad=pad_dur={float(frame):.6f}[a]"
+        graph += f";[0:a]apad=pad_dur={float(frames / p.fps):.6f}[a]"
         maps += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     return media_cmd("ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-i", image, "-filter_complex", graph,
                      *maps, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
@@ -117,7 +120,11 @@ def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
                      "-movflags", "+faststart", "-f", "mp4", out)
 
 
-async def _last_frame_middle_ms(path: str) -> int:
+def hold_frames(fps: Fraction) -> int:
+    return max(1, round(fps * COVER_HOLD_S))
+
+
+async def _cover_middle_ms(path: str, hold_s: Fraction) -> int:
     out = await _run(media_cmd("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                                "packet=pts_time,duration_time", "-of", "csv=p=0", path), PROBE_TIMEOUT_S)
     last: Optional[tuple[float, float]] = None
@@ -132,17 +139,18 @@ async def _last_frame_middle_ms(path: str) -> int:
             last = (pts, dur)
     if last is None:
         raise CoverMergeError("vidéo fusionnée illisible")
-    return int((last[0] + last[1] / 2) * 1000)
+    return int((last[0] + last[1] - float(hold_s) / 2) * 1000)
 
 
 async def append_cover(video: str, image: str, out: str) -> int:
-    """Écrit dans `out` (MP4) la vidéo suivie de l'image ; rend l'instant (ms) du milieu de cette dernière image.
+    """Écrit dans `out` (MP4) la vidéo suivie de l'image ; rend l'instant (ms) du milieu du passage de l'image.
     `video` : chemin local ou lien présigné ; `image` : chemin local. CoverMergeError si ffmpeg échoue."""
     try:
-        await _run(merge_args(video, image, out, await _probe(video)), MERGE_TIMEOUT_S)
+        p = await _probe(video)
+        await _run(merge_args(video, image, out, p), MERGE_TIMEOUT_S)
         if not os.path.exists(out) or os.path.getsize(out) == 0:
             raise CoverMergeError("vidéo fusionnée vide")
-        return await _last_frame_middle_ms(out)
+        return await _cover_middle_ms(out, hold_frames(p.fps) / p.fps)
     except BaseException:
         try:
             os.unlink(out)

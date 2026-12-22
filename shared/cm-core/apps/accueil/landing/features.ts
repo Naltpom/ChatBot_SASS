@@ -231,8 +231,8 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
   },
   couverture: {
-    tiktok: { interne: [p('obtenu_fait')], note: 'Une image de la vidéo, au choix', ...OUI },
-    youtube: { interne: [p('obtenu_a_faire')], note: 'Vidéos longues', ...PAS_PREVU },
+    tiktok: { interne: [p('obtenu_fait')], note: 'Une image de la vidéo, au choix, ou une image importée', ...OUI },
+    youtube: { interne: [p('obtenu_fait')], note: 'Vidéos longues (chaîne vérifiée) ; Shorts : image choisie par YouTube', ...OUI },
     instagram: { interne: [p('obtenu_fait')], ...META_FAIT },
     threads: IMPOSSIBLE,
     facebook: { interne: [p('obtenu_a_faire')], ...PAS_PREVU },
@@ -290,9 +290,10 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     facebook: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé ; message privé reçu → message privé', ...META_FAIT },
   },
   statistiques: {
-    tiktok: { interne: [p('obtenu_fait')], technique: 'Chiffres après reconnexion de chaque compte', ...OUI },
-    youtube: { interne: [p('obtenu_fait', 'publiques'), p('non_demande_a_faire', 'Analytics')], note: 'Chiffres publics : vues, j’aime, commentaires, abonnés',
-      technique: 'Analytics : yt-analytics.readonly jamais déclaré', ...OUI },
+    tiktok: { interne: [p('obtenu_fait')], note: 'Abonnés, j’aime, vues de chaque vidéo publique', ...OUI },
+    youtube: { interne: [p('obtenu_fait', 'publiques'), p('obtenu_fait', 'Analytics')],
+      note: 'Vues, j’aime, commentaires, abonnés ; rétention, durée moyenne regardée et sources de trafic',
+      technique: 'Analytics : yt-analytics.readonly', ...OUI },
     instagram: { interne: [p('obtenu_fait')], ...META_FAIT },
     threads: { interne: [p('obtenu_fait')], ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
@@ -309,8 +310,8 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
 
 export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   tiktok: {
-    aujourdhui: { ...v('oui'), resume: 'Disponible : vos vidéos sont publiées directement, à l’heure choisie, avec la visibilité de votre choix.' },
-    finalisation: { ...v('oui'), resume: 'Disponible : vos vidéos sont publiées directement, à l’heure choisie, avec la visibilité de votre choix.' },
+    aujourdhui: { ...v('oui'), resume: 'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.' },
+    finalisation: { ...v('oui'), resume: 'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.' },
     taille: '4 Go',
     envois: '≈ 15 / jour par compte',
     blocage: 'Aucun',
@@ -411,11 +412,11 @@ export const validationsDe = (x: VueClient): string[] => (x.attente || []).filte
 export interface Revue { plateforme: 'TikTok' | 'Google' | 'Meta'; element: string; etat: string; source: string; ok: boolean }
 export const REVUES: readonly Revue[] = [
   { plateforme: 'TikTok', element: 'user.info.basic, video.upload, video.publish', etat: 'Live depuis le 16/11/2026', source: 'console + mail du 16/11', ok: true },
-  { plateforme: 'TikTok', element: 'Publication directe (Direct Post)', etat: 'Accepté le 22/12/2026', source: 'mail du 22/12 + console', ok: true },
-  { plateforme: 'TikTok', element: 'user.info.profile, user.info.stats, video.list', etat: 'Ajoutés à l’app (console du 22/12)', source: 'console', ok: true },
+  { plateforme: 'TikTok', element: 'Publication directe (Direct Post)', etat: 'Accepté le 22/12/2026', source: 'console', ok: true },
+  { plateforme: 'TikTok', element: 'user.info.profile, user.info.stats, video.list', etat: 'Acceptés le 22/12/2026', source: 'console', ok: true },
   { plateforme: 'Google', element: 'Audit de conformité YouTube API Services', etat: 'Accepté le 01/12/2026 (100 envois/jour, plus de vidéos forcées en privé)', source: 'mail du 01/12', ok: true },
   { plateforme: 'Google', element: 'youtube.upload, youtube.readonly', etat: 'Validés le 26/11', source: 'console', ok: true },
-  { plateforme: 'Google', element: 'youtube.force-ssl', etat: 'En revue (relance de Google le 03/12)', source: 'mails', ok: false },
+  { plateforme: 'Google', element: 'youtube.force-ssl', etat: 'Accordé : les chaînes connectées l’ont (relevé du 11/12/2026)', source: 'comptes connectés à cm', ok: true },
   { plateforme: 'Meta', element: 'Vérification d’entreprise', etat: 'Refusée le 02/12', source: 'console', ok: false },
   { plateforme: 'Meta', element: 'App Review (23 permissions)', etat: 'Brouillon, non soumis', source: 'console', ok: false },
 ]

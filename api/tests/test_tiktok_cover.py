@@ -49,19 +49,21 @@ def _size(path):
 
 @needs_ffmpeg
 @pytest.mark.asyncio
-async def test_image_becomes_the_single_last_frame_and_its_middle_is_returned(tmp_path):
+async def test_image_held_at_the_end_and_the_middle_of_its_passage_is_returned(tmp_path):
     src, img, out = tmp_path / "v.mp4", tmp_path / "c.png", tmp_path / "o.mp4"
     _video(src)
     _image(img)
     ms = await tiktok_cover.append_cover(str(src), str(img), str(out))
     frames = _frames(out)
-    assert len(frames) == len(_frames(src)) + 1
-    assert frames[-1] == pytest.approx(2.0, abs=0.001)
-    assert ms == 2050
+    held = tiktok_cover.hold_frames(Fraction(10))
+    assert held == 5
+    assert len(frames) == len(_frames(src)) + held
+    assert frames[-held] == pytest.approx(2.0, abs=0.001)
+    assert ms == 2250
     assert _size(out) == (64, 112)
     r, g, b = _pixel_of_last_frame(out, len(frames))
     assert r > 200 and g < 60 and b < 60
-    r, g, b = _pixel_of_last_frame(out, len(frames) - 1)
+    r, g, b = _pixel_of_last_frame(out, len(frames) - held)
     assert b > 200 and r < 60
 
 
@@ -99,7 +101,7 @@ def test_merge_keeps_silence_only_when_the_video_has_sound():
     args = tiktok_cover.merge_args("v.mp4", "c.jpg", "o.mp4", p)
     assert "[a]" not in " ".join(args)
     args = tiktok_cover.merge_args("v.mp4", "c.jpg", "o.mp4", tiktok_cover._Probe(720, 1280, Fraction(30), True))
-    assert any("apad=pad_dur=0.033333" in a for a in args)
+    assert any("apad=pad_dur=0.500000" in a for a in args)
 
 
 def test_resolution_capped_at_1080p():

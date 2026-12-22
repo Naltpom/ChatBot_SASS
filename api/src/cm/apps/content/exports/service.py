@@ -367,6 +367,8 @@ async def _fill_snapshots(db: AsyncSession, platform: str, account_id: int) -> i
         active = any((getattr(d, f) or 0) > 0 for f in ("views", "likes", "profile_views")) or d.followers is not None
         if views is None and not active:
             continue                       # jours d'avant la création du compte (l'export couvre un an)
+        if d.followers is None and d.views is None and d.likes is None:
+            continue                       # dernier jour de l'export, pas encore rempli par TikTok Studio
         if d.views is not None:
             views = (views or 0) + d.views
         if d.likes is not None:

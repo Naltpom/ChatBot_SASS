@@ -43,7 +43,7 @@ test('accès Meta « avance » : Instagram, Threads et Facebook s’ouvrent, les
   assert.equal(before.filter(s => !isOpen(s)).length, 3)
 })
 
-test('TikTok : audit accepté, disponible', () => {
+test('TikTok : disponible, audit accepté', () => {
   const accepted = networkState('tiktok', { meta: 'standard', tiktok: 'accepte' })
   assert.equal(accepted.access, 'oui')
   assert.equal(accepted.badge, 'Disponible')

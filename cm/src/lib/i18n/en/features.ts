@@ -63,7 +63,11 @@ const EN: Record<string, string> = {
 
   // --- core/apps/accueil/landing/features.ts : notes des cases
   '3 s → plafond du compte (souvent 3 min, 10 min au plus)': "3 s → account cap (often 3 min, 10 min at most)",
-  'Chiffres après reconnexion de chaque compte': "Figures after each account is reconnected",
+  'Public bloqué par l’audit Direct Post': "Public posting blocked by the Direct Post audit",
+  'En brouillon ou en privé jusqu’à l’audit TikTok': "As a draft or private until the TikTok audit",
+  'Publication à valider dans l’app TikTok': "Post to approve in the TikTok app",
+  'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.':
+    "Available: your videos land in your TikTok app, as a draft or posted privately, and you approve the post.",
   'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.':
     "Available: your posts go out at the time you choose. The details, feature by feature, are in the table.",
   'Short jusqu’à 3 min': "Short up to 3 min",
@@ -75,7 +79,7 @@ const EN: Record<string, string> = {
   'Publiée en Reel, avec des bandes noires': "Posted as a Reel, with black bars",
   'Durée ≤ 4 h* (à revérifier)': "Duration ≤ 4 h* (to check again)",
   'JPEG ou WebP, 20 Mo (en carrousel)': "JPEG or WebP, 20 MB (in a carousel)",
-  'Prévu avec le carrousel photo': "Planned with the photo carousel",
+  'Prévu avec le carrousel photo, après l’audit TikTok': "Planned with the photo carousel, after the TikTok audit",
   'JPEG, 8 Mo, format 4:5 à 1,91:1': "JPEG, 8 MB, 4:5 to 1.91:1 ratio",
   'JPEG ou PNG, 8 Mo': "JPEG or PNG, 8 MB",
   'Photos': "Photos",
@@ -113,6 +117,8 @@ const EN: Record<string, string> = {
   'Commentaire → message privé ; message privé reçu → message privé': "Comment → private message; private message received → private message",
   'Plafond par jour pour tout cm : YOUTUBE_KEYWORD_DAILY_REPLIES (50 par défaut, 50 unités de quota par réponse)':
     "Daily cap for all of cm: YOUTUBE_KEYWORD_DAILY_REPLIES (50 by default, 50 quota units per reply)",
+  'En revue (relevé en échec, normal)': "Under review (collection failing, expected)",
+  'Après la revue TikTok': "After the TikTok review",
   'Chiffres publics : vues, j’aime, commentaires, abonnés': "Public figures: views, likes, comments, subscribers",
   'Analytics : yt-analytics.readonly jamais déclaré': "Analytics: yt-analytics.readonly never declared",
   'publiques': "public",
@@ -124,9 +130,11 @@ const EN: Record<string, string> = {
   'threads_keyword_search, threads_profile_discovery': "threads_keyword_search, threads_profile_discovery",
 
   // --- core/apps/accueil/landing/features.ts : plateformes
-  'Disponible : vos vidéos sont publiées directement, à l’heure choisie, avec la visibilité de votre choix.':
-    "Available: your videos are posted directly, at the time you choose, with the visibility you choose.",
-  '≈ 15 / jour par compte': "≈ 15 / day per account",
+  'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.':
+    "Your videos go out, but as drafts (to finish in the TikTok app) or private until TikTok's audit is passed. TikTok has announced an answer between 15 and 29 December 2026.",
+  'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.': "Direct public posting, at the chosen time, once TikTok's audit is passed.",
+  'Audit Direct Post en revue': "Direct Post audit under review",
+  '≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé': "≈ 15 / day per account; without audit: 5 accounts / 24 h, private",
   '4 Go': "4 GB",
   'Disponible : Shorts et vidéos publiés à l’heure choisie (audit de Google accepté le 1er décembre 2026).': "Available: Shorts and videos posted at the chosen time (Google audit accepted on 1 December 2026).",
   'Disponible : Shorts et vidéos publiés à l’heure choisie.': "Available: Shorts and videos posted at the chosen time.",
@@ -179,10 +187,11 @@ const EN: Record<string, string> = {
   'Live depuis le 16/11/2026': "Live since 16/11/2026",
   'console + mail du 16/11': "console + email of 16/11",
   'Publication directe (Direct Post)': "Direct posting (Direct Post)",
-  'Accepté le 22/12/2026': "Accepted on 22/12/2026",
-  'mail du 22/12 + console': "email of 22/12 + console",
+  'En revue, 2ᵉ dépôt du 01/12 ; réponse annoncée par TikTok entre le 15 et le 29/12': "Under review, 2nd submission on 01/12; TikTok announced an answer between 15 and 29/12",
+  'mail du 01/12 + console': "email of 01/12 + console",
   'user.info.profile, user.info.stats, video.list': "user.info.profile, user.info.stats, video.list",
-  'Ajoutés à l’app (console du 22/12)': "Added to the app (console of 22/12)",
+  'En revue depuis le 01/12 (aucune date donnée ; estimation 7-12/12 d’après les revues précédentes)': "Under review since 01/12 (no date given; estimate 7-12/12 from previous reviews)",
+  'historique de la console': "console history",
   'Audit de conformité YouTube API Services': "YouTube API Services compliance audit",
   'Accepté le 01/12/2026 (100 envois/jour, plus de vidéos forcées en privé)': "Accepted on 01/12/2026 (100 uploads/day, videos no longer forced to private)",
   'mail du 01/12': "email of 01/12",
@@ -284,9 +293,22 @@ const EN: Record<string, string> = {
   'Publié avec la publication': "Posted with the post",
   'Lus et traités dans une seule boîte': "Read and handled in one inbox",
   'Un mot dans un commentaire ou un message privé déclenche la réponse': "A word in a comment or a private message triggers the reply",
+  'Brouillon ou privé': "Draft or private",
   'En partie': "Partly",
   'Validation en cours': "Review in progress",
   'Pas encore prévu': "Not planned yet",
+  'Prévu avec le carrousel photo': "Planned with the photo carousel",
+  'Vues, j’aime, commentaires, abonnés ; rétention, durée moyenne regardée et sources de trafic': "Views, likes, comments, subscribers; retention, average view duration and traffic sources",
+  'Analytics : yt-analytics.readonly': "Analytics: yt-analytics.readonly",
+  'Une image de la vidéo, au choix, ou une image importée': "A frame of the video, of your choice, or an uploaded image",
+  'Vidéos longues (chaîne vérifiée) ; Shorts : image choisie par YouTube': "Long videos (verified channel); Shorts: image chosen by YouTube",
+  'Accordé : les chaînes connectées l’ont (relevé du 11/12/2026)': "Granted: connected channels have it (checked on 11/12/2026)",
+  'comptes connectés à cm': "accounts connected to cm",
+  'Abonnés, j’aime, vues de chaque vidéo publique': "Followers, likes, views of each public video",
+  'Disponible : vidéos publiées directement à l’heure choisie, avec la visibilité choisie.': "Available: videos published directly at the chosen time, with the chosen visibility.",
+  '≈ 15 / jour par compte': "≈ 15 / day per account",
+  'Accepté le 22/12/2026': "Accepted on 22/12/2026",
+  'Acceptés le 22/12/2026': "Accepted on 22/12/2026",
   'Impossible chez le réseau': "Not possible on the network",
   'N’existe pas': "Does not exist",
 }

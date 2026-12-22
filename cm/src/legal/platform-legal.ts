@@ -27,7 +27,7 @@ export const PLATFORM_LEGAL: readonly PlatformLegalPage[] = [
   {
     network: 'tiktok', slug: 'tiktok-confidentialite', label: 'TikTok',
     title: 'Politique de confidentialité TikTok',
-    description: 'Données TikTok traitées par Chapote CM : autorisations demandées, publication en brouillon ou en privé avant l’audit de TikTok, conservation, retrait de l’accès et suppression.',
+    description: 'Données TikTok traitées par Chapote CM : autorisations demandées, publication directe ou en brouillon, statistiques, conservation, retrait de l’accès et suppression.',
   },
   {
     network: 'youtube', slug: 'youtube-confidentialite', label: 'YouTube',

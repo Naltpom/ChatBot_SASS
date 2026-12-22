@@ -21,7 +21,7 @@ test('les 7 réseaux du registre, Meta grisés « Bientôt » tant que l’accè
   assert.deepEqual(choosable(today), ['tiktok', 'youtube', 'podcast', 'linkedin'])
 })
 
-test('statut final : les réseaux choisis sont publiés', () => {
+test('statut final : toutes publiées', () => {
   const final = finalStatuses(choosable(today), today)
   assert.deepEqual(final, { tiktok: 'ok', youtube: 'ok', podcast: 'ok', linkedin: 'ok' })
   assert.deepEqual(finalStatuses(choosable(open), open), Object.fromEntries(PLATFORM_IDS.map(p => [p, 'ok'])))

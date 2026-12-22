@@ -7,7 +7,7 @@ import { libelleProgramme, notifications, repartition } from './home-logic.ts'
 const noms = (l: readonly { platform: string }[]) => l.map(n => n.platform)
 
 test('vue bêta : tout part à l’heure ; aucun réseau « bientôt »', () => {
-  const r = repartition(demoNets(betaNetworkStates({ meta: 'standard', tiktok: 'en_revue' })))
+  const r = repartition(demoNets(betaNetworkStates({ meta: 'standard', tiktok: 'accepte' })))
   assert.deepEqual(noms(r.direct), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast', 'linkedin'])
   assert.deepEqual(noms(r.brouillon), [])
   assert.deepEqual(r.bientot, [])
