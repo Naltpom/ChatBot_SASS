@@ -4,15 +4,16 @@ from io import BytesIO
 
 import pytest
 from PIL import Image
+from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.ghosthands.feedback import router as feedback
 from src.ghosthands.telemetry.models import GhEvent
 
+from helpers.expo import TOKEN_A, TOKEN_B, expo  # noqa: F401  (fixture)
 from helpers.ghosthands import APP, _profile
 from helpers.music import Client, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
-from test_ghosthands_push import TOKEN_A, TOKEN_B, expo  # noqa: F401  (fixture)
 
 ADMIN = "/api/admin/music/feedback"
 CTX = {"platform": "android", "version": "0.2.0+31", "device": "Google Pixel 7 · Android 15"}
@@ -81,13 +82,18 @@ async def test_feedback_reaches_the_admin_and_the_answer_comes_back(pg_session, 
 @pytest.mark.asyncio
 async def test_ratings_are_asked_once_after_an_hour_of_use(pg_session, ghapp):
     short, long = await _user(pg_session, "fb-short@t.dev"), await _user(pg_session, "fb-long@t.dev")
+    player = await _user(pg_session, "fb-player@t.dev")
     admin = await _user(pg_session, "fb-chief@t.dev", is_superadmin=True)
-    pg_session.add_all(_events(short.id, [0, 9, 300, 309, 900, 909]) + _events(long.id, range(0, 70, 7)))
+    pg_session.add_all(_events(short.id, [0, 9, 300, 309, 900, 909]) + _events(long.id, range(0, 70, 7))
+                       + _events(player.id, [0, 40, 1000, 1040]))
+    await pg_session.flush()
+    for e in (await pg_session.execute(select(GhEvent).where(GhEvent.user_id == player.id))).scalars():
+        e.name, e.value = "play_end", 2400
     await pg_session.commit()
     async with Client(pg_session) as c:
-        ts, tl, boss = await _link(c, short), await _link(c, long), await _link(c, admin)
-        due = [(await c.http.get(f"{APP}/feedback/ask", headers=_bearer(t))).json()["due"] for t in (ts, tl)]
-        assert due == [False, True]
+        ts, tl, tp, boss = [await _link(c, u) for u in (short, long, player, admin)]
+        due = [(await c.http.get(f"{APP}/feedback/ask", headers=_bearer(t))).json()["due"] for t in (ts, tl, tp)]
+        assert due == [False, True, True]
         for _ in range(2):
             assert (await c.http.post(f"{APP}/feedback/ask/seen", headers=_bearer(tl))).status_code == 204
         assert (await c.http.get(f"{APP}/feedback/ask", headers=_bearer(tl))).json()["due"] is False
@@ -97,5 +103,8 @@ async def test_ratings_are_asked_once_after_an_hour_of_use(pg_session, ghapp):
         assert (await c.http.post(rate, headers=_bearer(tl), json={**CTX, "overall": 6})).status_code == 422
         assert (await c.http.post(rate, headers=_bearer(tl), json={**CTX, "overall": 5, "sound": 2})).status_code == 204
         assert (await c.http.post(rate, headers=_bearer(ts), json={**CTX, "overall": 4})).status_code == 204
+        assert (await c.http.get(f"{APP}/feedback/ask", headers=_bearer(tp))).json()["due"] is True
+        assert (await c.http.post(rate, headers=_bearer(tp), json={**CTX, "ease": 3})).status_code == 204
+        assert (await c.http.get(f"{APP}/feedback/ask", headers=_bearer(tp))).json()["due"] is False
         assert (await c.http.get(f"{ADMIN}/ratings", headers=_bearer(boss))).json() == {
-            "count": 2, "overall": 4.5, "ease": None, "sound": 2.0}
+            "count": 3, "overall": 4.5, "ease": 3.0, "sound": 2.0}

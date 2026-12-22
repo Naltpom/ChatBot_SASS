@@ -1,5 +1,6 @@
 """Avis des testeurs. Le temps d'utilisation se lit dans les événements de l'app : la somme des écarts entre deux
-événements d'un compte, un écart plus long que `GAP` étant une absence."""
+événements d'un compte. Un écart plus long que `GAP` est une absence, sauf le temps joué que donne `play_end` : l'app
+n'envoie rien pendant qu'on joue."""
 from datetime import timedelta
 from io import BytesIO
 from typing import Annotated, Literal, Optional
@@ -7,7 +8,7 @@ from typing import Annotated, Literal, Optional
 from fastapi import BackgroundTasks, HTTPException
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, StringConstraints, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,10 +82,11 @@ def to_jpeg(data: bytes) -> bytes:
 
 
 async def used_seconds(db: AsyncSession, user_id: int) -> float:
-    gap = GhEvent.at - func.lag(GhEvent.at).over(order_by=GhEvent.at)
-    gaps = select(gap.label("gap")).where(GhEvent.user_id == user_id).subquery()
-    return float(await db.scalar(select(func.coalesce(func.sum(func.extract("epoch", gaps.c.gap)), 0))
-                                 .where(gaps.c.gap <= GAP)) or 0)
+    gap = func.extract("epoch", GhEvent.at - func.lag(GhEvent.at).over(order_by=GhEvent.at))
+    e = select(GhEvent.name, GhEvent.value, gap.label("gap")).where(GhEvent.user_id == user_id).subquery()
+    used = case((e.c.gap <= GAP.total_seconds(), e.c.gap),
+                (e.c.name == "play_end", func.least(e.c.gap, func.coalesce(e.c.value, 0))), else_=0)
+    return float(await db.scalar(select(func.sum(used))) or 0)
 
 
 async def should_ask(db: AsyncSession, user_id: int) -> bool:

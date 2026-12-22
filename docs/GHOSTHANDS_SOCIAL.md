@@ -324,7 +324,7 @@ Compte connecté seulement ; 20 envois par heure et par compte. `platform`, `ver
 | `POST /feedback` | `{kind: bug\|idea\|other, body, screen?, song? (s<id>\|p<id>), platform, version, device}` : 201 `{id}`, chaque admin de music reçoit une notification |
 | `PUT /feedback/{id}/image` | capture (12 Mo au plus) de son propre avis, réduite, ré-encodée et gardée en base ; seule la route admin la sert |
 | `GET /feedback` | ses 20 derniers avis, avec statut et réponse |
-| `GET /feedback/ask` | `{due}` : vrai à partir d'une heure d'utilisation, tant que la demande de notes ne s'est jamais affichée ; `POST /feedback/ask/seen` l'enregistre. L'utilisation est la somme des écarts de 10 min au plus entre deux événements du compte (`gh_events`, 90 jours) |
+| `GET /feedback/ask` | `{due}` : vrai à partir d'une heure d'utilisation, tant que la demande de notes ne s'est jamais affichée ; `POST /feedback/ask/seen` l'enregistre. L'utilisation est la somme des écarts de 10 min au plus entre deux événements du compte, et du temps joué donné par `play_end` au-delà (`gh_events`, 90 jours) |
 | `POST /feedback/rating` | `{overall?, ease?, sound? (1 à 5, une au moins), body?}` |
 | admin `GET /api/admin/music/feedback?status=new\|doing\|done&offset=` | avis avec auteur, téléphone, écran, morceau |
 | admin `GET …/ratings` | nombre de notes et moyenne par question |

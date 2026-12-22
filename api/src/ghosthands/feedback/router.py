@@ -66,6 +66,7 @@ async def asked(user: User = Depends(require_app_user), db: AsyncSession = Depen
 async def rate(body: service.RatingIn, background: BackgroundTasks, user: User = Depends(_limited),
                db: AsyncSession = Depends(get_db)):
     await service.create(db, background, user, "rating", body, body.body, ratings=body.scores())
+    await service.mark_asked(db, user.id)
     await db.commit()
 
 
