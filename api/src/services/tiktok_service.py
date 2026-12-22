@@ -474,6 +474,7 @@ SCOPE_VIDEO_LIST = "video.list"
 VIDEO_LIST_FIELDS = ("id,title,video_description,create_time,cover_image_url,share_url,"
                      "view_count,like_count,comment_count,share_count,duration")
 VIDEO_LIST_PAGES = 3      # 3 x 20 vidéos les plus récentes
+VIDEO_LIST_ALL_PAGES = 100  # relecture complète du compte : 2 000 vidéos au plus
 
 
 def has_scope(account: TikTokAccount, scope: str) -> bool:
@@ -498,11 +499,11 @@ async def user_stats(access_token: str) -> dict:
     return data.get("user") or {}
 
 
-async def list_videos(access_token: str) -> list[dict]:
-    """Vidéos publiques les plus récentes du compte avec leurs chiffres (video.list)."""
+async def list_videos(access_token: str, pages: int = VIDEO_LIST_PAGES) -> list[dict]:
+    """Vidéos publiques les plus récentes du compte avec leurs chiffres (video.list), `pages` pages de 20."""
     out: list[dict] = []
     cursor = None
-    for _ in range(VIDEO_LIST_PAGES):
+    for _ in range(pages):
         body: dict = {"max_count": 20}
         if cursor is not None:
             body["cursor"] = cursor

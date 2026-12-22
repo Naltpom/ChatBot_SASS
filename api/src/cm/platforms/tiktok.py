@@ -7,6 +7,7 @@ from src.models.tiktok import TikTokAccount, TikTokPost
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
 from src.cm.platforms import options as opt
+from src.services.rate_limit import SingleUseTokens
 from src.cm.platforms.base import (
     Fail,
     Later,
@@ -52,6 +53,8 @@ def _tiktok_url(t, video_id: str) -> Optional[str]:
 
 
 TIKTOK_MAX_HASHTAGS = 5
+# Relevé horaire : les vidéos récentes ; toutes les vidéos du compte une fois par 24 h.
+full_video_read = SingleUseTokens("rl:tiktokvideosall:", 86400)
 
 
 class Adapter(PlatformAdapter):
@@ -287,7 +290,10 @@ class Adapter(PlatformAdapter):
             followers, likes, count = (cm._num(u.get("follower_count")), cm._num(u.get("likes_count")),
                                        cm._num(u.get("video_count")))
         if tt.has_scope(acc, tt.SCOPE_VIDEO_LIST):
-            videos = await tt.list_videos(token)
+            full = not await full_video_read.is_used(str(acc.id))
+            videos = await tt.list_videos(token, tt.VIDEO_LIST_ALL_PAGES if full else tt.VIDEO_LIST_PAGES)
+            if full:
+                await full_video_read.claim(str(acc.id))
             for v in videos:
                 if v.get("id"):
                     await cm.upsert_video(db, "tiktok", acc.id, str(v["id"]),

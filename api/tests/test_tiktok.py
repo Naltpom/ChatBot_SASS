@@ -1142,7 +1142,7 @@ async def test_sync_stats_counts_the_views_of_every_known_video(monkeypatch):
     async def stats(access_token):
         return {"follower_count": 4875, "likes_count": 90, "video_count": 226}
 
-    async def videos(access_token):
+    async def videos(access_token, pages):
         return [{"id": "1", "view_count": 100}, {"id": "2", "view_count": 50}]
 
     async def upsert(db, platform, account_id, external_id, **fields):
