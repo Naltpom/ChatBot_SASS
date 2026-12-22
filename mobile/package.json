@@ -75,5 +75,13 @@
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "i18n:check": "node scripts/i18n-check.mjs"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "react-native-svg": {
+      "css-select": "^7.0.0"
+    },
+    "simple-plist": {
+      "plist": "^5.0.1"
+    }
+  }
 }
