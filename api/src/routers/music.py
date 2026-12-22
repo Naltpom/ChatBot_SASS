@@ -50,6 +50,7 @@ from src.ghosthands.feed import service as feed_service
 from src.ghosthands.feed.models import STYLES
 from src.ghosthands.notify import service as gh_notify
 from src.ghosthands.social.models import GhProfile
+from src.ghosthands.telemetry import service as gh_telemetry
 from src.services.rate_limit import music_limiter, track_limiter
 from src.services.user_apps import client_ip, record_app
 from src.services import music_service as ms
@@ -1648,7 +1649,8 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
-                activity: dict[int, list[dict]], handles: dict[int, str], betas: set[int]) -> dict:
+                activity: dict[int, list[dict]], handles: dict[int, str], betas: set[int],
+                versions: dict[int, dict[str, str]]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1661,7 +1663,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
             "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
-            "activity": activity.get(u.id, []), "beta": u.id in betas}
+            "activity": activity.get(u.id, []), "beta": u.id in betas, "app_versions": versions.get(u.id, {})}
 
 
 @router.get("/admin/members")
@@ -1694,8 +1696,9 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     seen = await activity(db, ids)
     handles = await _handles(db, ids)
     betas = await _betas(db, ids)
-    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles, betas)
-                                           for u in users]}
+    versions = await gh_telemetry.last_versions(db, ids)
+    return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles, betas,
+                                                       versions) for u in users]}
 
 
 async def _betas(db: AsyncSession, ids: list[int]) -> set[int]:
@@ -1711,7 +1714,8 @@ async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: 
         raise HTTPException(404, {"code": "not_found", "message": "Account not found."})
     gift = await db.get(MusicProGift, user_id)
     return _member_out(target, (await _apps(db, [user_id]))[user_id], {}, {user_id: gift} if gift else {},
-                       await activity(db, [user_id]), await _handles(db, [user_id]), await _betas(db, [user_id]))
+                       await activity(db, [user_id]), await _handles(db, [user_id]), await _betas(db, [user_id]),
+                       await gh_telemetry.last_versions(db, [user_id]))
 
 
 async def _apps(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
@@ -1778,4 +1782,5 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, background: Backgr
         await gh_notify.plan_changed(db, background, target.id)
     apps = await memberships.load(db, target, refresh=True)
     return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
-                       await _handles(db, [target.id]), await _betas(db, [target.id]))
+                       await _handles(db, [target.id]), await _betas(db, [target.id]),
+                       await gh_telemetry.last_versions(db, [target.id]))
