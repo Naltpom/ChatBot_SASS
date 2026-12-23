@@ -1,5 +1,5 @@
-// Tâche de fond des widgets. Définie au chargement du point d'entrée (mobile/index.ts) : lancée sans écran (Android
-// WorkManager, app fermée), elle doit exister avant que l'app ne monte quoi que ce soit.
+// Tâche de fond des widgets, définie au chargement du point d'entrée (mobile/index.ts) : le système la lance aussi app
+// fermée (Android WorkManager), sans qu'aucun écran ne soit monté.
 import * as BackgroundTask from 'expo-background-task'
 import * as TaskManager from 'expo-task-manager'
 import { refreshInBackground, widgetsAvailable } from './sync'
