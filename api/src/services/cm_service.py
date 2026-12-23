@@ -23,6 +23,7 @@ from src.models.cm import (
     CmVideo,
     InstagramAccount,
 )
+from src.services import cm_media_links as links
 from src.services import cm_media_store as store
 from src.cm import platforms
 # Utilitaires génériques déplacés dans le paquet des plateformes, ré-exportés ici sous leurs anciens noms (mêmes
@@ -43,7 +44,7 @@ logger = logging.getLogger(__name__)
 PART_SIZE = 8 * 1024 * 1024
 DISK_MARGIN = 2 * 1024 * 1024 * 1024
 MAX_SCHEDULE_AHEAD = timedelta(days=180)
-MEDIA_LINK_TTL = timedelta(hours=2)
+MEDIA_LINK_TTL = links.MEDIA_LINK_TTL
 
 # Anciens dictionnaires par plateforme, construits depuis le registre (même ordre, mêmes valeurs) : gardés pour
 # les appelants qui les lisent encore (routeurs, autres services).
@@ -315,26 +316,14 @@ def _presigned(path: Optional[str], mime: Optional[str]) -> Optional[str]:
     return store.backend().presign_get(store.key_of(path), mime, int(MEDIA_LINK_TTL.total_seconds()))
 
 
-def _sign(target_id: int, exp: int, item: Optional[int] = None) -> str:
-    msg = (f"cm-media:{target_id}:{exp}" if item is None else f"cm-media:{target_id}:{item}:{exp}").encode()
-    return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:40]
-
-
-MEDIA_EXT = {"video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+_sign = links.sign
+MEDIA_EXT = links.MEDIA_EXT
 
 
 def media_url(target: CmTarget, mime: Optional[str], item: Optional[int] = None, path: Optional[str] = None) -> str:
     """Lien public et temporaire du fichier (vidéo, image, ou élément `item` d'un carrousel), que Meta télécharge :
     lien présigné du magasin pour un objet `path`, sinon lien signé de l'API."""
-    link = _presigned(path, mime)
-    if link:
-        return link
-    exp = int((utcnow() + MEDIA_LINK_TTL).replace(tzinfo=timezone.utc).timestamp())
-    ext = MEDIA_EXT.get(mime or "", "mp4")
-    base = f"{settings.CM_URL.rstrip('/')}/api/cm/media/{target.id}"
-    if item is not None:
-        return f"{base}/i{item}/{exp}/{_sign(target.id, exp, item)}.{ext}"
-    return f"{base}/{exp}/{_sign(target.id, exp)}.{ext}"
+    return _presigned(path, mime) or links.api_media_url(target.id, mime, item)
 
 
 def _sign_cover(target_id: int, exp: int) -> str:

@@ -1,7 +1,7 @@
 // Commentaires et messages de tous les comptes, au même endroit (filtrés par l'en-tête : espace,
 // groupe ou compte). Comme cm/src/apps/community/inbox/CommentsPage.tsx, une vue par onglet de Community :
-// - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
-//   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
+// - Boîte : en fil (répondre, réponse privée sur Instagram et Facebook, masquer, traiter ; recherche et tri par l'API,
+//   pages au défilement) ou un par un (OneByOne.tsx). `/comments` ouvre aussi la Boîte.
 // - Mots‑clés : réponses automatiques par mot-clé (apps/community/keywords/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
@@ -17,12 +17,13 @@ import { fmtAgo } from '../../../lib/format'
 import { useLoad, useRole, useSession } from '../../../lib/session'
 import { useLegalBannerInset } from '../../../lib/legal-banner-inset'
 import {
-  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
+  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
 } from '../../../ui/kit'
 import { List } from '../../../ui/list'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { useNoAccount } from '../../../lib/own-accounts'
 import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from './CommentCard'
+import { OneByOne } from './OneByOne'
 import { errText, openApp, useListState, usePages } from '../../../lib/list-hooks'
 import { applyChanges, byVideo, dmName, type CommentGroup } from './logic'
 import { ChipRow, SortChips, Thumb } from '../../../ui/lists'
@@ -114,7 +115,19 @@ function FeedItem({ cm, canEdit, drafts, onChanged }: { cm: Comment; canEdit: bo
   )
 }
 
+/** Boîte « À traiter » : le fil, ou un par un (OneByOne.tsx). */
 function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
+  const [mode, setMode] = useState<'feed' | 'one'>('feed')
+  const head = (
+    <View style={{ gap: space.md }}>
+      {top}
+      <Seg label={t('Affichage')} value={mode} onChange={setMode} options={[['feed', t('Fil')], ['one', t('Un par un')]]} />
+    </View>
+  )
+  return mode === 'one' ? <OneByOne top={head} canEdit={canEdit} onRefresh={onRefresh} /> : <Feed top={head} canEdit={canEdit} onRefresh={onRefresh} />
+}
+
+function Feed({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean; onRefresh: () => void }) {
   const listStyle = useListStyle()
   const { c } = useTheme()
   const router = useRouter()

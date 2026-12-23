@@ -56,6 +56,8 @@ test('options d’une cible Threads : choix sans espaces de bord, texte long, su
 test('aucune option de nature hors Threads ni pour une autre nature (vidéo après sondage)', () => {
   const v = value({ choices: ['Oui', 'Non'], longText: 'Long', suites: ['un'] })
   assert.deepEqual(threadsKindTargetOptions('facebook', 'poll', 'Question ?', v), {})
+  assert.deepEqual(threadsKindTargetOptions('linkedin', 'poll', ' Question ? ', v), { poll_question: 'Question ?', poll_choices: ['Oui', 'Non'] })
+  assert.deepEqual(threadsKindTargetOptions('linkedin', 'text', 'Question ?', v), {})
   for (const kind of ['video', 'image', 'text', 'carousel'] as const) assert.deepEqual(threadsKindTargetOptions('threads', kind, 'x', v), {})
 })
 

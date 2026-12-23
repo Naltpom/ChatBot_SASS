@@ -32,17 +32,17 @@ ne sont pas passées.
 | **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟢 3 s → plafond du compte (souvent 3 min, 10 min max) | 🟢 Short ≤ 3 min (sauf option `format` « long ») ; au-delà, vidéo longue (ligne suivante) | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
 | **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟢 mêmes durées | 🟢 vidéo longue au-delà de 3 min : 15 min, 12 h si chaîne vérifiée (`long_uploads`) ; ≤ 3 min : traitée par cm comme un Short (lien `/shorts/`, pas de miniature), ou en vidéo longue avec l'option `format` « long » | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
 | **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm | 500 Mo (75 Ko min.) |
-| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | ⚪ JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
-| **Carrousel** | 🟢 2 à 20 éléments (= 1 publication) | ⚪ photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
+| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟠 photo : JPEG/WebP 20 Mo, ≤ 1080p (PNG converti et image réduite par cm), `kind: image`, ouvert par `TIKTOK_PHOTOS` une fois le domaine vérifié chez TikTok | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
+| **Carrousel** | 🟢 2 à 20 éléments (= 1 publication) | 🟠 photos 2 à 35, sans vidéo, 1re = couverture, `kind: carousel`, ouvert par `TIKTOK_PHOTOS` une fois le domaine vérifié chez TikTok | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
 | **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – | 🟣 3 000 car.\* |
 | **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – | – |
 | **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – | – |
 | **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) | – |
 | **Document (PDF)** | – | – | – | – | – | – | 🟣 PDF 100 Mo, 300 pages, titre = celui de la publication (`kind: document`, site seulement) |
 | **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – | – |
-| **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🔵\* |
+| **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🟣 question de 140 car., 2 à 4 choix de 30 car., durée 1, 3, 7 ou 14 jours (`kind: poll`) |
 | **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – | – |
-| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | 🟢 vidéos longues (description) · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · ⚪ aperçu d'article |
+| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | 🟢 vidéos longues (description) · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · 🟣 aperçu d'article sur un texte (option `link`, titre et description fournis par cm : LinkedIn ne lit pas la page) |
 | **Légende** | 🟢 2 200 car., 30 hashtags | 🟢 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 | 🟣 3 000 car.\*, caractères réservés échappés par cm |
 | **Couverture** | 🟢 | 🟢 image de la vidéo, ou image importée ajoutée 0,5 s en fin de vidéo | 🟢 vidéos longues (`format` « long » compris) : couverture du post en miniature (chaîne vérifiée) · Shorts : image choisie par YouTube | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
 | **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – | ❌ |

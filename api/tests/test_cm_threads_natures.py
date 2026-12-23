@@ -128,11 +128,11 @@ def test_poll_on_another_platform_refused(platform):
     assert cm.check_kind("threads", "poll") is None
 
 
-def test_poll_announced_for_threads_only():
-    assert platforms.kind_platforms()["poll"] == ("threads",)
+def test_poll_announced_for_threads_and_linkedin():
+    assert platforms.kind_platforms()["poll"] == ("threads", "linkedin")
     assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text",
                                   "thread", "document"}
-    assert _post_kinds()["poll"] == ["threads"]
+    assert _post_kinds()["poll"] == ["threads", "linkedin"]
 
 
 def test_publish_brick_has_no_poll():
@@ -264,7 +264,7 @@ async def test_config_announces_poll_and_its_choices_max(pg_session, cmenv):
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
-    assert cfg["post_kinds"]["poll"] == ["threads"]
+    assert cfg["post_kinds"]["poll"] == ["threads", "linkedin"]
     assert cfg["threads_poll_choices_max"] == 4
 
 

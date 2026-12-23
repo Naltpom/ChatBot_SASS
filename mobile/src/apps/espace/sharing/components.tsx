@@ -23,12 +23,12 @@ import { useSession } from '../../../lib/session'
 import { t } from '../../../lib/i18n'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { showDialog } from '../../../ui/dialog'
-import { Avatar, Button, Chip, Field, GroupDot, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Seg, Skeleton, Txt } from '../../../ui/kit'
+import { Avatar, Button, Card, Chip, Field, GroupDot, Icon, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Seg, Skeleton, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Choice, Fold, Select } from '../../../ui/choices'
 import {
   accKey, addableToGroup, filterAccounts, fromKey, hasPending, listTools, platformsOf, RESERVED, ROLE_NAME, ROLES,
-  sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
+  peopleByGroup, sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './logic'
 import { offeredPlatforms, SECTION_PAGE } from '../accounts'
 import { GroupAvatar, GroupAvatarOf } from '../../../ui/GroupAvatar'
@@ -532,5 +532,37 @@ export function PersonSheet({ p, onClose, onChanged }: { p: SharePerson; onClose
         </View>
       ) : null}
     </Sheet>
+  )
+}
+
+/** Mes groupes (Partage et Mes réseaux › Groupes) : photo, titre, comptes, membres ; un appui ouvre la fiche. */
+export function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: ManagedGroup[]; people: SharePerson[]; canCreate: boolean; onOpen: (g: ManagedGroup) => void; onCreate: () => void }) {
+  const { c } = useTheme()
+  const [q, setQ] = useState('')
+  const count = useMemo(() => peopleByGroup(people), [people])
+  const shown = groups.filter(g => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <View style={{ gap: space.sm }}>
+      <Txt small muted>{t('Un groupe réunit les comptes d’un client ou d’un projet, pour les partager d’un coup.')}</Txt>
+      {canCreate ? <Button small icon="plus" title={t('Nouveau groupe')} style={{ alignSelf: 'flex-start' }} onPress={onCreate} /> : null}
+      {listTools(groups.length).search ? <SearchField value={q} onChangeText={setQ} placeholder={t('Rechercher un groupe')} /> : null}
+      {!groups.length ? <Txt small muted>{t('Aucun groupe pour l’instant.')}</Txt> : groups.length && !shown.length ? <Txt small muted>{t('Aucun groupe ne correspond.')}</Txt> : null}
+      {shown.map(g => {
+        const n = count.get(g.id) || 0
+        return (
+          <Card key={g.id} onPress={() => onOpen(g)} accessibilityLabel={g.name}>
+            <Row gap={space.md}>
+              <GroupAvatar group={g} size={40} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt bold numberOfLines={1}>{g.name}</Txt>
+                <Txt small muted>{nComptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</Txt>
+                {g.description ? <Txt small muted numberOfLines={1}>{g.description}</Txt> : null}
+              </View>
+              <Icon name="right" size={16} color={c.faint} />
+            </Row>
+          </Card>
+        )
+      })}
+    </View>
   )
 }

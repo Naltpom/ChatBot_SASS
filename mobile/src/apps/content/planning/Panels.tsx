@@ -27,6 +27,7 @@ import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '.
 import type { PodcastOpts } from '../../../lib/platforms'
 import { FramePicker } from './FramePicker'
 import { isThreadsTextKind } from './threads-kind'
+import { isTikTokPhoto } from '../../../lib/platforms'
 
 /** Vidéo de la publication, pour choisir la miniature dans ses images. */
 export interface Media { source: string | { uri: string; headers?: Record<string, string> } | null; duration: number | null }
@@ -71,14 +72,17 @@ function OwnText({ value, common, onChange, busy, label, max, count = x => x.len
 
 export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.'
 
-export function TikTokPanel({ account, o, ci, busy, set, media, common, image }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
-  set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common; image?: CoverPick }) {
+export function TikTokPanel({ account, o, ci, busy, set, media, common, image, kind }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
+  set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common; image?: CoverPick; kind?: PostKind }) {
   if (!ci || ci === 'loading') return <Loading label={t('Lecture des options du compte TikTok…')} />
   if ('error' in ci) return <Msg kind="err">{ci.error}</Msg>
   if (!ci.can_post || !ci.creator) return <Msg kind="err">{ci.message ? t(ci.message) : t('Publication impossible sur ce compte.')}</Msg>
   const cr = ci.creator
   const direct = o.mode === 'direct'
   const brandedOn = direct && o.commercial && o.branded
+  const photo = isTikTokPhoto(kind)
+  const allowed = photo ? [['Commentaires', 'comment', cr.comment_disabled] as const]
+    : [['Commentaires', 'comment', cr.comment_disabled], ['Duos', 'duet', cr.duet_disabled], ['Collages', 'stitch', cr.stitch_disabled]] as const
   return (
     <View style={{ gap: space.sm }}>
       <Row gap={8}><Avatar src={cr.avatar_url} name={cr.nickname} size={28} /><Txt small muted numberOfLines={1} style={{ flex: 1 }}>{t('Publié sur {name}', { name: cr.nickname || cr.username || account.name })}</Txt></Row>
@@ -90,20 +94,22 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common, image }:
         <>
           <OwnText label={t('Légende TikTok')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
           <Check label={t('Contenu généré par IA')} hint={t('TikTok affiche l’étiquette « Généré par IA ».')} checked={!!o.aigc} disabled={busy} onChange={v => set({ aigc: v })} />
-          <Thumb media={image?.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
+          {photo ? <Txt small muted>{t('La première image sert de couverture sur TikTok.')}</Txt> : null}
+          {!photo ? <Thumb media={image?.uri ? undefined : media} value={o.coverMs} onChange={v => set({ coverMs: v })} busy={busy}
             note={image?.uri ? t('Image importée : c’est elle qui sert de couverture.') : t('TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit), ou importez une image.')}>
             {image ? <CoverRow image={image} busy={busy} hint={t('JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.')} /> : null}
             {image?.uri ? <Msg>{t(TIKTOK_COVER_WARNING)}</Msg> : null}
-          </Thumb>
-          <Choice label={t('Qui peut voir cette vidéo (obligatoire)')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })}
+          </Thumb> : null}
+          <Choice label={photo ? t('Qui peut voir cette publication (obligatoire)') : t('Qui peut voir cette vidéo (obligatoire)')} value={o.privacy} disabled={busy} onChange={v => set({ privacy: v })}
             options={cr.privacy_level_options.map(p => [p, TIKTOK_PRIVACY[p] ? t(TIKTOK_PRIVACY[p]) : p] as [string, string])}
             isDisabled={v => v === 'SELF_ONLY' && brandedOn} />
           {brandedOn ? <Txt small muted>{t('La visibilité d’un contenu de marque ne peut pas être privée.')}</Txt> : null}
           <Txt small bold>{t('Autoriser')}</Txt>
-          {([['Commentaires', 'comment', cr.comment_disabled], ['Duos', 'duet', cr.duet_disabled], ['Collages', 'stitch', cr.stitch_disabled]] as const).map(([l, f, off]) => (
+          {allowed.map(([l, f, off]) => (
             <Check key={f} label={t(l)} checked={!off && o[f]} disabled={off || busy} onChange={v => set({ [f]: v } as Partial<TikTokOpts>)} />
           ))}
-          {cr.comment_disabled || cr.duet_disabled || cr.stitch_disabled
+          {photo ? <Check label={t('Ajouter une musique')} hint={t('TikTok choisit une musique pour vos photos.')} checked={!!o.music} disabled={busy} onChange={v => set({ music: v })} /> : null}
+          {cr.comment_disabled || (!photo && (cr.duet_disabled || cr.stitch_disabled))
             ? <Txt small muted>{t('Les options grisées sont désactivées dans les paramètres de votre compte TikTok.')}</Txt> : null}
           <Check label={t('Divulgation de contenu commercial')} checked={o.commercial} disabled={busy}
             hint={t('Activez si cette vidéo fait la promotion de vous-même, d’une marque, d’un produit ou d’un service.')}
@@ -113,14 +119,15 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common, image }:
               <Check label={t('Votre marque')} hint={t('Vous faites la promotion de vous-même ou de votre propre activité.')} checked={o.yourBrand} disabled={busy} onChange={v => set({ yourBrand: v })} />
               <Check label={t('Contenu de marque')} hint={t('Vous faites la promotion d’une autre marque ou d’un tiers.')} checked={o.branded} disabled={busy}
                 onChange={v => set({ branded: v, ...(v && o.privacy === 'SELF_ONLY' ? { privacy: '' } : {}) })} />
-              {o.branded ? <Msg>{t('Votre vidéo sera étiquetée « Partenariat rémunéré ».')}</Msg>
-                : o.yourBrand ? <Msg>{t('Votre vidéo sera étiquetée « Contenu promotionnel ».')}</Msg>
+              {o.branded ? <Msg>{photo ? t('Votre publication sera étiquetée « Partenariat rémunéré ».') : t('Votre vidéo sera étiquetée « Partenariat rémunéré ».')}</Msg>
+                : o.yourBrand ? <Msg>{photo ? t('Votre publication sera étiquetée « Contenu promotionnel ».') : t('Votre vidéo sera étiquetée « Contenu promotionnel ».')}</Msg>
                 : <Txt small muted>{t('Vous devez indiquer si votre contenu fait la promotion de vous-même, d’un tiers, ou des deux.')}</Txt>}
             </View>
           ) : null}
         </>
       ) : (
-        <Txt small muted>{t('La vidéo arrivera dans la boîte de réception TikTok du compte : vous terminerez la légende et la publication dans l’app.')}</Txt>
+        <Txt small muted>{photo ? t('Les photos arriveront dans la boîte de réception TikTok du compte : vous terminerez la publication dans l’app.')
+          : t('La vidéo arrivera dans la boîte de réception TikTok du compte : vous terminerez la légende et la publication dans l’app.')}</Txt>
       )}
     </View>
   )

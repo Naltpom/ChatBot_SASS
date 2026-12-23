@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   GIB, STORAGE_TEXTS, confirmLoweredQuota, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb,
   quotaImpactQuestion, quotaLowered, rotationList, rotationNotice, sizeText, storageGauge, storageState, storageTone, usedPercent,
-  RETENTION_HELP, isRotationCancelled, parseRetentionField, retentionAccess, retentionField, retentionOptions, retentionValue, rotationQuestion,
+  RETENTION_HELP, RETENTION_PURGE_BUTTON, RETENTION_PURGE_CONFIRM_OK, RETENTION_PURGE_CONFIRM_TITLE, isRotationCancelled, parseRetentionField, retentionAccess, retentionDueText, retentionField, retentionOptions, retentionPurgeConfirm, retentionPurgedText, retentionValue, rotationQuestion,
   rotationRequired, storageFullText, withRotationBody, withRotationConsent, type RotationConsent,
 } from './storage.ts'
 import type { StorageInfo } from './types.ts'
@@ -285,8 +285,10 @@ test('storage_full owner_only : tiroir d’une autre personne, seul son proprié
   assert.ok(STORAGE_TEXTS.includes(r?.key ?? ''))
 })
 
-test('conservation : Jamais / 7 / 30 / 90 jours, valeurs inconnues = Jamais, accès selon le tiroir', () => {
-  assert.deepEqual(retentionOptions().map(o => o.value), [null, 7, 30, 90])
+test('conservation : Jamais / juste après / 1 / 7 / 30 / 90 jours, valeurs inconnues = Jamais, accès selon le tiroir', () => {
+  assert.deepEqual(retentionOptions().map(o => o.value), [null, 0, 1, 7, 30, 90])
+  assert.deepEqual(retentionOptions().map(o => o.n), [undefined, undefined, undefined, 7, 30, 90])
+  assert.equal(retentionValue(0), 0); assert.equal(parseRetentionField('0'), 0); assert.equal(retentionField(0), '0')
   for (const o of retentionOptions()) assert.ok(STORAGE_TEXTS.includes(o.key), o.key)
   assert.ok(STORAGE_TEXTS.includes(RETENTION_HELP))
   assert.equal(retentionValue(30), 30)
@@ -298,4 +300,24 @@ test('conservation : Jamais / 7 / 30 / 90 jours, valeurs inconnues = Jamais, acc
   assert.equal(retentionAccess({ retention_days: 30, not_needed: true }), 'read')
   assert.equal(retentionAccess(info()), null)
   assert.equal(retentionAccess(null), null)
+})
+
+test('vider maintenant : phrase selon le nombre de fichiers, confirmation et bilan', () => {
+  assert.equal(retentionDueText(null), null)
+  assert.equal(retentionDueText(undefined), null)
+  const none = retentionDueText({ posts: 0, files: 0, bytes: 0 })
+  assert.equal(none?.purgeable, false); assert.match(none?.key ?? '', /^Rien à supprimer/)
+  const one = retentionDueText({ posts: 1, files: 1, bytes: 10 })
+  assert.equal(one?.purgeable, true); assert.match(one?.key ?? '', /^1 fichier \(\{size\}\) a dépassé/)
+  const many = retentionDueText({ posts: 2, files: 5, bytes: 3 * 1024 ** 3 })
+  assert.deepEqual([many?.n, many?.bytes, many?.purgeable], [5, 3 * 1024 ** 3, true])
+  assert.match(many?.key ?? '', /^\{n\} fichiers/)
+  assert.match(retentionPurgeConfirm({ posts: 1, files: 1, bytes: 1 }).key, /^1 fichier .* sera supprimé définitivement/)
+  assert.match(retentionPurgeConfirm({ posts: 2, files: 4, bytes: 1 }).key, /^\{n\} fichiers .* seront supprimés définitivement/)
+  const purged = (remaining: boolean) => ({ ...info(), freed: { posts: 2, bytes: 7, remaining } })
+  assert.deepEqual(retentionPurgedText(purged(false)), { key: 'Médias supprimés : {size} libérés.', bytes: 7 })
+  assert.match(retentionPurgedText(purged(true)).key, /Le reste part/)
+  for (const k of [none, one, many].map(x => x?.key ?? ''))
+    assert.ok(STORAGE_TEXTS.includes(k), k)
+  for (const k of [RETENTION_PURGE_BUTTON, RETENTION_PURGE_CONFIRM_TITLE, RETENTION_PURGE_CONFIRM_OK]) assert.ok(STORAGE_TEXTS.includes(k), k)
 })
