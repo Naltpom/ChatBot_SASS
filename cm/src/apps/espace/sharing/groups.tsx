@@ -1,4 +1,4 @@
-// Groupes et accès, pour la page Partage (seul endroit où l'on crée, modifie et partage un groupe) :
+// Groupes et accès, pour les pages Partage et Mes réseaux › Groupes (où l'on crée, modifie et partage un groupe) :
 // - « Donner accès » (action principale) : comptes cochés ou groupe existant, e-mail, niveau expliqué ;
 // - fiche d'un groupe : photo, titre, description, ses comptes (ajouter les miens, en retirer), ses membres (niveau,
 //   renvoyer, retirer), inviter par e-mail ou par lien ; modifier / supprimer pour sa propriétaire seulement ;
@@ -9,12 +9,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { PLATFORM_LABEL, type Account, type CmRole, type GroupColor, type Platform } from '../../../lib/api'
 import { addGroupShare, createGroup, deleteGroup, getGroupShares, GROUP_COLORS, removeGroupShare, updateGroup, uploadGroupAvatar, type GroupShare } from './api'
 import {
-  createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup,
+  createInviteLink, giveAccess, resendGroupShare, revokeInviteLinks, startOAuthInGroup, type InviteLink, type ManagedGroup, type SharePerson,
 } from './api'
 import { useLoad, useSession } from '../../../lib/session'
 import { t } from '../../../lib/i18n'
 import {
-  accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, platformsOf, RESERVED, ROLE_NAME, ROLES,
+  accKey, addableToGroup, filterAccounts, fromKey, listTools, markGroupConnect, peopleByGroup, platformsOf, RESERVED, ROLE_NAME, ROLES,
   sectionsByGroup, shareableAccounts, STATUS_NAME, toggleAll,
 } from './groups-logic'
 import { SearchBox } from '../../../ui/list'
@@ -589,5 +589,47 @@ export function GroupSheet({ g, onClose, onChanged }: { g: ManagedGroup; onClose
         </section>
       )}
     </Sheet>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Mes groupes
+// ---------------------------------------------------------------------------
+
+export function GroupsView({ groups, people, canCreate, onOpen, onCreate }: { groups: ManagedGroup[]; people: SharePerson[]; canCreate: boolean; onOpen: (g: ManagedGroup) => void; onCreate: () => void }) {
+  const [q, setQ] = useState('')
+  const count = useMemo(() => peopleByGroup(people), [people])
+  const shown = groups.filter(g => !q.trim() || g.name.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <section className="col" style={{ gap: 10 }} aria-label={t('Mes groupes')}>
+      <div className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
+        <p className="small muted" style={{ margin: 0, flex: '1 1 240px' }}>{t('Un groupe réunit les comptes d’un client ou d’un projet, pour les partager d’un coup.')}</p>
+        {canCreate && <button type="button" className="btn btn-sm" onClick={onCreate}><Icon name="plus" size={16} />{t('Nouveau groupe')}</button>}
+      </div>
+      {listTools(groups.length).search && <SearchBox value={q} onChange={setQ} label={t('Rechercher un groupe')} />}
+      {groups.length === 0 && <p className="small muted" style={{ margin: 0 }}>{t('Aucun groupe pour l’instant.')}</p>}
+      {groups.length > 0 && !shown.length && <p className="small muted" style={{ margin: 0 }}>{t('Aucun groupe ne correspond.')}</p>}
+      {shown.length > 0 && (
+        <ul className="list card">
+          {shown.map(g => {
+            const n = count.get(g.id) || 0
+            return (
+              <li key={g.id}>
+                <button type="button" className="row-nw grow" onClick={() => onOpen(g)}
+                        style={{ border: 0, background: 'transparent', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0, gap: 12, minWidth: 0, minHeight: 44 }}>
+                  <GroupAvatar group={g} size={36} />
+                  <span className="grow col" style={{ minWidth: 0, gap: 0 }}>
+                    <span className="strong ellipsis">{g.name}</span>
+                    <span className="tiny muted">{n_comptes(g.accounts.length)} · {n === 0 ? t('pas partagé') : n > 1 ? t('{n} membres', { n }) : t('{n} membre', { n })}</span>
+                    {g.description && <span className="tiny muted ellipsis">{g.description}</span>}
+                  </span>
+                  <Icon name="right" size={16} />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }

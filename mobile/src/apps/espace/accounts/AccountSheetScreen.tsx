@@ -1,5 +1,6 @@
 // Fiche d'un compte (comme cm/src/apps/espace/accounts/AccountSheet.tsx), key = « <platform>:<id> » : état et reconnexion,
-// chiffres, raccourcis, réglages de publication, groupes (gérés dans Partage), lien vers ses notifications,
+// chiffres, raccourcis, réglages de publication, groupes (le ranger dans un groupe existant ou nouveau ; gérés dans
+// Mes réseaux › Groupes), lien vers ses notifications,
 // puis, pour le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par
 // `can_manage`), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
@@ -19,8 +20,9 @@ import { space, useTheme } from '../../../ui/theme'
 import { showDialog } from '../../../ui/dialog'
 import { ChangeOwnerSheet } from './components'
 import { EraseSheet } from './erase'
-import { BROWSER_HINT, accountKind, akey, canReconnectAccount, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from './logic'
-import { accountAccess, type AccountAccessPerson } from '../../../lib/api-sharing'
+import { BROWSER_HINT, accountKind, akey, canReconnectAccount, groupsOf, isDisconnected, joinableGroups, parseAccountKey, profileUrl, stateOf } from './logic'
+import { AddToGroupSheet } from './bulk'
+import { accountAccess, type AccountAccessPerson, type ManagedGroup } from '../../../lib/api-sharing'
 import { FEATURES } from '../../../lib/features'
 import { t } from '../../../lib/i18n'
 import { openHref } from '../../../lib/nav-logic'
@@ -45,6 +47,7 @@ export default function AccountSheet() {
   const [busy, setBusy] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
   const [newGroup, setNewGroup] = useState(false)
+  const [joining, setJoining] = useState(false)
   const [erasing, setErasing] = useState(false)
   const [browserHint, setBrowserHint] = useState(false)
   const ref = parseAccountKey(key)
@@ -88,6 +91,9 @@ export default function AccountSheet() {
   ] : []).filter(k => k.value != null)
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id)) : groupsOf(groups, a)
+  const joinable = gone ? [] : joinableGroups(groups as ManagedGroup[], [a])
+  // Onglet Groupes de Mes réseaux : retour à l'écran Comptes déjà ouvert derrière la fiche, sinon il la remplace.
+  const toGroups = (id: number | null) => router.dismissTo({ pathname: '/accounts', params: id != null ? { view: 'groups', group: String(id) } : { view: 'groups' } })
   const run = async (id: string, fn: () => Promise<unknown>, ok: string, after?: () => void) => {
     setBusy(id); setMsg(null)
     try {
@@ -198,7 +204,8 @@ export default function AccountSheet() {
         {mine.length ? (
           <Row gap={6} wrap>
             {mine.map(g => (
-              <Pressable key={g.id} onPress={() => router.push({ pathname: '/people', params: { group: String(g.id) } })} accessibilityRole="link"
+              <Pressable key={g.id} accessibilityRole="link"
+                onPress={() => ((g as ManagedGroup).can_share ? toGroups(g.id) : router.push({ pathname: '/people', params: { view: 'avec-moi' } }))}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36, borderRadius: 999, backgroundColor: c.surface2 }}>
                 <GroupAvatar group={g} /><Txt small>{g.name}</Txt>
               </Pressable>
@@ -207,11 +214,14 @@ export default function AccountSheet() {
         ) : <Txt small muted>{t('Dans aucun groupe.')}</Txt>}
         {/* Partager = ajouter quelqu'un à un groupe : un compte seul se partage en créant un groupe avec lui (titre et
             photo du compte proposés). Seulement pour mes comptes : un groupe ne contient que ceux de sa propriétaire. */}
+        {joinable.length ? <Button small icon="plus" title={t('Ajouter à un groupe existant')} style={{ alignSelf: 'flex-start' }} onPress={() => setJoining(true)} /> : null}
         {a.mine !== false && !gone ? <Button small icon="plus" title={t('Nouveau groupe avec ce compte')} style={{ alignSelf: 'flex-start' }} onPress={() => setNewGroup(true)} /> : null}
-        <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Organiser en groupes et partager : Partage')}</Txt>
+        <Txt small bold color={c.primary} onPress={() => toGroups(null)}>{t('Gérer les groupes')}</Txt>
       </Card>
+      {joining ? <AddToGroupSheet picked={[a]} existingOnly onClose={() => setJoining(false)}
+        onDone={m => { setJoining(false); setMsg(m); accounts.reload() }} /> : null}
       {newGroup ? <GroupEditor group={null} initialAccounts={[`${a.platform}:${a.id}`]} onClose={() => setNewGroup(false)}
-        onSaved={async g => { setNewGroup(false); await reloadGroups(); router.push({ pathname: '/people', params: { group: String(g.id) } }) }} /> : null}
+        onSaved={async g => { setNewGroup(false); await reloadGroups(); toGroups(g.id) }} /> : null}
 
       {gone ? null : <WhoHasAccess platform={a.platform} id={a.id} org={a.org_id ?? null} />}
 

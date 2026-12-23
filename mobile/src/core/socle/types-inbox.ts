@@ -18,6 +18,13 @@ export interface InboxAccount {
   flags_open?: boolean
 }
 
+/** Vidéo qui a des commentaires à traiter (GET /inbox/videos : vue « Par vidéo », tri « Un par un ») ; `media` = clé
+ *  de filtre (« plateforme:compte:média ») de GET /inbox/comments et du « Lu » en lot. */
+export interface InboxVideo {
+  media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
+  last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
+}
+
 export interface Comment {
   id: number; platform: Platform; account_id: number; account_name: string | null; media_id: string | null
   video_title: string | null; video_url: string | null; external_id: string; parent_id: string | null
