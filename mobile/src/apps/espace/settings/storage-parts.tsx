@@ -131,7 +131,7 @@ export function ChapoteStorageCard({ s, onSaved }: { s: Storage; onSaved: (info:
   )
 }
 
-/** Confirmation avant « Vider maintenant » : nombre de fichiers et taille, suppression définitive. */
+/** Confirmation de « Vider maintenant » : nombre de fichiers et taille, suppression définitive. */
 function confirmPurge(due: RetentionDue): Promise<boolean> {
   const ask = retentionPurgeConfirm(due)
   return new Promise<boolean>(res => showDialog(t(RETENTION_PURGE_CONFIRM_TITLE), t(ask.key, { n: ask.n, size: fmtSize(ask.bytes) }), [

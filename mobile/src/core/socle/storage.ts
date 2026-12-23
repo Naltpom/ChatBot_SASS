@@ -383,7 +383,7 @@ export function retentionDueText(due: RetentionDue | null | undefined): { key: s
   return { key: n === 0 ? PURGE.none : n === 1 ? PURGE.one : PURGE.many, n, bytes: due.bytes, purgeable: n > 0 }
 }
 
-/** Texte de la confirmation avant « Vider maintenant », avec `{n}` et `{size}`. */
+/** Texte de la confirmation de « Vider maintenant », avec `{n}` et `{size}`. */
 export const retentionPurgeConfirm = (due: RetentionDue): { key: string; n: number; bytes: number } =>
   ({ key: due.files === 1 ? PURGE.confirmOne : PURGE.confirmMany, n: due.files, bytes: due.bytes })
 

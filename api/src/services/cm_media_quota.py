@@ -135,7 +135,7 @@ def _eligible(org_id: Optional[int], owner_id: Optional[int], now: datetime, mar
         exists().where(CmTarget.post_id == CmPost.id), CmPost.id.not_in(active), CmPost.id.not_in(retryable),
         ~shared, last < now - margin)
     if published:
-        # Une conservation choisie ne retire jamais le média d'une publication dont un envoi a échoué, même ancien.
+        # Conservation choisie : jamais le média d'une publication qui a un envoi en échec, quel que soit son âge.
         q = q.where(CmPost.id.not_in(select(CmTarget.post_id).where(CmTarget.status == T_FAILED)))
     if only is not None:
         q = q.where(CmPost.id.in_(only))
