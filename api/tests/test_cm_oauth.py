@@ -151,7 +151,7 @@ def test_router_facades():
     from src.cm.apps.community.meta import router as cm_meta
     assert cm_meta.STATE_SCOPE == {"threads": "threads_oauth", "facebook": "facebook_oauth"}
     assert cm_meta.NAME == {"threads": "Threads", "facebook": "Facebook"}
-    assert cm_post_files_router.PULL_PLATFORMS == ("instagram", "threads", "facebook")
+    assert cm_post_files_router.PULL_PLATFORMS == ("tiktok", "instagram", "threads", "facebook")
     assert cm_account_stats.METRICS == {"tiktok": ["followers", "views", "likes", "comments", "shares"],
                                         "youtube": ["followers", "views", "likes", "comments"],
                                         "instagram": ["followers", "views", "likes", "comments", "shares", "saves"],

@@ -90,7 +90,7 @@ def test_compat_mappings():
     assert {a.name: (a.health_key or a.name) for a in platforms.ALL} == {
         "tiktok": "tiktok", "youtube": "youtube", "instagram": "instagram_api", "threads": "threads",
         "facebook": "facebook", "podcast": "podcast", "linkedin": "linkedin"}
-    assert [a.name for a in platforms.ALL if a.pulls_media] == ["instagram", "threads", "facebook"]
+    assert [a.name for a in platforms.ALL if a.pulls_media] == ["tiktok", "instagram", "threads", "facebook"]
     assert [a.name for a in platforms.ALL if a.connect_explicit_only] == ["tiktok", "youtube"]
     assert [a.name for a in platforms.ALL if a.clears_token_on_invalid] == ["instagram", "threads", "facebook",
                                                                            "linkedin"]

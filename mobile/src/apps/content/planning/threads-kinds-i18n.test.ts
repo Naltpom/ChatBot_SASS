@@ -19,7 +19,7 @@ const SAISIE = [
   'Pas plus de {max} suites.', 'La question posée', 'Le texte affiché au-dessus du texte long',
   'Le texte long (jusqu’à {max} caractères)', 'Le premier post du fil', 'Le texte de cette suite',
   'Même saisie pour tous les comptes Threads choisis.', '{n} / {max} caractères.',
-  'Sondage : Threads seulement', 'Texte long : Threads seulement', 'Fil de posts : Threads seulement',
+  'Sondage : Threads et LinkedIn seulement', 'Texte long : Threads seulement', 'Fil de posts : Threads seulement',
 ]
 const FICHE = ['Question', 'Choix du sondage', 'Texte long', 'Longueur du texte long', 'Suites du fil', 'Sondage', 'Fil de posts']
 

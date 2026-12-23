@@ -150,7 +150,8 @@ def _post_kinds(closed: frozenset[str] | set[str] = frozenset()) -> dict[str, li
     """Natures que PostIn.kind accepte et plateformes qui les acceptent, parmi celles que le client sait afficher
     (une nature sans plateforme n'est pas annoncée) ; une nature de `closed` vaut []."""
     accepted = get_args(PostIn.model_fields["kind"].annotation)
-    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items() if k in accepted}
+    out = {k: [p for p in v if cm_clients.shows(p) and platforms.get(p).kind_available(k)]
+           for k, v in platforms.kind_platforms().items() if k in accepted}
     return {k: [] if k in closed else v for k, v in out.items() if v}
 
 

@@ -9,6 +9,8 @@ from src.models.cm import (
     POST_KIND_CAROUSEL,
     POST_KIND_DOCUMENT,
     POST_KIND_IMAGE,
+    POST_KIND_POLL,
+    POST_KIND_TEXT,
     POST_KIND_VIDEO,
     T_DISPATCHING,
     T_PUBLISHING,
@@ -18,7 +20,10 @@ from src.models.cm import (
 from src.services import cm_media_direct
 from src.services import linkedin_service as li
 from src.cm.platforms import options as opt
-from src.cm.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad, release_connection
+from urllib.parse import urlsplit
+
+from src.cm.platforms.base import (Fail, PlatformAdapter, Retry, _link, _slugify, _with_hashtags, bad,
+                                   release_connection)
 
 # Même logger que l'envoi des autres plateformes (cm_jobs) : mêmes lignes de journal, même filtrage.
 _jobs_logger = logging.getLogger("src.services.cm_jobs")
@@ -78,7 +83,18 @@ async def _content(t, post, token: str, author: str) -> Optional[dict]:
         async with cm.local_file(post.media_path) as path:
             urn = await li.upload_document(token, author, path)
         return li.media_content(urn, title=post.title)
+    if post.kind == POST_KIND_POLL:
+        return li.poll_content(o.get("poll_question") or "", o.get("poll_choices") or [],
+                               o.get("poll_duration") or "THREE_DAYS")
+    if post.kind == POST_KIND_TEXT and o.get("link"):
+        return li.article_content(o["link"], o.get("link_title") or o["link"], o.get("link_description"))
     return None
+
+
+def _strings(v, what: str) -> list[str]:
+    if not isinstance(v, list) or not all(isinstance(c, str) for c in v):
+        raise bad(f"LinkedIn : {what} sont une liste de textes.")
+    return [c.strip() for c in v]
 
 
 class Adapter(PlatformAdapter):
@@ -91,7 +107,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("name", "author_urn", "member_sub")
     model = LinkedInAccount
     service = li
-    kinds = ("video", "image", "text", "carousel", "document")
+    kinds = ("video", "image", "text", "carousel", "document", "poll")
     reusable_options = ("visibility",)
     carousel_max = li.CAROUSEL_MAX
     carousel_videos = False
@@ -144,11 +160,46 @@ class Adapter(PlatformAdapter):
             raise bad("LinkedIn : visibilité inconnue (PUBLIC ou CONNECTIONS).")
         alt = str(o.get("alt_text") or "").strip()[:ALT_TEXT_MAX] or None
         out = {"text": text, "visibility": visibility, "alt_text": alt}
+        if o.get("poll_choices") is not None:
+            question = str(o.get("poll_question") if o.get("poll_question") is not None else
+                           (post_title or text)).strip()
+            if not question:
+                raise bad("LinkedIn : écrivez la question du sondage.")
+            if len(question) > li.POLL_QUESTION_MAX:
+                raise bad(f"LinkedIn : question du sondage trop longue ({li.POLL_QUESTION_MAX} caractères maximum).")
+            duration = o.get("poll_duration") or "THREE_DAYS"
+            if duration not in li.POLL_DURATIONS:
+                raise bad("LinkedIn : durée du sondage inconnue (1, 3, 7 ou 14 jours).")
+            out.update(poll_question=question, poll_choices=_strings(o["poll_choices"], "les choix du sondage"),
+                       poll_duration=duration)
+        link = _link(o.get("link"), "LinkedIn")
+        if link:
+            title = str(o.get("link_title") or post_title or urlsplit(link).hostname or link).strip()
+            out.update(link=link, link_title=title[:li.ARTICLE_TITLE_MAX],
+                       link_description=str(o.get("link_description") or "").strip()[:li.ARTICLE_DESCRIPTION_MAX]
+                       or None)
         # Hashtags donnés à part : rendus cliquables à l'envoi (li.commentary), le texte libre restant tel quel.
         tags = [str(h).strip().lstrip("#").replace(" ", "") for h in o.get("hashtags") or o.get("hashtag_links") or []]
         if any(tags):
             out["hashtag_links"] = [h for h in tags if h]
         return out
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        """Sondage : une question, 2 à 4 choix de 30 caractères ; lien avec aperçu : texte seul."""
+        o = options or {}
+        if kind != POST_KIND_POLL and o.get("poll_choices") is not None:
+            return "LinkedIn : les choix de sondage ne vont que sur un sondage."
+        if kind != POST_KIND_TEXT and o.get("link"):
+            return "LinkedIn : le lien avec aperçu ne va que sur une publication texte."
+        if kind == POST_KIND_POLL:
+            choices = o.get("poll_choices") or []
+            if not li.POLL_CHOICES_MIN <= len(choices) <= li.POLL_CHOICES_MAX:
+                return f"LinkedIn : un sondage compte de {li.POLL_CHOICES_MIN} à {li.POLL_CHOICES_MAX} choix."
+            if any(not c for c in choices):
+                return "LinkedIn : un choix du sondage est vide."
+            if any(len(c) > li.POLL_CHOICE_MAX for c in choices):
+                return f"LinkedIn : un choix du sondage dépasse {li.POLL_CHOICE_MAX} caractères."
+        return None
 
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
@@ -157,7 +208,18 @@ class Adapter(PlatformAdapter):
                 ("PUBLIC", "Tout le monde", "Anyone"), ("CONNECTIONS", "Vos relations", "Your connections")),
                 "PUBLIC"),
             "alt_text": opt.text("Texte alternatif", "Alt text", ALT_TEXT_MAX),
-        }, only={"alt_text": (POST_KIND_IMAGE,)})
+            "poll_question": opt.text("Question du sondage", "Poll question", li.POLL_QUESTION_MAX),
+            "poll_choices": opt.texts("Choix du sondage", "Poll choices", li.POLL_CHOICE_MAX),
+            "poll_duration": opt.choice("Durée du sondage", "Poll duration", (
+                ("ONE_DAY", "1 jour", "1 day"), ("THREE_DAYS", "3 jours", "3 days"),
+                ("SEVEN_DAYS", "1 semaine", "1 week"), ("FOURTEEN_DAYS", "2 semaines", "2 weeks")), "THREE_DAYS"),
+            "link": opt.text("Lien avec aperçu", "Link with preview"),
+            "link_title": opt.text("Titre de l'aperçu", "Preview title", li.ARTICLE_TITLE_MAX),
+            "link_description": opt.text("Description de l'aperçu", "Preview description", li.ARTICLE_DESCRIPTION_MAX),
+        }, required=("poll_choices",), only={
+            "alt_text": (POST_KIND_IMAGE,), "poll_question": (POST_KIND_POLL,), "poll_choices": (POST_KIND_POLL,),
+            "poll_duration": (POST_KIND_POLL,), "link": (POST_KIND_TEXT,), "link_title": (POST_KIND_TEXT,),
+            "link_description": (POST_KIND_TEXT,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in li.VIDEO_MIME:

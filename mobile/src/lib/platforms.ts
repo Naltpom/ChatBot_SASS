@@ -37,7 +37,12 @@ export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment
   /** Miniature : instant de la vidéo (ms) ; absent : TikTok choisit. */
   coverMs?: number | null
   /** Contenu généré par IA (étiquette TikTok). */
-  aigc?: boolean }
+  aigc?: boolean
+  /** Photo ou carrousel : musique ajoutée par TikTok. */
+  music?: boolean }
+/** Photo seule ou carrousel : publication de photos sur TikTok (ni duo, ni collage, ni miniature). */
+export const isTikTokPhoto = (kind: PostKind | undefined) => kind === 'image' || kind === 'carousel'
+export const TIKTOK_PHOTO_MAX = 35
 /** Version d'essai Instagram en plus de la principale : vidéo (vide = celle de l'étape 1), couverture, légende. */
 export interface TrialVersion { video: { uri: string; name: string; size: number } | null; cover: { uri: string; mime: string } | null; text: string }
 export interface InstaOpts { text: string; feed: boolean; collaborators: string
@@ -54,8 +59,13 @@ export interface FacebookOpts { description: string; title: string; format: 'aut
 /** Podcast : épisode de l'émission. Numéros gardés en texte tels que saisis ; `explicit` vide : le réglage de
  *  l'émission. */
 export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }
-/** Profil LinkedIn : texte (3 000 caractères au plus), qui peut voir la publication, texte alternatif (image). */
-export interface LinkedInOpts { text: string; visibility: LinkedInVisibility; alt: string }
+/** Profil LinkedIn : texte (3 000 caractères au plus), qui peut voir la publication, texte alternatif (image), lien avec
+ *  aperçu (texte), durée du sondage. */
+export interface LinkedInOpts { text: string; visibility: LinkedInVisibility; alt: string; link?: string; linkTitle?: string; linkDescription?: string
+  pollDuration?: LinkedInPollDuration }
+export type LinkedInPollDuration = 'ONE_DAY' | 'THREE_DAYS' | 'SEVEN_DAYS' | 'FOURTEEN_DAYS'
+export const LINKEDIN_POLL_DURATIONS: [LinkedInPollDuration, string][] = [['ONE_DAY', '1 jour'], ['THREE_DAYS', '3 jours'], ['SEVEN_DAYS', '1 semaine'], ['FOURTEEN_DAYS', '2 semaines']]
+export const LINKEDIN_POLL_QUESTION_MAX = 140
 export type LinkedInVisibility = 'PUBLIC' | 'CONNECTIONS'
 export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts | LinkedInOpts
 type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts
@@ -295,12 +305,14 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),
       fromApi: (v, b: TikTokOpts): TikTokOpts => ({ ...b, mode: v.mode === 'draft' ? 'draft' : b.mode, privacy: str(v.privacy_level) ?? b.privacy,
         comment: bool(v.allow_comment) ?? b.comment, duet: bool(v.allow_duet) ?? b.duet, stitch: bool(v.allow_stitch) ?? b.stitch,
-        text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc }),
+        text: str(v.caption) ?? str(v.title) ?? b.text, coverMs: num(v.cover_timestamp_ms) ?? b.coverMs, aigc: bool(v.is_aigc) ?? b.aigc,
+        music: bool(v.auto_add_music) ?? b.music }),
       toApi: (t: TikTokOpts, s) => ({
-        mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment, allow_duet: t.duet,
-        allow_stitch: t.stitch, brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
-        ...(t.mode === 'direct' && t.coverMs != null ? { cover_timestamp_ms: Math.round(t.coverMs) } : {}),
-        ...(t.mode === 'direct' && s.coverImage ? { cover_image: true } : {}),
+        mode: t.mode, privacy_level: t.mode === 'direct' ? t.privacy : null, allow_comment: t.comment,
+        ...(isTikTokPhoto(s.kind) ? (t.mode === 'direct' && t.music ? { auto_add_music: true } : {}) : { allow_duet: t.duet, allow_stitch: t.stitch }),
+        brand_organic: t.commercial && t.yourBrand, brand_content: t.commercial && t.branded,
+        ...(t.mode === 'direct' && !isTikTokPhoto(s.kind) && t.coverMs != null ? { cover_timestamp_ms: Math.round(t.coverMs) } : {}),
+        ...(t.mode === 'direct' && !isTikTokPhoto(s.kind) && s.coverImage ? { cover_image: true } : {}),
         ...(t.mode === 'direct' && t.aigc ? { is_aigc: true } : {}),
         ...(t.text.trim() ? { title: t.text } : {}) }),
       problems: (t: TikTokOpts, s) => {
@@ -310,8 +322,10 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
         else if (!ci.can_post) out.push(`${ci.message || 'publication impossible sur ce compte.'}`)
         else {
           const max = Math.min(ci.creator?.max_video_post_duration_sec || 600, 600)
-          if (s.duration != null && s.duration > max) out.push(`vidéo trop longue (${s.fmtDuration(max)} au plus sur ce compte).`)
-          if (t.mode === 'direct' && !t.privacy) out.push(`choisissez qui peut voir la vidéo.`)
+          const photo = isTikTokPhoto(s.kind)
+          if (!photo && s.duration != null && s.duration > max) out.push(`vidéo trop longue (${s.fmtDuration(max)} au plus sur ce compte).`)
+          if (s.kind === 'carousel' && s.files?.some(isVideoMedia)) out.push(`photos seulement dans un carrousel TikTok (pas de vidéo).`)
+          if (t.mode === 'direct' && !t.privacy) out.push(photo ? `choisissez qui peut voir la publication.` : `choisissez qui peut voir la vidéo.`)
           if (t.mode === 'direct' && t.commercial && !t.yourBrand && !t.branded) out.push(`indiquez si le contenu fait votre promotion, celle d'un tiers, ou les deux.`)
         }
         return out
@@ -320,12 +334,13 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       needsOptions: (t: TikTokOpts) => t.mode === 'direct',
       recap: (t: TikTokOpts, common, extra) => {
         if (t.mode === 'draft') return [['Mode', 'brouillon dans l’app TikTok'], ['Légende', 'à écrire dans l’app']]
-        const allow = [t.comment && 'commentaires', t.duet && 'duos', t.stitch && 'collages'].filter(Boolean).join(', ')
+        const photo = isTikTokPhoto(extra.kind)
+        const allow = [t.comment && 'commentaires', !photo && t.duet && 'duos', !photo && t.stitch && 'collages'].filter(Boolean).join(', ')
         return [
           ['Légende', (t.text || common.caption || common.title).trim() || '—'],
           ['Visibilité', t.privacy ? (extra.privacyLabel ? extra.privacyLabel(t.privacy) : t.privacy) : 'à choisir'],
           ['Autorisés', allow || 'rien'],
-          ['Miniature', extra.coverImage ? 'image importée, ajoutée à la fin de la vidéo' : coverText(t.coverMs, extra)],
+          photo ? ['Musique', yes(!!t.music)] : ['Miniature', extra.coverImage ? 'image importée, ajoutée à la fin de la vidéo' : coverText(t.coverMs, extra)],
           ['Contenu IA', yes(!!t.aigc)],
           ...(t.commercial ? [['Contenu commercial', [t.yourBrand && 'votre marque', t.branded && 'contenu de marque'].filter(Boolean).join(' + ') || 'à préciser'] as Row] : []),
         ]
@@ -659,13 +674,21 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
     composer: {
       defaults: () => ({ text: '', visibility: 'PUBLIC', alt: '' }),
       fromApi: (v, b: LinkedInOpts): LinkedInOpts => ({ ...b, text: str(v.text) ?? str(v.caption) ?? b.text, alt: str(v.alt_text) ?? b.alt,
+        ...(str(v.link) !== undefined ? { link: str(v.link) } : {}), ...(str(v.link_title) !== undefined ? { linkTitle: str(v.link_title) } : {}),
+        ...(str(v.link_description) !== undefined ? { linkDescription: str(v.link_description) } : {}),
+        ...(LINKEDIN_POLL_DURATIONS.some(([d]) => d === v.poll_duration) ? { pollDuration: v.poll_duration as LinkedInPollDuration } : {}),
         visibility: v.visibility === 'PUBLIC' || v.visibility === 'CONNECTIONS' ? v.visibility : b.visibility }),
       toApi: (l: LinkedInOpts, s) => ({ visibility: l.visibility, ...(l.text.trim() ? { text: l.text } : {}),
-        ...(s.kind === 'image' && l.alt.trim() ? { alt_text: l.alt.trim() } : {}) }),
+        ...(s.kind === 'image' && l.alt.trim() ? { alt_text: l.alt.trim() } : {}),
+        ...(s.kind === 'text' && l.link?.trim() ? { link: l.link.trim(), ...(l.linkTitle?.trim() ? { link_title: l.linkTitle.trim() } : {}),
+          ...(l.linkDescription?.trim() ? { link_description: l.linkDescription.trim() } : {}) } : {}),
+        ...(s.kind === 'poll' ? { poll_duration: l.pollDuration || 'THREE_DAYS' } : {}) }),
       problems: (l: LinkedInOpts, s) => {
         const out: string[] = [], max = s.config?.linkedin_text_max || 3000, text = linkedinText(l, s.caption, s.title)
         if (text.length > max) out.push(`texte trop long pour LinkedIn (${max} caractères au plus).`)
         if (s.kind === 'text' && !text) out.push(`écrivez le texte de la publication.`)
+        if (s.kind === 'text' && !httpsOk(l.link || '')) out.push(`le lien doit commencer par https://.`)
+        if (s.kind === 'poll' && s.caption.trim().length > LINKEDIN_POLL_QUESTION_MAX) out.push(`question du sondage trop longue pour LinkedIn (${LINKEDIN_POLL_QUESTION_MAX} caractères au plus).`)
         const maxSec = s.config?.linkedin_max_duration_sec || 1800
         if (s.kind === 'video' && s.duration != null && (s.duration < 3 || s.duration > maxSec)) out.push(`une vidéo LinkedIn dure de 3 s à ${s.fmtDuration(maxSec)}.`)
         const maxImg = s.config?.linkedin_image_max_bytes || 10 * 1024 * 1024
@@ -678,6 +701,8 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
         ['Texte', linkedinText(l, common.caption, common.title) || '—'],
         ['Visible par', LINKEDIN_VISIBILITY_LABEL[l.visibility]],
         ...(extra.kind === 'image' && l.alt.trim() ? [['Texte alternatif', l.alt.trim()] as Row] : []),
+        ...(extra.kind === 'text' && l.link?.trim() ? [['Lien', l.link.trim()] as Row, ['Titre de l’aperçu', (l.linkTitle || common.title).trim() || '—'] as Row] : []),
+        ...(extra.kind === 'poll' ? [['Durée du sondage', LINKEDIN_POLL_DURATIONS.find(([d]) => d === (l.pollDuration || 'THREE_DAYS'))?.[1] || '3 jours'] as Row] : []),
       ],
     },
   },

@@ -412,6 +412,16 @@ class PlatformAdapter(ABC):
         `duration` secondes), sinon None. Défaut : stories non prises en charge (check_kind les refuse avant)."""
         return f"{self.label} : publication de stories non prise en charge."
 
+    def kind_available(self, kind: str) -> bool:
+        """Nature de `kinds` ouverte par la configuration du serveur (GET /config → post_kinds, et refusée à la
+        programmation sinon). Défaut : toutes."""
+        return True
+
+    async def pulled_image(self, path: str) -> Optional[bytes]:
+        """Octets servis à la plateforme à la place de l'image `path` par les liens signés (/media), ou None pour le
+        fichier tel quel. Défaut : None."""
+        return None
+
     def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
         """Message d'erreur quand ce compte ne peut pas publier cette nature avec ces options (déjà normalisées),
         sinon None (services/cm_posts._plan_targets, après check_kind). Défaut : rien de plus que `kinds`."""

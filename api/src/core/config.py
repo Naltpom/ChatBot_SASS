@@ -291,6 +291,10 @@ class Settings(BaseSettings):
     # FILE_UPLOAD) : préfixe public des vidéos, ex. https://chapote.fr/api/tiktok/media. Le domaine (ou ce
     # préfixe) doit être vérifié chez TikTok (Manage apps > URL properties). Vide = FILE_UPLOAD, comme avant.
     TIKTOK_PULL_BASE_URL: str = ""
+    # Photos et carrousels TikTok (cm) : TikTok télécharge les images sur les liens signés de CM_URL
+    # (PULL_FROM_URL seulement). À activer une fois le domaine de CM_URL vérifié chez TikTok (URL properties),
+    # sinon TikTok refuse chaque envoi (url_ownership_unverified).
+    TIKTOK_PHOTOS: bool = False
     # Retour OAuth DIRECT sur cm.chapote.fr (ex. https://cm.chapote.fr/tiktok/callback), à poser
     # seulement si l'URI est déclarée chez TikTok / Google. Vide = la connexion lancée depuis cm
     # revient par l'URI déjà déclarée (chapote.fr/…/callback), dont la page renvoie vers cm.

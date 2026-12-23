@@ -117,7 +117,7 @@ test('types qui prennent un fichier : ceux dont une plateforme fixe les formats'
 
 test('plateformes d’un type : référentiel sans post_kinds, sinon post_kinds, ordre du registre, inconnue à la fin', () => {
   assert.deepEqual(kindPlatforms('video').map(p => p.platform), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast', 'linkedin'])
-  assert.deepEqual(kindPlatforms('carousel', null).map(p => p.platform), ['instagram', 'threads', 'facebook', 'linkedin'])
+  assert.deepEqual(kindPlatforms('carousel', null).map(p => p.platform), ['tiktok', 'instagram', 'threads', 'facebook', 'linkedin'])
   const got = kindPlatforms('video', { video: ['mastodon', 'instagram', 'tiktok', 'instagram'] })
   assert.deepEqual(got.map(p => [p.platform, p.label]), [['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['mastodon', 'mastodon']])
   assert.deepEqual(got[2].rules, [])

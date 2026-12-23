@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from src.core.config import settings
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks
 from src.cm import platforms
@@ -216,11 +217,12 @@ def test_options_from_params_unknown_platform():
 
 def test_options_from_params_kind_outside_kinds():
     with pytest.raises(ValueError):
-        options_from_params("tiktok", {"platform": "tiktok", "kind": "image"})
+        options_from_params("youtube", {"platform": "youtube", "kind": "image"})
 
 
 @pytest.mark.parametrize("name,kind", CASES, ids=IDS)
-def test_defaults_round_trip_through_normalize_options(name, kind):
+def test_defaults_round_trip_through_normalize_options(name, kind, monkeypatch):
+    monkeypatch.setattr(settings, "TIKTOK_PHOTOS", True)
     params = {**_defaults(name, kind), **WITHOUT_DEFAULT.get(name, {})}
     _check(params)
     adapter = platforms.get(name)

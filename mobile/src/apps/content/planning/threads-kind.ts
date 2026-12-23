@@ -58,7 +58,11 @@ export function threadsKindProblemTexts(kind: PostKind, text: string, s: Threads
 }
 
 /** Options de la nature pour une cible : seulement sur Threads et pour un sondage, un texte long ou un fil. */
-export function threadsKindTargetOptions(platform: string, kind: PostKind, s: ThreadsKindState | undefined): ThreadsKindOptions {
+export function threadsKindTargetOptions(
+  platform: string, kind: PostKind, s: ThreadsKindState | undefined, caption = '',
+): ThreadsKindOptions | { poll_question: string; poll_choices: string[] } {
+  // LinkedIn : même sondage (question = légende commune, mêmes choix).
+  if (platform === 'linkedin' && kind === 'poll' && s) return { poll_question: caption.trim(), poll_choices: s.choices.map(c => c.trim()) }
   if (platform !== 'threads' || !isThreadsTextKind(kind) || !s) return {}
   return threadsKindOptions(kind, { text: '', choices: s.choices, longText: s.longText, suites: s.suites })
 }

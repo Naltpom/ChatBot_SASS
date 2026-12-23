@@ -95,7 +95,9 @@ def _tiktok_limits() -> dict:
     return {("video", "tiktok"): {"formats": _mimes(tt.ALLOWED_MIME),
                                   "duration_sec": (tt.MAX_DURATION_SEC, "tiktok_service.MAX_DURATION_SEC"),
                                   "max_bytes": (upload_limits.network_max_bytes("tiktok"),
-                                                "cm_upload_limits.network_max_bytes('tiktok')")}}
+                                                "cm_upload_limits.network_max_bytes('tiktok')")},
+            ("image", "tiktok"): _image("tiktok", tt.PHOTO_MIME),
+            ("carousel", "tiktok"): _carousel("tiktok", tt.PHOTO_MIME, tt.ALLOWED_MIME)}
 
 
 def _youtube_limits() -> dict:
@@ -177,6 +179,9 @@ def _linkedin_limits() -> dict:
         ("image", "linkedin"): _image("linkedin", li.IMAGE_MIME),
         ("text", "linkedin"): {"chars": (li.TEXT_MAX, "linkedin_service.TEXT_MAX")},
         ("carousel", "linkedin"): _carousel("linkedin", li.IMAGE_MIME, li.VIDEO_MIME),
+        ("poll", "linkedin"): {"chars": (li.POLL_QUESTION_MAX, "linkedin_service.POLL_QUESTION_MAX"),
+                               "choices": ([li.POLL_CHOICES_MIN, li.POLL_CHOICES_MAX],
+                                           "linkedin_service.POLL_CHOICES_MIN, POLL_CHOICES_MAX")},
         ("document", "linkedin"): {"formats": _mimes(li.DOCUMENT_MIME),
                                    "max_bytes": (li.MAX_DOCUMENT_SIZE, "linkedin_service.MAX_DOCUMENT_SIZE"),
                                    "pages": (li.MAX_DOCUMENT_PAGES, "linkedin_service.MAX_DOCUMENT_PAGES")},
@@ -308,27 +313,27 @@ def test_empty_description_is_reported():
 
 
 def test_kind_added_to_an_adapter_is_reported(monkeypatch):
-    tiktok = type(platforms.get("tiktok"))
-    monkeypatch.setattr(tiktok, "kinds", (*tiktok.kinds, "image"))
+    youtube = type(platforms.get("youtube"))
+    monkeypatch.setattr(youtube, "kinds", (*youtube.kinds, "image"))
     problems = _all_problems()
-    assert any(p.startswith("image/tiktok :") and "POST_KIND_RULES" in p for p in problems), problems
+    assert any(p.startswith("image/youtube :") and "POST_KIND_RULES" in p for p in problems), problems
 
 
 def test_pair_without_expected_limits_is_reported(monkeypatch):
-    tiktok = type(platforms.get("tiktok"))
-    monkeypatch.setattr(tiktok, "kinds", (*tiktok.kinds, "image"))
+    youtube = type(platforms.get("youtube"))
+    monkeypatch.setattr(youtube, "kinds", (*youtube.kinds, "image"))
     block = _block
 
     def with_line(name: str, text: str | None = None) -> list[dict]:
         rows = block(name, text)
         if name == "POST_KIND_RULES":
-            rows.append({"kind": "image", "platform": "tiktok", "limits": {"formats": ["JPEG"]}})
+            rows.append({"kind": "image", "platform": "youtube", "limits": {"formats": ["JPEG"]}})
         return rows
 
     monkeypatch.setattr(sys.modules[__name__], "_block", with_line)
     problems = _all_problems()
-    assert not any("POST_KIND_RULES" in p for p in problems if p.startswith("image/tiktok")), problems
-    assert any(p.startswith("image/tiktok : couple sans correspondance dans _expected") for p in problems), problems
+    assert not any("POST_KIND_RULES" in p for p in problems if p.startswith("image/youtube")), problems
+    assert any(p.startswith("image/youtube : couple sans correspondance dans _expected") for p in problems), problems
 
 
 def test_new_accepted_kind_without_line_is_reported():
