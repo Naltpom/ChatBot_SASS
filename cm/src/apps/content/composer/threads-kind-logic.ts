@@ -61,8 +61,12 @@ export function threadsKindMessages(
   })
 }
 
-/** Options de nature d'une cible : seulement sur Threads, seulement pour le sondage, le texte long ou le fil. */
-export function threadsKindTargetOptions(platform: string, kind: PostKind, text: string, v: ThreadsKindValue): ThreadsKindOptions {
+/** Options de nature d'une cible : sur Threads pour le sondage, le texte long ou le fil ; sur LinkedIn pour le sondage
+ *  (la question est le texte commun, les choix les mêmes que sur Threads). */
+export function threadsKindTargetOptions(
+  platform: string, kind: PostKind, text: string, v: ThreadsKindValue,
+): ThreadsKindOptions | { poll_question: string; poll_choices: string[] } {
+  if (platform === 'linkedin' && kind === 'poll') return { poll_question: text.trim(), poll_choices: v.choices.map(c => c.trim()) }
   return platform === 'threads' ? threadsKindOptions(kind, threadsKindInput(text, v)) : {}
 }
 

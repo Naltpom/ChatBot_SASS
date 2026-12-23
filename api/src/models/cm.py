@@ -57,12 +57,12 @@ TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIN
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
     POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin"),
-    POST_KIND_IMAGE: ("instagram", "threads", "facebook", "linkedin"),
+    POST_KIND_IMAGE: ("tiktok", "instagram", "threads", "facebook", "linkedin"),
     POST_KIND_TEXT: ("threads", "facebook", "linkedin"),
-    POST_KIND_CAROUSEL: ("instagram", "threads", "facebook", "linkedin"),
+    POST_KIND_CAROUSEL: ("tiktok", "instagram", "threads", "facebook", "linkedin"),
     POST_KIND_STORY: ("instagram", "facebook"),
     POST_KIND_AUDIO: ("podcast",),
-    POST_KIND_POLL: ("threads",),
+    POST_KIND_POLL: ("threads", "linkedin"),
     POST_KIND_LONG_TEXT: ("threads",),
     POST_KIND_THREAD: ("threads",),
     POST_KIND_DOCUMENT: ("linkedin",),

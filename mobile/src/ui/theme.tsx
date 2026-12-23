@@ -73,7 +73,7 @@ const Ctx = createContext<ThemeCtx>({ c: light, dark: false, pref: 'system', set
   langPref: 'system', setLangPref: () => {}, lang: 'fr' })
 const KEY = 'cm.theme'
 const PALETTE_KEY = 'cm.palette'
-const LANG_KEY = 'cm.language'
+export const LANG_KEY = 'cm.language'
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme()

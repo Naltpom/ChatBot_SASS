@@ -12,7 +12,7 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo } from '../core/socle/types.ts'
+import type { AccountStatus, GroupColor, Platform, RetentionDays, RetentionPurged, StorageInfo } from '../core/socle/types.ts'
 import type { AppliedOther } from '../core/apps/content/composer/apply-others.ts'
 import { withRotationBody, withRotationConsent } from '../core/socle/storage.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, PLATFORM_LABEL, platformDef, type PostKind } from '../core/socle/platforms.ts'
@@ -43,8 +43,8 @@ import type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats,
 export type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats, Storage }
 import type { Config } from '../core/socle/types-config.ts'
 export type { Config }
-import type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/socle/types-inbox.ts'
-export type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend }
+import type { Comment, InboxAccount, InboxVideo, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/socle/types-inbox.ts'
+export type { Comment, InboxAccount, InboxVideo, KeywordRule, KeywordRuleIn, KeywordSend }
 import type { BetaEntry, BetaForm, LaunchAccess, LaunchMe } from '../core/socle/types-launch.ts'
 export type { BetaEntry, BetaForm, LaunchAccess, LaunchMe }
 import type { Proposal } from '../core/socle/types-library.ts'
@@ -79,6 +79,8 @@ export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
 /** Durée de conservation des médias publiés de mon tiroir (null : jamais). */
 export const putRetention = (retention_days: RetentionDays | null) => send<StorageInfo>('PUT', '/api/cm/storage/retention', { retention_days })
+/** « Vider maintenant » : applique tout de suite la conservation choisie de mon tiroir. */
+export const purgeRetention = () => send<RetentionPurged>('POST', '/api/cm/storage/retention/purge')
 export const putStorage = (org: number | null, body: { quota_gb: number | null; retention: Retention; delete_after_days?: number | null }) =>
   send<Storage>('PUT', `/api/cm/drive/storage${q(org)}`, body)
 /** Plusieurs stockages par espace (docs/CM_ROUTINES.md §9). */
@@ -318,8 +320,9 @@ export const disputeAccountRequest = (id: number, message: string) => send<{ ok:
 /** « Traité MCP » d'un commentaire : type et libellés communs (../core/references.ts). */
 export type { AgentAction, CommentAgent } from '../core/socle/references.ts'
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string }) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
+export const getInboxVideos = (s: ScopeArg) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s)}`)
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)

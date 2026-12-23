@@ -1,7 +1,7 @@
 // Fiche d'un compte (/comptes?compte=<platform>:<id>) : panneau à droite sur ordinateur, plein écran sur téléphone.
 // Tout ce qui concerne UN compte est ici, pas sur la ligne de la liste : état et reconnexion, chiffres,
-// raccourcis (planning, statistiques, commentaires, notifications), réglages de publication, groupes et « Qui a
-// accès » (gérés dans Partage), lien vers le profil chez la plateforme, puis, pour
+// raccourcis (planning, statistiques, commentaires, notifications), réglages de publication, groupes (le ranger dans un
+// groupe existant ou nouveau ; gérés dans Mes réseaux › Groupes) et « Qui a accès » (géré dans Partage), lien vers le profil chez la plateforme, puis, pour
 // le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par `can_manage`),
 // « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
@@ -23,7 +23,9 @@ import { accountKey, canReconnectAccount, isDisconnected, profileUrl, stateOf } 
 import { EraseAccountSheet } from './EraseAccount'
 import { can, cmPlatform, upgradeOf } from '../../../platforms'
 import { GroupAvatar } from '../../../ui/GroupAvatar'
-import { GroupEditor } from '../sharing'
+import { GroupEditor, type ManagedGroup } from '../sharing'
+import { AddToGroupSheet } from './AccountsBulk'
+import { joinableGroups } from './accounts-logic'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
 
@@ -49,6 +51,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const [owner, setOwner] = useState(false)
   const [erasing, setErasing] = useState(false)
   const [newGroup, setNewGroup] = useState(false)
+  const [joining, setJoining] = useState(false)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
   const key = accountKey(a)
   const st = stateOf(a)
@@ -66,6 +69,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id))
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
+  const joinable = gone ? [] : joinableGroups(groups as ManagedGroup[], [a])
 
   useLayoutEffect(() => {
     const d = dlg.current
@@ -184,20 +188,31 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <h3 id="acc-groups" className="acc-panel-h">{t('Groupes')}</h3>
           {mine.length ? (
             <div className="row" style={{ gap: 6 }}>
-              {mine.map(g => <Link key={g.id} to={`/partage?groupe=${g.id}`} className="chip"><GroupAvatar group={g} />{g.name}</Link>)}
+              {mine.map(g => <Link key={g.id} to={(g as ManagedGroup).can_share ? `/comptes/groupes?groupe=${g.id}` : '/partage?vue=avec-moi'} className="chip"><GroupAvatar group={g} />{g.name}</Link>)}
             </div>
           ) : <p className="small muted" style={{ margin: 0 }}>{t('Dans aucun groupe.')}</p>}
           {/* Partager = ajouter quelqu'un à un groupe : un compte seul se partage en créant un groupe avec lui (titre et
               photo du compte proposés). Seulement pour mes comptes : un groupe ne contient que ceux de sa propriétaire. */}
-          {a.mine !== false && !gone && (
-            <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setNewGroup(true)}>
-              <Icon name="plus" size={16} />{t('Nouveau groupe avec ce compte')}
-            </button>
+          {(joinable.length > 0 || (a.mine !== false && !gone)) && (
+            <div className="row" style={{ gap: 6 }}>
+              {joinable.length > 0 && (
+                <button type="button" className="btn btn-sm" onClick={() => setJoining(true)}>
+                  <Icon name="plus" size={16} />{t('Ajouter à un groupe existant')}
+                </button>
+              )}
+              {a.mine !== false && !gone && (
+                <button type="button" className="btn btn-sm" onClick={() => setNewGroup(true)}>
+                  <Icon name="plus" size={16} />{t('Nouveau groupe avec ce compte')}
+                </button>
+              )}
+            </div>
           )}
-          <Link to="/partage" className="small">{t('Organiser en groupes et partager : Partage')}</Link>
+          <Link to="/comptes/groupes" className="small">{t('Gérer les groupes')}</Link>
         </section>
+        {joining && <AddToGroupSheet picked={[a]} existingOnly onClose={() => setJoining(false)}
+                                     onDone={m => { setJoining(false); onChanged(m) }} />}
         {newGroup && <GroupEditor group={null} initialAccounts={[key]} onClose={() => setNewGroup(false)}
-                                  onSaved={async g => { setNewGroup(false); await reloadGroups(); nav(`/partage?groupe=${g.id}`) }} />}
+                                  onSaved={async g => { setNewGroup(false); await reloadGroups(); nav(`/comptes/groupes?groupe=${g.id}`) }} />}
 
         {!gone && <WhoHasAccess a={a} />}
 

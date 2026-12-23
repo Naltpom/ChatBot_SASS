@@ -6,15 +6,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { openAuthorize, putRetention, startDriveOAuth, type Space, type Storage } from '../../../lib/api'
+import { openAuthorize, purgeRetention, putRetention, startDriveOAuth, type Space, type Storage } from '../../../lib/api'
 import { fmtDate, fmtSize } from '../../../lib/format'
 import { locale, t } from '../../../lib/i18n'
 import { driveAlert } from '../../../core/socle/spaces.ts'
 import {
-  isRotationCancelled, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions, retentionValue, rotationList,
+  isRotationCancelled, RETENTION_HELP, RETENTION_LABEL, RETENTION_PURGE_BUTTON, RETENTION_PURGE_CONFIRM_OK, RETENTION_PURGE_CONFIRM_TITLE, RETENTION_SAVED,
+  retentionAccess, retentionDueText, retentionField, retentionOptions, retentionPurgeConfirm, retentionPurgedText, retentionValue, rotationList,
   rotationNotice, storageFullText, storageGauge, type RotationQuestion,
 } from '../../../core/socle/storage.ts'
-import type { RetentionDays } from '../../../core/socle/types.ts'
+import type { RetentionDays, RetentionDue } from '../../../core/socle/types.ts'
 import { errorInfo } from '../../../lib/session-logic'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Card, Chip, Label, Msg, Row, Txt } from '../../../ui/kit'
@@ -130,19 +131,41 @@ export function ChapoteStorageCard({ s, onSaved }: { s: Storage; onSaved: (info:
   )
 }
 
+/** Confirmation de « Vider maintenant » : nombre de fichiers et taille, suppression définitive. */
+function confirmPurge(due: RetentionDue): Promise<boolean> {
+  const ask = retentionPurgeConfirm(due)
+  return new Promise<boolean>(res => showDialog(t(RETENTION_PURGE_CONFIRM_TITLE), t(ask.key, { n: ask.n, size: fmtSize(ask.bytes) }), [
+    { text: t('Annuler'), style: 'cancel', onPress: () => res(false) },
+    { text: t(RETENTION_PURGE_CONFIRM_OK), style: 'destructive', onPress: () => res(true) },
+  ], { cancelable: true, onDismiss: () => res(false) }))
+}
+
 /** Durée de conservation des médias publiés : enregistrée dès qu'on touche un choix (mon tiroir), lecture seule pour
- *  un tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. */
+ *  un tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. Sous le choix : ce qui a déjà
+ *  dépassé le délai et « Vider maintenant », après confirmation. */
 function RetentionChoice({ s, onSaved }: { s: Storage; onSaved: (info: Partial<Storage>) => void }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const access = retentionAccess(s)
   if (!access) return null
   const current = retentionValue(s.retention_days)
+  const due = access === 'edit' ? retentionDueText(s.retention_due) : null
   const save = async (v: RetentionDays | null) => {
     if (busy || v === current) return
     setBusy(true); setNote(null)
     try { onSaved(await putRetention(v)); setNote({ kind: 'ok', text: t(RETENTION_SAVED) }) }
     catch (e) { setNote({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
+    finally { setBusy(false) }
+  }
+  const purge = async () => {
+    if (busy || !s.retention_due || !await confirmPurge(s.retention_due)) return
+    setBusy(true); setNote(null)
+    try {
+      const r = await purgeRetention()
+      onSaved(r)
+      const done = retentionPurgedText(r)
+      setNote({ kind: 'ok', text: t(done.key, { size: fmtSize(done.bytes) }) })
+    } catch (e) { setNote({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
     finally { setBusy(false) }
   }
   return (
@@ -155,6 +178,15 @@ function RetentionChoice({ s, onSaved }: { s: Storage; onSaved: (info: Partial<S
         ))}
       </Row>
       <Txt small faint>{t(RETENTION_HELP)}</Txt>
+      {due ? (
+        <View style={{ gap: space.xs }}>
+          <Txt small>{t(due.key, { n: due.n, size: fmtSize(due.bytes) })}</Txt>
+          {due.purgeable ? (
+            <Button small kind="danger" icon="trash" title={t(RETENTION_PURGE_BUTTON)} loading={busy} disabled={busy} onPress={purge}
+              style={{ alignSelf: 'flex-start' }} />
+          ) : null}
+        </View>
+      ) : null}
       {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
     </View>
   )

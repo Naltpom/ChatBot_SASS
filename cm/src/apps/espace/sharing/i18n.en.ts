@@ -142,7 +142,7 @@ const EN: Record<string, string> = {
   'la personne à qui est le groupe': 'the person who owns the group',
   'Propriétaire': 'Owner',
   'Par un groupe': 'Through a group',
-  'Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.': 'Suggested from the first account, like the group photo: you can change both later in Sharing.',
+  'Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Mes réseaux › Groupes.': 'Suggested from the first account, like the group photo: you can change both later in My networks › Groups.',
   'Connectez-vous avec le compte Google qui partage les dossiers (pour prouver que l\'adresse est à vous). Ses dossiers iront dans votre bibliothèque.': 'Sign in with the Google account that shares the folders (to prove the address is yours). Its folders will go to your library.',
   '(choisissez un groupe ou un compte en haut des pages pour changer).': '(choose a group or an account at the top of the pages to switch).',
   '{n} membres': '{n} members',

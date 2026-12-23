@@ -1097,9 +1097,9 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 /* Jamais par-dessus une action ou une fenêtre : masqués quand une feuille, une fiche ou une demande de
    confirmation est ouverte (.sheet-back, .acc-panel-back), sur « Nouvelle publication » (barre d'action en bas,
    bouton Programmer à droite), et la bulle seule pendant une sélection de comptes (.acc-bulk, barre collée en bas)
-   ou les notifications ouvertes (.notif-pop). .kc-root = racine du widget. */
+   ou les notifications ouvertes (.notif-pop) et le tri un par un (.one-actions, boutons fixés en bas). .kc-root = racine du widget. */
 body:has(> .sheet-back, > .acc-panel-back, .actionbar) :is(.kc-root, .cm-assistant-bubble, .cm-assistant-tip),
-body:has(.acc-bulk, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assistant-tip) { display: none; }
+body:has(.acc-bulk, .one-actions, .notif-pop) :is(.kc-bubble, .cm-assistant-bubble, .cm-assistant-tip) { display: none; }
 
 /* Onglets de Stats (Vue d'ensemble / Vidéos) : liens, même aspect que les onglets du sélecteur. */
 .stats-tabs { max-width: 420px; }
@@ -1331,7 +1331,7 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .ivid-count { min-width: 26px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; flex: none; }
 .ivid-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ivid-line { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
-.one { gap: 12px; max-width: 640px; width: 100%; margin: 0 auto; }
+.one { gap: 12px; max-width: 640px; width: 100%; margin: 0 auto; padding-bottom: 72px; }
 .one-top { display: flex; align-items: center; gap: 10px; }
 .one-count { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; flex: none; }
 .one-bar { flex: 1; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
@@ -1340,9 +1340,13 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .one-card { touch-action: pan-y; transition: transform .18s ease, box-shadow .18s; box-shadow: 0 0 0 2px transparent; min-height: 140px; }
 .one-card.is-read { box-shadow: 0 0 0 2px var(--ok); }
 .one-card.is-skip { box-shadow: 0 0 0 2px var(--border-strong); }
-/* Collée en bas (au-dessus des onglets sur téléphone), sur un fond plein : le texte défile dessous. */
-.one-actions { display: flex; gap: 8px; position: sticky; z-index: 5; bottom: calc(var(--tabbar-space) + var(--dock-gap));
-  padding: 8px; margin: 0 -8px; background: var(--bg, var(--surface)); border-radius: 16px; box-shadow: 0 -6px 18px rgb(0 0 0 / 8%); }
+/* Fixée en bas de l'écran (au-dessus des onglets sur téléphone), centrée sur la colonne .one : les boutons restent au
+   même endroit quelle que soit la longueur du commentaire ; le padding-bottom de .one garde la fin visible. */
+.one-actions { display: flex; gap: 8px; position: fixed; z-index: 25; bottom: calc(var(--tabbar-space) + var(--dock-gap));
+  left: 8px; right: 8px; max-width: 656px; margin: 0 auto;
+  padding: 8px; background: var(--bg, var(--surface)); border-radius: 16px; box-shadow: 0 -6px 18px rgb(0 0 0 / 8%); }
+@media (min-width: 1024px) { .one-actions { left: calc(var(--sidebar-w) + 24px); right: 24px; } }
+@media (min-width: 1600px) { .one-actions { left: calc(var(--sidebar-w) + 40px); right: 40px; } }
 .sorter .one-actions .btn:not(.btn-primary) { flex: 0 1 auto; }
 .sort-filters { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .sort-filters .check { min-height: 0; padding: 0; }

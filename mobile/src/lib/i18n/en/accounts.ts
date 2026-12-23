@@ -5,7 +5,10 @@ const EN: Record<string, string> = {
   'Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube et Instagram. Choisissez la plateforme : sa page de connexion s’ouvre.':
     'Chapote posts your videos and reads your comments on TikTok, YouTube and Instagram. Pick the platform: its sign-in page opens.',
   'Aucun compte ici.': 'No accounts here.',
-  'Pour organiser vos comptes en groupes ou les partager :': 'To organize your accounts into groups or share them:',
+  'Pour ranger vos comptes en groupes :': 'To organize your accounts into groups:',
+  'pour les partager :': 'to share them:',
+  'Groupes partagés avec vous et personnes invitées :': 'Groups shared with you and invited people:',
+  'Pour inviter quelqu’un sur un groupe :': 'To invite someone to a group:',
   'Équipe Chapote': 'Chapote team',
   'Filtrer les comptes': 'Filter accounts',
   'à traiter': 'to do',
@@ -53,7 +56,8 @@ const EN: Record<string, string> = {
   'Refuse les vidéos marquées « Œuvre protégée » ou « Droits inconnus », pour éviter les réclamations de droits d’auteur.':
     'Refuses videos marked “Protected work” or “Unknown rights”, to avoid copyright claims.',
   'Dans aucun groupe.': 'Not in any group.',
-  'Organiser en groupes et partager : Partage': 'Organize into groups and share: Sharing',
+  'Ajouter à un groupe existant': 'Add to an existing group',
+  'Gérer les groupes': 'Manage groups',
   'Équipe Chapote : compte géré par la routine Claude (sans connexion officielle).': 'Chapote team: account managed by the Claude routine (no official connection).',
   'Changer de propriétaire…': 'Change owner…',
   'Changer de propriétaire': 'Change owner',

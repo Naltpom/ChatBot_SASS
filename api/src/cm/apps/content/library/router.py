@@ -787,7 +787,7 @@ async def get_storage(org_id: Optional[int] = Query(None), db: AsyncSession = De
 def _seen_by(tenant, st: dict) -> dict:
     """Tiroir d'une autre personne partagé avec moi : pas de liste de ses publications que la rotation retirerait."""
     if not tenant.org_id and tenant.owner_user_id != tenant.user_id:
-        return {**st, "rotation_next": []}
+        return {**st, "rotation_next": [], "retention_due": None}
     return st
 
 
@@ -812,18 +812,34 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
 
 
 class RetentionIn(BaseModel):
-    retention_days: Optional[Literal[7, 30, 90]]
+    retention_days: Optional[Literal[0, 1, 7, 30, 90]]
 
 
 @router.put("/storage/retention")
 async def put_retention(body: RetentionIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
-    """Durée de conservation des médias du stockage chapote de l'espace (null = jamais) : la personne pour son
+    """Durée de conservation des médias du stockage chapote de l'espace (null = jamais, 0 = une heure après la
+    publication) : la personne pour son
     tiroir, un administrateur pour celui d'une équipe ; 403 pour le tiroir d'une autre personne partagé avec moi."""
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
     await cm_media_quota.set_retention(db, tenant.org_id, tenant.owner_user_id, body.retention_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
+
+
+@router.post("/storage/retention/purge")
+async def purge_retention(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                          user: User = Depends(get_cm_user)):
+    """« Vider maintenant » : retire tout de suite les médias que la conservation choisie retirerait au prochain
+    passage (`retention_due`), avec les mêmes garde-fous ; 409 sans conservation choisie. `freed` : publications
+    touchées, octets libérés, `remaining` vrai si la suite part au passage suivant."""
+    tenant = await _tenant(db, user, org_id)
+    cm_access.require(tenant, "admin")
+    freed = await cm_media_quota.purge_now(db, tenant.org_id, tenant.owner_user_id)
+    if freed is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "retention_not_set",
+                                                       "message": "Choisissez d'abord une durée de conservation."})
+    return {**await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id), "freed": freed}
 
 
 # Plusieurs stockages par espace : liste, nouveau dossier dans un Drive déjà relié, réglages, retrait.

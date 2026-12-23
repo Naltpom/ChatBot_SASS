@@ -1,12 +1,17 @@
 import re
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
+from src.core.config import settings
+from src.core.time import utcnow
 from src.models import tiktok as tk_models
-from src.models.cm import T_INBOX, T_PUBLISHING, T_SCHEDULED
+from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, T_INBOX, T_PUBLISHING, T_SCHEDULED
 from src.models.tiktok import TikTokAccount, TikTokPost
+from src.services import cm_media_links
 from src.services import tiktok_jobs
 from src.services import tiktok_service as tt
 from src.cm.platforms import options as opt
+from src.cm.platforms import tiktok_photos
 from src.services.rate_limit import SingleUseTokens
 from src.cm.platforms.base import (
     Fail,
@@ -47,9 +52,18 @@ def _cover_in_video(ms, duration_sec) -> Optional[int]:
     return ms
 
 
-def _tiktok_url(t, video_id: str) -> Optional[str]:
+def _tiktok_url(t, video_id: str, kind: str = "video") -> Optional[str]:
     user = (t.options or {}).get("username")
-    return f"https://www.tiktok.com/@{user}/video/{video_id}" if user else None
+    return f"https://www.tiktok.com/@{user}/{kind}/{video_id}" if user else None
+
+
+PHOTO_KINDS = (POST_KIND_IMAGE, POST_KIND_CAROUSEL)
+PHOTOS_CLOSED = ("TikTok : les photos et carrousels s'ouvriront une fois le domaine de Chapote vérifié chez TikTok.")
+# Suivi d'une publication photo (statut relu par post/publish/status/fetch) : abandon au-delà.
+PHOTO_FOLLOW_FOR = timedelta(hours=24)
+PHOTO_DONE = "PUBLISH_COMPLETE"
+PHOTO_INBOX = "SEND_TO_USER_INBOX"
+PHOTO_FAILED = "FAILED"
 
 
 TIKTOK_MAX_HASHTAGS = 5
@@ -67,8 +81,13 @@ class Adapter(PlatformAdapter):
     name_cols = ("display_name", "username", "open_id")
     model = TikTokAccount
     service = tt
-    kinds = ("video",)
-    reusable_options = ("mode", "privacy_level", "allow_comment", "allow_duet", "allow_stitch", "fallback_draft")
+    kinds = ("video", "image", "carousel")
+    carousel_max = tt.PHOTO_MAX
+    carousel_videos = False
+    # Photos : TikTok télécharge les images par les liens signés de l'API (PULL_FROM_URL).
+    pulls_media = True
+    reusable_options = ("mode", "privacy_level", "allow_comment", "allow_duet", "allow_stitch", "fallback_draft",
+                        "auto_add_music")
     # La publication directe veut que le créateur choisisse la visibilité au moment de publier (consignes de partage de
     # contenu de TikTok) : sans personne, seulement un brouillon à finir dans l'app.
     unattended_options = {"mode": ("draft",)}
@@ -143,7 +162,9 @@ class Adapter(PlatformAdapter):
                # Couverture importée (image de la publication), ajoutée en dernière image de la vidéo à l'envoi.
                "cover_image": mode == "direct" and _bool(o.get("cover_image")),
                # Contenu généré par IA (étiquette TikTok « Généré par IA »), publication directe seulement.
-               "is_aigc": mode == "direct" and _bool(o.get("is_aigc"))}
+               "is_aigc": mode == "direct" and _bool(o.get("is_aigc")),
+               # Photos : musique ajoutée par TikTok (publication directe seulement).
+               "auto_add_music": mode == "direct" and _bool(o.get("auto_add_music"))}
         if mode == "direct":
             if not out["privacy_level"]:
                 raise bad("TikTok : choisissez qui peut voir cette vidéo.")
@@ -176,8 +197,32 @@ class Adapter(PlatformAdapter):
                        cover_timestamp_ms=opt.integer("Miniature (ms dans la vidéo)",
                                                       "Thumbnail (ms into the video)"),
                        cover_image=opt.flag("Image de la publication en couverture (ajoutée à la fin de la vidéo)",
-                                            "Post image as cover (added at the end of the video)", False)),
-        }, required=("privacy_level",))
+                                            "Post image as cover (added at the end of the video)", False),
+                       auto_add_music=opt.flag("Ajouter une musique", "Add music", False)),
+        }, required=("privacy_level",), only={
+            "allow_duet": ("video",), "allow_stitch": ("video",), "cover_timestamp_ms": ("video",),
+            "cover_image": ("video",), "auto_add_music": PHOTO_KINDS})
+
+    def kind_available(self, kind: str) -> bool:
+        return kind not in PHOTO_KINDS or bool(settings.TIKTOK_PHOTOS)
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        if kind in PHOTO_KINDS and not self.kind_available(kind):
+            return PHOTOS_CLOSED
+        return None
+
+    def check_image(self, mime: Optional[str], size: int) -> Optional[str]:
+        if mime not in tt.PHOTO_MIME:
+            return "TikTok : image au format JPEG, PNG ou WebP seulement."
+        if size > tt.PHOTO_MAX_SIZE:
+            return "TikTok : image trop lourde (20 Mo maximum)."
+        return None
+
+    def image_max_bytes(self) -> Optional[int]:
+        return tt.PHOTO_MAX_SIZE
+
+    async def pulled_image(self, path: str) -> Optional[bytes]:
+        return await tiktok_photos.pulled_jpeg(path)
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in tt.ALLOWED_MIME:
@@ -210,6 +255,8 @@ class Adapter(PlatformAdapter):
             raise Fail(e.code, e.describe())
         if info.get("creator_username") and acc.username != info["creator_username"]:
             acc.username = info["creator_username"]
+        if (post.kind or "video") in PHOTO_KINDS:
+            return await self._dispatch_photos(db, t, post, token, info, tenant)
         max_dur = min(info.get("max_video_post_duration_sec") or tt.MAX_DURATION_SEC, tt.MAX_DURATION_SEC)
         if (post.duration_sec or 0) > max_dur:
             raise Fail("duration_check_failed",
@@ -245,10 +292,96 @@ class Adapter(PlatformAdapter):
         await db.commit()
         tiktok_jobs.launch(tp.id)
 
+    async def _dispatch_photos(self, db, t, post, token: str, info: dict, tenant) -> None:
+        """Photo seule ou carrousel : la cible passe PUBLISHING (les liens signés ne servent qu'alors), puis TikTok
+        télécharge les images (PULL_FROM_URL). Le suivi relit le statut par `photo_publish_id`."""
+        if not self.kind_available(post.kind):
+            raise Fail("photos_closed", PHOTOS_CLOSED)
+        o = t.options or {}
+        direct = o.get("mode") == "direct"
+        if direct and o.get("privacy_level") not in (info.get("privacy_level_options") or []):
+            if not o.get("fallback_draft"):
+                raise Fail("privacy_level_option_mismatch", tt.ERROR_MESSAGES["privacy_level_option_mismatch"])
+            direct = False
+            t.notice = DRAFT_FALLBACK_NOTICE
+        if not await tt.post_limiter.check(tenant.key):
+            raise Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
+        if post.kind == POST_KIND_CAROUSEL:
+            urls = [cm_media_links.api_media_url(t.id, "image/jpeg", i) for i in range(len(post.items or []))]
+        else:
+            urls = [cm_media_links.api_media_url(t.id, "image/jpeg")]
+        post_info: dict = {"description": o.get("title") or ""}
+        if post.title:
+            post_info["title"] = post.title[:tt.PHOTO_TITLE_MAX]
+        if direct:
+            post_info.update(privacy_level=o.get("privacy_level"),
+                             disable_comment=not o.get("allow_comment") or bool(info.get("comment_disabled")),
+                             auto_add_music=bool(o.get("auto_add_music")),
+                             brand_content_toggle=bool(o.get("brand_content")),
+                             brand_organic_toggle=bool(o.get("brand_organic")))
+        t.options = {**o, "username": info.get("creator_username"), "mode": "direct" if direct else "draft",
+                     "photo_sent_at": utcnow().isoformat()}
+        t.status = T_PUBLISHING
+        await db.commit()
+        try:
+            data = await tt.init_photo_post(token, post_info, urls, int(o.get("photo_cover_index") or 0),
+                                            direct=direct, is_aigc=direct and bool(o.get("is_aigc")))
+        except tt.ReconnectRequired:
+            raise Fail("reconnect_required", tt.ERROR_MESSAGES["access_token_invalid"])
+        except tt.TikTokError as e:
+            raise Fail(e.code, e.describe())
+        t.options = {**t.options, "photo_publish_id": data["publish_id"]}
+        await db.commit()
+
+    async def _follow_photos(self, db, t, post, now, cm_jobs) -> None:
+        """Statut de la publication photo relu chez TikTok (`cm_jobs` : module de l'appelant, pour ses fonctions
+        d'état de cible)."""
+        o = t.options or {}
+        sent = o.get("photo_sent_at")
+        try:
+            started = datetime.fromisoformat(sent) if sent else t.updated_at
+        except ValueError:
+            started = t.updated_at
+        if not o.get("photo_publish_id"):
+            if now - started > cm_jobs.DISPATCHING_TIMEOUT:
+                cm_jobs.fail_target(t, "dispatch_interrupted", "L'envoi des photos à TikTok a été interrompu. "
+                                                               "Réessayez.")
+            return
+        acc = await db.get(TikTokAccount, t.account_id)
+        if acc is None or acc.revoked_at is not None:
+            cm_jobs.fail_target(t, "account_removed", "Ce compte TikTok a été déconnecté.")
+            return
+        try:
+            token = await tt.valid_access_token(db, acc)
+            data = await tt.publish_status(token, o["photo_publish_id"])
+        except tt.ReconnectRequired:
+            cm_jobs.fail_target(t, "reconnect_required", tt.ERROR_MESSAGES["access_token_invalid"])
+            return
+        except tt.TikTokError as e:
+            if e.code in ("invalid_publish_id", "token_not_authorized_for_specified_publish_id"):
+                cm_jobs.fail_target(t, e.code, e.describe())
+            return
+        status = data.get("status")
+        if status == PHOTO_FAILED:
+            reason = data.get("fail_reason") or "failed"
+            cm_jobs.fail_target(t, reason, tt.ERROR_MESSAGES.get(reason, f"Publication refusée par TikTok ({reason})."))
+        elif status == PHOTO_INBOX:
+            t.status = T_INBOX
+            t.notice = "Photos envoyées dans la boîte de réception TikTok : terminez la publication dans l'app."
+        elif status == PHOTO_DONE:
+            ids = data.get("publicaly_available_post_id") or []
+            t.external_id = str(ids[0]) if ids else None
+            t.url = _tiktok_url(t, t.external_id, "photo") if t.external_id else None
+            await cm_jobs._record_published(db, t, post)
+        elif now - started > PHOTO_FOLLOW_FOR:
+            cm_jobs.fail_target(t, "timeout", "TikTok n'a pas terminé la publication des photos dans les 24 h.")
+
     async def follow(self, db, t, post, now) -> None:
         """Branche tiktok de cm_jobs.follow_target (sans commit : follow_target commite après)."""
         from src.services import cm_jobs
-        if t.tiktok_post_id:
+        if post is not None and (post.kind or "video") in PHOTO_KINDS:
+            await self._follow_photos(db, t, post, now, cm_jobs)
+        elif t.tiktok_post_id:
             tp = await db.get(TikTokPost, t.tiktok_post_id)
             if tp is None:
                 cm_jobs.fail_target(t, "lost", "Publication TikTok introuvable.")

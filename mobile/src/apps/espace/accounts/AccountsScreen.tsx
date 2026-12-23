@@ -2,7 +2,8 @@
 // « À traiter » seulement s'il y a quelque chose à faire, puis la liste de TOUS mes comptes (le filtre
 // « Afficher » est ignoré), triée : à traiter d'abord, puis plateforme et nom. Les outils de liste apparaissent
 // selon le nombre de comptes (apps/espace/accounts/logic.ts). Une ligne ouvre la fiche du compte
-// (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
+// (account-sheet/[key]) où se font ses actions. Onglet Groupes (?view=groups, ?group=<id> ouvre un groupe) :
+// ./groups.tsx ; le partage se gère dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
 // Pages Facebook à connecter compris). Podcast : pas de page d'autorisation, le formulaire de l'émission s'ouvre et
@@ -20,7 +21,8 @@ import {
 import { getAllNetworks, isSuperadmin, type ManagedAccount } from '../../../lib/api-accounts'
 import type { ManagedGroup } from '../../../lib/api-sharing'
 import { useLoad, useSession } from '../../../lib/session'
-import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../../../ui/kit'
+import { useChanged } from '../../../lib/hooks'
+import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Seg, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { AccountLine, FilterBar, Sections, TodoBlock } from './components'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './bulk'
@@ -39,6 +41,7 @@ import {
   isDisconnected,
 } from './logic'
 import { ShowSheet } from './podcasts/ShowSheet'
+import { AccountGroups } from './groups'
 import { reconnectShow } from './podcasts/api'
 import { useDebounced } from '../../../lib/list-hooks'
 import { t } from '../../../lib/i18n'
@@ -137,7 +140,9 @@ export default function Accounts() {
   }
 
   // Arrivée depuis une notification (?reconnect=instagram:10) : la fiche de ce compte, qui propose la reconnexion.
-  const { reconnect } = useLocalSearchParams<{ reconnect?: string }>()
+  const { reconnect, view: askedView, group: askedGroup } = useLocalSearchParams<{ reconnect?: string; view?: string; group?: string }>()
+  const [view, setView] = useState<'accounts' | 'groups'>(askedView === 'groups' ? 'groups' : 'accounts')
+  if (useChanged(askedView, askedGroup) && askedView) setView(askedView === 'groups' ? 'groups' : 'accounts')
   const handled = useRef<string | null>(null)
   useEffect(() => {
     if (reconnect && handled.current !== reconnect && parseAccountKey(reconnect)) {
@@ -209,6 +214,9 @@ export default function Accounts() {
   ))
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
+      {loaded ? <Seg<'accounts' | 'groups'> label={t('Mes réseaux')} value={view} onChange={setView}
+        options={[['accounts', t('Comptes')], ['groups', t('Groupes')]]} /> : null}
+      {view === 'groups' ? <AccountGroups group={askedGroup ? Number(askedGroup) || null : null} /> : <>
       {loaded && rows.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
@@ -270,7 +278,7 @@ export default function Accounts() {
                     canReconnect={twitchCanReconnect(twitch.offer, r.twitch)}
                     onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(r.twitch)} />))}</Card>}
           {gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
-          <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
+          <Txt small muted>{t('Pour ranger vos comptes en groupes :')} <Txt small bold color={c.primary} onPress={() => setView('groups')}>{t('Groupes')}</Txt> · {t('pour les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
         </>
       ) : null}
 
@@ -285,6 +293,7 @@ export default function Accounts() {
           <Button title={t('Ajouter')} loading={busy === 'routine'} disabled={!routineName.trim()} onPress={addRoutine} style={{ alignSelf: 'flex-start' }} />
         </Card>
       ) : null}
+      </>}
 
       <Sheet visible={adding} title={t('Connecter un compte')} onClose={() => setAdding(false)}>{choices}</Sheet>
       {creatingShow ? <ShowSheet show={null} onClose={() => { setCreatingShow(false); reloadAll() }}

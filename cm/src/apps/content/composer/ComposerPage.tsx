@@ -641,7 +641,7 @@ export default function Composer() {
               </div>
               {isThreadsTextKind(kind) ? (
                 <ThreadsKindFields kind={kind} text={caption} onText={setCaption} value={threadsKind} onChange={setThreadsKind}
-                                   limits={threadsKindLimits(config)} busy={busy} hint={t('Même saisie pour tous les comptes Threads choisis.')} />
+                                   limits={threadsKindLimits(config)} busy={busy} hint={kind === 'poll' ? t('Même sondage pour tous les comptes choisis (Threads et LinkedIn).') : t('Même saisie pour tous les comptes Threads choisis.')} />
               ) : <label className="field">
                 <span className="row between">{t('Légende')}
                   {caption.length > 120 && <button type="button" className="linkbtn small" onClick={() => setCaptionOpen(o => !o)} aria-expanded={captionOpen}>{captionOpen ? t('Réduire') : t('Tout afficher')}</button>}

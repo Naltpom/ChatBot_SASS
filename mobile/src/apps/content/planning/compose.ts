@@ -65,7 +65,7 @@ export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefine
   if (kindAllows(config, kind, platform)) return null
   if (kind === 'carousel') return 'Carrousel : Threads seulement'   // texte figé (clé i18n), seul Threads en accepte
   if (kind === 'audio') return 'Son : podcast seulement'            // idem, seul le podcast en accepte
-  if (kind === 'poll') return 'Sondage : Threads seulement'
+  if (kind === 'poll') return 'Sondage : Threads et LinkedIn seulement'
   if (kind === 'long_text') return 'Texte long : Threads seulement'
   if (kind === 'thread') return 'Fil de posts : Threads seulement'
   if (kind === 'story') return 'Story : Instagram et Facebook seulement'
@@ -287,12 +287,12 @@ export function nearbyPosts(items: { kind: string; platform: string; account_id:
 export const tooClose = (near: Record<string, Nearby[]>) => Object.keys(near).filter(k => near[k].some(x => x.minutes < 60))
 
 /** Une cible de POST /posts. */
-export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 'at' | 'sameTime' | 'times' | 'coverImage' | 'kind' | 'threads'>) {
+export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 'at' | 'sameTime' | 'times' | 'coverImage' | 'kind' | 'threads'> & { caption?: string }) {
   const k = accKey(a), kind = s.kind || 'video'
   const scheduled_at = s.when === 'now' ? null : (s.sameTime ? s.at : (s.times[k] || s.at)).toISOString()
   // Story : ni texte ni réglage, les réseaux n'en acceptent pas par leur API.
   const options = kind === 'story' ? {} : { ...composerOf(a.platform).toApi(withoutOwnText(a.platform, o, kind), { kind, coverImage: s.coverImage }),
-    ...threadsKindTargetOptions(a.platform, kind, s.threads) }
+    ...threadsKindTargetOptions(a.platform, kind, s.threads, s.caption) }
   return { platform: a.platform, account_id: a.id, scheduled_at, options }
 }
 

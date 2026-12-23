@@ -160,7 +160,7 @@ const EN: Record<string, string> = {
   'la personne à qui est le groupe': 'the person who owns the group',
   'Propriétaire': 'Owner',
   'Par un groupe': 'Through a group',
-  'Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.': 'Suggested from the first account, like the group photo: you can change both later in Sharing.',
+  'Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Mes réseaux › Groupes.': 'Suggested from the first account, like the group photo: you can change both later in My networks › Groups.',
   '{n} membres': '{n} members',
   '{n} membre': '{n} member',
   'Couleur (sans photo) · {couleur}': 'Colour (without a photo) · {couleur}',

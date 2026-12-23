@@ -55,6 +55,13 @@ MAX_VIDEO_SIZE = 4 * 1000 * MB  # « Maximum of 4GB »
 MAX_DURATION_SEC = 600          # 10 min max à l'init (le créateur peut avoir moins)
 ALLOWED_MIME = {"video/mp4", "video/quicktime", "video/webm"}
 TITLE_MAX = 2200                # post_info.title : 2200 runes UTF-16
+# Photos (Content Posting API, Photo Post) : PULL_FROM_URL seulement, JPEG ou WebP, 1080p et 20 Mo au plus.
+PHOTO_TITLE_MAX = 90
+PHOTO_DESCRIPTION_MAX = 4000
+PHOTO_MAX = 35
+PHOTO_MAX_SIZE = 20 * MB
+PHOTO_MIME = {"image/jpeg", "image/png", "image/webp"}      # PNG converti en JPEG avant l'envoi
+PHOTO_BOX = (1080, 1920)        # « <= 1080p » : petit côté 1080, grand côté 1920 au plus
 
 # Envoi d'un segment : réessais sur erreur passagère du serveur d'upload
 # (5xx, 429, coupure réseau) ; un segment peut être renvoyé tel quel.
@@ -80,7 +87,11 @@ ERROR_MESSAGES = {
     "privacy_level_option_mismatch": "Ce niveau de confidentialité n'est pas proposé par TikTok pour ce compte.",
     "rate_limit_exceeded": "Trop de requêtes vers TikTok. Patientez une minute puis réessayez.",
     "invalid_param": "TikTok a refusé la demande (paramètre invalide).",
-    "url_ownership_unverified": "Source vidéo refusée par TikTok.",
+    "url_ownership_unverified": "TikTok a refusé l'adresse des fichiers : le domaine de Chapote n'est pas encore "
+                                "vérifié chez TikTok.",
+    "app_version_check_failed": "L'app TikTok du téléphone est trop ancienne pour recevoir des photos en brouillon : "
+                                "mettez-la à jour, puis réessayez.",
+    "photo_pull_failed": "TikTok n'a pas pu récupérer les photos.",
     "invalid_publish_id": "Publication introuvable chez TikTok.",
     "token_not_authorized_for_specified_publish_id": "Cette publication n'appartient pas à ce compte TikTok.",
     "internal_error": "Erreur temporaire chez TikTok. Réessayez plus tard.",
@@ -301,6 +312,22 @@ async def init_inbox_upload(access_token: str, video_size: int, pull_url: Option
     return _check_init(await _api("POST", "/v2/post/publish/inbox/video/init/", access_token, json={
         "source_info": _source_info(video_size, pull_url),
     }), bool(pull_url))
+
+
+async def init_photo_post(access_token: str, post_info: dict, photo_urls: list[str], cover_index: int = 0,
+                          direct: bool = True, is_aigc: bool = False) -> dict:
+    """Photo seule ou carrousel (PULL_FROM_URL : TikTok télécharge chaque image) ; `direct` False : brouillon dans la
+    boîte de réception TikTok (video.upload)."""
+    if not 1 <= len(photo_urls) <= PHOTO_MAX:
+        raise ValueError(f"photos TikTok : 1 à {PHOTO_MAX}")
+    body: dict = {
+        "media_type": "PHOTO", "post_mode": "DIRECT_POST" if direct else "MEDIA_UPLOAD", "post_info": post_info,
+        "source_info": {"source": "PULL_FROM_URL", "photo_images": photo_urls,
+                        "photo_cover_index": min(max(0, int(cover_index)), len(photo_urls) - 1)},
+    }
+    if is_aigc:
+        body["is_aigc"] = True
+    return _check_init(await _api("POST", "/v2/post/publish/content/init/", access_token, json=body), True)
 
 
 async def put_chunk(upload_url: str, content: bytes, start: int, end: int,

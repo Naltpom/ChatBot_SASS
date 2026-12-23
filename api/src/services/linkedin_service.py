@@ -45,6 +45,14 @@ MIN_VIDEO_SIZE, MAX_VIDEO_SIZE = 75 * 1024, 500 * 1024 * 1024
 DOCUMENT_MIME = {"application/pdf"}
 MAX_DOCUMENT_SIZE = 100 * 1024 * 1024
 MAX_DOCUMENT_PAGES = 300
+# Sondage (Poll API) : question de 140 caractères, 2 à 4 choix de 30 caractères, durée parmi POLL_DURATIONS.
+POLL_QUESTION_MAX = 140
+POLL_CHOICES_MIN, POLL_CHOICES_MAX = 2, 4
+POLL_CHOICE_MAX = 30
+POLL_DURATIONS = ("ONE_DAY", "THREE_DAYS", "SEVEN_DAYS", "FOURTEEN_DAYS")
+# Lien avec aperçu (contenu « article ») : LinkedIn ne lit pas la page, titre et description viennent de nous.
+ARTICLE_TITLE_MAX = 200
+ARTICLE_DESCRIPTION_MAX = 300
 POST_URL = "https://www.linkedin.com/feed/update/{urn}"
 ACCESS_TOKEN_TTL = timedelta(days=60)
 # Marge avant l'expiration du jeton d'accès : il est rafraîchi à l'usage s'il existe un refresh token.
@@ -372,6 +380,22 @@ def media_content(urn: str, *, title: Optional[str] = None, alt_text: Optional[s
     if alt_text:
         media["altText"] = alt_text
     return {"media": media}
+
+
+def poll_content(question: str, choices: list[str], duration: str) -> dict:
+    if not POLL_CHOICES_MIN <= len(choices) <= POLL_CHOICES_MAX:
+        raise ValueError(f"sondage LinkedIn : {POLL_CHOICES_MIN} à {POLL_CHOICES_MAX} choix")
+    if duration not in POLL_DURATIONS:
+        raise ValueError("durée de sondage LinkedIn inconnue")
+    return {"poll": {"question": question, "options": [{"text": c} for c in choices],
+                     "settings": {"duration": duration}}}
+
+
+def article_content(source: str, title: str, description: Optional[str] = None) -> dict:
+    article: dict = {"source": source, "title": title}
+    if description:
+        article["description"] = description
+    return {"article": article}
 
 
 def multi_image_content(urns: list[str], alt_texts: Optional[list[Optional[str]]] = None) -> dict:

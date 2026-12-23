@@ -5,13 +5,14 @@
 // faire de la place : `depositError`, `askRotation`.
 import { driveAlert, myDrawer } from '../../../core/socle/spaces.ts'
 import {
-  driveVisible, isRotationCancelled, parseRetentionField, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions,
-  retentionValue, rotationList, rotationNotice, storageFullText, storageGauge, type RotationQuestion,
+  driveVisible, isRotationCancelled, parseRetentionField, RETENTION_HELP, RETENTION_LABEL, RETENTION_PURGE_BUTTON, RETENTION_PURGE_CONFIRM_OK,
+  RETENTION_PURGE_CONFIRM_TITLE, RETENTION_SAVED, retentionAccess, retentionDueText, retentionField, retentionOptions, retentionPurgeConfirm,
+  retentionPurgedText, retentionValue, rotationList, rotationNotice, storageFullText, storageGauge, type RotationQuestion,
 } from '../../../core/socle/storage.ts'
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getAccounts, type Account, type Group, type Retention, type Storage } from '../../../lib/api'
-import { addStorage, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type StorageItem, type Storages } from '../api'
+import { addStorage, getStorages, patchStorage, purgeRetention, putRetention, removeStorage, startDriveOAuth, type StorageItem, type Storages } from '../api'
 import { useLoad, useSession } from '../../../lib/session'
 import { Icon, Msg } from '../../../ui/ui'
 import { routerPath } from '../../../lib/app-base'
@@ -131,7 +132,8 @@ function ChapoteStorage({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Stora
 }
 
 /** Durée de conservation des médias publiés : choix enregistré dès qu'il change (mon tiroir), lecture seule pour un
- *  tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. */
+ *  tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. Sous le choix : ce qui a déjà dépassé
+ *  le délai et « Vider maintenant », après une confirmation qui redit le nombre de fichiers et la taille. */
 function RetentionField({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Storage>) => void }) {
   const id = useId()
   const [busy, setBusy] = useState(false)
@@ -139,10 +141,25 @@ function RetentionField({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Stora
   const access = retentionAccess(s)
   if (!access) return null
   const current = retentionValue(s.retention_days)
+  const due = access === 'edit' ? retentionDueText(s.retention_due) : null
   const save = async (v: string) => {
     setBusy(true); setNote(null)
     try { onSaved(await putRetention(parseRetentionField(v))); setNote({ kind: 'ok', text: t(RETENTION_SAVED) }) }
     catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }
+    finally { setBusy(false) }
+  }
+  const purge = async () => {
+    if (!s.retention_due) return
+    const ask = retentionPurgeConfirm(s.retention_due)
+    if (!await confirmDialog({ title: t(RETENTION_PURGE_CONFIRM_TITLE), message: t(ask.key, { n: ask.n, size: bytes(ask.bytes) }),
+                               confirmLabel: t(RETENTION_PURGE_CONFIRM_OK), danger: true })) return
+    setBusy(true); setNote(null)
+    try {
+      const r = await purgeRetention()
+      onSaved(r)
+      const done = retentionPurgedText(r)
+      setNote({ kind: 'ok', text: t(done.key, { size: bytes(done.bytes) }) })
+    } catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }
     finally { setBusy(false) }
   }
   return (
@@ -154,6 +171,12 @@ function RetentionField({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Stora
         </select>
       </label>
       <span id={`${id}-help`} className="tiny muted">{t(RETENTION_HELP)}</span>
+      {due && (
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <span className="small grow">{t(due.key, { n: due.n, size: bytes(due.bytes) })}</span>
+          {due.purgeable && <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={purge}>{t(RETENTION_PURGE_BUTTON)}</button>}
+        </div>
+      )}
       {note && <Msg kind={note.kind}>{note.text}</Msg>}
     </div>
   )

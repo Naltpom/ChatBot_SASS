@@ -1560,6 +1560,34 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
 - Qui a aimé un commentaire : aucune API ne le donne. Relecture auto toutes les 15 min ; commentaires supprimés à la
   déconnexion et après 12 mois ; messages privés jamais stockés.
 
+## Widgets de l'écran d'accueil (app Android et iPhone)
+
+Cinq widgets, faits avec `expo-widgets` (Expo SDK 58 ; SwiftUI sur iPhone, Glance sur Android) : un changement de
+leur liste, de leur taille ou de leur dessin demande une nouvelle build, jamais une mise à jour OTA (la version de
+l'app change pour qu'une OTA ne touche pas une build qui ne les a pas).
+
+| widget | montre | ouvre |
+|---|---|---|
+| Prochaines publications | les 3 prochaines (heure, titre, compte), « + N autres », bouton « Programmer » | planning (bouton : nouvelle publication) |
+| Commentaires | nombre à traiter, derniers reçus | Commentaires |
+| Audience | abonnés, vues, j'aime, évolution depuis hier | Stats |
+| Dernière vidéo | écart de ses vues avec la médiane des 10 vidéos d'avant du même compte au même âge (heure du dernier relevé, 168 h au plus) : mieux (≥ +20 %), moins bien (≤ −20 %), comme d'habitude ; il faut au moins 3 vidéos comparables | fiche de la vidéo |
+| Nouvelle publication | raccourci | nouvelle publication |
+
+Sur iPhone, l'écran verrouillé reçoit aussi la prochaine publication, les commentaires à traiter et le raccourci.
+
+- **Données** : `GET /api/cm/widgets?org_id=&accounts=plateforme:id,…` (api/src/cm/apps/content/widgets/) : comptes du
+  périmètre restreints à ceux demandés, totaux, 6 prochaines cibles programmées, commentaires « à traiter », échecs
+  des 7 derniers jours, dernière vidéo et sa comparaison. Lecture de la base seulement : aucune plateforme appelée.
+- **Comptes suivis** (Réglages → Widgets, gardés sur le téléphone) : tous les comptes de mon espace par défaut, ou un
+  choix (comptes de plusieurs espaces possibles : une lecture par espace, réunies par l'app) ; chaque widget peut
+  avoir son propre choix.
+- **Actualisation** : l'app prépare les textes (traduits) et les envoie au widget, qui n'appelle jamais l'API : à
+  l'ouverture, au passage en arrière-plan, depuis Réglages → Widgets, et par une tâche de fond `expo-background-task`
+  (Android : 30 min au moins entre deux passages ; iPhone : quand le système le décide). Déconnexion : widgets vidés.
+- **Limites** : Android ne donne pas la taille du widget à son dessin (une mise en page par widget) ; pas de réglage
+  par widget dans l'interface du système (le choix se fait dans l'app, pour les deux plateformes).
+
 ## Brouillons automatiques (bibliothèque)
 
 - Par dossier : **Bibliothèque → ☰ → Brouillons automatiques**. Analyse du rangement : Gemini 2.5 Flash

@@ -77,6 +77,8 @@ test('problèmes : nombres écrits dans la langue de l’app', () => {
 test('options de cible : Threads seulement, celles de la nature seulement', () => {
   const s = { choices: [' Oui ', 'Non'], longText: ' Long ', suites: [' a ', 'b'] }
   assert.deepEqual(threadsKindTargetOptions('threads', 'poll', s), { poll_choices: ['Oui', 'Non'] })
+  assert.deepEqual(threadsKindTargetOptions('linkedin', 'poll', s, ' Q ? '), { poll_question: 'Q ?', poll_choices: ['Oui', 'Non'] })
+  assert.deepEqual(threadsKindTargetOptions('linkedin', 'text', s, 'Q ?'), {})
   assert.deepEqual(threadsKindTargetOptions('threads', 'long_text', s), { long_text: 'Long' })
   assert.deepEqual(threadsKindTargetOptions('threads', 'thread', s), { thread: ['a', 'b'] })
   assert.deepEqual(threadsKindTargetOptions('facebook', 'poll', s), {})
