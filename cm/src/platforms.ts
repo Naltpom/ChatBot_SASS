@@ -132,7 +132,8 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
     color: 'var(--tiktok)', logo: tiktokLogo,
     connectHint: () => t('Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans ce navigateur.'),
     unavailable: moduleOff, reconnectHint: true, hideHintWhenFirst: true,
-    upgrade: { ...genericUpgrade('tiktok'), text: () => t('TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.') },
+    upgrade: { ...genericUpgrade('tiktok'), line: () => t('Nouvelles permissions : profil et statistiques du compte.'), short: () => t('profil et statistiques du compte'),
+      text: () => t('TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.') },
     statsPending: config => (config && !config.tiktok_stats
       ? t("Statistiques TikTok : elles s'afficheront après la validation de l'accès aux chiffres par TikTok, puis une reconnexion des comptes.") : null),
     SheetPublication: TikTokSheetPublication,

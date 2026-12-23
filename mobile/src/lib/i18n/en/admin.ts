@@ -8,6 +8,14 @@ const EN: Record<string, string> = {
   // ---- Quoi de neuf
   'Les nouveautés de Chapote CM, les plus récentes d’abord.': 'What’s new in Chapote CM, most recent first.',
   'Rien de nouveau pour l’instant': 'Nothing new yet',
+  'Lire l’article': 'Read the article',
+  'Toutes les nouveautés': 'All updates',
+  'Voir les nouveautés': 'See the updates',
+  'Nouveauté introuvable': 'Update not found',
+  'Une nouveauté est disponible': 'Something new is available',
+  '{n} nouveautés sont disponibles': '{n} updates are available',
+  'Mettre la vidéo en pause': 'Pause the video',
+  'Lire la vidéo': 'Play the video',
   'Les nouveautés de Chapote CM s’afficheront ici dès leur sortie.': 'New Chapote CM features will show up here as soon as they are out.',
   'Nouveau': 'New',
 

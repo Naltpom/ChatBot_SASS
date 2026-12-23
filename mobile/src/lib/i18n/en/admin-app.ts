@@ -117,6 +117,7 @@ const EN: Record<string, string> = {
   'Modifié': 'Changed',
   'Modifié le {date}': 'Changed on {date}',
   'Modifiée : {champ}': 'Edited: {champ}',
+  'Cet article a des blocs ou des médias : son contenu se modifie sur le site, Administration, Nouveautés.': 'This article has blocks or media: edit its content on the website, Administration, Updates.',
   'Modifier la nouveauté': 'Edit update',
   'Moyenne': 'Medium',
   'Niveaux des notifications': 'Notification levels',

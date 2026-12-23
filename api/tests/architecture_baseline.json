@@ -1,8 +1,6 @@
 {
   "service_imports_router": [],
   "router_imports_router": [
-    "src/cm/apps/admin/admin/router.py -> src.routers.cm_auth",
-    "src/cm/apps/admin/vision/router.py -> src.routers.cm_auth",
     "src/cm/apps/community/flags/router.py -> src.cm.apps.community.inbox.router",
     "src/cm/apps/content/library/router.py -> src.cm.apps.content.posts.router",
     "src/cm/apps/espace/biometric/router.py -> src.routers.twofa",

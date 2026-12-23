@@ -24,7 +24,7 @@ export function CountersProvider({ children }: { children: ReactNode }) {
   const { me, scope, reloadInvitations } = useSession()
   const [unread, setUnread] = useState(0)
   const [drafts, setDrafts] = useState(0)
-  const news = useNewsUnseen()
+  const news = useNewsUnseen().unseen
   const live = useRef({ scope, reloadInvitations })
   useLayoutEffect(() => { live.current = { scope, reloadInvitations } })
   const load = useCallback(() => {

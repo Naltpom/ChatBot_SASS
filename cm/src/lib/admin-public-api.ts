@@ -2,12 +2,13 @@
 // « Quoi de neuf » et « Notre vision ». Contrats : api/src/cm/apps/admin/admin_public/router.py, cm_vision.py.
 import { call } from './api'
 import type { VisionPublique } from '../core/apps/accueil/landing/vision.ts'
-import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/socle/types-admin.ts'
+import type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort } from '../core/socle/types-admin.ts'
+import type { NewsItem, NewsUnseen } from '../core/socle/news.ts'
 import type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind } from '../core/socle/types-admin.ts'
 import type { AdminLegal, AdminProfile, UserStoryDetail } from '../core/socle/types-admin.ts'
 export type { AdminLegal, AdminProfile, UserStoryDetail }
 export type { AdminDashboard, AdminFeature, AdminQuotas, AdminUser, AdminUsers, AppKey, FeatureSource, FeatureState, KnownLimit, LegalDoc, LegalVersionRow, PendingLegal, ProfileApp, ProfileFeature, QuotaAccount, QuotaPlatform, QuotaSettings, StoryEvent, StoryEventKind, StoryMedia, StoryMediaKind }
-export type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, NewsItem, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort }
+export type { AdminDiffusion, AdminLevels, AdminNews, AdminNotifType, DraftFields, LegalDraft, LegalKind, MemberRole, MemberStatus, NewsFields, QuotaRule, QuotaUsage, RgpdAccount, RgpdArchive, RgpdSearch, StoryActor, StoryComment, StoryFields, StoryPriority, StoryStatus, UserStory, UsersFilter, UsersSort }
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -22,7 +23,7 @@ export const acceptLegal = (ids: number[]) => send<{ pending: PendingLegal[] }>(
 
 // ---------- Quoi de neuf ----------
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=web')
-export const getNewsUnseen = () => call<{ unseen: number }>('/api/cm/changelog/unseen?platform=web')
+export const getNewsUnseen = () => call<NewsUnseen>('/api/cm/changelog/unseen?platform=web')
 export const markNewsSeen = () => send<{ ok: boolean }>('POST', '/api/cm/changelog/seen')
 
 // ---------- « Notre vision » : feuille de route des réseaux ----------
