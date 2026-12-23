@@ -5,7 +5,7 @@ import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type SsoExtras } from '../
 import type { DriveSettings, Me, Storage } from '../../core/socle/types-accounts.ts'
 import type { AiKind, AiStatus } from '../../core/socle/types-ai.ts'
 import type { TwoFAChallenge } from '../../core/socle/types-security.ts'
-import type { Platform, RetentionDays, StorageInfo, StorageState } from '../../core/socle/types.ts'
+import type { Platform, RetentionDays, RetentionPurged, StorageInfo, StorageState } from '../../core/socle/types.ts'
 import { call, scopeQuery as q, send } from '../../lib/http'
 import { webClient } from '../../lib/version'
 
@@ -34,6 +34,8 @@ export type Storages = Storage & { storages: StorageItem[] }
 export const getStorages = (org: number | null) => call<Storages>(`/api/cm/drive/storages${q(org)}`)
 /** Durée de conservation des médias publiés de mon tiroir (null : jamais). */
 export const putRetention = (retention_days: RetentionDays | null) => send<StorageInfo>('PUT', '/api/cm/storage/retention', { retention_days })
+/** « Vider maintenant » : applique tout de suite la conservation choisie de mon tiroir. */
+export const purgeRetention = () => send<RetentionPurged>('POST', '/api/cm/storage/retention/purge')
 export const addStorage = (org: number | null, from_id: number, name: string) => send<Storages>('POST', `/api/cm/drive/storages${q(org)}`, { from_id, name })
 export const patchStorage = (org: number | null, id: number, body: Record<string, unknown>) => send<Storages>('PATCH', `/api/cm/drive/storages/${id}${q(org)}`, body)
 export const removeStorage = (org: number | null, id: number) => send<Storages>('DELETE', `/api/cm/drive/storages/${id}${q(org)}`)

@@ -17,7 +17,8 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 from botocore.exceptions import ClientError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from src.core.config import settings
@@ -873,6 +874,67 @@ async def test_retention_removes_media_published_longer_ago_within_rotation_guar
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_purge_now_shows_what_goes_then_removes_only_media_no_publication_still_needs(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    member = await _user(db, "b@t.dev")
+    group = CmGroup(owner_user_id=u.id, name="Ghost Hands")
+    db.add(group)
+    await db.flush()
+    db.add_all([CmGroupAccount(group_id=group.id, platform="instagram", account_id=acc.id),
+                CmGroupShare(group_id=group.id, email=member.email, user_id=member.id, role="admin",
+                             status="accepted")])
+    await db.commit()
+    mk = lambda *a, **kw: _stored_post(db, tmp_path, u, acc, *a, **kw)  # noqa: E731
+    published = await mk("publiee", 300, T_PUBLISHED, timedelta(days=2), published=True)
+    just_now = await mk("a-l-instant", 100, T_PUBLISHED, timedelta(minutes=30), published=True)
+    keep = [await mk("programmee", 100, T_SCHEDULED, timedelta(days=40)),
+            await mk("brouillon", 100, T_DRAFT, timedelta(days=40)),
+            await mk("en-echec", 100, T_FAILED, timedelta(days=10)),
+            await mk("echec-ancien", 100, T_FAILED, timedelta(days=60))]
+    half = await mk("publiee-et-programmee", 100, T_PUBLISHED, timedelta(days=5), published=True)
+    db.add(CmTarget(post_id=half.id, platform="instagram", account_id=acc.id, status=T_SCHEDULED, options={},
+                    scheduled_at=utcnow() + timedelta(days=1)))
+    retry = await mk("publiee-puis-echec", 100, T_PUBLISHED, timedelta(days=5), published=True)
+    db.add(CmTarget(post_id=retry.id, platform="instagram", account_id=acc.id, status=T_FAILED, options={},
+                    scheduled_at=utcnow() - timedelta(days=40), updated_at=utcnow() - timedelta(days=40)))
+    shared = await mk("partagee", 100, T_PUBLISHED, timedelta(days=5), published=True)
+    db.add(CmPost(owner_user_id=u.id, user_id=u.id, title="copie", kind="video", status=POST_READY, video_size=10,
+                  media_path=shared.media_path))
+    await db.commit()
+    keep += [half, retry, shared]
+
+    async with _client(db, u) as h:
+        r = await h.post("/api/cm/storage/retention/purge")
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "retention_not_set"
+        assert (await h.get("/api/cm/drive/storage")).json()["retention_due"] is None
+        r = await h.put("/api/cm/storage/retention", json={"retention_days": 1})
+        assert r.status_code == 200, r.text
+        assert r.json()["retention_due"] == {"posts": 1, "files": 1, "bytes": 300}
+        r = await h.put("/api/cm/storage/retention", json={"retention_days": 0})
+        assert (r.json()["retention_days"], r.json()["retention_due"]) == (0, {"posts": 1, "files": 1, "bytes": 300})
+    async with _client(db, member) as h:
+        assert (await h.post(f"/api/cm/storage/retention/purge?org_id=-{u.id}")).status_code == 403
+    assert (await _post(db, published.id)).media_removed_at is None
+
+    async with _client(db, u) as h:
+        r = await h.post("/api/cm/storage/retention/purge")
+        assert r.status_code == 200, r.text
+        assert r.json()["freed"] == {"posts": 1, "bytes": 300, "remaining": False}
+        assert r.json()["retention_due"] == {"posts": 0, "files": 0, "bytes": 0}
+    post = await _post(db, published.id)
+    assert post.media_removed_reason == "retention" and await _live(db, published.id) == ["cover"]
+    for p in (just_now, *keep):
+        assert (await _post(db, p.id)).media_removed_at is None and await _live(db, p.id) == ["main", "cover"], p.title
+
+    await quota.housekeeping(db, utcnow() + timedelta(hours=1))
+    assert (await _post(db, just_now.id)).media_removed_reason == "retention"
+    for p in keep:
+        assert (await _post(db, p.id)).media_removed_at is None, p.title
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_retention_migration_goes_up_and_down(pg_engine):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -895,3 +957,33 @@ async def test_retention_migration_goes_up_and_down(pg_engine):
         assert "retention_days" not in cols and "ck_cm_media_storage_retention" not in checks
         cols, checks = await conn.run_sync(run, "upgrade")
         assert "retention_days" in cols and "ck_cm_media_storage_retention" in checks
+
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_retention_after_publish_migration_goes_up_and_down(pg_engine):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    path = next(Path(__file__).parent.parent.glob("alembic/versions/*_b7e4d2a91c60_*.py"))
+    spec = importlib.util.spec_from_file_location("m_b7e4d2a91c60", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def run(conn, step):
+        with Operations.context(MigrationContext.configure(conn)):
+            getattr(mod, step)()
+
+    days = select(CmMediaStorage.retention_days)
+    async with pg_engine.begin() as conn:
+        await conn.run_sync(run, "upgrade")
+        await conn.execute(insert(CmMediaStorage).values(owner_user_id=987654, state="ok", retention_days=0))
+        await conn.run_sync(run, "downgrade")
+        assert (await conn.execute(days)).scalar_one() == 1
+        with pytest.raises(IntegrityError):
+            async with conn.begin_nested():
+                await conn.execute(update(CmMediaStorage).values(retention_days=0))
+        await conn.run_sync(run, "upgrade")
+        await conn.execute(update(CmMediaStorage).values(retention_days=0))
+        await conn.execute(delete(CmMediaStorage))
