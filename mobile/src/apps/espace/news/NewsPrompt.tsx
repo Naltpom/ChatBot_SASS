@@ -2,7 +2,7 @@
 // Posée dans l'arbre et non dans une Modal native : iOS n'en montre qu'une à la fois, et les feuilles de l'app en sont.
 import { usePathname, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { BackHandler, Pressable, ScrollView, StyleSheet } from 'react-native'
+import { BackHandler, Keyboard, Pressable, ScrollView, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeIn, FadeOut, SlideInDown } from 'react-native-reanimated'
 import { reminderPath, reminderShown } from '../../../core/socle/news.ts'
@@ -26,7 +26,14 @@ export function NewsPrompt({ ready }: { ready: boolean }) {
   const news = useNewsUnseen()
   const [closedOn, setClosedOn] = useState<string | null>(null)
   if (closedOn !== null && closedOn !== page) setClosedOn(null)
-  const shown = ready && reminderShown(news, page, closedOn, isReading(page))
+  // Clavier ouvert : la fenêtre attend, elle serait cachée derrière et couperait la frappe.
+  const [typing, setTyping] = useState(() => Keyboard.isVisible())
+  useEffect(() => {
+    const on = Keyboard.addListener('keyboardDidShow', () => setTyping(true))
+    const off = Keyboard.addListener('keyboardDidHide', () => setTyping(false))
+    return () => { on.remove(); off.remove() }
+  }, [])
+  const shown = ready && !typing && reminderShown(news, page, closedOn, isReading(page))
   useEffect(() => {
     if (!shown) return
     const back = BackHandler.addEventListener('hardwareBackPress', () => { setClosedOn(page); return true })

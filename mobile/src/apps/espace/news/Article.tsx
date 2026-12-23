@@ -86,6 +86,10 @@ function Block({ b, color }: { b: NewsBlock; color: string }) {
   }
 }
 
+export function NewsContent({ e, color, size }: { e: NewsItem; color: string; size?: number }) {
+  return e.blocks ? <>{e.blocks.map((b, i) => <Block key={i} b={b} color={color} />)}</> : <NewsText text={e.body} size={size} bullet={color} />
+}
+
 export function Article({ e }: { e: NewsItem }) {
   const color = useTone()(e.accent)
   return (
@@ -96,7 +100,7 @@ export function Article({ e }: { e: NewsItem }) {
         {e.lead ? <Txt size={18} style={{ lineHeight: 26 }}>{e.lead}</Txt> : null}
       </View>
       {e.cover ? <NewsMediaView media={e.cover} /> : null}
-      {e.blocks ? e.blocks.map((b, i) => <Block key={i} b={b} color={color} />) : <NewsText text={e.body} bullet={color} />}
+      <NewsContent e={e} color={color} />
     </View>
   )
 }

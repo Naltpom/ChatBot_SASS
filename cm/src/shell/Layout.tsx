@@ -40,7 +40,8 @@ const MANAGE: NavItem[] = [
   { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
 ]
-const NewsPrompt = lazy(() => import('../apps/espace/news/NewsPrompt'))
+// Onglet ouvert avant un déploiement : le fichier demandé n'existe plus. La fenêtre manque, la page reste.
+const NewsPrompt = lazy(() => import('../apps/espace/news/NewsPrompt').catch(() => ({ default: () => null })))
 const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star', wait: 'news' }] : []
 const ADMIN: NavItem[] = ADMIN_ENABLED ? [{ to: '/admin', label: 'Administration', icon: 'shield' }] : []
 /** Menu de l'avatar sur ordinateur (la barre latérale a déjà le reste) ; « Se déconnecter » en dessous. */

@@ -89,6 +89,10 @@ test('déplacer un bloc et entourer une sélection', () => {
   assert.deepEqual(wrapSelection('', 0, 0, '[', '](#pink)', 'texte'), { value: '[texte](#pink)', start: 1, end: 6 })
 })
 
+test('un lien garde le gras de son texte', () => {
+  assert.deepEqual(spans('[**Mes** réseaux](/comptes)'), [{ text: 'Mes', bold: true, href: '/comptes' }, { text: ' réseaux', href: '/comptes' }])
+})
+
 test('une nouveauté sans image ni bloc de mise en forme reste modifiable en simple texte', () => {
   const text = { type: 'text' as const, text: 'Bonjour' }
   assert.equal(isPlainText({ cover: null, blocks: null }), true)

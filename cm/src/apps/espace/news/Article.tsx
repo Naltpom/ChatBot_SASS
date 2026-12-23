@@ -6,6 +6,7 @@ import { NEWS_COLOR_HEX, newsHref, textParts, type NewsBlock, type NewsColor, ty
 import { useMedia } from '../../../lib/hooks'
 import { locale, t } from '../../../lib/i18n'
 import { Icon } from '../../../ui/ui'
+import { NewsBody } from './NewsBody'
 import '../../../ui/news.css'
 
 export type NewsFormat = 'web' | 'app'
@@ -28,7 +29,7 @@ const Spans = ({ spans }: { spans: Span[] }) => <>{spans.map((s, i) => {
   return <span key={i} className={s.color && 'news-tone news-c'} style={toneStyle(s.color)}>{text}</span>
 })}</>
 
-export function NewsText({ text }: { text: string }) {
+function NewsText({ text }: { text: string }) {
   const groups: { list: boolean; items: Span[][] }[] = []
   for (const part of textParts(text)) {
     const last = groups.at(-1)
@@ -109,6 +110,11 @@ function Block({ block: b, format }: { block: NewsBlock; format: NewsFormat }) {
   }
 }
 
+/** Blocs de l'article ; sans bloc, le Markdown du texte simple. */
+export function NewsContent({ e, format }: { e: Pick<NewsItem, 'blocks' | 'body'>; format: NewsFormat }) {
+  return e.blocks ? <>{e.blocks.map((b, i) => <Block key={i} block={b} format={format} />)}</> : <NewsBody text={e.body} />
+}
+
 type ArticleContent = Pick<NewsItem, 'title' | 'lead' | 'accent' | 'cover' | 'blocks' | 'body'>
 
 export function Article({ e, format, meta, heading: H = 'h1' }: { e: ArticleContent; format: NewsFormat; meta: ReactNode; heading?: 'h1' | 'h2' }) {
@@ -121,7 +127,7 @@ export function Article({ e, format, meta, heading: H = 'h1' }: { e: ArticleCont
       </header>
       {e.cover && <NewsMediaView media={e.cover} format={format} />}
       <div className="news-blocks">
-        {e.blocks ? e.blocks.map((b, i) => <Block key={i} block={b} format={format} />) : <NewsText text={e.body} />}
+        <NewsContent e={e} format={format} />
       </div>
     </article>
   )

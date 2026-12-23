@@ -32,7 +32,7 @@ export function NewsText({ text, size = 16.5, bullet }: { text: string; size?: n
           {p.kind === 'li' ? <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: line.lineHeight / 2 - 3, marginLeft: 4, backgroundColor: bullet ?? c.primary }} /> : null}
           <Txt size={size} style={[{ flex: 1 }, line]}>
             {p.spans.map(({ href, text: s, bold, color }, j) => href
-              ? <Txt key={j} size={size} color={c.primary} style={line} onPress={() => open(href)}>{s}</Txt>
+              ? <Txt key={j} size={size} color={c.primary} style={[line, bold ? { fontWeight: '600' } : null]} onPress={() => open(href)}>{s}</Txt>
               : <Txt key={j} size={size} style={[line, bold || color ? { fontWeight: '600' } : null]} color={color ? tone(color) : undefined}>{s}</Txt>)}
           </Txt>
         </View>

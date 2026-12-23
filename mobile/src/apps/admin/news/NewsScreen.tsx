@@ -75,7 +75,10 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
   const itemChanged = useChangedOrMount(item)
   if (itemChanged && item) {
     setErr('')
-    setF({ title: cur?.title || '', body: cur?.body || '', title_en: cur?.title_en || '', body_en: cur?.body_en || '', platform: cur?.platform || 'all' })
+    const block = cur?.blocks?.[0]
+    // Le texte du bloc garde les couleurs, que `body` n'a pas.
+    const text = block?.type === 'text' ? { body: block.text, body_en: block.text_en || '' } : { body: cur?.body || '', body_en: cur?.body_en || '' }
+    setF({ ...text, title: cur?.title || '', title_en: cur?.title_en || '', platform: cur?.platform || 'all' })
     setEn(!!(cur?.title_en || cur?.body_en))
   }
 
@@ -83,7 +86,7 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
     setErr('')
     const text = { body: f.body.trim(), body_en: f.body_en.trim() || null }
     const fields = { title: f.title.trim(), title_en: f.title_en.trim() || null, platform: f.platform, published,
-      ...(article ? {} : { ...text, blocks: null }),
+      ...(article ? {} : cur?.blocks ? { blocks: [{ type: 'text' as const, text: text.body, text_en: text.body_en }] } : text),
       // Brouillon publié maintenant : il prend la date du jour (comme le site).
       ...(published && cur && !cur.published ? { date: new Date().toISOString() } : {}) }
     try { onSaved(await adminCall(() => cur ? updateAdminNews(cur.id, fields) : createAdminNews(fields))) }

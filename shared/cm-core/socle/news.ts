@@ -67,7 +67,7 @@ export function spans(line: string): Span[] {
     else if (m[3].startsWith('#') && isColor(m[3].slice(1))) {
       const color = m[3].slice(1) as NewsColor
       out.push(...spans(m[2]).map(s => ({ ...s, color })))
-    } else out.push({ text: m[2], href: m[3] })
+    } else out.push(...spans(m[2]).map(s => ({ ...s, href: m[3] })))
     at = m.index + m[0].length
   }
   if (at < line.length) out.push({ text: line.slice(at) })

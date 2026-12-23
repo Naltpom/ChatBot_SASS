@@ -47,16 +47,18 @@ def plain_body(blocks: list, en: bool) -> str:
         elif kind == "callout":
             title = tr(b, "title", en)
             parts += [f"**{title}**" if title else "", tr(b, "text", en)]
-        elif kind == "button":
+        elif kind == "button" and tr(b, "label", en):
             parts.append(f"[{tr(b, 'label', en)}]({b['href']})")
     return _COLORED.sub(r"\1", "\n\n".join(p for p in parts if p))
 
 
 def public_blocks(blocks: list, en: bool, files: dict[int, dict]) -> list[dict]:
-    """Blocs dans une seule langue ; un média sans fichier lisible disparaît."""
+    """Blocs dans une seule langue ; un bloc sans texte dans cette langue, ou sans fichier lisible, disparaît."""
     out = []
     for b in blocks:
         kind = b["type"]
+        if kind != "media" and not any(tr(b, field, en) for field in ("text", "title", "label")):
+            continue
         if kind == "media":
             media = public_media(b["media"], en, files)
             if media:

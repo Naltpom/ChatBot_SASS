@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react'
+import { createContext, useContext, useState, type DragEvent } from 'react'
 import { slotOf, type NewsFiles, type NewsSlot, type NewsSlots } from '../../../core/socle/news-draft.ts'
 import type { NewsFile } from '../../../core/socle/news.ts'
 import { t } from '../../../lib/i18n'
@@ -7,17 +7,20 @@ import { errorText } from '../shared'
 import { uploadNewsFile } from '../api'
 
 export type Lang = 'fr' | 'en'
+/** Prévient l'éditeur d'un envoi qui commence (1) ou se termine (-1) : enregistrer pendant ce temps perdrait le fichier. */
+export const UploadCount = createContext<(delta: 1 | -1) => void>(() => {})
 interface SlotProps { label: string; hint: string; file: NewsFile | undefined; onFile: (f: NewsFile | null) => void }
 
 function Slot({ label, hint, file, onFile }: SlotProps) {
   const [sent, setSent] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const [over, setOver] = useState(false)
+  const count = useContext(UploadCount)
   const send = async (picked: File | undefined) => {
     if (!picked || sent !== null) return
-    setErr(''); setSent(0)
+    setErr(''); setSent(0); count(1)
     try { onFile(await uploadNewsFile(picked, setSent)) } catch (e) { setErr(errorText(e)) }
-    setSent(null)
+    setSent(null); count(-1)
   }
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); send(e.dataTransfer.files[0]) }
   return (

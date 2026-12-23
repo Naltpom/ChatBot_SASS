@@ -201,6 +201,7 @@ const EN: Record<string, string> = {
   'Préparation du fichier…': 'Preparing the file…',
   'Aperçu de l’article': 'Article preview',
   'Format de l’aperçu': 'Preview format',
+  'Un fichier est en cours d’envoi.': 'A file is still uploading.',
   'Il manque le titre.': 'The title is missing.',
   'Il manque un texte en français.': 'A text in French is missing.',
   'Un bouton a besoin d’un texte et d’un lien : /page ou https://…': 'A button needs a text and a link: /page or https://…',

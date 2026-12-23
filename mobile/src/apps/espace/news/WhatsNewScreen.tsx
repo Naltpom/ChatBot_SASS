@@ -9,9 +9,8 @@ import { isArticle, type NewsItem } from '../../../core/socle/news.ts'
 import { locale, t } from '../../../lib/i18n'
 import { Card, Empty, Label, Msg, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
-import { NewsMeta, NewsTitle } from './Article'
+import { NewsContent, NewsMeta, NewsTitle } from './Article'
 import { NewsMediaView } from './NewsMediaView'
-import { NewsText } from './NewsText'
 import { useTone } from './tone'
 import { useNews } from './use-news'
 
@@ -35,12 +34,13 @@ function Tile({ e }: { e: NewsItem }) {
 }
 
 function Note({ e }: { e: NewsItem }) {
+  const color = useTone()(e.accent)
   return (
     <Card>
       <NewsMeta e={e} />
       <Txt bold size={17} accessibilityRole="header">{e.title}</Txt>
       {e.lead ? <Txt muted>{e.lead}</Txt> : null}
-      <NewsText text={e.body} size={15} />
+      <NewsContent e={e} color={color} size={15} />
     </Card>
   )
 }

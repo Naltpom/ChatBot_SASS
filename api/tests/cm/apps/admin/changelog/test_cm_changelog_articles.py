@@ -8,7 +8,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from PIL import Image
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
 from src.cm.apps.admin.changelog import article, media
@@ -164,3 +164,42 @@ async def test_media_choice_prefers_the_format_over_the_language():
     slots = {"web": 1, "app": 2, "app_en": 3}
     assert [article.pick(slots, p, en) for p in ("web", "app") for en in (False, True)] == [1, 1, 2, 3]
     assert article.pick({"app_en": 3}, "web", False) == 3 and article.pick({}, "web", True) is None
+
+
+async def test_a_chunk_sent_twice_is_accepted_and_a_refused_file_leaves_no_trace(boss, db_app):  # noqa: F811
+    data = _png((64, 64))
+    m = (await boss.post(f"{ADMIN}/media", json={"filename": "a.png", "size": len(data)})).json()
+    url = f"{ADMIN}/media/{m['id']}?offset="
+    for _ in range(2):
+        assert (await boss.put(f"{url}0", content=data[:50])).status_code == 200
+    for _ in range(2):
+        r = await boss.put(f"{url}50", content=data[50:])
+        assert (r.status_code, r.json()["width"]) == (200, 64)
+    assert (await boss.get(r.json()["url"])).content == data
+    assert (await boss.put(f"{url}0", content=b"x")).status_code == 404
+    assert (await _send(boss, "page.png", b"<html></html>")).status_code == 415
+    assert await db_app.scalar(select(func.count()).select_from(CmChangelogMedia)) == 1
+
+
+async def test_a_photo_loses_its_metadata_and_keeps_its_orientation(boss):
+    exif = Image.Exif()
+    exif[0x0112], exif[0x010F] = 6, "Marque"
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 20), "red").save(buf, "JPEG", exif=exif)
+    m = (await _send(boss, "photo.jpg", buf.getvalue())).json()
+    assert (m["width"], m["height"]) == (20, 40)
+    with Image.open(io.BytesIO((await boss.get(m["url"])).content)) as im:
+        assert im.size == (20, 40) and not im.getexif()
+
+
+async def test_a_phone_jpeg_with_a_second_picture_is_a_still_image(boss):
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "red").save(buf, "MPO", save_all=True, append_images=[Image.new("RGB", (8, 8), "blue")])
+    m = (await _send(boss, "photo.jpg", buf.getvalue())).json()
+    assert m["kind"] == "image" and m["url"].endswith(".jpg")
+
+
+async def test_a_block_without_text_in_the_language_read_is_left_out():
+    blocks = [{"type": "callout", "tone": "info", "text": "", "text_en": "Hi"}, {"type": "text", "text": "Bonjour"}]
+    assert [b["type"] for b in article.public_blocks(blocks, False, {})] == ["text"]
+    assert [b["type"] for b in article.public_blocks(blocks, True, {})] == ["callout", "text"]

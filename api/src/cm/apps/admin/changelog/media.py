@@ -7,10 +7,10 @@ import shutil
 import uuid
 from datetime import timedelta
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable
 
 from PIL import Image, ImageOps
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.cm.apps.admin.changelog import article
@@ -25,12 +25,14 @@ SUBDIR = "changelog"
 MB = 1024 * 1024
 CHUNK_BYTES = 8 * MB
 UNUSED_AFTER = timedelta(days=1)
+UNFINISHED_AFTER = timedelta(hours=1)
 FFMPEG_TIMEOUT_S = 60
 POSTER_AT_S = 1.0
 PUBLIC_BASE = "/api/cm/changelog/media"
 _LOCK = 0x6E6577735F6D6564             # pg_advisory_xact_lock : place des fichiers (« news_med »)
 _MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "gif": "image/gif", "mp4": "video/mp4"}
-_PILLOW = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp", "GIF": "gif"}
+# MPO : JPEG de téléphone qui embarque une seconde image (profondeur, HDR) ; la première suffit.
+_PILLOW = {"PNG": "png", "JPEG": "jpg", "MPO": "jpg", "WEBP": "webp", "GIF": "gif"}
 _NAME = re.compile(r"^([0-9a-f]{32})\.(png|jpg|webp|gif|mp4)$")
 _UNSAFE = re.compile(r"[^\w.\- ()]+")
 
@@ -87,20 +89,31 @@ async def start(db: AsyncSession, filename: str, size: int, user_id: int) -> CmC
 
 
 async def append(db: AsyncSession, media_id: int, offset: int, data: bytes) -> CmChangelogMedia:
-    """Ajoute un morceau ; le dernier contrôle et range le fichier (`kind` posé). Pas de commit."""
+    """Ajoute un morceau ; le dernier contrôle et range le fichier (`kind` posé). Un morceau déjà reçu peut revenir : le
+    client le renvoie quand la réponse s'est perdue. Pas de commit, sauf pour effacer un fichier refusé."""
     m = await db.get(CmChangelogMedia, media_id, with_for_update=True)
+    if m is not None and m.kind is not None and offset + len(data) == m.size:
+        return m
     if m is None or m.kind is not None:
         raise ChangelogError(NOT_FOUND, 404)
     path = _part(m)
     have = path.stat().st_size if path.is_file() else -1
-    if have != offset:
+    if have < offset:
         raise ChangelogError("Envoi interrompu : recommencez.", 409)
     if offset + len(data) > m.size:
         raise ChangelogError("Fichier plus gros qu'annoncé.")
-    with path.open("ab") as f:
+    with path.open("r+b") as f:
+        f.truncate(offset)
+        f.seek(offset)
         f.write(data)
     if offset + len(data) == m.size:
-        await _finish(m, path)
+        try:
+            await _finish(m, path)
+        except ChangelogError:
+            _remove(m)
+            await db.delete(m)
+            await db.commit()
+            raise
     return m
 
 
@@ -111,22 +124,29 @@ async def _finish(m: CmChangelogMedia, part: Path) -> None:
         await _video(m, part)
         return
     try:
-        fmt, animated, m.width, m.height = await asyncio.to_thread(_image, part)
+        ext, animated, m.width, m.height = await asyncio.to_thread(_image, part)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
         raise ChangelogError(BAD_TYPE, 415) from e
-    if fmt not in _PILLOW:
-        raise ChangelogError(BAD_TYPE, 415)
-    m.ext = _PILLOW[fmt]
+    m.ext = ext
     m.kind = "gif" if animated else "image"
     part.replace(_root() / f"{m.key}.{m.ext}")
 
 
-def _image(path: Path) -> tuple[Optional[str], bool, int, int]:
+def _image(path: Path) -> tuple[str, bool, int, int]:
+    """Image contrôlée ; une photo perd ses métadonnées (position GPS, date), car le fichier est public."""
     with Image.open(path) as im:
         im.load()
-        animated = bool(getattr(im, "is_animated", False))
-        width, height = im.size if animated else ImageOps.exif_transpose(im).size
-        return im.format, animated, width, height
+        fmt = im.format or ""
+        if fmt not in _PILLOW:
+            raise ValueError(fmt)
+        animated = fmt != "MPO" and bool(getattr(im, "is_animated", False))
+        if animated or not (fmt == "MPO" or im.getexif() or "xmp" in im.info):
+            return _PILLOW[fmt], animated, *im.size
+        clean = ImageOps.exif_transpose(im)
+        clean.info.pop("xmp", None)
+        profile = im.info.get("icc_profile")
+    clean.save(path, "JPEG" if fmt == "MPO" else fmt, quality=92, icc_profile=profile, exif=b"")
+    return _PILLOW[fmt], False, *clean.size
 
 
 async def _video(m: CmChangelogMedia, part: Path) -> None:
@@ -173,11 +193,15 @@ def public_file(name: str) -> tuple[Path, str]:
 
 
 async def drop_unused(db: AsyncSession) -> None:
-    """Efface les fichiers d'aucune nouveauté, un jour après leur envoi : une rédaction en cours garde les siens."""
+    """Efface les fichiers d'aucune nouveauté, un jour après leur envoi (une rédaction en cours garde les siens), et les
+    envois restés en route au bout d'une heure."""
     used: set[int] = set()
     for cover, blocks in await db.execute(select(CmChangelogEntry.cover, CmChangelogEntry.blocks)):
         used |= article.media_ids(cover, blocks)
-    old = (await db.execute(select(CmChangelogMedia).where(CmChangelogMedia.created_at < utcnow() - UNUSED_AFTER))).scalars().all()
+    now = utcnow()
+    old = (await db.execute(select(CmChangelogMedia).where(or_(
+        CmChangelogMedia.created_at < now - UNUSED_AFTER,
+        and_(CmChangelogMedia.kind.is_(None), CmChangelogMedia.created_at < now - UNFINISHED_AFTER))))).scalars().all()
     unused = [m for m in old if m.id not in used]
     for m in unused:
         await db.delete(m)

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { NewsFile } from '../../../core/socle/news.ts'
 import { type AdminNews } from '../../../lib/admin-public-api'
@@ -11,7 +11,7 @@ import { BackTo, Pill, errorText, useAdmin, useSaveShortcut } from '../shared'
 import { Blocks } from './Blocks'
 import { fieldsOf, filesOf, formOf, problemOf, type NewsForm } from './draft'
 import { LIST, PLATFORM_LABEL, STATE_LABEL, STATE_TONE, type Platform } from './labels'
-import { MediaSlots, type Lang } from './MediaSlots'
+import { MediaSlots, UploadCount, type Lang } from './MediaSlots'
 import { Preview } from './Preview'
 import { Swatches } from './Swatches'
 
@@ -25,8 +25,10 @@ export function NewsEditor({ item, onSaved }: { item: AdminNews | null; onSaved:
   const [lang, setLang] = useState<Lang>('fr')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [uploads, setUploads] = useState(0)
+  const countUpload = useCallback((delta: 1 | -1) => setUploads(n => n + delta), [])
   const dirty = useMemo(() => JSON.stringify(f) !== JSON.stringify(initial), [f, initial])
-  const problem = problemOf(f)
+  const problem = uploads ? 'Un fichier est en cours d’envoi.' : problemOf(f)
   const set = (patch: Partial<NewsForm>) => setF(old => ({ ...old, ...patch }))
   const addFile = (file: NewsFile) => setFiles(old => ({ ...old, [file.id]: file }))
   const updateBlocks = (fn: (list: NewsForm['blocks']) => NewsForm['blocks']) => setF(old => ({ ...old, blocks: fn(old.blocks) }))
@@ -40,7 +42,6 @@ export function NewsEditor({ item, onSaved }: { item: AdminNews | null; onSaved:
   }, [f, files, problem, busy, item, run, onSaved])
   // Ctrl+S garde l'état actuel : brouillon reste brouillon, publiée reste publiée.
   useSaveShortcut(() => save(!!item?.published))
-  const submit = (e: FormEvent) => { e.preventDefault(); save(true) }
   const remove = async () => {
     if (!item || !await confirmDialog({ message: t('Supprimer cette nouveauté ?'), confirmLabel: t('Supprimer'), danger: true })) return
     setBusy(true)
@@ -53,7 +54,8 @@ export function NewsEditor({ item, onSaved }: { item: AdminNews | null; onSaved:
   const future = new Date(f.date).getTime() > now + 60000
   const en = lang === 'en'
   return (
-    <form className="adm-page" onSubmit={submit}>
+    // Entrée dans un champ ne publie pas : seul le bouton le fait.
+    <UploadCount.Provider value={countUpload}><form className="adm-page" onSubmit={e => e.preventDefault()}>
       <BackTo to={LIST} label={t('Nouveautés')} />
       <div className="adm-page-head">
         <h1 className="adm-edit-title">{item ? t('Modifier la nouveauté') : t('Ajouter une nouveauté')}</h1>
@@ -104,9 +106,9 @@ export function NewsEditor({ item, onSaved }: { item: AdminNews | null; onSaved:
           {!item && <button type="button" className="btn only-desktop" disabled={busy} onClick={cancel}>{t('Annuler')}</button>}
           {!item?.published && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}><span className="only-desktop">{t('Enregistrer le brouillon')}</span><span className="only-mobile">{t('Brouillon')}</span></button>}
           {item?.published && <button type="button" className="btn" disabled={busy} onClick={() => save(false)}><span className="only-desktop">{t('Repasser en brouillon')}</span><span className="only-mobile">{t('Brouillon')}</span></button>}
-          <button className="btn btn-primary" disabled={busy}>{item?.published ? t('Enregistrer') : future ? t('Programmer') : t('Publier')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => save(true)}>{item?.published ? t('Enregistrer') : future ? t('Programmer') : t('Publier')}</button>
         </div>
       </div>
-    </form>
+    </form></UploadCount.Provider>
   )
 }

@@ -7,7 +7,7 @@ import { isArticle, newsPath, type NewsItem } from '../../../core/socle/news.ts'
 import { getNews, markNewsSeen } from '../../../lib/admin-public-api'
 import { locale, t } from '../../../lib/i18n'
 import { Empty, Icon, Msg, Skeleton } from '../../../ui/ui'
-import { Article, NewsMediaView, NewsText, newsDay, toneStyle, useNewsFormat, type NewsFormat } from './Article'
+import { Article, NewsContent, NewsMediaView, newsDay, toneStyle, useNewsFormat, type NewsFormat } from './Article'
 import { clearNewsUnseen } from './news'
 import '../../../ui/admin.css'
 
@@ -33,13 +33,13 @@ function Tile({ e, format }: { e: NewsItem; format: NewsFormat }) {
   )
 }
 
-function Note({ e }: { e: NewsItem }) {
+function Note({ e, format }: { e: NewsItem; format: NewsFormat }) {
   return (
     <article className="card col news-card news-tone" style={toneStyle(e.accent)} aria-labelledby={`news-${e.id}`}>
       <div className="news-meta"><Meta e={e} /></div>
       <h2 id={`news-${e.id}`}>{e.title}</h2>
       {e.lead && <p className="muted" style={{ margin: 0 }}>{e.lead}</p>}
-      <NewsText text={e.body} />
+      <NewsContent e={e} format={format} />
     </article>
   )
 }
@@ -55,7 +55,7 @@ function List({ items, format }: { items: NewsItem[]; format: NewsFormat }) {
   return groups.map(g => (
     <section key={g.label || 'all'} className="col" style={{ gap: 14 }} aria-label={g.label || undefined}>
       {g.label && <h2 className="news-month">{g.label}</h2>}
-      {g.items.map(e => isArticle(e) ? <Tile key={e.id} e={e} format={format} /> : <Note key={e.id} e={e} />)}
+      {g.items.map(e => isArticle(e) ? <Tile key={e.id} e={e} format={format} /> : <Note key={e.id} e={e} format={format} />)}
     </section>
   ))
 }
