@@ -1,5 +1,5 @@
 """Couverture TikTok importée : l'API TikTok ne prend qu'un instant de la vidéo comme couverture, alors l'image est
-ajoutée à la toute fin de la vidéo et le milieu de ce passage est donné à TikTok."""
+ajoutée à la toute fin de la vidéo et sa dernière image est donnée à TikTok."""
 import asyncio
 import json
 import logging
@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Optional
 
+from src.core.config import settings
 from src.services import cm_media_store as store
 from src.services.media_cmd import media_cmd
 
@@ -20,9 +21,6 @@ MAX_FPS = Fraction(120)
 # TikTok affiche au plus en 1080p : au-delà, l'encodage serait plus long et le fichier plus lourd pour rien.
 MAX_LONG_SIDE = 1920
 HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
-# Durée de l'image à la fin : TikTok tire aussi de la vidéo un aperçu animé d'environ une seconde autour de l'instant
-# de la couverture ; plus court, cet aperçu montre la fin de la vidéo au lieu de l'image.
-COVER_HOLD_S = Fraction(2)
 
 
 class CoverMergeError(Exception):
@@ -99,8 +97,8 @@ async def _probe(video: str) -> _Probe:
 
 
 def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
-    """Vidéo suivie de l'image pendant COVER_HOLD_S : l'image remplit le cadre de la vidéo (recadrée, sans bandes), le
-    son se tait. Sortie en SDR bt709, celle d'une image JPEG ou PNG : une vidéo HDR (iPhone) est ramenée en SDR."""
+    """Vidéo suivie de l'image pendant CM_TIKTOK_COVER_HOLD_MS : l'image remplit le cadre de la vidéo (recadrée, sans
+    bandes), le son se tait. Sortie en SDR bt709, celle d'une image JPEG ou PNG : une vidéo HDR (iPhone) est ramenée en SDR."""
     frames = hold_frames(p.fps)
     size = f"{p.width}:{p.height}"
     sdr = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
@@ -122,10 +120,10 @@ def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
 
 
 def hold_frames(fps: Fraction) -> int:
-    return max(1, round(fps * COVER_HOLD_S))
+    return max(1, round(fps * Fraction(settings.CM_TIKTOK_COVER_HOLD_MS, 1000)))
 
 
-async def _cover_middle_ms(path: str, hold_s: Fraction) -> int:
+async def _last_frame_ms(path: str, frame_s: Fraction) -> int:
     out = await _run(media_cmd("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                                "packet=pts_time,duration_time", "-of", "csv=p=0", path), PROBE_TIMEOUT_S)
     last: Optional[tuple[float, float]] = None
@@ -140,18 +138,18 @@ async def _cover_middle_ms(path: str, hold_s: Fraction) -> int:
             last = (pts, dur)
     if last is None:
         raise CoverMergeError("vidéo fusionnée illisible")
-    return int((last[0] + last[1] - float(hold_s) / 2) * 1000)
+    return int((last[0] + last[1] - float(frame_s) / 2) * 1000)
 
 
 async def append_cover(video: str, image: str, out: str) -> int:
-    """Écrit dans `out` (MP4) la vidéo suivie de l'image ; rend l'instant (ms) du milieu du passage de l'image.
+    """Écrit dans `out` (MP4) la vidéo suivie de l'image ; rend l'instant (ms) de la dernière image.
     `video` : chemin local ou lien présigné ; `image` : chemin local. CoverMergeError si ffmpeg échoue."""
     try:
         p = await _probe(video)
         await _run(merge_args(video, image, out, p), MERGE_TIMEOUT_S)
         if not os.path.exists(out) or os.path.getsize(out) == 0:
             raise CoverMergeError("vidéo fusionnée vide")
-        return await _cover_middle_ms(out, hold_frames(p.fps) / p.fps)
+        return await _last_frame_ms(out, 1 / p.fps)
     except BaseException:
         try:
             os.unlink(out)

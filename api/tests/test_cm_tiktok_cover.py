@@ -76,7 +76,7 @@ async def test_cover_image_added_at_send_time_and_downloadable(pg_session, cmenv
     assert tp.cover_timestamp_ms == 500
     await tiktok_jobs.process_post(pg_session, tp)
     init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
-    assert init["post_info"]["video_cover_timestamp_ms"] == 3000   # milieu des 2 s d'image ajoutées après 2 s
+    assert init["post_info"]["video_cover_timestamp_ms"] == 2850   # dernière image des 0,9 s ajoutées après 2 s
     sent = b"".join(p.content for p in tiktok.calls if p.url.host == "upload.tiktok.test")
     assert init["source_info"]["video_size"] == len(sent) == tp.video_size
     assert _frame_count(sent, tmp_path) == _frame_count(video, tmp_path) + hold_frames(Fraction(10))

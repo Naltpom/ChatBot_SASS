@@ -69,7 +69,7 @@ function OwnText({ value, common, onChange, busy, label, max, count = x => x.len
   )
 }
 
-export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image pendant 2 secondes à la fin de la vidéo et la choisit comme couverture : elle se voit à la fin de chaque lecture.'
+export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.'
 
 export function TikTokPanel({ account, o, ci, busy, set, media, common, image }: { account: Account; o: TikTokOpts; ci: CreatorState | undefined; busy: boolean
   set: (p: Partial<TikTokOpts>) => void; media?: Media; common: Common; image?: CoverPick }) {
