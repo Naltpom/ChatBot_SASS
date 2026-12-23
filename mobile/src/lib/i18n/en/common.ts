@@ -434,6 +434,8 @@ const EN: Record<string, string> = {
   "Menu ({n} à voir)": "Menu ({n} to review)",
   "Contenu": "Content",
   "Préférences": "Preferences",
+  'Nouvelles permissions : profil et statistiques du compte.': 'New permissions: account profile and stats.',
+  'profil et statistiques du compte': 'account profile and stats',
   "Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.": "New permissions: read and reply to comments and messages from Chapote.",
   "Instagram peut maintenant donner à Chapote l’accès aux commentaires et aux messages de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.": "Instagram can now give Chapote access to this account’s comments and messages. Reconnect it and accept the new permissions: nothing else changes.",
   "TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.": "TikTok can now give Chapote this account’s profile and statistics. Reconnect it and accept the new permissions: nothing else changes.",

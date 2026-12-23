@@ -277,7 +277,8 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
     },
     connectHint: 'Pour connecter un autre compte, connectez-vous d’abord à ce compte sur tiktok.com dans le navigateur du téléphone.',
     hideHintWhenFirst: true, reconnectHint: true, unavailable: MODULE_UNAVAILABLE, appCallback: true, kindLabel: null,
-    upgrade: { ...UPGRADE, text: 'TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.' },
+    upgrade: { ...UPGRADE, line: 'Nouvelles permissions : profil et statistiques du compte.', short: 'profil et statistiques du compte',
+      text: 'TikTok peut maintenant donner à Chapote le profil et les statistiques de ce compte. Reconnectez-le et acceptez les nouvelles permissions : rien d’autre ne change.' },
     statsPending: config => (config.tiktok_stats ? null
       : 'Statistiques TikTok : elles s’afficheront après la validation de l’accès aux chiffres par TikTok, puis une reconnexion des comptes.'),
     replyInApp: 'Répondre dans TikTok',
