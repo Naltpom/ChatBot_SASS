@@ -96,6 +96,16 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trim
 
 /** « 18:30 » aujourd'hui, « demain 9:00 », « lun. 18:30 » dans la semaine, sinon « 3 janv. 18:30 » : jamais faux
  *  entre deux actualisations, au pire moins précis. */
+/** Props sans aucune valeur null, à toute profondeur : Android refuse d'enregistrer un widget dont les props en
+ *  contiennent une, sans erreur visible, et le widget reste sur son contenu de départ. */
+export function withoutNulls<T>(value: T): T {
+  if (Array.isArray(value)) return value.filter(v => v != null).map(withoutNulls) as T
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).filter(([, v]) => v != null).map(([k, v]) => [k, withoutNulls(v)])) as T
+  }
+  return value
+}
+
 export function whenLabel(iso: string, ctx: Ctx): string {
   const d = new Date(iso)
   const time = d.toLocaleTimeString(ctx.locale, { hour: '2-digit', minute: '2-digit' })
