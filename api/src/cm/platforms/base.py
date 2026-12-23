@@ -359,12 +359,12 @@ class PlatformAdapter(ABC):
         resté dans cm_service.can_publish)."""
 
     def missing_scopes(self, acc) -> list[str]:
-        """Permissions proposées par l'app mais pas encore accordées. Défaut : aucune (TikTok)."""
+        """Permissions proposées par l'app mais pas encore accordées. Défaut : aucune."""
         return []
 
     def needs_permission_update(self, acc) -> bool:
         """« update_permissions » dans cm_service.account_status (après déconnecté / expiré). Défaut :
-        permissions manquantes. TikTok : jamais (missing_scopes vide) ; Instagram : mode API seulement."""
+        permissions manquantes. Instagram : mode API seulement."""
         return bool(self.missing_scopes(acc))
 
     @abstractmethod
