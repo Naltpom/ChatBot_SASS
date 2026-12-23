@@ -12,6 +12,7 @@ APP = CmApp(
         "src.cm.apps.content.stats.router:router", "src.cm.apps.content.manual.router:router",
         "src.cm.apps.content.exports.router:router", "src.routers.cm_podcast:router",
         "src.routers.cm_podcast:public_router", "src.routers.cm_twitch:router", "src.routers.cm_linkedin:router",
+        "src.cm.apps.content.widgets.router:router",
     ),
     features=(
         Feature(key="app_content", label="App Content", description="Planning, publication et statistiques des vidéos.",
