@@ -1,7 +1,7 @@
 """socle : conservation « juste après publication » (cm_media_storage.retention_days = 0)
 
 Revision ID: b7e4d2a91c60
-Revises: 39064ca3e4b9
+Revises: 7b2d9e4f1a60
 Create Date: 2026-12-23 00:30:00.000000
 """
 from typing import Sequence, Union
@@ -10,7 +10,7 @@ from alembic import op
 
 
 revision: str = 'b7e4d2a91c60'
-down_revision: Union[str, None] = '39064ca3e4b9'
+down_revision: Union[str, None] = '7b2d9e4f1a60'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

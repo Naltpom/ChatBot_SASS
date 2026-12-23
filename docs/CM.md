@@ -1271,6 +1271,12 @@ la fenêtre de re-vérification s'ouvre puis l'appel est rejoué), accessible de
 - `/admin/nouveautes` : journal « Quoi de neuf » (site, app ou les deux ; une date future le programme), lu sur
   `/quoi-de-neuf` (web, avec le point « N nouveautés » du menu de l'avatar) et `whats-new` (app, feuille « Moi »,
   `FEATURES.whatsNew`) : `GET /api/cm/changelog?platform=`, `/changelog/unseen`, `POST /changelog/seen`.
+  Une nouveauté est un texte simple ou un article (`/quoi-de-neuf/<id>`, app `news/[id]`) : chapeau, couleur, couverture et
+  blocs (titre, texte, étapes, encadré, média, bouton), avec un fichier par format (site, app) et par langue. `body`
+  reste la version texte des blocs, lue par les apps qui ne les affichent pas. Fichiers sous `CM_MEDIA_DIR/changelog`,
+  servis sans session par un nom impossible à deviner (`GET /api/cm/changelog/media/<nom>`). Tant qu'une nouveauté n'est
+  pas lue, une fenêtre la propose ; fermée, elle revient au changement de page suivant. Brouillons par le jeton de
+  service : docs/CM_ROUTINES.md « Nouveautés (routine) ».
 - `/admin/user-stories` : carnet des fonctionnalités imaginées qu'on ne fait pas tout de suite (titre, récit
   « En tant que…, je veux…, afin de… », détails en Markdown, domaine, état idée → prévue → en cours → faite /
   abandonnée, priorité). Interne : rien n'est montré aux utilisateurs (`cm/apps/admin/user_stories/service.py`, table

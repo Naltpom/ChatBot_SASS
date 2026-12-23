@@ -1,13 +1,14 @@
 // Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…). Contrats : api/src/cm/apps/admin/admin/router.py ;
 // « Notre vision » : api/src/cm/apps/admin/vision/router.py ; stockage des médias : api/src/cm/apps/admin/storage/router.py ;
 // liste d'attente de la bêta : api/src/routers/cm_launch.py.
-import { ApiError, call, send } from '../../lib/http'
+import { ApiError, call, putChunk, send } from '../../lib/http'
 import type { LigneVisionAdmin } from '../../core/apps/accueil/landing/vision.ts'
 import { ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type McpGlobal } from '../../core/socle/mcp-access.ts'
 import { adminUserPlatformsPath, type AdminNetwork } from '../../core/socle/network-admin.ts'
 import type { AdminDashboard, AdminDiffusion, AdminFeature, AdminLegal, AdminLevels, AdminNews, AdminProfile, AdminQuotas, AdminUser, AdminUsers, AppKey, DraftFields, LegalKind, MemberRole, MemberStatus, NewsFields, QuotaRule, QuotaSettings, RgpdAccount, RgpdSearch, StoryComment, StoryEvent, StoryFields, StoryMedia, UserStory, UserStoryDetail, UsersFilter, UsersSort } from '../../core/socle/types-admin.ts'
 import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/socle/types.ts'
 import type { BetaEntry, BetaPrice, BetaScreen, LaunchStatus } from '../../core/socle/types-launch.ts'
+import type { NewsFile } from '../../core/socle/news.ts'
 import { getLang, t } from '../../lib/i18n'
 import type { Journey } from '../../lib/journeys'
 
@@ -27,6 +28,17 @@ export const getAdminNews = () => call<AdminNews[]>('/api/cm/admin/changelog')
 export const createAdminNews = (fields: NewsFields) => send<AdminNews>('POST', '/api/cm/admin/changelog', fields)
 export const updateAdminNews = (id: number, fields: NewsFields) => send<AdminNews>('PATCH', `/api/cm/admin/changelog/${id}`, fields)
 export const deleteAdminNews = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/admin/changelog/${id}`)
+/** Image, GIF ou vidéo d'une nouveauté, envoyé par morceaux ; `onProgress` : part envoyée, de 0 à 1. La réponse au dernier
+ *  morceau est le fichier vérifié et prêt. */
+export async function uploadNewsFile(file: File, onProgress: (p: number) => void): Promise<NewsFile> {
+  const { id, chunk } = await send<{ id: number; chunk: number }>('POST', '/api/cm/admin/changelog/media', { filename: file.name, size: file.size })
+  for (let at = 0; ; at += chunk) {
+    const end = Math.min(file.size, at + chunk)
+    const res = await putChunk(`/api/cm/admin/changelog/media/${id}?offset=${at}`, file.slice(at, end))
+    onProgress(end / file.size)
+    if (end === file.size) return await res.json() as NewsFile
+  }
+}
 // ---------- User stories (fonctionnalités imaginées, pas encore faites) ----------
 export const getUserStories = () => call<UserStory[]>('/api/cm/admin/user-stories')
 export const createUserStory = (fields: StoryFields) => send<UserStory>('POST', '/api/cm/admin/user-stories', fields)

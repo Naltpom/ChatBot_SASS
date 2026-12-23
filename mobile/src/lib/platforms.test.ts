@@ -85,6 +85,7 @@ test('textes « nouvelles permissions » : YouTube et TikTok à part, repli pour
   assert.equal(upgradeOf('youtube').title, 'YouTube : nouvelle permission')
   assert.equal(upgradeOf('threads').title, '{platform} : nouvelles permissions')
   assert.match(upgradeOf('tiktok').text, /statistiques/)
+  assert.doesNotMatch(upgradeOf('tiktok').line, /commentaires/)
   assert.equal(upgradeOf('myspace').text, upgradeOf('threads').text)
 })
 

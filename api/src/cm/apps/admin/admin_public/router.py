@@ -1,6 +1,7 @@
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,7 +9,9 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.i18n import lang_of
 from src.models.user import User
+from src.cm.apps.admin.changelog import media as cm_changelog_media
 from src.cm.apps.admin.changelog import service as cm_changelog
+from src.cm.apps.admin.changelog.errors import ChangelogError
 from src.cm.apps.admin.legal import service as cm_legal
 from src.cm.apps.admin.legal.service import LegalError
 
@@ -73,15 +76,25 @@ async def legal_doc(kind: Literal["terms", "privacy", "sales"], request: Request
 async def changelog(request: Request, platform: Optional[str] = None, db: AsyncSession = Depends(get_db),
                     user: User = Depends(get_current_user)):
     since = await cm_changelog.seen_at(db, user)
-    lang = _lang(request)
-    return [cm_changelog.public_out(e, lang, since)
-            for e in await cm_changelog.visible(db, cm_changelog.client_platform(platform))]
+    entries = await cm_changelog.visible(db, cm_changelog.client_platform(platform))
+    return await cm_changelog.public_out(db, entries, _lang(request), since)
 
 
 @router.get("/changelog/unseen")
-async def changelog_unseen(platform: Optional[str] = None, db: AsyncSession = Depends(get_db),
+async def changelog_unseen(request: Request, platform: Optional[str] = None, db: AsyncSession = Depends(get_db),
                            user: User = Depends(get_current_user)):
-    return {"unseen": await cm_changelog.unseen(db, user, cm_changelog.client_platform(platform))}
+    return await cm_changelog.unseen_out(db, user, cm_changelog.client_platform(platform), _lang(request))
+
+
+@router.get("/changelog/media/{name}")
+async def changelog_media(name: str):
+    """Sans session : lu par les balises img et video et par le lecteur de l'app ; le nom est impossible à deviner."""
+    try:
+        path, media_type = cm_changelog_media.public_file(name)
+    except ChangelogError as e:
+        raise HTTPException(e.status, str(e))
+    return FileResponse(path, media_type=media_type, headers={
+        "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/changelog/seen")

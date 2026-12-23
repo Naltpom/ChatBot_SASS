@@ -12,7 +12,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.cm_admin import CmLegalVersion
 from src.models.user import User, UserApp
-from src.routers import cm_auth
+from src.cm.core import deps as cm_deps
 from src.services import memberships
 from src.cm.apps.admin.legal import service as cm_legal
 from src.cm.apps.admin.vision import service as cm_vision
@@ -77,7 +77,7 @@ def api(monkeypatch):
         state["calls"].append(("publish", kind, by))
 
     app.dependency_overrides[get_db] = _get_db
-    monkeypatch.setattr(cm_auth, "get_current_user", session_user)
+    monkeypatch.setattr(cm_deps, "get_current_user", session_user)
     monkeypatch.setattr(memberships, "is_admin_db", admin_cm)
     monkeypatch.setattr(memberships, "enforce_admin_2fa", twofa)
     for name, fn in (("admin_out", admin_out), ("save_draft", save_draft), ("delete_draft", delete_draft),
@@ -151,8 +151,8 @@ async def test_other_admin_routes_still_ignore_the_service_token(api):
     client, state = api
     state["db"] = FakeDB(_account(7, superadmin=True))
     async with client:
-        for path in ("/api/cm/admin", "/api/cm/admin/notifications", "/api/cm/admin/changelog",
-                     "/api/cm/admin/user-stories", "/api/cm/admin/features"):
+        for path in ("/api/cm/admin", "/api/cm/admin/notifications", "/api/cm/admin/user-stories",
+                     "/api/cm/admin/features"):
             assert (await client.get(path, headers=OK)).status_code == 401, path
 
 

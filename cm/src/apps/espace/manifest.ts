@@ -37,6 +37,7 @@ export default defineApp({
     // Liens des e-mails d'équipe communs à chapote.fr (email_service : /register).
     { path: '/register', redirect: '/partage' },
     { path: '/quoi-de-neuf', page: () => import('./news/WhatsNewPage'), title: 'Quoi de neuf' },
+    { path: '/quoi-de-neuf/:id', page: () => import('./news/WhatsNewPage'), title: 'Quoi de neuf', back: '/quoi-de-neuf', backLabel: 'Toutes les nouveautés' },
     ...PLATFORM_IDS.filter(isOAuth).map(p => ({ path: `/${p}/callback`, page: callback, props: { platform: p } })),
     { path: '/drive/callback', page: () => import('./settings/DriveCallback') },
     { path: '/twitch/callback', page: () => import('./accounts/TwitchCallback') },

@@ -11,7 +11,7 @@ from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.routers.cm_auth import get_cm_admin_user
+from src.cm.core.deps import get_cm_admin_user
 from src.services import cm_ai_connections, cm_platform_access, cm_quotas, memberships
 from src.services.user_activity import activity
 from src.cm.core import features as cm_features
@@ -25,7 +25,6 @@ from src.cm.apps.admin.legal import service as cm_legal
 from src.cm.apps.admin.user_stories import service as cm_user_stories
 from src.cm.apps.admin.vision import service as cm_vision
 from src.cm.platforms import PlatformName
-from src.cm.apps.admin.changelog.service import ChangelogError
 from src.cm.apps.admin.legal.service import LegalError
 from src.cm.apps.admin.user_stories.service import StoryError
 
@@ -181,68 +180,6 @@ async def publish(kind: str, request: Request, db: AsyncSession = Depends(get_db
         raise _legal_error(e)
     await db.commit()
     return await cm_legal.admin_out(db, _lang(request))
-
-
-# --------------------------------------------------------------------------
-# « Quoi de neuf »
-# --------------------------------------------------------------------------
-
-class EntryIn(BaseModel):
-    title: Optional[str] = Field(None, max_length=cm_changelog.MAX_TITLE)
-    title_en: Optional[str] = Field(None, max_length=cm_changelog.MAX_TITLE)
-    body: Optional[str] = Field(None, max_length=cm_changelog.MAX_BODY)
-    body_en: Optional[str] = Field(None, max_length=cm_changelog.MAX_BODY)
-    platform: Optional[Literal["all", "web", "app"]] = None
-    published: Optional[bool] = None
-    date: Optional[str] = Field(None, max_length=40)            # ISO ; vide : maintenant
-
-
-@router.get("/changelog")
-async def list_entries(q: Optional[str] = None, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_cm_admin)):
-    now = utcnow()
-    return [cm_changelog.admin_out(e, now) for e in await cm_changelog.admin_list(db, q)]
-
-
-@router.post("/changelog", status_code=status.HTTP_201_CREATED)
-async def create_entry(body: EntryIn, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
-    now = utcnow()
-    e = CmChangelogEntry(created_by=user.id, created_at=now, published_at=now, platform="all", published=False)
-    try:
-        cm_changelog.apply(e, body.model_dump(exclude_unset=True))
-    except ChangelogError as err:
-        raise HTTPException(err.status, str(err))
-    db.add(e)
-    await db.commit()
-    await db.refresh(e)
-    return cm_changelog.admin_out(e)
-
-
-async def _entry(db: AsyncSession, entry_id: int) -> CmChangelogEntry:
-    e = await db.get(CmChangelogEntry, entry_id)
-    if e is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nouveauté introuvable.")
-    return e
-
-
-@router.patch("/changelog/{entry_id}")
-async def update_entry(entry_id: int, body: EntryIn, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_cm_admin)):
-    e = await _entry(db, entry_id)
-    try:
-        cm_changelog.apply(e, body.model_dump(exclude_unset=True))
-    except ChangelogError as err:
-        raise HTTPException(err.status, str(err))
-    await db.commit()
-    await db.refresh(e)
-    return cm_changelog.admin_out(e)
-
-
-@router.delete("/changelog/{entry_id}")
-async def delete_entry(entry_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
-    await db.delete(await _entry(db, entry_id))
-    await db.commit()
-    return {"ok": True}
 
 
 # --------------------------------------------------------------------------

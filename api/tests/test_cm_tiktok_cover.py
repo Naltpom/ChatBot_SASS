@@ -5,11 +5,13 @@ import json
 import os
 import shutil
 import subprocess
+from fractions import Fraction
 from urllib.parse import urlparse
 
 import httpx
 import pytest
 
+from src.cm.platforms.tiktok_cover import hold_frames
 from src.models.cm import CmTarget
 from src.models.tiktok import TikTokPost
 from src.services import cm_jobs
@@ -67,17 +69,17 @@ async def test_cover_image_added_at_send_time_and_downloadable(pg_session, cmenv
         r = await anon.get(urlparse(out["url"]).path)
         await anon.aclose()
         assert r.status_code == 200 and "tiktok" in r.headers["content-disposition"]
-        assert _frame_count(r.content, tmp_path) == _frame_count(video, tmp_path) + 1
+        assert _frame_count(r.content, tmp_path) == _frame_count(video, tmp_path) + hold_frames(Fraction(10))
 
     await cm_jobs.dispatch_target(pg_session, t_id)
     tp = await pg_session.get(TikTokPost, (await pg_session.get(CmTarget, t_id)).tiktok_post_id)
     assert tp.cover_timestamp_ms == 500
     await tiktok_jobs.process_post(pg_session, tp)
     init = json.loads(tiktok.last("/v2/post/publish/video/init/").content)
-    assert init["post_info"]["video_cover_timestamp_ms"] == 2050
+    assert init["post_info"]["video_cover_timestamp_ms"] == 2250   # milieu de la demi-seconde ajoutée après 2 s
     sent = b"".join(p.content for p in tiktok.calls if p.url.host == "upload.tiktok.test")
     assert init["source_info"]["video_size"] == len(sent) == tp.video_size
-    assert _frame_count(sent, tmp_path) == _frame_count(video, tmp_path) + 1
+    assert _frame_count(sent, tmp_path) == _frame_count(video, tmp_path) + hold_frames(Fraction(10))
     assert tp.tmp_path is None and not [f for f in os.listdir(tiktok_jobs.tmp_dir()) if f.startswith("cover-")]
 
 

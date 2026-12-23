@@ -119,7 +119,20 @@ const news = [
   { id: 8, title: 'Étiquettes des commentaires', body: 'Triez vos commentaires par étiquette : question, avis, demande de partition…', platform: 'all', published: true, date: iso(now + 2 * D), state: 'scheduled' },
   { id: 7, title: 'Miniatures TikTok', body: 'Choisissez l’image de couverture de vos vidéos TikTok.', platform: 'all', published: true, date: iso(now - 4 * D), state: 'published' },
   { id: 6, title: 'Mode sombre', body: 'L’app suit le thème de votre téléphone.', platform: 'app', published: true, date: iso(now - 11 * D), state: 'published' },
-].map(x => ({ ...x, title_en: null, body_en: null }))
+].map(x => ({ ...x, title_en: null, body_en: null, lead: null, lead_en: null, accent: null, cover: null, blocks: null, files: [] }))
+const newsShot = (url: string, width: number, height: number) => ({ id: 1, filename: 'apercu.webp', size: 1, kind: 'image', width, height, url, poster: null })
+const newsPic = { web: newsShot('https://cm.chapote.fr/promo/ecrans/app/planning.webp', 1280, 800), app: newsShot('https://cm.chapote.fr/promo/ecrans/mobile/planning.webp', 390, 844) }
+const newsRead = [
+  { id: 12, title: 'Votre semaine d’un coup d’œil', body: 'Le planning montre toute la semaine.', platform: 'all', date: iso(now - D), new: true, lead: 'Le planning montre toutes vos publications, réseau par réseau.', accent: 'violet', cover: newsPic, blocks: [
+    { type: 'text', text: 'Chaque jour affiche ses **publications** et leur [réseau](#pink).\n\n- touchez un jour pour le détail\n- glissez pour changer de semaine' },
+    { type: 'heading', text: 'Par où commencer', color: 'teal' },
+    { type: 'steps', steps: ['Ouvrez **Planning**.', 'Choisissez vos comptes dans [Mes réseaux](/comptes).', 'Ajoutez une publication.'] },
+    { type: 'media', ...newsPic, size: 'center', playback: 'loop', alt: 'Planning de la semaine', caption: 'La semaine en cours' },
+    { type: 'callout', tone: 'warning', title: 'À savoir', text: 'Les heures sont celles de votre téléphone.' },
+    { type: 'button', label: 'Ouvrir le planning', href: '/planning' },
+  ] },
+  { id: 7, title: 'Miniatures TikTok', body: 'Choisissez l’image de couverture de vos vidéos TikTok.', platform: 'all', date: iso(now - 4 * D), new: false, lead: null, accent: null, cover: null, blocks: null },
+]
 const feat = (key: string, label: string, description: string, auto: string, def: boolean | null, on = 0, off = 0) => ({ key, label, description, auto, default: def, users_on: on, users_off: off })
 const features = [feat('assistant', 'Assistant IA', 'L’onglet Assistant et ses réglages.', 'admins de CM et bêta', null, 3, 1), feat('proposals', 'Propositions', 'Proposer une vidéo à un groupe partagé.', 'tout le monde', true), feat('keyword_rules', 'Règles de mots-clés', 'Message privé automatique sur un mot-clé.', 'comptes Instagram reliés à l’API', null, 2)]
 const fs_ = (on: boolean, source = 'auto', override: boolean | null = null) => ({ on, source, override, note: null })
@@ -228,6 +241,8 @@ const adminRoutes: Route[] = state !== 'admin' ? [] : [
 ]
 
 const routes: Route[] = [
+  [/\/api\/cm\/changelog\/unseen/, () => ({ unseen: 1, remind: 1, latest: newsRead[0] })],
+  [/\/api\/cm\/changelog(\?|$)/, () => newsRead],
   ...adminRoutes,
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
   [/\/api\/cm\/launch\/me$/, () => launchMe()],

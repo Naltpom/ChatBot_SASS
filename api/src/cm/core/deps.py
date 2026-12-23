@@ -16,7 +16,7 @@ from src.core.security import get_current_user
 from src.models.cm import CmGroup, CmGroupAccount
 from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
-from src.services import cm_clients, cm_user_mcp_bridge
+from src.services import cm_clients, cm_user_mcp_bridge, memberships
 from src.cm import platforms
 from src.cm.core import access as cm_access
 from src.cm.core import identity as cm_identity
@@ -111,6 +111,26 @@ async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db))
     if given is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton de service requis")
     return await service_user(db, given)
+
+
+async def get_cm_admin_or_service(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
+    """(personne, jeton de service ?) : session d'admin de cm (2FA comprise) ou jeton de service d'un compte admin ;
+    un Bearer présent n'a jamais de repli sur le cookie."""
+    given = bearer(request)
+    if given is not None:
+        user = await service_user(db, given)
+        if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+        return user, True
+    user = await get_current_user(request, db)
+    if not await memberships.is_admin_db(db, user, "cm"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
+    await memberships.enforce_admin_2fa(request, db, user)
+    return user, False
+
+
+async def get_cm_admin_user(who: tuple[User, bool] = Depends(get_cm_admin_or_service)) -> User:
+    return who[0]
 
 
 async def get_group(db: AsyncSession, tenant: Tenant, group_id: int, *, lock: bool = False) -> CmGroup:

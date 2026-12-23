@@ -1,12 +1,13 @@
 // Partie publique des appels d'administration : nouveautés, textes légaux à accepter et re-vérification du téléphone.
-import type { NewsItem, PendingLegal } from '../core/socle/types-admin.ts'
+import type { NewsItem, NewsUnseen } from '../core/socle/news.ts'
+import type { PendingLegal } from '../core/socle/types-admin.ts'
 import { call } from './http'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=app')
-export const getNewsUnseen = () => call<{ unseen: number }>('/api/cm/changelog/unseen?platform=app')
+export const getNewsUnseen = () => call<NewsUnseen>('/api/cm/changelog/unseen?platform=app')
 export const markNewsSeen = () => call<{ ok: boolean }>('/api/cm/changelog/seen', { method: 'POST' })
 export const getLegalPending = () => call<{ pending: PendingLegal[] }>('/api/cm/legal/pending')
 export const acceptLegal = (ids: number[]) =>

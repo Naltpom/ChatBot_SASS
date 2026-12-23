@@ -78,7 +78,7 @@ async def test_admin_is_for_superadmins_only_with_step_up_in_production(db_app, 
     # Les routes de tout le monde ne demandent pas d'être admin.
     async with _client(member) as c:
         assert (await c.get("/api/cm/legal/pending")).json() == {"pending": []}
-        assert (await c.get("/api/cm/changelog/unseen")).json() == {"unseen": 0}
+        assert (await c.get("/api/cm/changelog/unseen")).json()["unseen"] == 0
 
 
 # --------------------------------------------------------------------------
@@ -392,9 +392,9 @@ async def test_changelog_unseen_count(db_app):
     async with _client(old) as c:
         items = (await c.get("/api/cm/changelog?platform=web")).json()
         assert [(e["title"], e["new"]) for e in items] == [("Site", True), ("Ancienne", True)]
-        assert (await c.get("/api/cm/changelog/unseen?platform=web")).json() == {"unseen": 2}
+        assert (await c.get("/api/cm/changelog/unseen?platform=web")).json()["unseen"] == 2
         assert (await c.post("/api/cm/changelog/seen")).json() == {"ok": True}
-        assert (await c.get("/api/cm/changelog/unseen?platform=web")).json() == {"unseen": 0}
+        assert (await c.get("/api/cm/changelog/unseen?platform=web")).json()["unseen"] == 0
         assert not any(e["new"] for e in (await c.get("/api/cm/changelog?platform=web")).json())
     db.add(CmChangelogEntry(title="Toute neuve", body="…", platform="all", published=True,
                             published_at=utcnow() + timedelta(seconds=30), created_at=now, updated_at=now))

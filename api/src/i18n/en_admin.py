@@ -17,6 +17,15 @@ EN = {
     "Version introuvable.": "Version not found.",
     "Pas de version publiée.": "No published version.",
     "Nouveauté introuvable.": "Update not found.",
+    "Chapeau trop long.": "Introduction too long.",
+    "Type de fichier refusé : PNG, JPEG, WebP, GIF ou vidéo MP4 (H.264).": "File type not accepted: PNG, JPEG, WebP, GIF or MP4 video (H.264).",
+    "Fichier trop lourd ({} Mo au plus).": "File too large ({} MB max).",
+    "L'espace réservé aux fichiers des nouveautés est plein : supprimez des nouveautés.":
+        "The space reserved for update files is full: delete some updates.",
+    "Envoi interrompu : recommencez.": "Upload interrupted: please try again.",
+    "Fichier plus gros qu'annoncé.": "File larger than announced.",
+    "Vidéo trop longue à traiter.": "Video too long to process.",
+    "Morceau trop gros.": "Chunk too large.",
     "Plateforme inconnue.": "Unknown platform.",
     "Date invalide.": "Invalid date.",
     # ---- Interrupteur global du MCP utilisateur (services/cm_ai_connections.py)

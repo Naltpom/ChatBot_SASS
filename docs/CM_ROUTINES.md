@@ -920,7 +920,7 @@ de la plateforme ») se lisent, se préparent et se publient avec `Authorization
 compte du jeton (`CM_SERVICE_USER_EMAIL`) est superadmin ou admin de cm, comme `/api/cm/admin/vision` et
 `GET /api/cm/admin/analytics`. Jeton faux : 401 ; compte non admin : 403 `Réservé aux administrateurs` ; jeton non
 configuré : 503. Un Bearer présent est toujours lu comme le jeton de service (jamais de repli sur le cookie). Les autres
-routes `/api/cm/admin/*` ne prennent pas le jeton.
+routes `/api/cm/admin/*` ne prennent pas le jeton, sauf les nouveautés ci-dessous.
 
 | Méthode et chemin | Corps | Réponse |
 |---|---|---|
@@ -934,6 +934,27 @@ routes `/api/cm/admin/*` ne prennent pas le jeton.
   l'acceptation si `requires_acceptance` : une publication est annoncée à Nathan avant d'être lancée.
 - Erreurs : `kind` inconnu ou pas de brouillon : 404 ; texte vide, résumé manquant (e-mail ou acceptation demandés),
   date d'entrée en vigueur passée ou illisible : 400.
+
+## Nouveautés (routine)
+Le même jeton prépare les brouillons de « Quoi de neuf » (docs/CM.md, `/admin/nouveautes`). Il ne publie pas, ne supprime
+pas et ne touche pas à une nouveauté publiée ou programmée : 403. Nathan relit et publie dans l'administration.
+
+| Méthode et chemin | Corps | Réponse |
+|---|---|---|
+| `GET /api/cm/admin/changelog[?q=]` | — | 200, toutes les nouveautés |
+| `POST /api/cm/admin/changelog` | JSON `{title, title_en, lead, lead_en, accent, cover, blocks, platform}` | 201, le brouillon |
+| `PATCH /api/cm/admin/changelog/{id}` | JSON, champs donnés seulement | 200, le brouillon |
+| `POST /api/cm/admin/changelog/media` | JSON `{filename, size}` | 201, `{id, chunk}` |
+| `PUT /api/cm/admin/changelog/media/{id}?offset=N` | octets bruts, `chunk` au plus par appel | 200, `{id, received}`, puis le fichier `{id, kind, width, height, url, poster}` au dernier morceau |
+
+- `accent` et couleurs : `violet | pink | red | orange | green | teal | blue`. Dans un texte : `**gras**`, `[lien](/partage)`,
+  `[mot](#pink)`, puces `- `.
+- `cover` et `media` d'un bloc : `{web, web_en, app, app_en}`, identifiants de fichiers. Un emplacement vide prend le même
+  format dans l'autre langue, puis l'autre format.
+- `blocks` (40 au plus), chaque texte a sa version `_en` facultative : `{type: "heading", text, color}`, `{type: "text", text}`,
+  `{type: "steps", text}` (une étape par ligne), `{type: "callout", tone: info|success|warning, title, text}`,
+  `{type: "media", media, size: full|center, playback: loop|player, alt, caption}`, `{type: "button", label, href}`.
+- Fichiers : PNG, JPEG, WebP, GIF, MP4 H.264 ; 100 Mo au plus. Un fichier d'aucune nouveauté est effacé après un jour.
 
 ## 5 ter. Boîte de réception et étiquettes (docs/CM_FLAGS.md, lot 1)
 Commentaires relevés par cm (Instagram, YouTube, Facebook… ; Instagram « routine » : remontés par la routine, section 5),

@@ -17,5 +17,6 @@ export default defineApp({
     { name: 'activity', options: { title: 'Activité' } },
     { name: 'account', options: { title: 'Mon compte' } },
     { name: 'whats-new', options: { title: 'Quoi de neuf' } },
+    { name: 'news/[id]', options: { title: 'Quoi de neuf' } },
   ],
 })

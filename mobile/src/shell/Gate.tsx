@@ -21,6 +21,7 @@ import { useNoAccount } from '../lib/own-accounts'
 import { driveAlert, myDrawer } from '../core/socle/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { LegalBanner } from '../apps/espace/settings/LegalBanner'
+import { NewsPrompt } from '../apps/espace/news/NewsPrompt'
 import { useLaunchWatch } from '../lib/apps-prefs'
 import { t } from '../lib/i18n'
 import { APPS } from '../apps/index.ts'
@@ -86,8 +87,9 @@ export function Gate() {
 
   // Aucun compte, ni à moi ni partagé avec moi : écran d'accueil (sauf pages utiles pour en connecter un).
   const empty = !!me && spaces.length > 0 && spaces.every(s => !(s.accounts || 0))
+  const inside = ready && !!me && onboarded === true && explored !== null && !blocked && !closed && !(empty && !explored)
   // Ouverture d'une autre app au lancement : seulement une fois la porte d'entrée passée.
-  useLaunchWatch(segments as readonly string[], ready && !!me && onboarded === true && explored !== null && !blocked && !closed && !(empty && !explored))
+  useLaunchWatch(segments as readonly string[], inside)
 
   useEffect(() => { SystemUI.setBackgroundColorAsync(c.bg).catch(() => {}) }, [c.bg])
   useEffect(() => {
@@ -136,6 +138,7 @@ export function Gate() {
       <LegalBanner />
       <StoreUpdateBanner update={storeUpdate} />
       <UpdateBanner visible={updateReady && !storeUpdate.visible} />
+      <NewsPrompt ready={inside} />
     </>
   )
 }

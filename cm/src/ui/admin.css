@@ -10,7 +10,6 @@
 .legal-banner.msg-ok { display: flex; align-items: center; gap: 8px; }
 
 /* ---------- Quoi de neuf ---------- */
-.news { max-width: 760px; }
 .news-card { gap: 6px; }
 .news-card h2 { font-size: 17px; margin: 0; }
 .news-body { line-height: 1.55; overflow-wrap: anywhere; }
@@ -159,6 +158,8 @@
   .adm-editor { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
   .adm-editor-wide { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
   .adm-editor-legal { grid-template-columns: minmax(0, 1fr) 360px; }
+  .adm-editor-news { grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); }
+  .adm-editor-news > .adm-editor-side { position: sticky; top: 88px; max-height: calc(100dvh - 180px); overflow-y: auto; overscroll-behavior: contain; }
   .adm-sticky { position: sticky; top: 88px; }
 }
 .adm-editor-main, .adm-editor-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -193,8 +194,23 @@
 .adm-radios button > svg { margin-inline-start: auto; color: var(--primary); }
 .adm-chip-btn { cursor: pointer; font-weight: 600; }
 .adm-preview-pane { gap: 10px; }
-.adm-news-preview { box-shadow: var(--shadow); gap: 8px; }
-.adm-news-preview h2 { font-size: 18px; margin: 0; }
+.card.adm-news-preview { box-shadow: var(--shadow); padding: 22px; }
+.adm-news-preview.is-app { max-width: 390px; width: 100%; align-self: center; border-radius: 30px; }
+.adm-blocks { display: flex; flex-direction: column; gap: 12px; }
+.adm-block { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); }
+.adm-block-head { display: flex; align-items: center; gap: 2px;
+  & > span { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 650; font-size: 14px; } }
+.adm-block-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.adm-swatches { display: inline-flex; flex-wrap: wrap; gap: 4px;
+  & button { width: 32px; height: 32px; padding: 5px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer;
+    &::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--tone); }
+    &[aria-pressed="true"] { border-color: var(--text); } } }
+.adm-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.adm-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 14px; font-size: 13.5px; min-width: 0;
+  &.is-over { border-color: var(--primary); background: var(--info-bg); }
+  & > img { width: 100%; height: 130px; object-fit: contain; border-radius: 10px; background: var(--surface-2); }
+  & > progress { width: 100%; accent-color: var(--primary); } }
 /* Interrupteur (case à cocher) */
 .adm-switch { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; line-height: 1.4; cursor: pointer; }
 .adm-switch input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 42px; height: 26px; margin: 0; border-radius: 99px;

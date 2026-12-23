@@ -401,6 +401,8 @@ const EN: Record<string, string> = {
   'Routine': 'Routine',
   'Relevé en échec': 'Sync failed',
   'Connexion expirée : les publications sur ce compte sont en pause.': 'Connection expired: posts on this account are paused.',
+  'Nouvelles permissions : profil et statistiques du compte.': 'New permissions: account profile and stats.',
+  'profil et statistiques du compte': 'account profile and stats',
   'Nouvelles permissions : lire et répondre aux commentaires et messages depuis Chapote.': 'New permissions: read and reply to comments and messages from Chapote.',
   'Reconnecter {name}': 'Reconnect {name}',
   'Activer les nouvelles permissions': 'Enable the new permissions',
