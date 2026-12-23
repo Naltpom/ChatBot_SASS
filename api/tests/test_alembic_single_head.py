@@ -4,8 +4,9 @@ Plusieurs heads => `alembic upgrade head` échoue au démarrage (« Multiple hea
 revisions »). Piège déjà rencontré (merges démo/prospecting/2FA) ; ce test casse
 la CI si une nouvelle migration oublie de chaîner sur la head courante ou crée une
 branche non mergée."""
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -29,7 +30,8 @@ def _dated_scripts():
 
 def test_migration_dates_are_real_and_follow_the_chain():
     scripts = dict((s.revision, (s, d)) for s, d in _dated_scripts())
-    today = date.today()
+    # Le nom de fichier porte le jour de Paris ; la CI tourne en UTC, en retard d'un jour entre minuit et 1 h.
+    today = datetime.now(ZoneInfo("Europe/Paris")).date()
     for script, day in scripts.values():
         assert day <= today, f"{Path(script.path).name} : date dans le futur, prendre le jour de création"
         for parent in script._all_down_revisions:
