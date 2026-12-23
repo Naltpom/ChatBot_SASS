@@ -12,7 +12,7 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform, RetentionDays, StorageInfo } from '../core/socle/types.ts'
+import type { AccountStatus, GroupColor, Platform, RetentionDays, RetentionPurged, StorageInfo } from '../core/socle/types.ts'
 import type { AppliedOther } from '../core/apps/content/composer/apply-others.ts'
 import { withRotationBody, withRotationConsent } from '../core/socle/storage.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, PLATFORM_LABEL, platformDef, type PostKind } from '../core/socle/platforms.ts'
@@ -79,6 +79,8 @@ export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
 /** Durée de conservation des médias publiés de mon tiroir (null : jamais). */
 export const putRetention = (retention_days: RetentionDays | null) => send<StorageInfo>('PUT', '/api/cm/storage/retention', { retention_days })
+/** « Vider maintenant » : applique tout de suite la conservation choisie de mon tiroir. */
+export const purgeRetention = () => send<RetentionPurged>('POST', '/api/cm/storage/retention/purge')
 export const putStorage = (org: number | null, body: { quota_gb: number | null; retention: Retention; delete_after_days?: number | null }) =>
   send<Storage>('PUT', `/api/cm/drive/storage${q(org)}`, body)
 /** Plusieurs stockages par espace (docs/CM_ROUTINES.md §9). */

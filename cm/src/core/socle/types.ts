@@ -28,12 +28,20 @@ export interface StorageInfo {
   drive_available: boolean
   rotation_next?: readonly RotationCandidate[] | null
   rotation_after?: string | null
-  /** Médias publiés retirés au bout de ce nombre de jours (PUT /api/cm/storage/retention) ; null : jamais ; absent :
-   *  serveur sans ce réglage. */
+  /** Médias publiés retirés au bout de ce nombre de jours (PUT /api/cm/storage/retention) ; 0 : une heure après la
+   *  publication ; null : jamais ; absent : serveur sans ce réglage. */
   retention_days?: RetentionDays | null
+  /** Ce que la conservation choisie retirerait tout de suite (POST /api/cm/storage/retention/purge) ; null : aucune
+   *  conservation choisie, ou tiroir d'une autre personne ; absent : serveur sans « Vider maintenant ». */
+  retention_due?: RetentionDue | null
 }
-/** Durées de conservation des médias publiés proposées par l'API, en jours. */
-export type RetentionDays = 7 | 30 | 90
+/** Durées de conservation des médias publiés proposées par l'API, en jours ; 0 : juste après publication (1 h). */
+export type RetentionDays = 0 | 1 | 7 | 30 | 90
+/** Médias que la conservation choisie peut retirer maintenant : publications, fichiers (hors couvertures), octets. */
+export interface RetentionDue { posts: number; files: number; bytes: number }
+/** Réponse de POST /api/cm/storage/retention/purge : le stockage à jour et ce qui a été retiré ; `remaining` : la
+ *  suite part au passage horaire suivant. */
+export interface RetentionPurged extends StorageInfo { freed: { posts: number; bytes: number; remaining: boolean } }
 /** Publication déjà publiée dont le média partirait pour faire de la place à un dépôt (409 rotation_required →
  *  candidates). */
 export interface RotationRequiredCandidate { post_id: number; title: string | null; kind: string; size_bytes: number; published_at: string | null }
