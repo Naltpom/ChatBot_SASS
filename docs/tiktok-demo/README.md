@@ -85,7 +85,9 @@ TikTok ne prend les photos qu'en `PULL_FROM_URL`, depuis un domaine vérifié. c
 1. TikTok for Developers → app Chapote Publisher → URL properties → ajouter le domaine `chapote.fr` (couvre
    `cm.chapote.fr`) ;
 2. copier la signature dans un enregistrement DNS TXT de `chapote.fr`, attendre la propagation, puis **Verify** ;
-3. sur le VPS : `TIKTOK_PHOTOS=true`, puis redémarrer l'API. Les types Image et Carrousel apparaissent alors pour
+3. sur le VPS : `TIKTOK_PHOTOS=true` dans `.env`, puis `docker compose -f docker-compose.prod.yml up -d api worker`.
+   L'API affiche et accepte les types, le worker fait les envois : les deux doivent relire la variable, et un
+   `restart` ne relit pas `.env` (il faut recréer les conteneurs). Les types Image et Carrousel apparaissent alors pour
    TikTok dans Nouvelle publication ; avant, ils sont masqués et refusés à la programmation.
 
 ## Régénérer la simulation et la vidéo guide
