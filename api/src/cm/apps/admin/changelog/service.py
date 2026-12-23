@@ -16,6 +16,9 @@ from src.models.user import User
 
 PLATFORMS = ("all", "web", "app")
 LIMIT = 100
+# La fenêtre de rappel ne propose que ce qui est publié après sa mise en service : les annonces plus anciennes gardent
+# seulement leur pastille.
+REMIND_SINCE = datetime(2026, 12, 23)
 
 
 def iso(dt: Optional[datetime]) -> Optional[str]:
@@ -47,9 +50,11 @@ async def seen_at(db: AsyncSession, user: User) -> Optional[datetime]:
     return row.seen_at if row else user.created_at
 
 
-async def unseen(db: AsyncSession, user: User, platform: Optional[str], now: Optional[datetime] = None) -> int:
+async def unseen(db: AsyncSession, user: User, platform: Optional[str], now: Optional[datetime] = None,
+                 after: Optional[datetime] = None) -> int:
+    """Nombre de nouveautés pas encore vues, parmi celles publiées depuis `after` s'il est donné."""
     now = now or utcnow()
-    since = await seen_at(db, user)
+    since = max((d for d in (await seen_at(db, user), after) if d), default=None)
     stmt = select(func.count()).select_from(CmChangelogEntry).where(*_visible(platform, now))
     if since is not None:
         stmt = stmt.where(CmChangelogEntry.published_at > since)
@@ -82,12 +87,13 @@ async def public_out(db: AsyncSession, entries: list[CmChangelogEntry], lang: Op
 
 
 async def unseen_out(db: AsyncSession, user: User, platform: Optional[str], lang: Optional[str]) -> dict:
-    """Nombre de nouveautés pas encore vues, et la plus récente pour la fenêtre de rappel."""
+    """Nombre de nouveautés pas encore vues ; pour la fenêtre de rappel, combien elle en annonce et la plus récente."""
     n = await unseen(db, user, platform)
-    if not n:
-        return {"unseen": 0, "latest": None}
+    remind = await unseen(db, user, platform, after=REMIND_SINCE) if n else 0
+    if not remind:
+        return {"unseen": n, "remind": 0, "latest": None}
     item = (await public_out(db, await visible(db, platform, limit=1), lang))[0]
-    return {"unseen": n, "latest": {k: item[k] for k in ("id", "title", "lead", "accent", "cover")}}
+    return {"unseen": n, "remind": remind, "latest": {k: item[k] for k in ("id", "title", "lead", "accent", "cover")}}
 
 
 async def admin_out(db: AsyncSession, entries: list[CmChangelogEntry], now: Optional[datetime] = None) -> list[dict]:

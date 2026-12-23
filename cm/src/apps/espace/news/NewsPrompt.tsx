@@ -11,10 +11,11 @@ export default function NewsPrompt({ news, page }: { news: NewsUnseen; page: str
   const { shown, close } = useNewsReminder(news, page)
   const e = news.latest
   if (!shown || !e) return null
-  const many = news.unseen > 1
+  const count = news.remind ?? 0
+  const many = count > 1
   return (
     <Sheet className="news-prompt" labelledBy="news-prompt-kind" describedBy="news-prompt-title" onClose={close}
-           title={many ? t('{n} nouveautés sont disponibles', { n: news.unseen }) : t('Une nouveauté est disponible')}>
+           title={many ? t('{n} nouveautés sont disponibles', { n: count }) : t('Une nouveauté est disponible')}>
       <div className="news-tone col" style={{ gap: 14, ...toneStyle(e.accent) }}>
         {e.cover && <NewsMediaView media={e.cover} format={format} crop still />}
         <h2 id="news-prompt-title" className="news-title">{e.title}</h2>

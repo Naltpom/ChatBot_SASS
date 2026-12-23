@@ -11,11 +11,11 @@ from PIL import Image
 from sqlalchemy import func, select, update
 
 from helpers.cm_admin import _client, _user, db_app  # noqa: F401  (fixture)
-from src.cm.apps.admin.changelog import article, media
+from src.cm.apps.admin.changelog import article, media, service
 from src.core.config import settings
 from src.core.time import utcnow
 from src.main import app
-from src.models.cm_admin import CmChangelogMedia
+from src.models.cm_admin import CmChangelogEntry, CmChangelogMedia
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
@@ -135,12 +135,16 @@ async def test_unused_files_go_after_a_day_and_used_ones_stay(boss, db_app, tmp_
     assert (await boss.get(kept["url"])).status_code == 404
 
 
-async def test_reminder_gives_the_latest_unseen_entry(boss):
-    assert (await boss.get("/api/cm/changelog/unseen?platform=web")).json() == {"unseen": 0, "latest": None}
+async def test_reminder_gives_the_latest_entry_and_leaves_out_the_old_ones(boss, db_app):  # noqa: F811
+    assert (await boss.get("/api/cm/changelog/unseen?platform=web")).json() == {"unseen": 0, "remind": 0, "latest": None}
     for title in ("Première", "Seconde"):
         await boss.post(ADMIN, json={"title": title, "title_en": f"{title} EN", "body": "…", "published": True})
+    old = await boss.post(ADMIN, json={"title": "Ancienne", "body": "…", "published": True})
+    await db_app.execute(update(CmChangelogEntry).where(CmChangelogEntry.id == old.json()["id"])
+                         .values(published_at=service.REMIND_SINCE - timedelta(hours=1)))
+    await db_app.commit()
     r = (await boss.get("/api/cm/changelog/unseen?platform=web", headers={"X-Chapote-Lang": "en"})).json()
-    assert r["unseen"] == 2 and r["latest"]["title"] == "Seconde EN" and r["latest"]["cover"] is None
+    assert (r["unseen"], r["remind"]) == (3, 2) and r["latest"]["title"] == "Seconde EN" and r["latest"]["cover"] is None
     await boss.post("/api/cm/changelog/seen")
     assert (await boss.get("/api/cm/changelog/unseen?platform=web")).json()["latest"] is None
 

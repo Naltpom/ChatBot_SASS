@@ -33,15 +33,15 @@ test('liens : chemins du site et adresses https seulement', () => {
 })
 
 test('rappel : fermé, il revient au changement de page, jamais pendant la lecture', () => {
-  const one = { unseen: 1, latest: { id: 7, title: 'TikTok' } }
+  const one = { unseen: 4, remind: 1, latest: { id: 7, title: 'TikTok' } }
   assert.equal(reminderShown(one, '/planning', null, false), true)
   assert.equal(reminderShown(one, '/planning', '/planning', false), false)
   assert.equal(reminderShown(one, '/stats', '/planning', false), true)
   assert.equal(reminderShown(one, '/quoi-de-neuf', null, true), false)
   assert.equal(reminderShown({ unseen: 0, latest: null }, '/stats', null, false), false)
-  assert.equal(reminderShown({ unseen: 2 }, '/stats', null, false), false)
+  assert.equal(reminderShown({ unseen: 2, remind: 0, latest: null }, '/stats', null, false), false)
   assert.equal(reminderPath(one), '/quoi-de-neuf/7')
-  assert.equal(reminderPath({ ...one, unseen: 3 }), '/quoi-de-neuf')
+  assert.equal(reminderPath({ ...one, remind: 3 }), '/quoi-de-neuf')
 })
 
 test('un article a une couverture ou plusieurs blocs', () => {

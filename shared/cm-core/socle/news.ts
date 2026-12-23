@@ -39,17 +39,17 @@ export interface NewsItem {
   lead?: string | null; accent?: NewsColor | null; cover?: NewsMedia | null; blocks?: NewsBlock[] | null
 }
 export type NewsLatest = Pick<NewsItem, 'id' | 'title' | 'lead' | 'accent' | 'cover'>
-/** `latest` absent de la réponse : pas de fenêtre de rappel. */
-export interface NewsUnseen { unseen: number; latest?: NewsLatest | null }
+/** `remind` : nouveautés annoncées par la fenêtre de rappel, `latest` la plus récente ; absents, pas de fenêtre. */
+export interface NewsUnseen { unseen: number; remind?: number; latest?: NewsLatest | null }
 
 /** Nouveauté qui a sa propre page ; les autres se lisent en entier dans la liste. */
 export const isArticle = (e: Pick<NewsItem, 'cover' | 'blocks'>): boolean => !!e.cover || (e.blocks?.length ?? 0) > 1
 export const newsPath = (id: number): string => `/quoi-de-neuf/${id}`
 /** Page à ouvrir depuis la fenêtre de rappel : l'article s'il est seul à lire, sinon la liste. */
-export const reminderPath = (u: NewsUnseen): string => u.unseen === 1 && u.latest ? newsPath(u.latest.id) : '/quoi-de-neuf'
+export const reminderPath = (u: NewsUnseen): string => u.remind === 1 && u.latest ? newsPath(u.latest.id) : '/quoi-de-neuf'
 /** Fermée, la fenêtre ne revient pas sur la même page (`closedOn`) ; elle revient au changement de page suivant. */
 export const reminderShown = (u: NewsUnseen, page: string, closedOn: string | null, reading: boolean): boolean =>
-  !!u.latest && u.unseen > 0 && !reading && page !== closedOn
+  !!u.latest && (u.remind ?? 0) > 0 && !reading && page !== closedOn
 
 export interface Span { text: string; bold?: boolean; href?: string; color?: NewsColor }
 export interface TextPart { kind: 'p' | 'li'; spans: Span[] }

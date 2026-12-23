@@ -42,14 +42,15 @@ export function NewsPrompt({ ready }: { ready: boolean }) {
   const e = news.latest
   if (!shown || !e) return null
   const close = () => setClosedOn(page)
-  const many = news.unseen > 1
+  const count = news.remind ?? 0
+  const many = count > 1
   return (
     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(140)} style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', backgroundColor: c.overlay }]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t('Fermer')} accessibilityRole="button" />
       <Animated.View entering={SlideInDown.duration(260)} accessibilityViewIsModal role="dialog"
         style={{ backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: space.lg, paddingBottom: insets.bottom + space.lg, gap: space.md, width: '100%', maxWidth: 560, maxHeight: '92%', alignSelf: 'center' }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Txt bold style={{ flex: 1 }}>{many ? t('{n} nouveautés sont disponibles', { n: news.unseen }) : t('Une nouveauté est disponible')}</Txt>
+          <Txt bold style={{ flex: 1 }}>{many ? t('{n} nouveautés sont disponibles', { n: count }) : t('Une nouveauté est disponible')}</Txt>
           <IconButton icon="close" label={t('Fermer')} onPress={close} />
         </Row>
         <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: space.md }} bounces={false}>

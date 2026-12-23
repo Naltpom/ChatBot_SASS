@@ -241,7 +241,7 @@ const adminRoutes: Route[] = state !== 'admin' ? [] : [
 ]
 
 const routes: Route[] = [
-  [/\/api\/cm\/changelog\/unseen/, () => ({ unseen: 1, latest: newsRead[0] })],
+  [/\/api\/cm\/changelog\/unseen/, () => ({ unseen: 1, remind: 1, latest: newsRead[0] })],
   [/\/api\/cm\/changelog(\?|$)/, () => newsRead],
   ...adminRoutes,
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
