@@ -271,6 +271,7 @@ POST /api/cm/drive/oauth/exchange
 GET /api/cm/drive/storage
 PUT /api/cm/drive/storage
 PUT /api/cm/storage/retention
+POST /api/cm/storage/retention/purge
 GET /api/cm/drive/storages
 POST /api/cm/drive/storages
 PATCH /api/cm/drive/storages/{storage_id}
@@ -315,6 +316,7 @@ DELETE /api/cm/twitch/accounts/{account_id}
 POST /api/cm/linkedin/oauth/start
 POST /api/cm/linkedin/oauth/exchange
 DELETE /api/cm/linkedin/accounts/{account_id}
+GET /api/cm/widgets
 GET /api/cm/flags
 POST /api/cm/flags
 GET /api/cm/flags/settings

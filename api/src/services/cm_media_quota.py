@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import Date, and_, cast, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
@@ -48,11 +49,14 @@ BUCKET_CHECK_EVERY = timedelta(days=1)
 REASON_ROTATION = "rotation"
 REASON_ORPHAN = "orphan"
 REASON_RETENTION = "retention"
-RETENTION_CHOICES = (7, 30, 90)
+RETENTION_CHOICES = (0, 1, 7, 30, 90)
+# 0 = « juste après publication » : le média reste une heure, le temps de reprendre une publication qui a mal tourné.
+AFTER_PUBLISH_SAFETY = timedelta(hours=1)
 PLAN_CHUNK = 50
 ORPHAN_BATCH = 200
 CANDIDATES_SHOWN = 20
 ORPHAN_BUDGET = timedelta(minutes=5)
+PURGE_BUDGET = timedelta(seconds=20)
 LIST_CHUNK = 500
 PARIS = ZoneInfo("Europe/Paris")
 JOURNAL_DETAIL_MONTHS = 24
@@ -123,10 +127,16 @@ def _eligible(org_id: Optional[int], owner_id: Optional[int], now: datetime, mar
     retryable = select(CmTarget.post_id).where(CmTarget.status == T_FAILED,
                                                CmTarget.updated_at >= now - RETRY_WINDOW)
     last = _last_publication() if published else _last_activity()
+    other = aliased(CmPost)
+    shared = exists().where(other.id != CmPost.id, other.media_path == CmPost.media_path,
+                            other.media_removed_at.is_(None))
     q = select(CmPost).where(
         CmPost.id.in_(live), CmPost.media_removed_at.is_(None), CmPost.status != POST_RECEIVING,
         exists().where(CmTarget.post_id == CmPost.id), CmPost.id.not_in(active), CmPost.id.not_in(retryable),
-        last < now - margin)
+        ~shared, last < now - margin)
+    if published:
+        # Conservation choisie : jamais le média d'une publication qui a un envoi en échec, quel que soit son âge.
+        q = q.where(CmPost.id.not_in(select(CmTarget.post_id).where(CmTarget.status == T_FAILED)))
     if only is not None:
         q = q.where(CmPost.id.in_(only))
     return q.order_by(last, CmPost.id)
@@ -254,7 +264,28 @@ async def drawer_storage(db: AsyncSession, org_id: Optional[int], owner_id: Opti
     return {"state": state, "used_bytes": used, "quota_bytes": quota, "unlimited": quota is None,
             "rotation_next": await rotation_next(db, org_id, owner_id) if state != STATE_OK else [],
             "rotation_after": _rotation_after(row, used, quota) if row is not None else None,
-            "retention_days": row.retention_days if row is not None else None}
+            "retention_days": row.retention_days if row is not None else None,
+            "retention_due": await retention_due(db, org_id, owner_id, row.retention_days)
+            if row is not None and row.retention_days is not None else None}
+
+
+def retention_margin(days: int) -> timedelta:
+    return AFTER_PUBLISH_SAFETY if days == 0 else timedelta(days=days)
+
+
+async def retention_due(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], days: int,
+                        now: Optional[datetime] = None) -> dict:
+    """Ce que la conservation `days` retirerait maintenant du tiroir : publications, fichiers (hors couvertures) et
+    octets."""
+    now = now or utcnow()
+    ids = _eligible(org_id, owner_id, now, retention_margin(days), published=True) \
+        .with_only_columns(CmPost.id).order_by(None)
+    posts, files, size = (await db.execute(select(
+        func.count(func.distinct(CmMediaObject.post_id)), func.count(CmMediaObject.id),
+        func.coalesce(func.sum(CmMediaObject.bytes), 0)).where(
+        CmMediaObject.post_id.in_(ids), CmMediaObject.deleted_at.is_(None),
+        CmMediaObject.role != "cover"))).one()
+    return {"posts": int(posts), "files": int(files), "bytes": int(size)}
 
 
 async def set_retention(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int],
@@ -368,10 +399,34 @@ async def clean_orphans(db: AsyncSession, now: Optional[datetime] = None) -> int
             return done
 
 
+async def _retain_drawer(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], days: int,
+                         now: datetime, deadline: float) -> tuple[int, int, bool]:
+    """Conservation `days` appliquée à un tiroir, une publication commitée à la fois : (publications touchées,
+    octets libérés, reste à faire parce que le budget de temps est dépassé)."""
+    margin = retention_margin(days)
+    done = freed = 0
+    while True:
+        ids = list((await db.execute(_eligible(org_id, owner_id, now, margin, published=True)
+                                     .with_only_columns(CmPost.id).limit(ORPHAN_BATCH))).scalars())
+        removed = 0
+        for pid in ids:
+            post = await _locked_eligible(db, org_id, owner_id, now, pid, margin, published=True)
+            if post is None:
+                continue
+            freed += await _rotate_post(db, post, now, REASON_RETENTION)
+            await db.commit()
+            removed += 1
+            if time_monotonic() > deadline:
+                return done + removed, freed, True
+        done += removed
+        if len(ids) < ORPHAN_BATCH or not removed:
+            return done, freed, False
+
+
 async def apply_retention(db: AsyncSession, now: Optional[datetime] = None) -> int:
     """Médias retirés des publications publiées et éligibles à la rotation dont la dernière publication dépasse la
-    conservation choisie par leur tiroir, par lots commités ; au-delà de ORPHAN_BUDGET, la suite attend le passage suivant. Rend
-    le nombre de publications touchées."""
+    conservation choisie par leur tiroir ; au-delà de ORPHAN_BUDGET, la suite attend le passage suivant. Rend le
+    nombre de publications touchées."""
     now = now or utcnow()
     deadline = time_monotonic() + ORPHAN_BUDGET.total_seconds()
     drawers = (await db.execute(select(CmMediaStorage.organization_id, CmMediaStorage.owner_user_id,
@@ -380,25 +435,26 @@ async def apply_retention(db: AsyncSession, now: Optional[datetime] = None) -> i
                                 .order_by(CmMediaStorage.id))).all()
     done = 0
     for org_id, owner_id, days in drawers:
-        margin = timedelta(days=days)
-        while True:
-            ids = list((await db.execute(_eligible(org_id, owner_id, now, margin, published=True)
-                                         .with_only_columns(CmPost.id)
-                                         .limit(ORPHAN_BATCH))).scalars())
-            removed = 0
-            for pid in ids:
-                post = await _locked_eligible(db, org_id, owner_id, now, pid, margin, published=True)
-                if post is None:
-                    continue
-                await _rotate_post(db, post, now, REASON_RETENTION)
-                await db.commit()
-                removed += 1
-            done += removed
-            if time_monotonic() > deadline:
-                return done
-            if len(ids) < ORPHAN_BATCH or not removed:
-                break
+        n, _, more = await _retain_drawer(db, org_id, owner_id, days, now, deadline)
+        done += n
+        if more:
+            break
     return done
+
+
+async def purge_now(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int],
+                    now: Optional[datetime] = None) -> Optional[dict]:
+    """« Vider maintenant » : la conservation choisie du tiroir appliquée tout de suite, sans attendre le passage
+    horaire, dans la limite de PURGE_BUDGET (la suite part au passage suivant). None si aucune conservation n'est
+    choisie."""
+    now = now or utcnow()
+    row = (await db.execute(select(CmMediaStorage).where(
+        _of_drawer(CmMediaStorage, org_id, owner_id)))).scalar_one_or_none()
+    if row is None or row.retention_days is None:
+        return None
+    posts, freed, more = await _retain_drawer(db, org_id, owner_id, row.retention_days, now,
+                                              time_monotonic() + PURGE_BUDGET.total_seconds())
+    return {"posts": posts, "bytes": freed, "remaining": more}
 
 
 async def _settings_row(db: AsyncSession) -> CmMediaSettings:

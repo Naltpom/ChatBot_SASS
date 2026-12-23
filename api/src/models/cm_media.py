@@ -102,7 +102,7 @@ class CmMediaStorage(Base):
     __tablename__ = "cm_media_storage"
     __table_args__ = (
         _tenant_check("cm_media_storage"),
-        CheckConstraint("retention_days IS NULL OR retention_days > 0", name="ck_cm_media_storage_retention"),
+        CheckConstraint("retention_days IS NULL OR retention_days >= 0", name="ck_cm_media_storage_retention"),
         Index("uq_cm_media_storage_org", "organization_id", unique=True,
               postgresql_where=text("organization_id IS NOT NULL")),
         Index("uq_cm_media_storage_owner", "owner_user_id", unique=True,

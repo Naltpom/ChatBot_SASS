@@ -81,10 +81,10 @@ test('liens publiés et exemples : variante Facebook de l’app', () => {
   assert.equal(publishedLinkOf('facebook')?.pattern.source, String.raw`^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+`)
 })
 
-test('textes « nouvelles permissions » : YouTube à part, repli d’avant pour une plateforme inconnue', () => {
+test('textes « nouvelles permissions » : YouTube et TikTok à part, repli pour une plateforme inconnue', () => {
   assert.equal(upgradeOf('youtube').title, 'YouTube : nouvelle permission')
   assert.equal(upgradeOf('threads').title, '{platform} : nouvelles permissions')
-  assert.equal(upgradeOf('tiktok').text, upgradeOf('threads').text)
+  assert.match(upgradeOf('tiktok').text, /statistiques/)
   assert.equal(upgradeOf('myspace').text, upgradeOf('threads').text)
 })
 

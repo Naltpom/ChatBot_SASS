@@ -3,7 +3,7 @@
 // (GET /api/cm/admin/storage…) : tailles, saisie d'un quota en Go, remplissage et courbe ; dépôt qui demande de faire de
 // la place (409 rotation_required) et durée de conservation des médias publiés. Pur : chaque projet affiche et passe les
 // clés françaises rendues ici à son `t` (STORAGE_TEXTS les liste toutes, pour les tests de traduction des projets).
-import type { AdminStorageDay, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageSeries, RetentionDays, RotationCandidate, RotationRequired, StorageInfo, StorageState } from './types.ts'
+import type { AdminStorageDay, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageSeries, RetentionDays, RetentionDue, RetentionPurged, RotationCandidate, RotationRequired, StorageInfo, StorageState } from './types.ts'
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -322,23 +322,42 @@ export function storageFullText(e: unknown): { key: string; neededBytes: number;
 }
 
 // --- conservation des médias publiés ---
-/** Durées proposées, de la plus courte à la plus longue ; « Jamais » en plus (null). */
-export const RETENTION_DAYS: readonly RetentionDays[] = [7, 30, 90]
+/** Durées proposées, de la plus courte à la plus longue ; « Jamais » en plus (null). 0 : juste après publication. */
+export const RETENTION_DAYS: readonly RetentionDays[] = [0, 1, 7, 30, 90]
 const RETENTION = {
   label: 'Supprimer mes médias publiés',
   never: 'Jamais',
+  afterPublish: 'Juste après publication (gardés 1 h)',
+  day: '1 jour après publication',
   days: '{n} jours après publication',
-  help: 'Les publications en brouillon, programmées, en cours ou en échec récent ne sont jamais supprimées.',
+  help: 'Seul le fichier part : la publication, sa couverture, sa légende et ses statistiques restent. Rien n’est supprimé d’une publication en brouillon, programmée, en cours ou en échec.',
   saved: 'Conservation enregistrée.',
 } as const
+const PURGE = {
+  none: 'Rien à supprimer pour l’instant : chaque média partira de lui-même dans l’heure qui suit son échéance.',
+  one: '1 fichier ({size}) a dépassé ce délai. Il partira de lui-même dans l’heure, ou tout de suite avec « Vider maintenant ».',
+  many: '{n} fichiers ({size}) ont dépassé ce délai. Ils partiront d’eux-mêmes dans l’heure, ou tout de suite avec « Vider maintenant ».',
+  button: 'Vider maintenant',
+  confirmTitle: 'Supprimer ces médias ?',
+  confirmOne: '1 fichier ({size}) sera supprimé définitivement du stockage. La publication, sa couverture, sa légende et ses statistiques restent.',
+  confirmMany: '{n} fichiers ({size}) seront supprimés définitivement du stockage. Les publications, leurs couvertures, légendes et statistiques restent.',
+  confirmOk: 'Supprimer',
+  done: 'Médias supprimés : {size} libérés.',
+  doneMore: 'Médias supprimés : {size} libérés. Le reste part de lui-même dans l’heure.',
+} as const
+export const RETENTION_PURGE_BUTTON = PURGE.button
+export const RETENTION_PURGE_CONFIRM_TITLE = PURGE.confirmTitle
+export const RETENTION_PURGE_CONFIRM_OK = PURGE.confirmOk
 export const RETENTION_LABEL = RETENTION.label
 export const RETENTION_HELP = RETENTION.help
 export const RETENTION_SAVED = RETENTION.saved
 
 export interface RetentionOption { value: RetentionDays | null; key: string; n?: number }
-/** Choix « Jamais / 7 / 30 / 90 jours après publication » : clé et nombre pour le `t` du projet. */
+/** Choix « Jamais / juste après publication / 1, 7, 30, 90 jours après publication » : clé et nombre pour le `t` du
+ *  projet. */
 export const retentionOptions = (): RetentionOption[] =>
-  [{ value: null, key: RETENTION.never }, ...RETENTION_DAYS.map(n => ({ value: n, key: RETENTION.days, n }))]
+  [{ value: null, key: RETENTION.never }, ...RETENTION_DAYS.map((n): RetentionOption =>
+    n === 0 ? { value: n, key: RETENTION.afterPublish } : n === 1 ? { value: n, key: RETENTION.day } : { value: n, key: RETENTION.days, n })]
 
 /** Durée lue de l'API ; toute valeur hors des choix vaut « Jamais ». */
 export const retentionValue = (v: unknown): RetentionDays | null => (RETENTION_DAYS as readonly unknown[]).includes(v) ? (v as RetentionDays) : null
@@ -354,6 +373,23 @@ export function retentionAccess(s: { retention_days?: unknown; not_needed?: bool
   return s.not_needed ? 'read' : 'edit'
 }
 
+/** Phrase sous le réglage quand une conservation est choisie : ce qui a dépassé le délai, avec `{n}` et `{size}` (taille
+ *  à formater par le projet), et si « Vider maintenant » a quelque chose à faire. null : rien à montrer (pas de
+ *  conservation choisie, tiroir d'une autre personne, serveur sans ce champ). */
+export function retentionDueText(due: RetentionDue | null | undefined): { key: string; n: number; bytes: number; purgeable: boolean } | null {
+  if (!due) return null
+  const n = due.files
+  return { key: n === 0 ? PURGE.none : n === 1 ? PURGE.one : PURGE.many, n, bytes: due.bytes, purgeable: n > 0 }
+}
+
+/** Texte de la confirmation de « Vider maintenant », avec `{n}` et `{size}`. */
+export const retentionPurgeConfirm = (due: RetentionDue): { key: string; n: number; bytes: number } =>
+  ({ key: due.files === 1 ? PURGE.confirmOne : PURGE.confirmMany, n: due.files, bytes: due.bytes })
+
+/** Message après « Vider maintenant », avec `{size}` (octets libérés). */
+export const retentionPurgedText = (r: RetentionPurged): { key: string; bytes: number } =>
+  ({ key: r.freed.remaining ? PURGE.doneMore : PURGE.done, bytes: r.freed.bytes })
+
 /** Tous les textes (clés françaises) de ce module. */
 export const STORAGE_TEXTS: readonly string[] = [...Object.values(TEXT), ...Object.values(SIZE), ...Object.values(IMPACT),
-  ...Object.values(ROTATION_ASK), ...new Set(Object.values(KIND)), KIND_OTHER, ...Object.values(RETENTION)]
+  ...Object.values(ROTATION_ASK), ...new Set(Object.values(KIND)), KIND_OTHER, ...Object.values(RETENTION), ...Object.values(PURGE)]
