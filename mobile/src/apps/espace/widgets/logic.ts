@@ -2,6 +2,7 @@
 // traduction ni mise en forme : l'app lui envoie des textes prêts à afficher, calculés ici à partir de
 // GET /api/cm/widgets (api/src/cm/apps/content/widgets/service.py).
 import type { Platform } from '../../../core/socle/types.ts'
+import type { Verdict, WidgetData } from '../../../core/socle/types-widgets.ts'
 import type { Translate } from '../../../core/socle/planning-actions.ts'
 import { createFormat } from '../../../core/socle/format.ts'
 import { PLATFORM_LABEL } from '../../../core/socle/platforms.ts'
@@ -11,32 +12,14 @@ export type WidgetName = typeof WIDGET_NAMES[number]
 /** Widgets dont les comptes se choisissent (« Nouvelle publication » n'affiche aucun chiffre). */
 export const DATA_WIDGETS: WidgetName[] = ['UpcomingPosts', 'Comments', 'Audience', 'LastVideo']
 
-export type Verdict = 'better' | 'worse' | 'usual'
-export interface WidgetAccount {
-  key: string; platform: Platform; id: number; name: string | null; avatar_url: string | null; needs_reconnect: boolean
-  followers: number | null; followers_delta: number | null; views: number | null; views_delta: number | null; likes: number | null
-}
-export interface WidgetData {
-  generated_at: string
-  accounts: WidgetAccount[]
-  totals: { followers: number | null; followers_delta: number | null; views: number | null; views_delta: number | null; likes: number | null }
-  upcoming: { id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null; title: string; kind: string; scheduled_at: string }[]
-  upcoming_count: number
-  comments: { unread: number; latest: { id: number; platform: Platform; account_id: number; account_name: string | null; author: string | null; text: string; published_at: string | null }[] }
-  failed: number
-  last_video: null | {
-    id: number; platform: Platform; account_id: number; account_name: string | null; title: string | null; thumbnail_url: string | null
-    published_at: string; views: number | null; likes: number | null; comments: number | null
-    compare: null | { hours: number; sample: number; views_usual: number | null; views_ratio: number | null; views_verdict: Verdict | null; likes_usual: number | null; likes_ratio: number | null; likes_verdict: Verdict | null }
-  }
-}
-
 /** Compte choisi pour un widget, avec son espace (`org_id` des listes de comptes : null = le mien, -N partagé). */
 export interface AccountRef { org: number | null; platform: Platform; id: number }
 /** Choix de l'écran Widgets : `accounts` null = tous les comptes de mon espace ; par widget, absent = comme les autres,
  *  liste vide = tous les comptes de mon espace. */
 export interface WidgetPrefs { accounts: AccountRef[] | null; perWidget: Partial<Record<WidgetName, AccountRef[]>> }
 export const DEFAULT_PREFS: WidgetPrefs = { accounts: null, perWidget: {} }
+
+export type { Verdict, WidgetAccount, WidgetData } from '../../../core/socle/types-widgets.ts'
 
 export const refKey = (a: Pick<AccountRef, 'platform' | 'id'>) => `${a.platform}:${a.id}`
 
@@ -100,7 +83,7 @@ export function mergeData(parts: WidgetData[]): WidgetData | null {
 export type Tone = 'good' | 'bad' | 'neutral'
 
 export interface UpcomingProps { title: string; empty: string; more: string | null; items: { when: string; title: string; account: string }[]; url: string; newUrl: string; newLabel: string }
-export interface CommentsProps { title: string; count: string; countLabel: string; empty: string; items: { author: string; text: string; account: string }[]; url: string }
+export interface CommentsProps { title: string; count: string; countLabel: string; countLine: string; empty: string; items: { author: string; text: string; account: string }[]; url: string }
 export interface AudienceProps { title: string; subtitle: string; rows: { label: string; value: string; delta: string | null; tone: Tone }[]; url: string }
 export interface LastVideoProps { title: string; name: string; account: string; headline: string; sentence: string; tone: Tone; detail: string; url: string }
 export interface NewPostProps { label: string; hint: string; url: string }
@@ -139,17 +122,17 @@ export function buildProps(data: Partial<Record<WidgetName, WidgetData | null>>,
   const compare = lv?.compare ?? null
   const ratio = compare?.views_ratio ?? null
   let headline = lv ? f.short(lv.views) : '—'
-  let sentence = lv ? t('vues pour l’instant') : t('Pas encore de vidéo publiée')
+  let sentence = lv ? t('Vues pour l’instant') : t('Pas encore de vidéo publiée')
   let tone: Tone = 'neutral'
   if (lv && compare && ratio != null && compare.views_verdict) {
     const gap = Math.round((ratio - 1) * 100)
     headline = compare.views_verdict === 'usual' ? t('Comme d’habitude') : `${gap > 0 ? '+' : '−'}${Math.abs(gap)} %`
     sentence = compare.views_verdict === 'usual'
-      ? t('à {heures} h : dans la moyenne de vos vidéos', { heures: compare.hours })
-      : t('de vues que d’habitude à {heures} h', { heures: compare.hours })
+      ? t('Vues à {heures} h : dans la moyenne de vos vidéos', { heures: compare.hours })
+      : t('Vues comparées à d’habitude, à {heures} h', { heures: compare.hours })
     tone = VERDICT_TONE[compare.views_verdict]
   } else if (lv && compare && compare.sample < 3) {
-    sentence = t('vues : pas encore assez de vidéos pour comparer')
+    sentence = t('Vues ; pas encore assez de vidéos pour comparer')
   }
 
   return {
@@ -166,6 +149,7 @@ export function buildProps(data: Partial<Record<WidgetName, WidgetData | null>>,
       title: t('Commentaires'),
       count: f.short(cm?.comments.unread ?? 0),
       countLabel: t('à traiter'),
+      countLine: t('{n} à traiter', { n: f.short(cm?.comments.unread ?? 0) }),
       empty: t('Tout est traité'),
       items: (cm?.comments.latest ?? []).slice(0, 3).map(c => ({ author: c.author || t('Quelqu’un'), text: clip(c.text.replaceAll(/\s+/g, ' ').trim(), 90), account: accountLabel(c.platform, c.account_name) })),
       url: ctx.link('/comments'),

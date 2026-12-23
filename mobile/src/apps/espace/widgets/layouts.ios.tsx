@@ -71,7 +71,7 @@ const Comments = (p: CommentsProps, env: WidgetEnvironment) => {
   if (env.widgetFamily === 'accessoryRectangular') {
     return (
       <VStack alignment="leading" spacing={1} modifiers={[containerBackground('clear', 'widget'), ...(p.url ? [widgetURL(p.url)] : [])]}>
-        <Text modifiers={[font({ size: 13, weight: 'semibold' })]}>{`${p.count} ${p.countLabel}`}</Text>
+        <Text modifiers={[font({ size: 13, weight: 'semibold' })]}>{p.countLine}</Text>
         <Text modifiers={[font({ size: 12 }), lineLimit(2)]}>{items[0] ? `${items[0].author} : ${items[0].text}` : p.empty}</Text>
       </VStack>
     )

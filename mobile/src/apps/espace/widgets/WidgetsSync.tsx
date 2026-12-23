@@ -3,7 +3,8 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
 import { useSession } from '../../../lib/session'
-import { clearWidgets, refreshWidgets, scheduleWidgetRefresh, unscheduleWidgetRefresh, widgetsAvailable } from './sync'
+import { clearWidgets, refreshWidgets, widgetsAvailable } from './sync'
+import { scheduleWidgetRefresh, unscheduleWidgetRefresh } from './task'
 
 export function WidgetsSync() {
   const { me, ready } = useSession()
@@ -11,7 +12,7 @@ export function WidgetsSync() {
   useEffect(() => {
     if (!widgetsAvailable() || !ready) return
     if (id === null) {
-      clearWidgets()
+      clearWidgets().catch(() => {})
       unscheduleWidgetRefresh().catch(() => {})
       return
     }

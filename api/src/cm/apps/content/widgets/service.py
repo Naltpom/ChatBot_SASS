@@ -74,13 +74,18 @@ async def _compare(db: AsyncSession, v: CmVideo, now: datetime) -> Optional[dict
         CmVideo.platform == v.platform, CmVideo.account_id == v.account_id, CmVideo.id != v.id,
         CmVideo.published_at < v.published_at, CmVideo.published_at >= now - timedelta(days=BASELINE_DAYS))
         .order_by(CmVideo.published_at.desc()).limit(BASELINE_VIDEOS))).all()
-    points = await pred.video_points(db, [o.id for o in others])
+    points = await pred.video_points(db, [v.id, *(o.id for o in others)])
     out: dict = {"hours": hours, "sample": 0}
     for metric in ("views", "likes"):
+        current = getattr(v, metric)
+        if hours == MAX_COMPARE_HOURS:
+            # Plus vieille que la fenêtre : son chiffre du jour n'est pas comparable à ceux des autres à 7 jours.
+            own = pred.value_at(v.published_at, hours, points.get(v.id, []), metric)
+            current = own[0] if own else None
         values = [hit[0] for o in others
                   if (hit := pred.value_at(o.published_at, hours, points.get(o.id, []), metric)) is not None]
         usual = usual_value(values)
-        ratio = _ratio(getattr(v, metric), usual)
+        ratio = _ratio(current, usual)
         out[f"{metric}_usual"] = usual
         out[f"{metric}_ratio"] = ratio
         out[f"{metric}_verdict"] = verdict(ratio)

@@ -4,7 +4,7 @@ import type { AllProps } from './logic.ts'
 
 export const INITIAL: AllProps = {
   UpcomingPosts: { title: 'Chapote CM', empty: '…', more: null, items: [], url: '', newUrl: '', newLabel: '+' },
-  Comments: { title: 'Chapote CM', count: '—', countLabel: '', empty: '…', items: [], url: '' },
+  Comments: { title: 'Chapote CM', count: '—', countLabel: '', countLine: '—', empty: '…', items: [], url: '' },
   Audience: { title: 'Chapote CM', subtitle: '', rows: [], url: '' },
   LastVideo: { title: 'Chapote CM', name: '', account: '', headline: '—', sentence: '', tone: 'neutral', detail: '', url: '' },
   NewPost: { label: 'Chapote CM', hint: '', url: '' },

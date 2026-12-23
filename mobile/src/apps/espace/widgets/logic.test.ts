@@ -62,7 +62,7 @@ test('dernière vidéo : écart à l’habitude au même âge, couleur selon le 
   const last = { id: 7, platform: 'tiktok' as const, account_id: 1, account_name: 'kiwi', title: 'Le phare\n#horreur', thumbnail_url: null, published_at: '2026-12-22T09:00:00Z', views: 355, likes: 40, comments: 2, compare }
   const better = buildProps({ LastVideo: data({ last_video: last }) }, ctx).LastVideo
   assert.equal(better.headline, '+42 %')
-  assert.equal(better.sentence, 'de vues que d’habitude à 24 h')
+  assert.equal(better.sentence, 'Vues comparées à d’habitude, à 24 h')
   assert.equal(better.tone, 'good')
   assert.equal(better.name, 'Le phare')
   assert.equal(better.url, 'chapotecm://video/7')
@@ -74,7 +74,7 @@ test('dernière vidéo : écart à l’habitude au même âge, couleur selon le 
   assert.equal(usual.tone, 'neutral')
   const few = buildProps({ LastVideo: data({ last_video: { ...last, compare: { ...compare, sample: 1, views_usual: null, views_ratio: null, views_verdict: null } } }) }, ctx).LastVideo
   assert.equal(few.headline, '355')
-  assert.equal(few.sentence, 'vues : pas encore assez de vidéos pour comparer')
+  assert.equal(few.sentence, 'Vues ; pas encore assez de vidéos pour comparer')
   assert.equal(buildProps({}, ctx).LastVideo.sentence, 'Pas encore de vidéo publiée')
 })
 
@@ -90,6 +90,7 @@ test('prochaines publications, commentaires et audience prêts à afficher', () 
   assert.equal(p.UpcomingPosts.more, '+ 2 autres')
   assert.equal(p.UpcomingPosts.newUrl, 'chapotecm://new')
   assert.equal(p.Comments.count, '12')
+  assert.equal(p.Comments.countLine, '12 à traiter')
   assert.deepEqual(p.Comments.items[0], { author: 'Quelqu’un', text: 'trop bien !', account: 'kiwi · Instagram' })
   assert.equal(p.Comments.url, 'chapotecm://comments')
   assert.deepEqual(p.Audience.rows.map(r => [r.value, r.delta, r.tone]), [['100', '+5', 'good'], ['1\u202f000', '-10', 'bad'], ['50', null, 'neutral']])
