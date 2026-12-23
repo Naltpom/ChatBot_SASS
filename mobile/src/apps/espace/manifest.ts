@@ -13,6 +13,7 @@ export default defineApp({
     { name: 'settings/help', options: { title: 'Aide et avis' } },
     { name: 'settings/apps', options: { title: 'Apps' } },
     { name: 'settings/ai', options: { title: 'IA & MCP' } },
+    { name: 'settings/widgets', options: { title: 'Widgets' } },
     { name: 'activity', options: { title: 'Activité' } },
     { name: 'account', options: { title: 'Mon compte' } },
     { name: 'whats-new', options: { title: 'Quoi de neuf' } },

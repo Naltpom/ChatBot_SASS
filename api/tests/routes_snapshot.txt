@@ -315,6 +315,7 @@ DELETE /api/cm/twitch/accounts/{account_id}
 POST /api/cm/linkedin/oauth/start
 POST /api/cm/linkedin/oauth/exchange
 DELETE /api/cm/linkedin/accounts/{account_id}
+GET /api/cm/widgets
 GET /api/cm/flags
 POST /api/cm/flags
 GET /api/cm/flags/settings

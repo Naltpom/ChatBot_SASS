@@ -11,7 +11,7 @@ import { driveVisible } from '../../../core/socle/storage.ts'
 import Constants from 'expo-constants'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Platform, Pressable, View } from 'react-native'
 import { getAiPublic } from '../../../lib/api'
 import { getAiConnections } from '../../../lib/api-ai-connections'
 import { aiConnectionsSummary, aiConnectionsView, type McpText } from '../../../core/socle/mcp-access.ts'
@@ -89,6 +89,7 @@ export default function SettingsHome() {
           value={me?.twofa_enabled ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée')} />
         <Divider />
         <NavRow icon="layers" label={t('Stockage')} value={storage} onPress={() => router.push('/storage')} />
+        {Platform.OS === 'web' ? null : <><Divider /><NavRow icon="grid" label={t('Widgets')} value={t('Sur l’écran d’accueil du téléphone')} onPress={() => router.push('/settings/widgets')} /></>}
         {ai || mcp ? <><Divider /><NavRow icon="bolt" label={t('IA & MCP')} value={mcp ? t(...mcp) : null} onPress={() => router.push('/settings/ai')} /></> : null}
         <Divider />
         <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
