@@ -13,6 +13,7 @@ import { IdentityProvider } from '../lib/identity'
 import { ShareProvider } from '../lib/share'
 import { ThemeProvider, useTheme } from '../ui/theme'
 import { GroupPhotoProvider } from '../apps/espace/sharing/GroupPhotoProvider'
+import { WidgetsSync } from '../apps/espace/widgets'
 import { DialogHost } from '../ui/dialog'
 import { StepUpHost } from '../apps/espace/settings'
 import { LaunchCover, launchDone } from '../ui/LaunchCover'
@@ -50,6 +51,7 @@ export default function RootLayout() {
             <SessionProvider>
               <CountersProvider>
                 <AppearanceSync />
+                <WidgetsSync />
                 <IdentityProvider>
                   <GroupPhotoProvider>
                     <ByLanguage>

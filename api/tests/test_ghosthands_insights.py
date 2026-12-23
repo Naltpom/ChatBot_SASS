@@ -1,5 +1,6 @@
 """Activité des comptes de l'app pour l'admin (src/ghosthands/insights), sur la vraie base jetable."""
-from datetime import timedelta
+from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,6 +13,11 @@ from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
 URL = "/api/admin/music/insights"
+
+
+def _paris_today():
+    # Jour de Paris, comme le calendrier de la fiche : entre minuit UTC et minuit à Paris, les deux diffèrent.
+    return utcnow().replace(tzinfo=timezone.utc).astimezone(ZoneInfo("Europe/Paris")).date()
 
 
 def _ev(name, *, install, user=None, ago=timedelta(hours=1), **kw):
@@ -36,7 +42,7 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
             _ev("game_end", install="inst-tom00001", user=tom.id, song=f"s{sheet.id}", detail="normal", value=4200),
             _ev("screen", install="inst-tom00001", user=tom.id, detail="library"),
             _ev("screen", install="inst-tom00001", user=tom.id, detail="library"),
-            GhPracticeDay(user_id=tom.id, day=utcnow().date(), seconds=600),
+            GhPracticeDay(user_id=tom.id, day=_paris_today(), seconds=600),
             GhSongProgress(user_id=tom.id, sheet_id=sheet.id, seconds=600, best_tempo=90, last_at=utcnow()),
             GhGameScore(user_id=tom.id, sheet_id=sheet.id, level="normal", score=4200, stars=2),
         ])

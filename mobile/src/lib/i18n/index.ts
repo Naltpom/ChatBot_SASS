@@ -40,12 +40,13 @@ import postKinds from './en/post-kinds'
 import kindInfo from './en/kind-info'
 import applyOthers from '../../core/apps/content/composer/i18n.en'
 import stats from './en/stats'
+import widgets from './en/widgets'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
-// Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
-const EN: Record<string, string> = { ...clip, ...common, ...planning, ...onboarding, ...inbox, ...assistant, ...library, ...settings, ...storage, ...keywords, ...auth,
+// Widgets puis Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
+const EN: Record<string, string> = { ...widgets, ...clip, ...common, ...planning, ...onboarding, ...inbox, ...assistant, ...library, ...settings, ...storage, ...keywords, ...auth,
   ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts, ...chain, ...chainForm, ...threadsKinds, ...aiConnections, ...youtube, ...youtubePlanning, ...postKinds, ...kindInfo, ...applyOthers, ...stats }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de

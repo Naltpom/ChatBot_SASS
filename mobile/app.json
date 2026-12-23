@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chapote CM",
     "slug": "chapote-cm",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "scheme": "chapotecm",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -91,7 +91,7 @@
           ]
         }
       ],
-      "versionCode": 15
+      "versionCode": 16
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -159,6 +159,50 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Déverrouiller Chapote CM avec Face ID."
+        }
+      ],
+      "expo-background-task",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "UpcomingPosts",
+              "displayName": "Prochaines publications",
+              "description": "Vos prochaines publications programmées.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge", "accessoryRectangular"], "initialLayout": "./src/apps/espace/widgets/layouts.ios.tsx" },
+              "android": { "targetCellWidth": 3, "targetCellHeight": 2, "minWidth": 180, "minHeight": 110, "initialLayout": "./src/apps/espace/widgets/layouts.android.tsx" }
+            },
+            {
+              "name": "Comments",
+              "displayName": "Commentaires",
+              "description": "Les commentaires à traiter.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "accessoryCircular", "accessoryRectangular"], "initialLayout": "./src/apps/espace/widgets/layouts.ios.tsx" },
+              "android": { "targetCellWidth": 2, "targetCellHeight": 2, "minWidth": 110, "minHeight": 110, "initialLayout": "./src/apps/espace/widgets/layouts.android.tsx" }
+            },
+            {
+              "name": "Audience",
+              "displayName": "Audience",
+              "description": "Abonnés, vues et j'aime de vos comptes.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium"], "initialLayout": "./src/apps/espace/widgets/layouts.ios.tsx" },
+              "android": { "targetCellWidth": 4, "targetCellHeight": 1, "minWidth": 250, "minHeight": 80, "initialLayout": "./src/apps/espace/widgets/layouts.android.tsx" }
+            },
+            {
+              "name": "LastVideo",
+              "displayName": "Dernière vidéo",
+              "description": "Votre dernière vidéo comparée aux précédentes au même âge.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium"], "initialLayout": "./src/apps/espace/widgets/layouts.ios.tsx" },
+              "android": { "targetCellWidth": 2, "targetCellHeight": 2, "minWidth": 110, "minHeight": 110, "initialLayout": "./src/apps/espace/widgets/layouts.android.tsx" }
+            },
+            {
+              "name": "NewPost",
+              "displayName": "Nouvelle publication",
+              "description": "Programmer une vidéo en un geste.",
+              "ios": { "supportedFamilies": ["systemSmall", "accessoryCircular"], "initialLayout": "./src/apps/espace/widgets/layouts.ios.tsx" },
+              "android": { "targetCellWidth": 2, "targetCellHeight": 1, "minWidth": 110, "minHeight": 50, "initialLayout": "./src/apps/espace/widgets/layouts.android.tsx" }
+            }
+          ]
         }
       ],
       [
