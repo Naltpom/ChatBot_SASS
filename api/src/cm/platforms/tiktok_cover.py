@@ -109,7 +109,8 @@ def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
              f"[1:v]scale={size}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv,"
              f"crop={size},setsar=1,format=yuv420p,"
              f"fps={p.fps.numerator}/{p.fps.denominator},trim=end_frame={frames},setpts=PTS-STARTPTS[img];"
-             "[v0][img]concat=n=2:v=1:a=0[v]")
+             "[v0][img]concat=n=2:v=1:a=0,"
+             "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v]")
     maps = ["-map", "[v]"]
     if p.has_audio:
         graph += f";[0:a]apad=pad_dur={float(frames / p.fps):.6f}[a]"
