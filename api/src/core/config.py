@@ -253,6 +253,10 @@ class Settings(BaseSettings):
     # Fichiers joints des user stories (/admin/user-stories, CM_MEDIA_DIR/user_stories) : leur propre réserve (Mo),
     # séparée de celle des vidéos programmées.
     CM_STORY_MEDIA_MAX_MB: int = 1024
+    # Images, GIF et vidéos des nouveautés (/admin/nouveautes, CM_MEDIA_DIR/changelog) : place totale et taille d'un
+    # fichier (Mo).
+    CM_NEWS_MEDIA_MAX_MB: int = 2048
+    CM_NEWS_FILE_MAX_MB: int = 100
     CM_MAX_UPLOAD_MB: int = 1024
     # Parcours d'inscription cachés (docs/CM.md « Parcours d'inscription ») : temps laissé pour finaliser
     # l'inscription une fois la vidéo programmée (minutes), et place totale de la zone temporaire des comptes

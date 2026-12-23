@@ -1,9 +1,10 @@
 import type { McpAccess, McpFeatureState } from './mcp-access.ts'
+import type { NewsColor, NewsFile } from './news.ts'
+import type { NewsDraftBlock, NewsSlots } from './news-draft.ts'
 import type { Level } from './types-notifications.ts'
 import type { Platform } from './types.ts'
 
 export type LegalKind = 'terms' | 'privacy' | 'sales'
-export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export interface AdminNotifType {
   key: string; label: string; description: string; category: string; category_label: string
   level: Level; default_level: Level; overridden: boolean; email_offered: boolean; always: string[]
@@ -20,8 +21,11 @@ export type DraftFields = Partial<Pick<LegalDraft, 'content' | 'content_en' | 's
 export interface AdminNews {
   id: number; title: string; title_en: string | null; body: string; body_en: string | null
   platform: 'all' | 'web' | 'app'; published: boolean; date: string; state: 'draft' | 'scheduled' | 'published'
+  lead: string | null; lead_en: string | null; accent: NewsColor | null; cover: NewsSlots | null; blocks: NewsDraftBlock[] | null
+  /** Fichiers cités par la couverture et les blocs. */
+  files: NewsFile[]
 }
-export type NewsFields = Partial<Pick<AdminNews, 'title' | 'title_en' | 'body' | 'body_en' | 'platform' | 'published' | 'date'>>
+export type NewsFields = Partial<Omit<AdminNews, 'id' | 'state' | 'files'>>
 export type StoryStatus = 'idea' | 'planned' | 'in_progress' | 'done' | 'dropped'
 export type StoryPriority = 'high' | 'medium' | 'low'
 export interface UserStory {

@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text,
+    JSON, BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text,
 )
 
 from src.core.database import Base
@@ -75,12 +75,34 @@ class CmChangelogEntry(Base):
     title_en = Column(String(160), nullable=True)
     body = Column(Text, nullable=False)
     body_en = Column(Text, nullable=True)
+    lead = Column(String(300), nullable=True)
+    lead_en = Column(String(300), nullable=True)
+    accent = Column(String(12), nullable=True)                        # changelog/schemas.py : Color
+    cover = Column(JSON(none_as_null=True), nullable=True)            # emplacements d'un média (changelog/schemas.py : Slots)
+    # Blocs de l'article ; `body` et `body_en` en sont alors la version texte, lue par les apps sans rendu des blocs.
+    blocks = Column(JSON(none_as_null=True), nullable=True)
     platform = Column(String(8), nullable=False, default="all")       # all | web | app
     published = Column(Boolean, nullable=False, default=False, server_default=false())
     published_at = Column(DateTime, nullable=False, default=utcnow)   # date affichée ; visible à partir d'elle
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class CmChangelogMedia(Base):
+    __tablename__ = "cm_changelog_media"
+
+    id = Column(Integer, primary_key=True)
+    # Nom du fichier servi, sans son extension : adresse publique impossible à deviner.
+    key = Column(String(32), nullable=False, unique=True)
+    filename = Column(String(255), nullable=False)
+    size = Column(BigInteger, nullable=False)
+    kind = Column(String(8), nullable=True)                           # image | gif | video ; vide : envoi en cours
+    ext = Column(String(5), nullable=True)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+    uploaded_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
 class CmChangelogSeen(Base):

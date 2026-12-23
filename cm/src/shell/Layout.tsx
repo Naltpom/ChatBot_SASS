@@ -10,7 +10,7 @@
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from '../apps/espace/settings/storage-parts'
 import { driveVisible } from '../core/socle/storage.ts'
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../lib/session'
 import { getDraftCount, getProposalCount, getUnread, PLATFORM_LABEL, UNREAD_EVENT, type Account, type Group } from '../lib/api'
@@ -40,6 +40,7 @@ const MANAGE: NavItem[] = [
   { to: '/partage', label: 'Partage', icon: 'share', wait: 'invitations' },
   { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder' },
 ]
+const NewsPrompt = lazy(() => import('../apps/espace/news/NewsPrompt'))
 const WHATS_NEW: NavItem[] = WHATS_NEW_ENABLED ? [{ to: '/quoi-de-neuf', label: 'Quoi de neuf', icon: 'star', wait: 'news' }] : []
 const ADMIN: NavItem[] = ADMIN_ENABLED ? [{ to: '/admin', label: 'Administration', icon: 'shield' }] : []
 /** Menu de l'avatar sur ordinateur (la barre latérale a déjà le reste) ; « Se déconnecter » en dessous. */
@@ -311,8 +312,8 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   }, [scope, pathname])
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
   const reconnect = accounts.filter(a => a.needs_reconnect && a.mine !== false).length
-  const news = useNewsUnseen()
-  const waiting: Waiting = { invitations, reconnect, drafts, news }
+  const news = useNewsUnseen(pathname)
+  const waiting: Waiting = { invitations, reconnect, drafts, news: news.unseen }
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
 
@@ -392,6 +393,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
           {nav.right.map(tab)}
         </nav>
       )}
+      {news.latest && <Suspense fallback={null}><NewsPrompt news={news} page={pathname} /></Suspense>}
     </div>
   )
 }

@@ -563,10 +563,6 @@ GET /api/cm/admin/legal
 PUT /api/cm/admin/legal/{kind}/draft
 DELETE /api/cm/admin/legal/{kind}/draft
 POST /api/cm/admin/legal/{kind}/publish
-GET /api/cm/admin/changelog
-POST /api/cm/admin/changelog
-PATCH /api/cm/admin/changelog/{entry_id}
-DELETE /api/cm/admin/changelog/{entry_id}
 GET /api/cm/admin/user-stories
 GET /api/cm/admin/user-stories/history
 POST /api/cm/admin/user-stories
@@ -593,6 +589,12 @@ PUT /api/cm/admin/users/{user_id}/features/{key}
 PUT /api/cm/admin/users/{user_id}/mcp
 GET /api/cm/admin/mcp
 PUT /api/cm/admin/mcp
+GET /api/cm/admin/changelog
+POST /api/cm/admin/changelog
+PATCH /api/cm/admin/changelog/{entry_id}
+DELETE /api/cm/admin/changelog/{entry_id}
+POST /api/cm/admin/changelog/media
+PUT /api/cm/admin/changelog/media/{media_id}
 GET /api/cm/admin/chain/bricks
 GET /api/cm/admin/chain/plans
 POST /api/cm/admin/chain/plans
@@ -604,6 +606,7 @@ POST /api/cm/legal/accept
 GET /api/cm/legal/{kind}
 GET /api/cm/changelog
 GET /api/cm/changelog/unseen
+GET /api/cm/changelog/media/{name}
 POST /api/cm/changelog/seen
 GET /api/cm/admin/storage
 PUT /api/cm/admin/storage/default-quota

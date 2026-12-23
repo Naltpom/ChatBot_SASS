@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.models.user import User
-from src.routers.cm_auth import get_cm_admin_or_service
+from src.cm.core.deps import get_cm_admin_or_service
 from src.cm.apps.admin.vision import service as cm_vision
 from src.cm.apps.admin.vision.service import VisionError
 
