@@ -481,6 +481,14 @@ def has_scope(account: TikTokAccount, scope: str) -> bool:
     return scope in set((account.scopes or "").split(","))
 
 
+def missing_scopes(account: TikTokAccount) -> list[str]:
+    """Permissions demandées maintenant par l'app et pas encore accordées par ce compte : une reconnexion les ajoute.
+    Un compte du Sandbox a ses propres permissions : jamais rien à ajouter."""
+    if getattr(account, "sandbox", False):
+        return []
+    return [s for s in scopes().split(",") if not has_scope(account, s)]
+
+
 async def user_details(access_token: str, scopes: set[str]) -> dict:
     """user/info avec les champs permis par les autorisations du compte (profil, statistiques)."""
     fields = [USER_INFO_FIELDS]
