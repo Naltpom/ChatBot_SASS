@@ -13,7 +13,7 @@ import { t } from '../../../lib/i18n'
 import { Avatar, Button, Card, Field, Msg, Row, SearchField, Seg, Sheet, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Choice } from '../../../ui/choices'
-import { akey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './logic'
+import { akey, groupAddReport, groupChoices, joinableGroups, newGroupOrg, splitForGroup } from './logic'
 import { defaultGroupName } from '../../../core/socle/groups.ts'
 import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from '../../../core/apps/espace/accounts/reconnect.ts'
 import { reconnectShow } from './podcasts/api'
@@ -31,10 +31,12 @@ export function canAddToGroup(picked: ManagedAccount[], groups: ManagedGroup[], 
   return picked.length > 0 && (groupChoices(groups).length > 0 || newGroupOrg(picked, spaces) !== undefined)
 }
 
-export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAccount[]; onClose: () => void; onDone: (m: Flash) => void }) {
+/** `existingOnly` : depuis la fiche d'un compte, seulement les groupes existants qui peuvent le recevoir (« Nouveau
+ *  groupe avec ce compte » a son propre bouton, avec photo et description). */
+export function AddToGroupSheet({ picked, existingOnly, onClose, onDone }: { picked: ManagedAccount[]; existingOnly?: boolean; onClose: () => void; onDone: (m: Flash) => void }) {
   const { groups, spaces, reloadGroups } = useSession()
-  const choices = groupChoices(groups as ManagedGroup[])
-  const createOrg = newGroupOrg(picked, spaces)
+  const choices = existingOnly ? joinableGroups(groups as ManagedGroup[], picked) : groupChoices(groups as ManagedGroup[])
+  const createOrg = existingOnly ? undefined : newGroupOrg(picked, spaces)
   const [mode, setMode] = useState<'existing' | 'new'>(choices.length ? 'existing' : 'new')
   const [gid, setGid] = useState<number | null>(choices.length === 1 ? choices[0].id : null)
   const [gq, setGq] = useState('')
@@ -70,9 +72,9 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
   }
 
   return (
-    <Sheet visible title={t('Ajouter à un groupe')} onClose={onClose}
+    <Sheet visible title={existingOnly ? t('Ajouter à un groupe existant') : t('Ajouter à un groupe')} onClose={onClose}
       footer={<Row gap={space.sm}><Button title={t('Annuler')} onPress={onClose} flex /><Button kind="primary" icon="plus" title={t('Ajouter ({n})', { n: org === undefined ? picked.length : split.send.length })} disabled={!ready} loading={busy} onPress={submit} flex /></Row>}>
-      <Txt small muted>{picked.length > 1 ? t('{n} sélectionnés', { n: picked.length }) : t('{n} sélectionné', { n: picked.length })}</Txt>
+      {!existingOnly ? <Txt small muted>{picked.length > 1 ? t('{n} sélectionnés', { n: picked.length }) : t('{n} sélectionné', { n: picked.length })}</Txt> : null}
       {choices.length > 0 && createOrg !== undefined ? (
         <Seg<'existing' | 'new'> label={t('Groupe')} value={mode} onChange={setMode}
           options={[['existing', t('Un groupe existant')], ['new', t('Nouveau groupe')]]} />
@@ -84,7 +86,7 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
         </View>
       ) : (
         <Field label={t('Nom du nouveau groupe')} value={name} onChangeText={setName} maxLength={60} placeholder={t('Ex. Client A, Montage')} autoFocus
-          hint={t('Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Partage.')} />
+          hint={t('Proposé d’après le premier compte, comme la photo du groupe : modifiables ensuite dans Mes réseaux › Groupes.')} />
       )}
       {org !== undefined && split.otherOwner.length > 0 ? (
         <Txt small muted>

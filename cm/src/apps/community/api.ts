@@ -10,9 +10,9 @@ import type { KeywordTargets } from '../../core/socle/keyword-targets.ts'
 import type { RefKind } from '../../core/socle/references.ts'
 import type { Order, ScopeArg } from '../../core/socle/types-accounts.ts'
 import type {
-  Comment, Conversation, DmMessage, DmPlatform, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend,
+  Comment, Conversation, DmMessage, DmPlatform, InboxAccount, InboxVideo, KeywordRule, KeywordRuleIn, KeywordSend,
 } from '../../core/socle/types-inbox.ts'
-import type { Platform } from '../../core/socle/types.ts'
+export type { InboxVideo } from '../../core/socle/types-inbox.ts'
 import type { CommentFlag, Flag, FlagKind, FlagStatus, ReplyMode } from '../../core/socle/flags.ts'
 export type { CommentFlag, Flag, FlagKind, FlagStatus, ReplyMode } from '../../core/socle/flags.ts'
 
@@ -73,12 +73,6 @@ export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/i
 export interface FlagFilter { flags?: string; no_flags?: string; unclassified?: '1'; unconfirmed?: '1' }
 /** `todo` : pas encore « Traité MCP » (case « Masquer les traités MCP ») ; `done` : traités par un agent. */
 export type AgentFilter = 'todo' | 'done'
-/** Vidéo qui a des commentaires à traiter (vue « Par vidéo », tri « Un par un ») ; `media` = clé de filtre
- *  (« plateforme:compte:média ») pour getCommentsPage et markCommentsRead. */
-export interface InboxVideo {
-  media: string; platform: Platform; account_id: number; account_name: string | null; media_id: string; new: number
-  last_at: string | null; video_id: number | null; title: string | null; thumbnail_url: string | null; url: string | null; published_at: string | null
-}
 export const getInboxVideos = (s: ScopeArg, agent?: AgentFilter) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s, { agent })}`)
 /** « Lu » en lot sur le périmètre affiché (comptes où je peux agir) : `ids`, une vidéo (`media`), et `before` = heure du
  *  chargement de la liste (un commentaire arrivé depuis reste à traiter). `filter` : le filtre d'étiquettes du fil

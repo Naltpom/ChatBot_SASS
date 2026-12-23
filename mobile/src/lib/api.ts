@@ -43,8 +43,8 @@ import type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats,
 export type { Account, AccountRequest, Group, Identity, Me, Scope, Space, Stats, Storage }
 import type { Config } from '../core/socle/types-config.ts'
 export type { Config }
-import type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/socle/types-inbox.ts'
-export type { Comment, InboxAccount, KeywordRule, KeywordRuleIn, KeywordSend }
+import type { Comment, InboxAccount, InboxVideo, KeywordRule, KeywordRuleIn, KeywordSend } from '../core/socle/types-inbox.ts'
+export type { Comment, InboxAccount, InboxVideo, KeywordRule, KeywordRuleIn, KeywordSend }
 import type { BetaEntry, BetaForm, LaunchAccess, LaunchMe } from '../core/socle/types-launch.ts'
 export type { BetaEntry, BetaForm, LaunchAccess, LaunchMe }
 import type { Proposal } from '../core/socle/types-library.ts'
@@ -320,8 +320,9 @@ export const disputeAccountRequest = (id: number, message: string) => send<{ ok:
 /** « Traité MCP » d'un commentaire : type et libellés communs (../core/references.ts). */
 export type { AgentAction, CommentAgent } from '../core/socle/references.ts'
 export const getInboxAccounts = (s: ScopeArg) => call<InboxAccount[]>(`/api/cm/inbox/accounts${q(s)}`)
-export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string }) =>
+export const getCommentsPage = (s: ScopeArg, opts: { status?: string; q?: string; sort?: string; order?: Order; cursor?: string | null; videos?: string; media?: string }) =>
   callPage<Comment>(`/api/cm/inbox/comments${q(s, { ...opts, limit: 30, cursor: opts.cursor || undefined })}`)
+export const getInboxVideos = (s: ScopeArg) => call<InboxVideo[]>(`/api/cm/inbox/videos${q(s)}`)
 export const syncInbox = (org: number | null) => send<{ comments: number; notices: string[] }>('POST', `/api/cm/inbox/sync${q(org)}`)
 export const commentAction = (org: number | null, id: number, action: 'reply' | 'hide' | 'private-reply' | 'ignore' | 'contacted' | 'reopen', text?: string) =>
   send<Comment>('POST', `/api/cm/comments/${id}/${action}${q(org)}`, text ? { text } : undefined)
