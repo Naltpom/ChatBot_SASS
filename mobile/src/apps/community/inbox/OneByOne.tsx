@@ -131,7 +131,7 @@ export function OneByOne({ top, canEdit, onRefresh }: { top: ReactElement; canEd
           borderTopWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md }}>
           <Button icon="left" disabled={pos === 0} onPress={back} accessibilityLabel={t('Précédent')} />
           <Button flex title={t('Passer')} onPress={skip} />
-          <Button flex kind="primary" icon="check" title={t('Lu → suivant')} disabled={!canEdit} onPress={read} />
+          <Button flex style={{ flex: 1.5 }} kind="primary" icon="check" title={t('Lu → suivant')} disabled={!canEdit} onPress={read} />
         </View>
       ) : null}
     </KeyboardAvoidingView>
