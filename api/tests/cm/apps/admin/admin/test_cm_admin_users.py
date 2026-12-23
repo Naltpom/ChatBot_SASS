@@ -166,7 +166,7 @@ async def test_quotas_page_lists_every_connected_account(db_app):
         conf = r.json()
         assert "accounts" not in conf and len(conf["rules"]) == 3 and conf["personal_rules"] == []
         plats = {p["platform"]: p for p in conf["platforms"]}
-        assert plats["tiktok"]["kinds"] == ["video"] and plats["threads"]["known_limit"]["per"] == "checked_on_send"
+        assert plats["tiktok"]["kinds"] == ["video", "image", "carousel"] and plats["threads"]["known_limit"]["per"] == "checked_on_send"
         assert plats["youtube"]["known_limit"]["max"] > 0 and conf["cm_daily_posts"]["max"] > 0
         assert (await c.put("/api/cm/admin/quotas", json={"rules": [{"platform": "nope", "kind": "*",
                                                                      "max_posts": 1}]})).status_code == 422

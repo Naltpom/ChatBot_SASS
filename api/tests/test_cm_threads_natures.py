@@ -264,7 +264,7 @@ async def test_config_announces_poll_and_its_choices_max(pg_session, cmenv):
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
-    assert cfg["post_kinds"]["poll"] == ["threads"]
+    assert cfg["post_kinds"]["poll"] == ["threads", "linkedin"]
     assert cfg["threads_poll_choices_max"] == 4
 
 

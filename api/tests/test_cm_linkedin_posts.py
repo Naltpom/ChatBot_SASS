@@ -399,7 +399,7 @@ async def test_config_announces_linkedin_kinds(pg_session, service, linkedin):
                                                           "X-Chapote-Platforms": "instagram,linkedin"})).json()
     assert cfg["linkedin"] is True and cfg["linkedin_text_max"] == 3000 and cfg["linkedin_carousel_max"] == 20
     assert [k for k, names in cfg["post_kinds"].items() if "linkedin" in names] == ["video", "image", "text",
-                                                                                     "carousel", "document"]
+                                                                                     "carousel", "poll", "document"]
     assert cfg["stats_metrics"]["linkedin"] == []
     assert "linkedin" not in old_app and all("linkedin" not in v for v in old_app["post_kinds"].values())
     assert "linkedin" not in old_app["stats_metrics"]
