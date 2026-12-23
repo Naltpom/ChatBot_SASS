@@ -295,7 +295,7 @@ const EN: Record<string, string> = {
   'Image importée : c’est elle qui sert de couverture.': 'Imported image: it is used as the cover.',
   'TikTok prend une image de la vidéo : choisissez-la ci-dessous (sinon TikTok choisit), ou importez une image.': 'TikTok uses a frame from the video: pick it below (otherwise TikTok picks), or import an image.',
   'JPEG ou PNG, 8 Mo au plus. Même image pour toute la publication, couverture Instagram comprise.': 'JPEG or PNG, 8 MB max. Same image for the whole post, Instagram cover included.',
-  'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.': 'The TikTok API does not accept a custom cover. When the post goes out, cm adds this image at the very end of the video and picks it as the cover: it may flash briefly when the video loops.',
+  'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image pendant 2 secondes à la fin de la vidéo et la choisit comme couverture : elle se voit à la fin de chaque lecture.': 'The TikTok API does not accept a custom cover. When the post goes out, cm adds this image for 2 seconds at the end of the video and picks it as the cover: it shows at the end of each play.',
   'Télécharger avec la couverture': 'Download with the cover',
   'La vidéo telle qu’elle partira sur TikTok, l’image ajoutée à la fin. Sa préparation peut prendre une minute.': 'The video as it will go to TikTok, with the image added at the end. Preparing it can take a minute.',
   'Préparation de la vidéo…': 'Preparing the video…',

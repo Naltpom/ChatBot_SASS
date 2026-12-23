@@ -20,9 +20,9 @@ MAX_FPS = Fraction(120)
 # TikTok affiche au plus en 1080p : au-delà, l'encodage serait plus long et le fichier plus lourd pour rien.
 MAX_LONG_SIDE = 1920
 HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
-# Durée de l'image à la fin : une seule image (1/30 s) ne survit pas au réencodage de TikTok, qui prend alors la
-# précédente comme couverture.
-COVER_HOLD_S = Fraction(1, 2)
+# Durée de l'image à la fin : TikTok tire aussi de la vidéo un aperçu animé d'environ une seconde autour de l'instant
+# de la couverture ; plus court, cet aperçu montre la fin de la vidéo au lieu de l'image.
+COVER_HOLD_S = Fraction(2)
 
 
 class CoverMergeError(Exception):

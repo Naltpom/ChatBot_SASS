@@ -77,7 +77,7 @@ export function TikTokPanel({ account, o, ci, busy, set, media, common, image }:
 
 /** Conditions de TikTok à accepter en publiant (contenu de marque : aussi la Branded Content Policy). */
 
-export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image à la toute fin de la vidéo et la choisit comme couverture : elle peut se voir un court instant quand la vidéo tourne en boucle.'
+export const TIKTOK_COVER_WARNING = 'L’API TikTok ne permet pas d’envoyer sa propre couverture. Au moment de la publication, cm ajoute cette image pendant 2 secondes à la fin de la vidéo et la choisit comme couverture : elle se voit à la fin de chaque lecture.'
 
 export const tiktokComposer: ComposerDef<TikTokOpts> = {
   defaults: a => ({ mode: a.can_direct === false ? 'draft' : 'direct', privacy: '', comment: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false, text: '' }),

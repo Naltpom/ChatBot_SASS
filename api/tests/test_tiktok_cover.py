@@ -56,10 +56,12 @@ async def test_image_held_at_the_end_and_the_middle_of_its_passage_is_returned(t
     ms = await tiktok_cover.append_cover(str(src), str(img), str(out))
     frames = _frames(out)
     held = tiktok_cover.hold_frames(Fraction(10))
-    assert held == 5
+    assert held == 20
     assert len(frames) == len(_frames(src)) + held
     assert frames[-held] == pytest.approx(2.0, abs=0.001)
-    assert ms == 2250
+    assert ms == 3000
+    # Aperçu animé de TikTok (environ une seconde autour de l'instant) : que l'image.
+    assert all(2.0 <= t < 4.0 for t in frames if abs(t * 1000 - ms) <= 900)
     assert _size(out) == (64, 112)
     r, g, b = _pixel_of_last_frame(out, len(frames))
     assert r > 200 and g < 60 and b < 60
@@ -101,7 +103,7 @@ def test_merge_keeps_silence_only_when_the_video_has_sound():
     args = tiktok_cover.merge_args("v.mp4", "c.jpg", "o.mp4", p)
     assert "[a]" not in " ".join(args)
     args = tiktok_cover.merge_args("v.mp4", "c.jpg", "o.mp4", tiktok_cover._Probe(720, 1280, Fraction(30), True))
-    assert any("apad=pad_dur=0.500000" in a for a in args)
+    assert any("apad=pad_dur=2.000000" in a for a in args)
 
 
 def test_resolution_capped_at_1080p():
