@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     # Vide (l'un ou l'autre) = Bearer refusé (503).
     TIKTOK_SERVICE_TOKEN: str | None = None
     TIKTOK_SERVICE_USER_EMAIL: str | None = None
+    # Durée de la couverture importée ajoutée en fin de vidéo (ms). TikTok en tire aussi un aperçu animé d'environ
+    # 0,9 s, pris surtout avant l'instant de la couverture (la dernière image) : plus court, il montre la fin de la vidéo.
+    CM_TIKTOK_COVER_HOLD_MS: int = 900
 
     # --- Module YouTube « Chapote Publisher » (Shorts, Espace client /app/youtube) ---
     # Client OAuth Google (type « Application Web ») du projet Google Cloud où
