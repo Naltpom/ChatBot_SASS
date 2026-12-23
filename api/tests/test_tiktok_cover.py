@@ -10,10 +10,10 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg abs
 
 
 def _video(path, size="64x112", rate=10, seconds=2, audio=True):
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=blue:size={size}:rate={rate}", "-t", str(seconds)]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=blue:size={size}:rate={rate}:duration={seconds}"]
     if audio:
         cmd += ["-f", "lavfi", "-i", f"sine=duration={seconds}", "-c:a", "aac"]
-    subprocess.run([*cmd, "-pix_fmt", "yuv420p", "-c:v", "libx264", "-shortest", str(path)], check=True)
+    subprocess.run([*cmd, "-pix_fmt", "yuv420p", "-c:v", "libx264", str(path)], check=True)
 
 
 def _rotated(src, dest):
