@@ -20,7 +20,7 @@ def _paris_today():
     return utcnow().replace(tzinfo=timezone.utc).astimezone(ZoneInfo("Europe/Paris")).date()
 
 
-def _ev(name, *, install, user=None, ago=timedelta(hours=1), **kw):
+def _ev(name, *, install, user=None, ago=timedelta(0), **kw):
     return GhEvent(install_id=install, user_id=user, name=name, platform="android", app_version="1.4.0+21",
                    at=utcnow() - ago, **kw)
 
