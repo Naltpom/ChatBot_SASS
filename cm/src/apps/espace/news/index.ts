@@ -1,2 +1,2 @@
-export { Article, newsDay, toneStyle, type ArticleContent } from './Article'
+export { Article, newsDay, toneStyle } from './Article'
 export { NewsBody } from './NewsBody'

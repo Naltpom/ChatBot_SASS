@@ -11,6 +11,7 @@
 //   /clip-maker?onglet=projets                     → /clip?onglet=projets ; /clip-maker/<id> → /clip/<id>
 //   de même pour /admin/proto-cut[/<id>] (lien des notifications de Proto Cut, favoris)
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
+//   /quoi-de-neuf/<id>                             → /news/<id>
 //   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
 import { ACCOUNT_KEY_RE } from '../core/socle/platforms.ts'
@@ -75,6 +76,8 @@ export function appPathFor(path: string): string | null {
   if (v) return `/video/${v[1]}`
   const job = /^\/(?:clip-maker|admin\/proto-cut)\/([^/]+)\/?$/.exec(p)
   if (job) return CLIP_JOB.test(job[1]) ? `/clip/${job[1]}` : null
+  const news = /^\/quoi-de-neuf\/([1-9]\d*)\/?$/.exec(p)
+  if (news) return `/news/${news[1]}`
   const rule = /^\/chain\/([^/]+)\/?$/.exec(p)
   if (rule) return /^[1-9]\d*$/.test(rule[1]) ? `/chain/${rule[1]}` : null
   const podcast = /^\/podcasts\/([^/]+)\/?$/.exec(p)

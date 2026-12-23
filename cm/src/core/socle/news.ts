@@ -33,14 +33,14 @@ export type NewsBlock =
   | { type: 'button'; label: string; href: string }
 export type NewsMediaBlock = NewsMedia & { type: 'media'; size: 'full' | 'center'; playback: 'loop' | 'player'; alt: string; caption: string }
 
-/** `body` : version texte ; `blocks` null pour une nouveauté en texte simple. Champs facultatifs : absents d'une API plus
- *  ancienne. */
+/** `body` : version texte ; `blocks` null pour une nouveauté en texte simple. Champs facultatifs : le site et l'app
+ *  s'affichent aussi avec une API qui ne les envoie pas. */
 export interface NewsItem {
   id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean
   lead?: string | null; accent?: NewsColor | null; cover?: NewsMedia | null; blocks?: NewsBlock[] | null
 }
 export type NewsLatest = Pick<NewsItem, 'id' | 'title' | 'lead' | 'accent' | 'cover'>
-/** `latest` absent : API plus ancienne, sans fenêtre de rappel. */
+/** `latest` absent de la réponse : pas de fenêtre de rappel. */
 export interface NewsUnseen { unseen: number; latest?: NewsLatest | null }
 
 /** Nouveauté qui a sa propre page ; les autres se lisent en entier dans la liste. */

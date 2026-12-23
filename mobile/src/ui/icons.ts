@@ -2,9 +2,12 @@
 export type IconName = 'left' | 'right' | 'down' | 'upload' | 'refresh' | 'external' | 'home' | 'calendar' | 'chart'
   | 'users' | 'plus' | 'close' | 'video' | 'eye' | 'eye-off' | 'heart' | 'comment' | 'share' | 'bookmark' | 'check'
   | 'settings' | 'copy' | 'more' | 'folder' | 'bell' | 'layers' | 'clock' | 'logout' | 'grid' | 'list' | 'trend' | 'edit' | 'trash' | 'bolt' | 'shield' | 'link' | 'menu' | 'search' | 'star' | 'info' | 'download' | 'mic'
-  | 'file'
+  | 'file' | 'play' | 'pause' | 'warning'
 
 export const PATHS: Record<IconName, string> = {
+  play: 'M7 4.5v15l12-7.5z',
+  pause: 'M8 5v14M16 5v14',
+  warning: 'M12 3.5L2.5 20h19zM12 10v4.5M12 17.2v.1',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   star: 'M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9 6.75 19.6l1-5.8L3.5 9.7l5.9-.9z',
   left: 'M15 18l-6-6 6-6',

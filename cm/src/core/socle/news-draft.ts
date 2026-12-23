@@ -26,6 +26,10 @@ export const NEWS_BLOCK_LABEL: Record<NewsBlockType, string> = {
 }
 export const NEWS_MAX_BLOCKS = 40
 
+/** Rien d'autre qu'un texte : modifiable avec un simple champ (administration de l'app). */
+export const isPlainText = (n: { cover: NewsSlots | null; blocks: NewsDraftBlock[] | null }): boolean =>
+  !n.cover && (!n.blocks || (n.blocks.length === 1 && n.blocks[0].type === 'text'))
+
 export function emptyBlock(type: NewsBlockType): NewsDraftBlock {
   switch (type) {
     case 'callout': return { type, tone: 'info', title: '', text: '' }
@@ -80,7 +84,7 @@ export function previewBlock(b: NewsDraftBlock, lang: Lang, files: NewsFiles): N
   return b.type === 'heading' ? { type: b.type, text, color: b.color ?? null } : { type: b.type, text }
 }
 
-/** Entoure la sélection d'un champ de texte ; rend le texte et la nouvelle sélection (le mot, prêt à être remplacé). */
+/** Entoure la sélection d'un champ de texte ; rend le texte et la nouvelle sélection (le mot, à retaper aussitôt). */
 export function wrapSelection(value: string, start: number, end: number, before: string, after: string, placeholder: string) {
   const inner = value.slice(start, end) || placeholder
   return { value: value.slice(0, start) + before + inner + after + value.slice(end), start: start + before.length, end: start + before.length + inner.length }

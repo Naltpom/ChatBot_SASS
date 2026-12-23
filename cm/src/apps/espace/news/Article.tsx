@@ -109,7 +109,7 @@ function Block({ block: b, format }: { block: NewsBlock; format: NewsFormat }) {
   }
 }
 
-export type ArticleContent = Pick<NewsItem, 'title' | 'lead' | 'accent' | 'cover' | 'blocks' | 'body'>
+type ArticleContent = Pick<NewsItem, 'title' | 'lead' | 'accent' | 'cover' | 'blocks' | 'body'>
 
 export function Article({ e, format, meta, heading: H = 'h1' }: { e: ArticleContent; format: NewsFormat; meta: ReactNode; heading?: 'h1' | 'h2' }) {
   return (

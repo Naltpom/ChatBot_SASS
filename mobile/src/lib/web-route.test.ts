@@ -23,6 +23,8 @@ test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appPathFor('/reglages/connexions-ia'), '/settings/ai?onglet=mcp')
   assert.equal(appPathFor('/reglages/assistant-ia'), '/settings/ai?onglet=chatbot')
   assert.equal(appPathFor('/quoi-de-neuf'), '/whats-new')
+  assert.equal(appPathFor('/quoi-de-neuf/12'), '/news/12')
+  assert.equal(appPathFor('/quoi-de-neuf/abc'), null)
   assert.equal(appPathFor('/videos/7'), '/video/7')
   assert.equal(appRoute('https://cm.chapote.fr'), '/')
   assert.equal(appRoute('https://cm.chapote.fr/?x=1'), '/')

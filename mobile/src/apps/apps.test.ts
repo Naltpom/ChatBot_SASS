@@ -12,7 +12,7 @@ const shellScreens = [...readFileSync(new URL('../shell/Gate.tsx', import.meta.u
 const SCREENS = ['(tabs)', 'login', 'auth', 'welcome', 'new', 'post/[id]', 'video/[id]', 'asset/[id]', 'accounts', 'people', 'videos',
   'settings/index', 'settings/preferences', 'settings/notifications', 'settings/security', 'settings/help', 'settings/apps',
   'settings/ai', 'portal', 'chain/[id]', 'chain/edit', 'activity', 'account', 'storage', 'reset-password', 'oauth-return',
-  'onboarding', 'blocked', 'whats-new', 'waitlist', 'maintenance', 'admin/index', 'admin/stories', 'admin/story/[id]',
+  'onboarding', 'blocked', 'whats-new', 'news/[id]', 'waitlist', 'maintenance', 'admin/index', 'admin/stories', 'admin/story/[id]',
   'admin/news', 'admin/users', 'admin/diffusion', 'admin/notifications', 'admin/legal', 'admin/rgpd']
 
 test('la pile déclare les mêmes écrans, chacun une fois', () => {

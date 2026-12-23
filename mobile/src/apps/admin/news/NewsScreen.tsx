@@ -5,6 +5,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { createAdminNews, deleteAdminNews, getAdminNews, updateAdminNews, type AdminNews } from '../api'
+import { isPlainText } from '../../../core/socle/news-draft.ts'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Chip, Empty, Field, Msg, Row, Screen, Seg, Sheet, Skeleton, Txt } from '../../../ui/kit'
@@ -52,7 +53,7 @@ export default function AdminNewsScreen() {
               <Txt size={12} faint>{day(n.date, locale())} · {t(NEWS_PLATFORM_LABEL[n.platform])}</Txt>
             </Row>
             <Txt bold numberOfLines={2}>{n.title}</Txt>
-            <Txt small muted numberOfLines={3}>{n.body}</Txt>
+            <Txt small muted numberOfLines={3}>{n.lead || n.body}</Txt>
           </Card>
         ))}
       </Screen>
@@ -69,6 +70,8 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
   const [f, setF] = useState<Form>({ title: '', body: '', title_en: '', body_en: '', platform: 'all' })
   const [en, setEn] = useState(false)
   const [err, setErr] = useState('')
+  // Image, vidéo ou plusieurs blocs : la rédaction se fait sur le site, l'app garde titre, diffusion et publication.
+  const article = !!cur && !isPlainText(cur)
   const itemChanged = useChangedOrMount(item)
   if (itemChanged && item) {
     setErr('')
@@ -78,7 +81,9 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
 
   const save = async (published: boolean) => {
     setErr('')
-    const fields = { title: f.title.trim(), body: f.body.trim(), title_en: f.title_en.trim() || null, body_en: f.body_en.trim() || null, platform: f.platform, published,
+    const text = { body: f.body.trim(), body_en: f.body_en.trim() || null }
+    const fields = { title: f.title.trim(), title_en: f.title_en.trim() || null, platform: f.platform, published,
+      ...(article ? {} : { ...text, blocks: null }),
       // Brouillon publié maintenant : il prend la date du jour (comme le site).
       ...(published && cur && !cur.published ? { date: new Date().toISOString() } : {}) }
     try { onSaved(await adminCall(() => cur ? updateAdminNews(cur.id, fields) : createAdminNews(fields))) }
@@ -104,11 +109,11 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
       <Seg label={t('Où')} value={f.platform} onChange={v => setF({ ...f, platform: v })}
         options={[['all', t('Site et app')], ['web', t('Site')], ['app', t('App')]]} />
       <Field label={t('Titre')} value={f.title} onChangeText={v => setF({ ...f, title: v })} maxLength={140} />
-      <Field label={t('Texte')} hint={t('Markdown : **gras**, listes, liens.')} value={f.body} onChangeText={v => setF({ ...f, body: v })} multiline />
+      {article ? <Msg>{t('Cet article a des blocs ou des médias : son contenu se modifie sur le site, Administration, Nouveautés.')}</Msg> : <Field label={t('Texte')} hint={t('Markdown : **gras**, listes, liens.')} value={f.body} onChangeText={v => setF({ ...f, body: v })} multiline />}
       {en ? (
         <>
           <Field label={t('Titre (anglais)')} value={f.title_en} onChangeText={v => setF({ ...f, title_en: v })} maxLength={140} />
-          <Field label={t('Texte (anglais)')} value={f.body_en} onChangeText={v => setF({ ...f, body_en: v })} multiline />
+          {article ? null : <Field label={t('Texte (anglais)')} value={f.body_en} onChangeText={v => setF({ ...f, body_en: v })} multiline />}
         </>
       ) : <Button kind="ghost" icon="plus" title={t('Ajouter la version anglaise')} onPress={() => setEn(true)} />}
       {cur ? <Button kind="danger" icon="trash" title={t('Supprimer')} onPress={remove} /> : null}

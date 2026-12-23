@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NEWS_COLOR_HEX, isArticle, newsHref, reminderPath, reminderShown, spans, textParts, type NewsFile } from './news.ts'
-import { moveBlock, previewBlock, previewMedia, wrapSelection } from './news-draft.ts'
+import { isPlainText, moveBlock, previewBlock, previewMedia, wrapSelection } from './news-draft.ts'
 
 test('texte d’une nouveauté : paragraphes, puces, titres en gras', () => {
   const b = textParts('Invitez par lien.\nIl rejoint en un clic.\n\n- Valable 7 jours\n* Révocable\n1. Partage\n\n## Et aussi\nFin')
@@ -88,4 +88,12 @@ test('déplacer un bloc et entourer une sélection', () => {
   assert.equal(moveBlock(list, 0, 1), list)
   assert.deepEqual(wrapSelection('un mot', 3, 6, '**', '**', 'gras'), { value: 'un **mot**', start: 5, end: 8 })
   assert.deepEqual(wrapSelection('', 0, 0, '[', '](#pink)', 'texte'), { value: '[texte](#pink)', start: 1, end: 6 })
+})
+
+test('une nouveauté sans image ni bloc de mise en forme reste modifiable en simple texte', () => {
+  const text = { type: 'text' as const, text: 'Bonjour' }
+  assert.equal(isPlainText({ cover: null, blocks: null }), true)
+  assert.equal(isPlainText({ cover: null, blocks: [text] }), true)
+  assert.equal(isPlainText({ cover: null, blocks: [text, text] }), false)
+  assert.equal(isPlainText({ cover: { web: 1 }, blocks: [text] }), false)
 })
