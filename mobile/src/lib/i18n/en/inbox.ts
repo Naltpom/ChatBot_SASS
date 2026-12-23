@@ -61,5 +61,14 @@ const EN: Record<string, string> = {
   'Traité MCP': 'Done by MCP',
   'Message impossible : la publication n’a pas de valeur pour {k}. Ajoutez-la sur le site.': 'Message unavailable: the post has no value for {k}. Add it on the website.',
   'Rien à envoyer : message trop long une fois rempli.': 'Nothing to send: message too long once filled in.',
+  'Un par un': 'One by one',
+  'Tout est lu': 'All caught up',
+  'Recommencer': 'Start over',
+  '{n} commentaire(s) traité(s) dans cette session.': '{n} comment(s) handled in this session.',
+  'Aucun commentaire à traiter sur les comptes affichés.': 'No comments to handle on the accounts shown.',
+  '{i} / {n}': '{i} / {n}',
+  'Répondez sur la carte, ou passez au suivant avec les boutons du bas.': 'Reply on the card, or move on with the buttons below.',
+  'Précédent': 'Previous',
+  'Lu → suivant': 'Read → next',
 }
 export default EN

@@ -1,7 +1,7 @@
 // FICHIER COPIÉ depuis shared/cm-core/socle/accounts.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilter, drawerChoices, filterChips, isDisconnected, parseAccountKey, problemOf, sortAccounts, stateOf, type AccountLike } from './accounts.ts'
+import { applyFilter, drawerChoices, filterChips, isDisconnected, joinableGroups, parseAccountKey, problemOf, sortAccounts, stateOf, type AccountLike } from './accounts.ts'
 
 const acc = (platform: AccountLike['platform'], id: number, name: string, extra: Partial<AccountLike> = {}): AccountLike =>
   ({ platform, id, name, needs_reconnect: false, mode: 'api', stats: null, ...extra })
@@ -37,4 +37,13 @@ test('mots-clés : « Mes comptes » se lit sur le compte, pas sur l\'identifian
   ])
   assert.deepEqual(drawerChoices([{ org_id: -16, mine: false, owner: 'Meta Review' }, { org_id: null }]).map(d => [d.org, d.mine]), [[null, true], [-16, false]])
   assert.deepEqual(drawerChoices([]), [])
+})
+
+test('groupes où ranger un compte depuis sa fiche : admin, même propriétaire, pas déjà dedans', () => {
+  const g = (id: number, org: number | null, accounts: { platform: AccountLike['platform']; id: number }[], can_share = true) => ({ id, org_id: org, accounts, can_share })
+  const groups = [g(1, null, [{ platform: 'tiktok', id: 5 }]), g(2, null, []), g(3, -7, []), g(4, null, [], false)]
+  assert.deepEqual(joinableGroups(groups, [{ platform: 'tiktok', id: 5, org_id: null }]).map(x => x.id), [2])
+  assert.deepEqual(joinableGroups(groups, [{ platform: 'tiktok', id: 9, org_id: -7 }]).map(x => x.id), [3])
+  assert.deepEqual(joinableGroups(groups, [{ platform: 'tiktok', id: 5 }, { platform: 'youtube', id: 1 }]).map(x => x.id), [1, 2])
+  assert.deepEqual(joinableGroups(groups, []), [])
 })

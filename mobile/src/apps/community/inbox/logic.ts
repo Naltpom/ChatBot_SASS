@@ -83,3 +83,27 @@ export function commentActions(c: Comment, keyword: boolean): { main: CommentAct
   const main = all.find(a => mainIds.includes(a.id)) || null
   return { main, more: all.filter(a => a !== main) }
 }
+
+// ——— Un par un ———
+
+/** Où en est la file « Un par un » : vidéo courante (`vi`), curseur de sa page suivante, `started` une fois sa
+ *  première page lue (curseur null ensuite = vidéo finie), `done` quand toutes les vidéos sont lues. */
+export interface OneByOneSource { vi: number; cursor: string | null; started: boolean; done: boolean }
+export const oneByOneStart = (videos: number): OneByOneSource => ({ vi: 0, cursor: null, started: false, done: videos === 0 })
+
+/** Suite de la file : vidéo après vidéo (dans l'ordre reçu), une page à la fois, jusqu'à trouver des commentaires
+ *  encore à traiter (ni traités, ni en cours d'envoi) ou la fin. Fait avancer `src`. */
+export async function loadOneByOne(src: OneByOneSource, medias: string[],
+  page: (media: string, cursor: string | null) => Promise<{ items: Comment[]; next: string | null }>): Promise<Comment[]> {
+  while (!src.done) {
+    const media = medias[src.vi]
+    if (media === undefined) { src.done = true; break }
+    if (src.started && !src.cursor) { src.vi++; src.started = false; continue }
+    const p = await page(media, src.cursor)
+    src.started = true; src.cursor = p.next
+    if (!p.next && src.vi === medias.length - 1) src.done = true
+    const fresh = p.items.filter(c => c.status === 'new' && !c.pending)
+    if (fresh.length) return fresh
+  }
+  return []
+}

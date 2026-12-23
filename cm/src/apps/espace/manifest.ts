@@ -28,6 +28,7 @@ export default defineApp({
   routes: [
     { path: '/reglages', page: () => import('./settings/SettingsPage'), title: 'Réglages', tabTitle: 'Réglages', backLabel: 'Retour aux réglages', children: settings },
     { path: '/comptes', page: () => import('./accounts/AccountsPage'), title: 'Mes réseaux', tabTitle: 'Mes réseaux' },
+    { path: '/comptes/groupes', page: () => import('./accounts/GroupsPage'), title: 'Mes réseaux', tabTitle: 'Groupes' },
     { path: '/accounts', redirect: '/comptes' },
     { path: '/partage', page: () => import('./sharing/PeoplePage'), title: 'Partage', tabTitle: 'Partage' },
     { path: '/invitations', redirect: '/partage' },
