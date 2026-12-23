@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import {
   APP_PLATFORMS, PLATFORM_IDS, YT_PRIVACY, appCallbackPlatforms, appPlatform, can, draftsLabel, linkedinFileProblems, platformColors, publishedLinkOf, upgradeOf,
-  youtubeFormat, type LinkedInOpts, type PodcastOpts, type ProblemContext, type YouTubeOpts,
+  youtubeFormat, type LinkedInOpts, type PodcastOpts, type ProblemContext, type TikTokOpts, type YouTubeOpts,
 } from './platforms.ts'
 import {
   YT_CATEGORIES, YT_FORMAT_HINT, YT_FORMATS, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, durationProblem, youtubeProblems, type YouTubeConfig,
@@ -149,6 +149,39 @@ test('LinkedIn : options écrites puis relues, texte limité à 3 000 caractère
   assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', title: 'T', caption: '', size: 11 * 1024 * 1024 }), ['image trop lourde pour LinkedIn (10485760 o au plus).'])
   const recap = c.recap(o, { title: 'Titre', caption: '' }, { kind: 'image' })
   assert.deepEqual(recap, [['Texte', '(test) @nom #tag * _'], ['Visible par', 'Vos relations'], ['Texte alternatif', 'Un chat']])
+})
+
+test('LinkedIn : lien avec aperçu sur un texte, durée d’un sondage', () => {
+  const c = APP_PLATFORMS.linkedin.composer
+  const base: LinkedInOpts = c.defaults({ platform: 'linkedin' })
+  const o: LinkedInOpts = { ...base, link: ' https://chapote.fr/blog ', linkTitle: ' Blog ', linkDescription: '', pollDuration: 'SEVEN_DAYS' }
+  assert.deepEqual(c.toApi(o, { kind: 'text' }), { visibility: 'PUBLIC', link: 'https://chapote.fr/blog', link_title: 'Blog' })
+  assert.deepEqual(c.toApi(o, { kind: 'image' }), { visibility: 'PUBLIC' })
+  assert.deepEqual(c.toApi(o, { kind: 'poll' }), { visibility: 'PUBLIC', poll_duration: 'SEVEN_DAYS' })
+  assert.deepEqual(c.toApi(base, { kind: 'poll' }), { visibility: 'PUBLIC', poll_duration: 'THREE_DAYS' })
+  assert.deepEqual(c.fromApi({ link: 'https://a.b', poll_duration: 'ONE_DAY' }, base), { ...base, link: 'https://a.b', pollDuration: 'ONE_DAY' })
+  const ctx = { size: null, duration: null, creator: undefined, config: null, fmtDuration: (n: number) => `${n} s`, fmtSize: (n: number) => `${n} o` }
+  assert.deepEqual(c.problems({ ...base, link: 'chapote.fr' }, { ...ctx, kind: 'text', title: '', caption: 'Bonjour' }), ['le lien doit commencer par https://.'])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'poll', title: '', caption: 'q'.repeat(141) }),
+    ['question du sondage trop longue pour LinkedIn (140 caractères au plus).'])
+  assert.deepEqual(c.recap(o, { title: 'Titre', caption: 'Bonjour' }, { kind: 'poll' }).at(-1), ['Durée du sondage', '1 semaine'])
+})
+
+test('TikTok : photo et carrousel sans duo, collage ni miniature, musique au choix', () => {
+  const c = APP_PLATFORMS.tiktok.composer
+  const o: TikTokOpts = { ...c.defaults({ platform: 'tiktok' }), privacy: 'PUBLIC_TO_EVERYONE', duet: true, stitch: true, coverMs: 1000, music: true }
+  const photo = c.toApi(o, { kind: 'carousel', coverImage: true })
+  assert.equal(photo.auto_add_music, true)
+  for (const k of ['allow_duet', 'allow_stitch', 'cover_timestamp_ms', 'cover_image']) assert.equal(k in photo, false, k)
+  const video = c.toApi(o, { kind: 'video' })
+  assert.equal('auto_add_music' in video, false)
+  assert.equal(video.allow_duet, true)
+  assert.equal('auto_add_music' in c.toApi({ ...o, mode: 'draft' }, { kind: 'image' }), false)
+  const creator = { can_post: true, creator: { max_video_post_duration_sec: 60 } } as unknown as ProblemContext['creator']
+  const ctx = { title: 'T', caption: '', size: null, duration: 120, creator, config: null, fmtDuration: (n: number) => `${n} s`, fmtSize: (n: number) => `${n} o` }
+  assert.deepEqual(c.problems(o, { ...ctx, kind: 'carousel', files: [{ name: 'a.jpg' }, { name: 'b.mp4' }] }), ['photos seulement dans un carrousel TikTok (pas de vidéo).'])
+  assert.deepEqual(c.problems({ ...o, privacy: '' }, { ...ctx, kind: 'image' }), ['choisissez qui peut voir la publication.'])
+  assert.deepEqual(c.recap(o, { title: 'T', caption: 'C' }, { kind: 'image' }).find(r => r[0] === 'Musique'), ['Musique', 'oui'])
 })
 
 test('LinkedIn : WebP, vidéo dans un carrousel et vidéo non MP4 signalés (type MIME, sinon extension)', () => {

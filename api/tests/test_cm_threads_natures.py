@@ -128,11 +128,11 @@ def test_poll_on_another_platform_refused(platform):
     assert cm.check_kind("threads", "poll") is None
 
 
-def test_poll_announced_for_threads_only():
-    assert platforms.kind_platforms()["poll"] == ("threads",)
+def test_poll_announced_for_threads_and_linkedin():
+    assert platforms.kind_platforms()["poll"] == ("threads", "linkedin")
     assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text",
                                   "thread", "document"}
-    assert _post_kinds()["poll"] == ["threads"]
+    assert _post_kinds()["poll"] == ["threads", "linkedin"]
 
 
 def test_publish_brick_has_no_poll():

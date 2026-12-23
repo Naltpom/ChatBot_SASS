@@ -17,7 +17,7 @@ import { Choice } from '../apps/content/planning/ui'
 import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../apps/content/planning/Panels'
 import { EPISODE_TYPE_LABEL } from '../core/apps/content/composer/podcast.ts'
 import { visibilityLabel } from '../core/socle/youtube.ts'
-import { LINKEDIN_VISIBILITY_LABEL, youtubeFormat, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
+import { LINKEDIN_POLL_DURATIONS, LINKEDIN_VISIBILITY_LABEL, youtubeFormat, type CreatorState, type LinkedInPollDuration, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
   type PodcastOpts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts } from './platforms'
 
 /** Ce que le Composer donne au panneau d'options d'un compte. */
@@ -57,7 +57,7 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
       const tk = o as TikTokOpts
       return tk.mode === 'draft' ? t('brouillon dans l’app') : `${t('publication directe')}${tk.privacy ? ` · ${(TIKTOK_PRIVACY[tk.privacy] ? t(TIKTOK_PRIVACY[tk.privacy]) : tk.privacy).toLowerCase()}` : ''}`
     },
-    panel: p => <TikTokPanel account={p.account} o={p.o as TikTokOpts} ci={p.ci} busy={p.busy} set={p.set} media={p.media} common={p.common} image={p.cover} />,
+    panel: p => <TikTokPanel account={p.account} o={p.o as TikTokOpts} ci={p.ci} busy={p.busy} set={p.set} media={p.media} common={p.common} image={p.cover} kind={p.kind} />,
     LegalNotice: TikTokLegal,
     SheetPublication: ({ a }) => (
       <Txt small>{t('Publication directe : {v}', { v: a.can_direct ? t('oui') : t('non') })} · {t('Brouillons : {v}', { v: a.can_draft ? t('oui') : t('non') })}</Txt>
@@ -135,6 +135,25 @@ function LinkedInPanel({ o, busy, set, common, kind, max }: { o: LinkedInOpts; b
           hint={t('Décrit l’image pour les personnes qui ne la voient pas.')} />
       ) : null}
       {kind === 'document' ? <Txt small muted>{t('Titre du document : {title}', { title: common.title.trim() || '—' })}</Txt> : null}
+      {kind === 'text' ? (
+        <>
+          <Field label={t('Lien avec aperçu (facultatif)')} value={o.link || ''} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
+            autoCapitalize="none" keyboardType="url" hint={t('LinkedIn affiche une carte cliquable sous le texte. Il ne lit pas la page : écrivez son titre ici.')} />
+          {o.link?.trim() ? (
+            <>
+              <Field label={t('Titre de l’aperçu')} value={o.linkTitle || ''} editable={!busy} onChangeText={v => set({ linkTitle: v })} maxLength={200} placeholder={common.title} />
+              <Field label={t('Description de l’aperçu (facultatif)')} value={o.linkDescription || ''} editable={!busy} onChangeText={v => set({ linkDescription: v })} maxLength={300} />
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {kind === 'poll' ? (
+        <>
+          <Choice label={t('Durée du sondage')} value={o.pollDuration || 'THREE_DAYS'} disabled={busy} onChange={v => set({ pollDuration: v })}
+            options={LINKEDIN_POLL_DURATIONS.map(([v, l]) => [v, t(l)] as [LinkedInPollDuration, string])} />
+          <Txt small muted>{t('La question et les choix sont ceux du sondage ; le texte LinkedIn s’affiche au-dessus.')}</Txt>
+        </>
+      ) : null}
     </View>
   )
 }

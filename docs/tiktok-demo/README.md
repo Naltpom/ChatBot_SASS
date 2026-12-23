@@ -77,6 +77,17 @@ les publications de chapote.fr (celles de cm restent en `FILE_UPLOAD`).
 | `TIKTOK_SANDBOX_SCOPES` | permissions en plus pour un compte Sandbox (défaut `user.info.profile,user.info.stats,video.list`) |
 | `TIKTOK_EXTRA_SCOPES` | les mêmes, pour tous les comptes, une fois validées par TikTok |
 
+## Photos et carrousels de cm
+
+TikTok ne prend les photos qu'en `PULL_FROM_URL`, depuis un domaine vérifié. cm les sert par ses liens signés
+`https://cm.chapote.fr/api/cm/media/…` (JPEG ≤ 1080p, converti à la volée). Pour les ouvrir :
+
+1. TikTok for Developers → app Chapote Publisher → URL properties → ajouter le domaine `chapote.fr` (couvre
+   `cm.chapote.fr`) ;
+2. copier la signature dans un enregistrement DNS TXT de `chapote.fr`, attendre la propagation, puis **Verify** ;
+3. sur le VPS : `TIKTOK_PHOTOS=true`, puis redémarrer l'API. Les types Image et Carrousel apparaissent alors pour
+   TikTok dans Nouvelle publication ; avant, ils sont masqués et refusés à la programmation.
+
 ## Régénérer la simulation et la vidéo guide
 
 ```bash

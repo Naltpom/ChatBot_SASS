@@ -296,7 +296,7 @@ async def post_cover(post_id: int, request: Request, db: AsyncSession = Depends(
                                              byte_range=request.headers.get("range"))
 
 
-# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta) : ("instagram", "threads", "facebook").
+# Plateformes qui téléchargent elles-mêmes le fichier par un lien signé (Meta ; TikTok pour les photos).
 # Façade (tuple figé à l'import) ; les routes lisent le registre à l'appel (`_pulls_media`).
 PULL_PLATFORMS = tuple(a.name for a in platforms.ALL if a.pulls_media)
 
@@ -304,6 +304,17 @@ PULL_PLATFORMS = tuple(a.name for a in platforms.ALL if a.pulls_media)
 def _pulls_media(platform: str) -> bool:
     a = platforms.find(platform)
     return a is not None and a.pulls_media
+
+
+async def _pulled_image(platform: str, path: str, mime: Optional[str]) -> Optional[Response]:
+    """Image transformée pour la plateforme (TikTok : JPEG dans 1080p), sinon None."""
+    a = platforms.find(platform)
+    if a is None or not (mime or "").startswith("image/"):
+        return None
+    data = await a.pulled_image(path)
+    if data is None:
+        return None
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/media/{target_id}/{exp}/{sig}")
@@ -316,6 +327,9 @@ async def media(target_id: int, exp: int, sig: str, request: Request, db: AsyncS
     if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or post is None \
             or not cm.has_file(post.media_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
+    pulled = await _pulled_image(t.platform, post.media_path, post.mime_type)
+    if pulled is not None:
+        return pulled
     return await cm_post_store.file_response(post.media_path, post.mime_type or "video/mp4",
                                              headers={"Cache-Control": "private, no-store"},
                                              byte_range=request.headers.get("range"))
@@ -335,6 +349,9 @@ async def media_item(target_id: int, item: int, exp: int, sig: str, request: Req
     if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or not it \
             or not cm.has_file(it.get("path")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
+    pulled = await _pulled_image(t.platform, it["path"], it.get("mime"))
+    if pulled is not None:
+        return pulled
     return await cm_post_store.file_response(it["path"], it.get("mime") or "video/mp4",
                                              headers={"Cache-Control": "private, no-store"},
                                              byte_range=request.headers.get("range"))
