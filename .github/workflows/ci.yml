@@ -165,8 +165,8 @@ jobs:
 
       - name: Installer les dépendances
         run: |
-          # pdftoppm (poppler-utils) : rendu des aperçus de la boutique de partitions
-          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils postgresql-common
+          # pdftoppm (poppler-utils) : rendu des aperçus de la boutique de partitions ; ffmpeg : comme dans api/Dockerfile
+          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils ffmpeg postgresql-common
           # Postgres 16 (version du service) et pgvector, pris dans le dépôt apt de PostgreSQL : celui d'Ubuntu suit
           # sa propre version. Aucun cluster créé : le port 5432 est celui du service.
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
