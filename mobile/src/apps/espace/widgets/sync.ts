@@ -11,7 +11,7 @@ import { LANG_KEY } from '../../../ui/theme'
 import { WIDGETS } from './layouts'
 import { INITIAL } from './initial.ts'
 import {
-  DATA_WIDGETS, WIDGET_NAMES, accountsFor, buildProps, mergeData, parsePrefs, requestsFor,
+  DATA_WIDGETS, WIDGET_NAMES, accountsFor, buildProps, mergeData, parsePrefs, requestsFor, withoutNulls,
   type AllProps, type WidgetData, type WidgetName, type WidgetPrefs,
 } from './logic.ts'
 
@@ -31,7 +31,7 @@ export async function savePrefs(prefs: WidgetPrefs): Promise<void> {
 
 function show<K extends WidgetName>(name: K, props: AllProps[K]) {
   try {
-    WIDGETS[name]?.updateSnapshot(props)
+    WIDGETS[name]?.updateSnapshot(withoutNulls(props))
   } catch {
     // Un widget que le système refuse d'actualiser n'empêche pas les autres de l'être.
   }

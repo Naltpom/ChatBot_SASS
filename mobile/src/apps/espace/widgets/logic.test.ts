@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountsFor, buildProps, mergeData, parsePrefs, requestsFor, whenLabel, type Ctx, type WidgetData } from './logic.ts'
+import { accountsFor, buildProps, mergeData, parsePrefs, requestsFor, whenLabel, withoutNulls, type Ctx, type WidgetData } from './logic.ts'
 
 const t = (key: string, vars?: Record<string, string | number>) =>
   key.replaceAll(/\{(\w+)\}/g, (_, k: string) => String(vars?.[k] ?? `{${k}}`))
@@ -95,4 +95,11 @@ test('prochaines publications, commentaires et audience prêts à afficher', () 
   assert.equal(p.Comments.url, 'chapotecm://comments')
   assert.deepEqual(p.Audience.rows.map(r => [r.value, r.delta, r.tone]), [['100', '+5', 'good'], ['1\u202f000', '-10', 'bad'], ['50', null, 'neutral']])
   assert.equal(p.Audience.subtitle, 'kiwi · TikTok')
+})
+
+test('props envoyées au widget : aucune valeur null, même au fond d’une liste', () => {
+  const props = buildProps({ Audience: null }, ctx)
+  assert.ok(JSON.stringify(props.Audience).includes('null'))
+  assert.ok(!JSON.stringify(withoutNulls(props)).includes('null'))
+  assert.deepEqual(withoutNulls({ a: null, b: [{ c: null, d: 'x' }, null], e: 0, f: '' }), { b: [{ d: 'x' }], e: 0, f: '' })
 })
