@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountsFor, buildProps, mergeData, parsePrefs, requestsFor, whenLabel, withoutNulls, type Ctx, type WidgetData } from './logic.ts'
+import { DEFAULT_AUDIENCE, accountsFor, buildProps, mergeData, parsePrefs, requestsFor, whenLabel, withoutNulls, type Ctx, type WidgetData } from './logic.ts'
 
 const t = (key: string, vars?: Record<string, string | number>) =>
   key.replaceAll(/\{(\w+)\}/g, (_, k: string) => String(vars?.[k] ?? `{${k}}`))
@@ -16,8 +16,8 @@ const data = (over: Partial<WidgetData> = {}): WidgetData => ({
 })
 
 test('préférences relues : valeurs invalides écartées, widget sans choix absent', () => {
-  assert.deepEqual(parsePrefs(null), { accounts: null, perWidget: {} })
-  assert.deepEqual(parsePrefs('pas du json'), { accounts: null, perWidget: {} })
+  assert.deepEqual(parsePrefs(null), { accounts: null, perWidget: {}, audienceStats: DEFAULT_AUDIENCE })
+  assert.deepEqual(parsePrefs('pas du json'), { accounts: null, perWidget: {}, audienceStats: DEFAULT_AUDIENCE })
   const p = parsePrefs(JSON.stringify({ accounts: [{ org: null, platform: 'tiktok', id: 1 }, { platform: 'x' }], perWidget: { Comments: [], NewPost: [{ org: null, platform: 'tiktok', id: 2 }] } }))
   assert.deepEqual(p.accounts, [{ org: null, platform: 'tiktok', id: 1 }])
   assert.deepEqual(p.perWidget, { Comments: [] })
@@ -102,4 +102,13 @@ test('props envoyées au widget : aucune valeur null, même au fond d’une list
   assert.ok(JSON.stringify(props.Audience).includes('null'))
   assert.ok(!JSON.stringify(withoutNulls(props)).includes('null'))
   assert.deepEqual(withoutNulls({ a: null, b: [{ c: null, d: 'x' }, null], e: 0, f: '' }), { b: [{ d: 'x' }], e: 0, f: '' })
+})
+
+test('audience : chiffres choisis dans l’ordre, choix invalides écartés, au plus 3', () => {
+  assert.deepEqual(parsePrefs(null).audienceStats, DEFAULT_AUDIENCE)
+  assert.deepEqual(parsePrefs('{"audienceStats":["videos","x","videos","likes","views","followers"]}').audienceStats, ['videos', 'likes', 'views'])
+  assert.deepEqual(parsePrefs('{"audienceStats":[]}').audienceStats, DEFAULT_AUDIENCE)
+  const data = { accounts: [], totals: { followers: 10, followers_delta: 2, views: 5, views_delta: null, likes: 3, likes_delta: -1, videos: 7, videos_delta: 1 } }
+  const rows = buildProps({ Audience: data as never }, ctx, ['likes', 'videos']).Audience.rows
+  assert.deepEqual(rows.map(r => [r.label, r.value, r.delta, r.tone]), [["J'aime", '3', '-1', 'bad'], ['Vidéos', '7', '+1', 'good']])
 })

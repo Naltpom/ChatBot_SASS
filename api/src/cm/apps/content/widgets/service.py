@@ -93,13 +93,19 @@ async def _compare(db: AsyncSession, v: CmVideo, now: datetime) -> Optional[dict
     return out
 
 
+def _diff(stat, previous, field: str) -> Optional[int]:
+    now, before = getattr(stat, field, None), getattr(previous, field, None)
+    return now - before if now is not None and before is not None else None
+
+
 async def data(db: AsyncSession, tenant: Tenant, accounts: list, names: dict,
                keys: Optional[set[tuple[str, int]]]) -> dict:
     now = utcnow()
     if keys is not None:
         accounts = [(p, a) for p, a in accounts if (p, a.id) in keys]
     bulk = await _latest_stats_bulk(db, accounts, 1)
-    rows, totals = [], {"followers": None, "followers_delta": None, "views": None, "views_delta": None, "likes": None}
+    rows, totals = [], dict.fromkeys(("followers", "followers_delta", "views", "views_delta", "likes", "likes_delta",
+                                      "videos", "videos_delta"))
     for p, a in accounts:
         stat, previous = bulk.get((p, a.id), (None, None))
         view = cm.account_view(p, a, stat, previous)
@@ -107,7 +113,9 @@ async def data(db: AsyncSession, tenant: Tenant, accounts: list, names: dict,
         row = {"key": f"{p}:{a.id}", "platform": p, "id": a.id, "name": view["name"], "avatar_url": view["avatar_url"],
                "needs_reconnect": view["status"] in ("expired", "update_permissions"),
                "followers": s.get("followers"), "followers_delta": s.get("delta_followers"),
-               "views": s.get("views"), "views_delta": s.get("delta_views"), "likes": s.get("likes")}
+               "views": s.get("views"), "views_delta": s.get("delta_views"), "likes": s.get("likes"),
+               "likes_delta": _diff(stat, previous, "likes"), "videos": s.get("videos"),
+               "videos_delta": _diff(stat, previous, "videos")}
         rows.append(row)
         for f in totals:
             if row[f] is not None:

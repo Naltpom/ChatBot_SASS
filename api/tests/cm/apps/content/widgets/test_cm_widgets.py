@@ -74,6 +74,7 @@ async def test_widgets_data(pg_session, cmenv, tiktok):
     assert [a["key"] for a in mine["accounts"]] == [f"tiktok:{acc.id}"]
     assert mine["totals"]["followers"] == 100 and mine["totals"]["followers_delta"] == 10
     assert mine["totals"]["views_delta"] == 500
+    assert mine["totals"]["likes"] == 60 and mine["totals"]["likes_delta"] == 10
     assert [u["account_id"] for u in mine["upcoming"]] == [acc.id] and mine["upcoming_count"] == 1
     assert mine["upcoming"][0]["title"] == "Demain"
     assert mine["comments"]["unread"] == 2 and mine["comments"]["latest"][0]["text"] == "Super"

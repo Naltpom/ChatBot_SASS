@@ -82,7 +82,7 @@ export async function refreshWidgets(): Promise<boolean> {
     return false
   }
   if (started !== generation || !currentDevice()) return false
-  const props = buildProps(data, { t, locale: locale(), now: new Date(), link: path => Linking.createURL(path.replace(/^\//, '')) })
+  const props = buildProps(data, { t, locale: locale(), now: new Date(), link: path => Linking.createURL(path.replace(/^\//, '')) }, prefs.audienceStats)
   for (const name of WIDGET_NAMES) show(name, props[name])
   return true
 }

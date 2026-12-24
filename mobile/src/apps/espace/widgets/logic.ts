@@ -16,8 +16,17 @@ export const DATA_WIDGETS: WidgetName[] = ['UpcomingPosts', 'Comments', 'Audienc
 export interface AccountRef { org: number | null; platform: Platform; id: number }
 /** Choix de l'écran Widgets : `accounts` null = tous les comptes de mon espace ; par widget, absent = comme les autres,
  *  liste vide = tous les comptes de mon espace. */
-export interface WidgetPrefs { accounts: AccountRef[] | null; perWidget: Partial<Record<WidgetName, AccountRef[]>> }
-export const DEFAULT_PREFS: WidgetPrefs = { accounts: null, perWidget: {} }
+export interface WidgetPrefs {
+  accounts: AccountRef[] | null; perWidget: Partial<Record<WidgetName, AccountRef[]>>
+  /** Chiffres du widget Audience, dans l'ordre d'affichage. */
+  audienceStats: AudienceStat[]
+}
+export const AUDIENCE_STATS = ['followers', 'views', 'likes', 'videos'] as const
+export type AudienceStat = typeof AUDIENCE_STATS[number]
+/** Au-delà, les chiffres ne tiennent plus côte à côte dans le widget. */
+export const AUDIENCE_MAX = 3
+export const DEFAULT_AUDIENCE: AudienceStat[] = ['followers', 'views', 'likes']
+export const DEFAULT_PREFS: WidgetPrefs = { accounts: null, perWidget: {}, audienceStats: DEFAULT_AUDIENCE }
 
 export type { Verdict, WidgetAccount, WidgetData } from '../../../core/socle/types-widgets.ts'
 
@@ -35,7 +44,10 @@ export function parsePrefs(raw: string | null): WidgetPrefs {
       const list = clean(p.perWidget?.[name])
       if (list) perWidget[name] = list
     }
-    return { accounts: clean(p.accounts), perWidget }
+    const stats = Array.isArray(p.audienceStats)
+      ? [...new Set(p.audienceStats.filter((x): x is AudienceStat => AUDIENCE_STATS.includes(x)))].slice(0, AUDIENCE_MAX)
+      : []
+    return { accounts: clean(p.accounts), perWidget, audienceStats: stats.length ? stats : DEFAULT_AUDIENCE }
   } catch {
     return DEFAULT_PREFS
   }
@@ -54,7 +66,7 @@ export function requestsFor(refs: AccountRef[] | null): { key: string; queries: 
   return { key: queries.map(q => `${q.org ?? ''}=${q.accounts}`).join('|'), queries }
 }
 
-const add = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : a + b)
+const add = (a: number | null | undefined, b: number | null | undefined): number | null => (a == null ? (b ?? null) : b == null ? a : a + b)
 
 /** Réponses de plusieurs espaces réunies en une seule, comme si un seul espace contenait tous les comptes. */
 export function mergeData(parts: WidgetData[]): WidgetData | null {
@@ -120,7 +132,10 @@ export function whenLabel(iso: string, ctx: Ctx): string {
 const toneOf = (v: number | null | undefined): Tone => (v == null || v === 0 ? 'neutral' : v > 0 ? 'good' : 'bad')
 const VERDICT_TONE: Record<Verdict, Tone> = { better: 'good', worse: 'bad', usual: 'neutral' }
 
-export function buildProps(data: Partial<Record<WidgetName, WidgetData | null>>, ctx: Ctx): AllProps {
+export const AUDIENCE_LABEL: Record<AudienceStat, string> = { followers: 'Abonnés', views: 'Vues', likes: 'J\'aime', videos: 'Vidéos' }
+
+export function buildProps(data: Partial<Record<WidgetName, WidgetData | null>>, ctx: Ctx,
+                           audienceStats: AudienceStat[] = DEFAULT_AUDIENCE): AllProps {
   const { t } = ctx
   const f = createFormat(() => ctx.locale, t)
   const up = data.UpcomingPosts
@@ -167,11 +182,10 @@ export function buildProps(data: Partial<Record<WidgetName, WidgetData | null>>,
     Audience: {
       title: t('Audience'),
       subtitle: au ? (au.accounts.length === 1 ? accountLabel(au.accounts[0].platform, au.accounts[0].name) : t('{n} comptes', { n: au.accounts.length })) : '',
-      rows: [
-        { label: t('Abonnés'), value: f.short(au?.totals.followers), delta: au?.totals.followers_delta != null ? f.signed(au.totals.followers_delta) : null, tone: toneOf(au?.totals.followers_delta) },
-        { label: t('Vues'), value: f.short(au?.totals.views), delta: au?.totals.views_delta != null ? f.signed(au.totals.views_delta) : null, tone: toneOf(au?.totals.views_delta) },
-        { label: t("J'aime"), value: f.short(au?.totals.likes), delta: null, tone: 'neutral' },
-      ],
+      rows: audienceStats.map(stat => {
+        const delta = au?.totals[`${stat}_delta`]
+        return { label: t(AUDIENCE_LABEL[stat]), value: f.short(au?.totals[stat]), delta: delta != null ? f.signed(delta) : null, tone: toneOf(delta) }
+      }),
       url: ctx.link('/stats'),
     },
     LastVideo: {

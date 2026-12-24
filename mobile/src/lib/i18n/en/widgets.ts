@@ -45,10 +45,12 @@ const EN: Record<string, string> = {
   "Sur l’écran d’accueil du téléphone": "On your phone’s home screen",
   "Les 3 prochaines publications programmées, et un bouton pour en programmer une.": "Your next 3 scheduled posts, and a button to schedule one.",
   "Le nombre de commentaires à traiter et les derniers reçus.": "How many comments to handle, and the latest ones.",
-  "Abonnés, vues et j’aime, avec l’évolution depuis hier.": "Followers, views and likes, with the change since yesterday.",
   "Votre dernière vidéo face à vos précédentes au même âge : mieux, moins bien ou comme d’habitude.": "Your latest video against your previous ones at the same age: better, worse or as usual.",
   "Ouvre directement l’écran pour programmer une vidéo.": "Opens the screen to schedule a video straight away.",
   "Nouvelle publication": "New post",
   "Commentaires": "Comments",
+  "Jusqu’à 3 chiffres au choix (abonnés, vues, j’aime, vidéos), avec l’évolution depuis hier.": "Up to 3 figures of your choice (followers, views, likes, videos), with the change since yesterday.",
+  "Chiffres affichés": "Figures shown",
+  "Choisissez jusqu’à {n} chiffres à afficher.": "Choose up to {n} figures to show.",
 }
 export default EN
