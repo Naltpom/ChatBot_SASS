@@ -1,5 +1,5 @@
 // Réglages → Widgets : ce que chaque widget montre, comment l'ajouter à l'écran d'accueil, et les comptes qu'il suit
-// (les mêmes pour tous, ou un choix propre à un widget). Le choix reste sur ce téléphone ; « Actualiser » renvoie tout
+// (les mêmes pour tous, ou un choix propre à un widget), et les chiffres du widget Audience. Le choix reste sur ce téléphone ; « Actualiser » renvoie tout
 // de suite les chiffres aux widgets posés.
 import { useEffect, useMemo, useState } from 'react'
 import { Platform, Pressable, Switch, View } from 'react-native'
@@ -9,13 +9,16 @@ import { useSession } from '../../../lib/session'
 import type { Account } from '../../../lib/api'
 import { Avatar, Button, Card, Divider, Icon, Label, Msg, Screen, Seg, Sheet, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
-import { DATA_WIDGETS, DEFAULT_PREFS, refKey, type AccountRef, type WidgetName, type WidgetPrefs } from './logic.ts'
+import {
+  AUDIENCE_LABEL, AUDIENCE_MAX, AUDIENCE_STATS, DATA_WIDGETS, DEFAULT_PREFS, refKey,
+  type AccountRef, type AudienceStat, type WidgetName, type WidgetPrefs,
+} from './logic.ts'
 import { loadPrefs, refreshWidgets, savePrefs, widgetsAvailable } from './sync'
 
 const ABOUT: Record<WidgetName, { title: string; text: string }> = {
   UpcomingPosts: { title: 'Prochaines publications', text: 'Les 3 prochaines publications programmées, et un bouton pour en programmer une.' },
   Comments: { title: 'Commentaires', text: 'Le nombre de commentaires à traiter et les derniers reçus.' },
-  Audience: { title: 'Audience', text: 'Abonnés, vues et j’aime, avec l’évolution depuis hier.' },
+  Audience: { title: 'Audience', text: 'Jusqu’à 3 chiffres au choix (abonnés, vues, j’aime, vidéos), avec l’évolution depuis hier.' },
   LastVideo: { title: 'Dernière vidéo', text: 'Votre dernière vidéo face à vos précédentes au même âge : mieux, moins bien ou comme d’habitude.' },
   NewPost: { title: 'Nouvelle publication', text: 'Ouvre directement l’écran pour programmer une vidéo.' },
 }
@@ -36,6 +39,7 @@ export default function WidgetsScreen() {
   const { accounts } = useSession()
   const [prefs, setPrefs] = useState<WidgetPrefs>(DEFAULT_PREFS)
   const [editing, setEditing] = useState<Editing>(null)
+  const [statsOpen, setStatsOpen] = useState(false)
   const [state, setState] = useState<'idle' | 'busy' | 'ok' | 'err'>('idle')
   useEffect(() => { loadPrefs().then(setPrefs).catch(() => {}) }, [])
 
@@ -93,6 +97,13 @@ export default function WidgetsScreen() {
                   <Txt small bold color={c.accent}>{summary(prefs.perWidget[name], true)}</Txt>
                 </Pressable>
               ) : null}
+              {name === 'Audience' ? (
+                <Pressable onPress={() => setStatsOpen(true)} accessibilityRole="button" accessibilityLabel={t('Chiffres affichés')}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 6, opacity: pressed ? 0.6 : 1 })}>
+                  <Icon name="chart" size={14} color={c.accent} />
+                  <Txt small bold color={c.accent}>{prefs.audienceStats.map(s => t(AUDIENCE_LABEL[s])).join(' · ')}</Txt>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         ))}
@@ -105,6 +116,8 @@ export default function WidgetsScreen() {
 
       <AccountsSheet visible={!!editing} inherit={!!editing?.name} value={current} accounts={accounts}
         title={editing?.name ? t(ABOUT[editing.name].title) : t('Tous les widgets')} onChange={change} onClose={() => setEditing(null)} />
+      <StatsSheet visible={statsOpen} value={prefs.audienceStats} onChange={audienceStats => update({ ...prefs, audienceStats })}
+        onClose={() => setStatsOpen(false)} />
     </Screen>
   )
 }
@@ -161,6 +174,31 @@ function AccountsSheet({ visible, inherit, value, accounts, title, onChange, onC
           <Switch value={chosen.has(refKey(a))} onValueChange={on => toggle(a, on)} accessibilityLabel={a.name || PLATFORM_LABEL[a.platform]} />
         </View>
       )) : null}
+    </Sheet>
+  )
+}
+
+/** Au moins un chiffre, au plus AUDIENCE_MAX, dans l'ordre de la liste. */
+function StatsSheet({ visible, value, onChange, onClose }: {
+  visible: boolean; value: AudienceStat[]; onChange: (stats: AudienceStat[]) => void; onClose: () => void
+}) {
+  const toggle = (stat: AudienceStat, on: boolean) => {
+    const next = AUDIENCE_STATS.filter(s => (s === stat ? on : value.includes(s)))
+    if (next.length) onChange(next)
+  }
+  return (
+    <Sheet visible={visible} title={t('Audience')} onClose={onClose}>
+      <Txt small muted>{t('Choisissez jusqu’à {n} chiffres à afficher.', { n: AUDIENCE_MAX })}</Txt>
+      {AUDIENCE_STATS.map(stat => {
+        const on = value.includes(stat)
+        return (
+          <View key={stat} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 6 }}>
+            <Txt style={{ flex: 1 }}>{t(AUDIENCE_LABEL[stat])}</Txt>
+            <Switch value={on} disabled={on ? value.length === 1 : value.length >= AUDIENCE_MAX}
+              onValueChange={v => toggle(stat, v)} accessibilityLabel={t(AUDIENCE_LABEL[stat])} />
+          </View>
+        )
+      })}
     </Sheet>
   )
 }
