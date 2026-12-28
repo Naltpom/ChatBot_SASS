@@ -165,7 +165,7 @@ async def test_import_fills_stats_videos_and_funnel(pg_session, cmenv, tiktok):
 
         f = (await h.get("/api/cm/stats/funnel?days=7")).json()
         assert f["totals"]["views"] == 15000 and f["totals"]["profile_views"] == 60
-        assert f["totals"]["followers_gained"] == 15 and f["totals"]["returning_viewers"] == 1500
+        assert f["totals"]["followers_gained"] == 14 and f["totals"]["returning_viewers"] == 1500
         assert f["accounts"][0]["name"] == "ghost.test" and f["accounts"][0]["followers"] == 25
         assert len(f["series"]) == 5
 

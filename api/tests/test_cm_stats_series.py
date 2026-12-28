@@ -133,6 +133,38 @@ async def test_series_and_funnel_with_unfinished_export_days(pg_session, cmenv, 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_series_export_gains_stay_unknown_without_a_previous_total(pg_session, cmenv, tiktok):
+    """Premier jour d'un export : gain inconnu, pas compté deux fois. Relevé en échec (total repris) un jour d'export
+    sans abonnés : inconnu, pas zéro. Premières vues de l'API après celles de l'export : pas la même base."""
+    from src.models.cm import CmExportDay
+    me = await _user(pg_session, "serie-debut@t.dev")
+    tt = await _account(pg_session, owner=me, open_id="se6")
+    today = utcnow().date()
+    at = lambda n: today - timedelta(days=n)  # noqa: E731
+    for n, followers, gained, views in ((4, 100, 10, 1000), (3, 110, 20, 2000), (2, 130, 0, 3000)):
+        pg_session.add(CmExportDay(platform="tiktok", account_id=tt.id, day=at(n), views=1000, followers=followers,
+                                   followers_gained=gained))
+        pg_session.add(CmAccountStat(platform="tiktok", account_id=tt.id, day=at(n), views=views, followers=followers,
+                                     source=STATS_EXPORT))
+    for n in (1, 0):
+        pg_session.add(CmExportDay(platform="tiktok", account_id=tt.id, day=at(n), new_viewers=0))
+    pg_session.add(CmAccountStat(platform="tiktok", account_id=tt.id, day=at(1), views=3000, followers=130,
+                                 source=STATS_EXPORT, error="échec"))
+    pg_session.add(CmAccountStat(platform="tiktok", account_id=tt.id, day=today, views=900_000, followers=130,
+                                 source=STATS_EXPORT))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(me)
+        ov = (await h.get("/api/cm/overview?days=7")).json()
+        f = (await h.get("/api/cm/stats/funnel?days=7")).json()
+    by_day = {pt["day"]: pt for pt in ov["series"]}
+    assert [by_day[at(n).isoformat()]["followers_gained"] for n in (4, 3, 2, 1)] == [None, 10, 20, None]
+    assert ov["totals"]["followers_gained"] == 30 and f["totals"]["followers_gained"] == 30
+    assert by_day[today.isoformat()]["views_gained"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_series_published_videos_per_day(pg_session, cmenv, tiktok):
     """Vidéos publiées : par jour et par plateforme (zéro les jours sans vidéo), cumul depuis le début de la série ;
     une vidéo d'avant la période ne compte pas, une plateforme sans vidéo n'a pas de ligne."""

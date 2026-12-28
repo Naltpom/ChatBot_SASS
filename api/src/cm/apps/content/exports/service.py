@@ -450,8 +450,10 @@ async def funnel(db: AsyncSession, accounts: list[tuple[str, int]], since: date)
 
     def gained(r: CmExportDay) -> Optional[int]:
         # TikTok Studio date l'écart de la veille et met zéro au dernier jour : les totaux passent avant.
+        if r.followers is None:
+            return r.followers_gained
         before = totals.get((r.account_id, r.day - timedelta(days=1)))
-        return r.followers_gained if r.followers is None or before is None else r.followers - before
+        return None if before is None else r.followers - before
 
     def add(acc: dict, r: CmExportDay):
         for f in fields:
