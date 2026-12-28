@@ -278,11 +278,17 @@ async def _daily_series(db: AsyncSession, accounts, since, until) -> list[dict]:
                 if v is not None:
                     point[field] = (point[field] or 0) + v
                     bp[field] = (bp[field] or 0) + v
-                gain = getattr(exp, export_gain[field]) if exp is not None else None
-                if gain is not None:
-                    gain = gain if field == "followers" else max(0, gain)
-                elif fresh and exp is None and v is not None:
-                    before = getattr(prev, field) if prev is not None else None
+                exported_gain = getattr(exp, export_gain[field]) if exp is not None else None
+                before = getattr(prev, field) if prev is not None else None
+                gain = None
+                if (field == "followers" and exp is not None and fresh and before is not None
+                        and getattr(row, field) is not None):
+                    # Abonnés : l'écart entre deux totaux passe avant celui de l'export, daté de la veille et à zéro
+                    # le dernier jour.
+                    gain = v - before
+                elif exported_gain is not None:
+                    gain = exported_gain if field == "followers" else max(0, exported_gain)
+                elif fresh and v is not None:
                     if before is None:
                         continue                                  # le compte apparaît : pas un gain
                     if row.source != STATS_EXPORT and prev.source == STATS_EXPORT:
