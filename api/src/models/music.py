@@ -66,6 +66,8 @@ class MusicSheet(Base):
     level = Column(Integer, nullable=True)
     # Posts de la vidéo sur les réseaux : [{"platform": "instagram"|"youtube"|"tiktok", "url": …}].
     videos = Column(JSON, nullable=True)
+    # Décor de la vidéo parcours du morceau, repris par la glissade de l'app ; NULL = pas de vidéo parcours.
+    ride_decor = Column(String(20), nullable=True)
     origin = Column(String(10), nullable=False, default=ORIGIN_VIDEO, server_default=ORIGIN_VIDEO, index=True)
     # Page d'où vient un morceau importé (licence et crédit de l'édition).
     source_url = Column(Text, nullable=True)

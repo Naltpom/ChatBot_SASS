@@ -201,6 +201,43 @@ async def test_catalog_and_notes_preview_or_full(pg_session, ghapp, monkeypatch)
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_a_ride_video_opens_a_private_song_in_the_app_only(pg_session, ghapp, monkeypatch):
+    monkeypatch.setattr(settings, "MUSIC_INGEST_TOKEN", "ingest-test")
+    s = await _sheet(pg_session, "gh/ride", piece="Neon Song", instrument="batterie", published=False)
+    s.public_domain = False
+    s.has_notes = ms.save_notes(s.id, RAW)
+    await pg_session.commit()
+    auth = {"Authorization": "Bearer ingest-test"}
+    async with Client(pg_session) as c:
+        async def listed():
+            sheets = (await c.http.get("/api/music/app/catalog")).json()["sheets"]
+            items = (await c.http.get("/api/music/app/library", params={"source": "official"})).json()["items"]
+            assert {x["id"] for x in sheets} == {x["id"] for x in items}
+            return {x["id"]: x["free"] for x in sheets}
+
+        async def ride(decor, ref="gh/ride", **kw):
+            return await c.http.post("/api/music/ingest/ride", json={"source_ref": ref, "decor": decor}, **kw)
+
+        assert await listed() == {}
+        assert (await ride("neon")).status_code == 401
+        assert (await ride("neon", ref="gh/unknown", headers=auth)).status_code == 404
+        assert (await ride("../neon", headers=auth)).status_code == 422
+        r = await ride("neon", headers=auth)
+        assert r.json()["decor"] == "neon" and r.json()["published"] is False
+        assert await listed() == {s.id: True}
+        body = (await c.http.get(f"/api/music/app/sheets/{s.id}/notes")).json()
+        assert body["full"] is True and body["decor"] == "neon" and body["free_today"] is False
+        assert await today.free_sheet_id(pg_session) is None
+        assert (await c.http.get(f"/api/music/app/sheets/{s.id}/game", params={"level": "slide"})).status_code == 200
+        shop = (await c.http.get("/api/music/catalog")).json()
+        assert "Neon Song" not in json.dumps(shop)
+        assert (await ride(None, headers=auth)).json()["decor"] is None
+        assert await listed() == {}
+        assert (await c.http.get(f"/api/music/app/sheets/{s.id}/notes")).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_purchase_belongs_to_one_account_and_rtdn_updates_it(pg_session, ghapp, monkeypatch):
     a = await _user(pg_session, "a@t.dev")
     b = await _user(pg_session, "b@t.dev")

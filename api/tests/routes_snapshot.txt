@@ -654,6 +654,7 @@ GET /api/music/download/{public_id}/{item_id}
 POST /api/music/stripe/webhook
 POST /api/music/ingest
 POST /api/music/ingest/audio
+POST /api/music/ingest/ride
 GET /api/music/ingest/state
 POST /api/music/ingest/stats
 GET /api/music/ingest/instagram-pending

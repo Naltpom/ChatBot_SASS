@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.ghosthands.ads import service as ads
-from src.ghosthands.catalog import today
+from src.ghosthands.catalog import access, today
 from src.ghosthands.core.auth import app_user, entitlement
 from src.models.music import MusicSheet
 from src.models.user import User
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/music/app", tags=["ghosthands-catalog"])
 
 async def _sheet(db: AsyncSession, sheet_id: int) -> MusicSheet:
     s = await db.get(MusicSheet, sheet_id)
-    if s is None or not s.has_notes or not s.published:
+    if s is None or not access.is_listed(s):
         raise HTTPException(404, "not_found")
     return s
 

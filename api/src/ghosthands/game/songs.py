@@ -8,7 +8,7 @@ from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.ads import service as ads
-from src.ghosthands.catalog import today
+from src.ghosthands.catalog import access, today
 from src.ghosthands.social.posts import service as posts
 from src.models.music import MusicSheet
 from src.models.user import User
@@ -46,7 +46,7 @@ class Song:
 
 async def sheet(db: AsyncSession, sheet_id: int, viewer: Optional[User] = None) -> Song:
     s = await db.get(MusicSheet, sheet_id)
-    data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
+    data = ms.load_notes(s.id) if s is not None and access.is_listed(s) else None
     if data is None:
         raise HTTPException(404, "not_found")
     free = await today.is_open(db, s) or await ads.song_until(db, viewer, s.id) is not None

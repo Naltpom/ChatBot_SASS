@@ -6,7 +6,7 @@ from typing import Literal, Optional
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.ghosthands.catalog import service as catalog
+from src.ghosthands.catalog import access, service as catalog
 from src.ghosthands.favorites.models import GhFavorite
 from src.ghosthands.feed.models import STYLES, GhSheetTraits
 from src.ghosthands.feed.service import sheet_traits
@@ -44,7 +44,7 @@ def _saved(user_id: int, kind: str):
 
 async def _sheets(db: AsyncSession, sort: str, instrument: Optional[str], levels: tuple[int, ...],
                   bpm: Optional[tuple[int, int]], style: Optional[str], q: str, saved: Optional[int]) -> list[tuple[tuple, tuple[str, dict]]]:
-    stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
+    stmt = select(MusicSheet).where(access.listed())
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     if saved:

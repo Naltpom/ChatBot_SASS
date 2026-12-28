@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src.core.time import utcnow
 from src.ghosthands.backdrops import service as backdrops
-from src.ghosthands.catalog import service as catalog
+from src.ghosthands.catalog import access, service as catalog
 from src.ghosthands.core.auth import creators
 from src.ghosthands.feed import rank
 from src.ghosthands.feed.models import GhFeedEvent, GhSheetLike, GhSheetTraits
@@ -107,8 +107,7 @@ def post_rhythm(snap: dict) -> tuple[Optional[int], Optional[float]]:
 
 
 async def _sheets(db: AsyncSession) -> list[MusicSheet]:
-    return list((await db.execute(select(MusicSheet).where(MusicSheet.has_notes.is_(True),
-                                                             MusicSheet.published.is_(True)))).scalars())
+    return list((await db.execute(select(MusicSheet).where(access.listed()))).scalars())
 
 
 async def _posts(db: AsyncSession, viewer: Optional[User], blocks: set[int], authors: Optional[set[int]] = None) -> list[Sub]:
@@ -323,7 +322,7 @@ async def record(db: AsyncSession, body: EventsIn, user_id: Optional[int]) -> No
 
 async def sheet_or_404(db: AsyncSession, sheet_id: int) -> MusicSheet:
     s = await db.get(MusicSheet, sheet_id)
-    if s is None or not s.has_notes or not s.published:
+    if s is None or not access.is_listed(s):
         raise HTTPException(404, "not_found")
     return s
 

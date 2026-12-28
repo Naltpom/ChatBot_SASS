@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
+from src.ghosthands.catalog import access
 from src.ghosthands.core.auth import require_app_user
 from src.ghosthands.favorites.models import GhFavorite
 from src.ghosthands.social.common import blocked_ids
@@ -22,7 +23,7 @@ MAX = 500
 
 
 def _playable_sheets():
-    return select(MusicSheet.id).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
+    return select(MusicSheet.id).where(access.listed())
 
 
 async def _check(db: AsyncSession, kind: str, target_id: int, user: User) -> None:

@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import Base
+from src.ghosthands.catalog.access import is_free
 from src.models.music import MusicSheet
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -28,7 +29,8 @@ async def free_sheet_id(db: AsyncSession, now: Optional[datetime] = None) -> Opt
     if chosen is not None:
         return chosen
     ids = (await db.execute(select(MusicSheet.id).where(
-        MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True), MusicSheet.public_domain.is_not(True))
+        MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True), MusicSheet.public_domain.is_not(True),
+        MusicSheet.ride_decor.is_(None))
         .order_by(MusicSheet.id))).scalars().all()
     if not ids:
         return None
@@ -41,4 +43,4 @@ async def free_sheet_id(db: AsyncSession, now: Optional[datetime] = None) -> Opt
 
 
 async def is_open(db: AsyncSession, s: MusicSheet) -> bool:
-    return bool(s.public_domain) or s.id == await free_sheet_id(db)
+    return is_free(s) or s.id == await free_sheet_id(db)

@@ -155,6 +155,8 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
 
 - La production envoie la piste audio de la vidéo publiée (reprise sur le PC, calée sur `notes.json` en retirant
   `video_debut_s`) : `POST /api/music/ingest/audio` (MP3 complet + extrait de 25 s avec fondu).
+- **Vidéo parcours** : `POST /api/music/ingest/ride` `{source_ref, decor}` (jeton d'envoi) ouvre le morceau à tous dans
+  l'app Ghost Hands, dans ce décor ; sa vente sur la boutique ne change pas. `decor: null` annule les deux.
 - `/sheets/{id}/notes` donne `audio` : `/preview.mp3` pour tous, `/audio.mp3` (clé de commande ou compte) pour qui a la
   partition. Le lecteur joue ce son et le curseur suit `audio.currentTime` ; sans son, synthèse comme avant.
 - Admin : titres des partitions, lignes de commande et liens suivis ouvrent la fiche de la boutique.

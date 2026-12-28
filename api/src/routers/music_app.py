@@ -45,7 +45,7 @@ from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import (
     SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
 )
-from src.ghosthands.catalog import service as catalog_extra, today
+from src.ghosthands.catalog import access, service as catalog_extra, today
 from src.ghosthands.feed import service as feed_service
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
 from src.ghosthands.images import service as images
@@ -692,8 +692,9 @@ async def delete_account(body: DeleteIn, session: tuple[User, MusicAppDevice] = 
 
 @router.get("/catalog")
 async def catalog(instrument: Optional[str] = None, db: AsyncSession = Depends(get_db)):
-    """Partitions diffusées qui ont des notes : une partition privée (droits non acquis) n'apparaît pas dans l'app."""
-    stmt = select(MusicSheet).where(MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))
+    """Partitions qui ont des notes, diffusées ou ouvertes par leur vidéo parcours (`catalog/access.py`) : une autre
+    partition privée (droits non acquis) n'apparaît pas dans l'app."""
+    stmt = select(MusicSheet).where(access.listed())
     if instrument:
         stmt = stmt.where(MusicSheet.instrument == instrument[:40])
     sheets = (await db.execute(stmt.order_by(MusicSheet.released_at.desc().nullslast(), MusicSheet.id.desc()))).scalars().all()
@@ -708,7 +709,7 @@ async def sheet_cover(sheet_id: int, db: AsyncSession = Depends(get_db)):
     """Image du morceau, publique comme le catalogue de l'app."""
     s = await db.get(MusicSheet, sheet_id)
     path = ms.cover_path(sheet_id)
-    if s is None or not s.has_notes or not s.published or not s.has_cover or not path.exists():
+    if s is None or not access.is_listed(s) or not s.has_cover or not path.exists():
         raise HTTPException(404, "Introuvable")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=604800, immutable"})
 
@@ -716,11 +717,11 @@ async def sheet_cover(sheet_id: int, db: AsyncSession = Depends(get_db)):
 @router.get("/sheets/{sheet_id}/notes")
 async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), db: AsyncSession = Depends(get_db)):
     s = await db.get(MusicSheet, sheet_id)
-    data = ms.load_notes(s.id) if s is not None and s.has_notes and s.published else None
+    data = ms.load_notes(s.id) if s is not None and access.is_listed(s) else None
     if data is None:
         raise HTTPException(404, "not_found")
-    free_today = not s.public_domain and await today.is_open(db, s)
-    full = bool(s.public_domain) or free_today or (await entitlement(db, user))["plan"] is not None
+    free_today = not access.is_free(s) and await today.is_open(db, s)
+    full = access.is_free(s) or free_today or (await entitlement(db, user))["plan"] is not None
     ad_until = None if full else await ads.song_until(db, user, s.id)
     full = full or ad_until is not None
     if not full:
@@ -729,7 +730,7 @@ async def sheet_notes(sheet_id: int, user: Optional[User] = Depends(app_user), d
     await catalog_extra.fill_levels(db, [s])
     return {**data, "id": s.id, "piece_slug": s.piece_slug, "title": s.piece_title, "composer": s.composer, "full": full,
             "level": s.level, "audio": catalog_extra.audio_url(s, full), "videos": catalog_extra.videos_of(s), "free_today": free_today,
-            "ad_until": ad_until.isoformat() + "Z" if ad_until else None, "background": backdrops.url_of("sheet", s.id)}
+            "decor": s.ride_decor, "ad_until": ad_until.isoformat() + "Z" if ad_until else None, "background": backdrops.url_of("sheet", s.id)}
 
 
 # --------------------------------------------------------------------------
