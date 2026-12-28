@@ -28,7 +28,7 @@ from src.services.rate_limit import RateLimiter, SingleUseTokens
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
 challenge_limiter = RateLimiter("rl:ghchallenge:", 30, 3600)
 
-Level = Literal["slide", "easy", "normal", "hard", "deathmatch", "speedrun"]
+Level = Literal["slide", "slide3", "slide4", "easy", "normal", "hard", "deathmatch", "speedrun"]
 SUBSCRIBERS = {"deathmatch", "speedrun"}
 SPEEDRUN_TILES = 100
 MIN_MS_PER_TILE = 20

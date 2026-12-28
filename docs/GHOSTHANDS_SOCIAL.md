@@ -109,7 +109,7 @@ Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bl
 ## Jeu de rythme (`src/ghosthands/game/`)
 
 Sur la fiche d'un morceau du catalogue ou d'une publication de la communauté, l'app ouvre un jeu (tuiles tirées des
-notes). Le classement garde le meilleur score de chaque compte par morceau et par mode (`slide`, `easy`, `normal`, `hard`,
+notes). Le classement garde le meilleur score de chaque compte par morceau et par mode (`slide`, `slide3`, `slide4`, `easy`, `normal`, `hard`,
 `deathmatch`, `speedrun`), table `gh_game_scores` : `sheet_id` pour le catalogue, `post_id` pour une publication, jamais
 les deux. Les routes `/sheets/{id}/game…` ont leurs jumelles `/community/{id}/game…` (même contrat ; une publication
 masquée, refusée ou d'un compte bloqué est en 404, son « morceau entier » est celui que le compte peut jouer). Un défi

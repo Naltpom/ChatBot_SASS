@@ -55,9 +55,10 @@ async def test_best_scores_ranked_by_handle(pg_session, ghapp):
         anon = (await c.http.get(f"{url}?level=hard")).json()
         assert anon == {"level": "hard", "total": 0, "top": [], "around": [], "me": None}
 
-        r = await _play(c, url, ta, {"level": "slide", "score": 400, "stars": 3})
-        assert (r.status_code, r.json()["level"], r.json()["me"]["score"]) == (200, "slide", 400)
-        assert (await c.http.get(f"{APP}/season?level=slide")).status_code == 200
+        for level, score in (("slide", 400), ("slide3", 450), ("slide4", 500)):
+            r = await _play(c, url, ta, {"level": level, "score": score, "stars": 3})
+            assert (r.status_code, r.json()["level"], r.json()["me"]["score"]) == (200, level, score)
+            assert (await c.http.get(f"{APP}/season?level={level}")).status_code == 200
 
 
 @pytest.mark.real_db
