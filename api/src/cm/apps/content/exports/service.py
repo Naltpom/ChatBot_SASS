@@ -437,18 +437,27 @@ async def funnel(db: AsyncSession, accounts: list[tuple[str, int]], since: date)
     if not ids:
         return {"accounts": [], "totals": None, "series": []}
     rows = (await db.execute(select(CmExportDay).where(
-        CmExportDay.platform == "tiktok", CmExportDay.account_id.in_(ids), CmExportDay.day >= since)
-        .order_by(CmExportDay.day))).scalars().all()
+        CmExportDay.platform == "tiktok", CmExportDay.account_id.in_(ids),
+        CmExportDay.day >= since - timedelta(days=1)).order_by(CmExportDay.day))).scalars().all()
     rows = [r for r in rows if (r.platform, r.account_id) in keys]
+    totals = {(r.account_id, r.day): r.followers for r in rows}
+    rows = [r for r in rows if r.day >= since]
     fields = ("views", "profile_views", "followers_gained", "likes", "comments", "shares", "viewers",
               "new_viewers", "returning_viewers")
 
     def blank():
         return {f: None for f in fields}
 
+    def gained(r: CmExportDay) -> Optional[int]:
+        # TikTok Studio date l'écart de la veille et met zéro au dernier jour : les totaux passent avant.
+        if r.followers is None:
+            return r.followers_gained
+        before = totals.get((r.account_id, r.day - timedelta(days=1)))
+        return None if before is None else r.followers - before
+
     def add(acc: dict, r: CmExportDay):
         for f in fields:
-            v = getattr(r, f)
+            v = gained(r) if f == "followers_gained" else getattr(r, f)
             if v is not None:
                 acc[f] = (acc[f] or 0) + v
 
