@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from src.core.database import get_db
 from src.ghosthands.backdrops import service as backdrops
+from src.ghosthands.catalog import access
 from src.models.music import MusicCompositionSubmission as Sub, MusicSheet
 
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-backdrops"])
@@ -16,7 +17,7 @@ async def backdrop(kind: backdrops.Kind, item_id: int, db: AsyncSession = Depend
     existe, pour ne pas remplir le disque d'images demandées au hasard."""
     if kind == "sheet":
         s = await db.get(MusicSheet, item_id)
-        found = (s.piece_title, s.instrument) if s is not None and s.published and s.has_notes else None
+        found = (s.piece_title, s.instrument) if s is not None and access.is_listed(s) else None
     else:
         p = await db.get(Sub, item_id)
         found = (p.snapshot.get("title") or "", p.snapshot.get("instrument")) if p is not None else None

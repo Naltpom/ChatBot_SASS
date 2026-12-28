@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.ghosthands.ads.models import GhAdReward
+from src.ghosthands.catalog import access
 from src.ghosthands.catalog.today import PARIS
 from src.ghosthands.core.auth import entitlement
 from src.models.music import MusicSheet
@@ -48,7 +49,7 @@ async def grant(db: AsyncSession, params: dict[str, str]) -> None:
         return
     kind, sheet_id = reward
     if sheet_id is not None and await db.scalar(select(MusicSheet.id).where(
-            MusicSheet.id == sheet_id, MusicSheet.has_notes.is_(True), MusicSheet.published.is_(True))) is None:
+            MusicSheet.id == sheet_id, access.listed())) is None:
         return
     uid = int(user_id)
     await db.execute(select(func.pg_advisory_xact_lock(LOCK_CLASS, uid)))

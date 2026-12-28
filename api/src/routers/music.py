@@ -740,7 +740,7 @@ def _state(s: MusicSheet) -> dict:
     return {
         "id": s.id, "source_ref": s.source_ref, "published": s.published, "public_domain": s.public_domain,
         "piece_slug": s.piece_slug, "pages": s.pages, "origin": s.origin,
-        "url": ms.piece_url(s.piece_slug, s.instrument),
+        "has_notes": s.has_notes, "decor": s.ride_decor, "url": ms.piece_url(s.piece_slug, s.instrument),
         "preview_url": ms.preview_url(s, 1),
     }
 
@@ -842,6 +842,23 @@ async def ingest_audio(source_ref: str = Form(...), audio: UploadFile = File(...
     except ms.MusicError as exc:
         raise _err(exc)
     return {"id": sheet.id, "audio": True}
+
+
+class RideIn(BaseModel):
+    source_ref: str = Field(..., max_length=200)
+    decor: Optional[str] = Field(None, pattern=r"^[a-z]{2,20}$")
+
+
+@router.post("/ingest/ride", dependencies=[Depends(_require_ingest)])
+async def ingest_ride(body: RideIn, db: AsyncSession = Depends(get_db)):
+    """Décor de la vidéo parcours d'un morceau : la glissade de l'app s'ouvre dans ce décor et le morceau y devient
+    ouvert à tous (`ghosthands/catalog/access.py`), sans rien changer à sa vente. `decor` null retire les deux."""
+    sheet = (await db.execute(select(MusicSheet).where(MusicSheet.source_ref == body.source_ref))).scalar_one_or_none()
+    if sheet is None:
+        raise HTTPException(404, "Partition inconnue")
+    sheet.ride_decor = body.decor
+    await db.commit()
+    return _state(sheet)
 
 
 @router.get("/ingest/state", dependencies=[Depends(_require_ingest)])

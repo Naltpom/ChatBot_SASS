@@ -12,7 +12,7 @@ libre tiré au sort pour la journée (heure de Paris).
 
 ## Droits
 
-`entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Morceau offert du jour (`api/src/ghosthands/catalog/today.py`) : chaque jour (heure de Paris), un morceau du catalogue sous droits, à tour de rôle, est ouvert en entier à tous (notes, son, jeu) ; `GET /catalog` le marque `free_today: true`. Les publications de la
+`entitlement` renvoie `pro` (abonnement créateur) et `plan` = `creator`, `player` ou `null`. Morceau offert du jour (`api/src/ghosthands/catalog/today.py`) : chaque jour (heure de Paris), un morceau du catalogue sous droits, à tour de rôle, est ouvert en entier à tous (notes, son, jeu) ; `GET /catalog` le marque `free_today: true`. Un morceau qui a sa vidéo parcours (`music_sheets.ride_decor`, posé par `POST /api/music/ingest/ride`) est dans l'app et ouvert en entier à tous, même sous droits et privé sur la boutique (`api/src/ghosthands/catalog/access.py`) ; ses notes donnent `decor`, le décor où s'ouvre la glissade. Les publications de la
 communauté sont jouables en entier par tous (`playable` vaut toujours `true`). Tout compte crée et modifie ses
 compositions ; le remix et la modification d'un morceau importé d'une photo, d'un PDF ou d'un audio (`locked: true`
 dans la composition, 403 `pro_required`) demandent `pro`. Ce verrou est commercial : les notes de l'aperçu restent lisibles par l'app pour l'écoute et le jeu. Partages par mois (`api/src/ghosthands/quotas/`, table
