@@ -9,6 +9,7 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
+from src.ghosthands.game.levels import SPEEDRUNS
 from src.ghosthands.game.models import GhChallenge, GhGameScore
 from src.ghosthands.game.songs import Song
 from src.ghosthands.notify import service as notify
@@ -20,7 +21,7 @@ KEEP = timedelta(days=30)
 
 
 def better(level: str, a: int, b: int) -> bool:
-    return a < b if level == "speedrun" else a > b
+    return a < b if level in SPEEDRUNS else a > b
 
 
 async def _best(db: AsyncSession, user_id: int, song: Song, level: str) -> Optional[int]:
@@ -64,13 +65,13 @@ async def after_score(db: AsyncSession, background: BackgroundTasks, me: int, so
     await db.execute(update(GhChallenge).where(
         GhChallenge.to_id == me, song.col(GhChallenge) == song.id, GhChallenge.level == level,
         GhChallenge.beaten_at.is_(None),
-        GhChallenge.score > now_best if level == "speedrun" else GhChallenge.score < now_best).values(beaten_at=utcnow()))
+        GhChallenge.score > now_best if level in SPEEDRUNS else GhChallenge.score < now_best).values(beaten_at=utcnow()))
     await db.commit()
     mine = or_(GhFriendship.low_id == me, GhFriendship.high_id == me)
     pals = select(GhFriendship.low_id + GhFriendship.high_id - me).where(mine, GhFriendship.status == "accepted")
-    passed = (GhGameScore.score > now_best) if level == "speedrun" else (GhGameScore.score < now_best)
+    passed = (GhGameScore.score > now_best) if level in SPEEDRUNS else (GhGameScore.score < now_best)
     if before is not None:
-        passed = and_(passed, (GhGameScore.score <= before) if level == "speedrun" else (GhGameScore.score >= before))
+        passed = and_(passed, (GhGameScore.score <= before) if level in SPEEDRUNS else (GhGameScore.score >= before))
     rows = (await db.execute(select(GhGameScore.user_id).where(
         song.scores(GhGameScore), GhGameScore.level == level, GhGameScore.user_id.in_(pals), passed))).scalars().all()
     if not rows:

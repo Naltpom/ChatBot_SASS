@@ -109,8 +109,8 @@ Rien n'est envoyé à l'auteur de l'action, ni entre deux comptes dont l'un a bl
 ## Jeu de rythme (`src/ghosthands/game/`)
 
 Sur la fiche d'un morceau du catalogue ou d'une publication de la communauté, l'app ouvre un jeu (tuiles tirées des
-notes). Le classement garde le meilleur score de chaque compte par morceau et par mode (`slide`, `slide3`, `slide4`, `easy`, `normal`, `hard`,
-`deathmatch`, `speedrun`), table `gh_game_scores` : `sheet_id` pour le catalogue, `post_id` pour une publication, jamais
+notes). Le classement garde le meilleur score de chaque compte par morceau et par mode (Tuiles : `easy`, `normal`, `hard`,
+`deathmatch`, `speedrun` ; Glisse : `slide`, `slide3`, `slide4`, `slide_death`, `slide_speed`, dans le même ordre), table `gh_game_scores` : `sheet_id` pour le catalogue, `post_id` pour une publication, jamais
 les deux. Les routes `/sheets/{id}/game…` ont leurs jumelles `/community/{id}/game…` (même contrat ; une publication
 masquée, refusée ou d'un compte bloqué est en 404, son « morceau entier » est celui que le compte peut jouer). Un défi
 (`POST /challenges`) porte `sheet_id` ou `post_id` (un seul, sinon 422 `one_song`), et `GET /challenges` rend les deux. Au speedrun, `score` est un chrono en millisecondes : le plus petit gagne.
@@ -123,10 +123,10 @@ masquée, refusée ou d'un compte bloqué est en 404, son « morceau entier » e
 | `GET /season?level=` | saison du mois (heure de Paris) du mode : `month` (`AAAA-MM`), `total`, `top` (10 premiers : `rank`, `handle`, `stars`, `mine`), `me` ; ouvert sans compte |
 
 Seuls les comptes avec un profil (pseudo) non masqué apparaissent dans `top`. Une partie sur l'aperçu ne compte pas
-(403 `full_song_required`) ; `deathmatch` et `speedrun` sont réservés aux abonnés Joueur et Créateur (403
-`subscription_required`). Un compte sans abonnement a une partie `hard` par jour (heure de Paris), comptée à
+(403 `full_song_required`) ; `deathmatch`, `speedrun`, `slide_death` et `slide_speed` sont réservés aux abonnés Joueur et Créateur (403
+`subscription_required`). Un compte sans abonnement a une partie `hard` et une partie `slide4` par jour (heure de Paris), comptée à
 l'ouverture dans `gh_game_trials` (403 `hard_trial_used` ensuite, `full_song_required` sur l'aperçu d'un morceau non libre) ; `GET …/game` d'un compte connecté donne
-`hard_trial_left`. Sans compte, pas de partie `hard`. Un score sans jeton valable pour ce compte, ce morceau et ce mode
+`hard_trial_left`, pour le jeu du mode demandé. Sans compte, pas de partie `hard` ni `slide4`. Un score sans jeton valable pour ce compte, ce morceau et ce mode
 est refusé (422 `invalid_run`). Hors bornes, 422 `score_out_of_range` : plus de 600 points par note jouée atteinte depuis
 le départ (avec 3 s de marge), ou un speedrun sous 20 ms par tuile (100 tuiles au plus). Le score reste calculé par
 l'app : ces bornes ralentissent la triche sans la rendre impossible.

@@ -1,7 +1,7 @@
 import time
 import uuid
 from datetime import datetime, timedelta
-from typing import Literal, Optional
+from typing import Optional
 from zoneinfo import ZoneInfo
 
 import jwt
@@ -18,6 +18,7 @@ from src.ghosthands.ads import service as ads
 from src.ghosthands.core.auth import app_user, entitlement, require_app_user
 from src.ghosthands.rewards import service as rewards
 from src.ghosthands.game import challenges, season, songs
+from src.ghosthands.game.levels import HARD, SPEEDRUNS, SUBSCRIBERS, Level, hard_of
 from src.ghosthands.game.models import GhGameScore, GhGameTrial
 from src.ghosthands.game.songs import Song
 from src.ghosthands.social.models import GhProfile
@@ -28,8 +29,6 @@ from src.services.rate_limit import RateLimiter, SingleUseTokens
 router = APIRouter(prefix="/api/music/app", tags=["ghosthands-game"])
 challenge_limiter = RateLimiter("rl:ghchallenge:", 30, 3600)
 
-Level = Literal["slide", "slide3", "slide4", "easy", "normal", "hard", "deathmatch", "speedrun"]
-SUBSCRIBERS = {"deathmatch", "speedrun"}
 SPEEDRUN_TILES = 100
 MIN_MS_PER_TILE = 20
 TOP = 10
@@ -72,14 +71,14 @@ def _today():
     return datetime.now(PARIS).date()
 
 
-async def _trial_left(db: AsyncSession, user_id: int) -> bool:
-    return await db.get(GhGameTrial, (user_id, _today())) is None
+async def _trial_left(db: AsyncSession, user_id: int, level: str) -> bool:
+    return await db.get(GhGameTrial, (user_id, _today(), hard_of(level))) is None
 
 
 async def _board(db: AsyncSession, song: Song, level: str, user: Optional[User]) -> dict:
     """Classement d'un mode : le top, puis les voisins du joueur (quelques places devant, une derrière) quand il est
     plus bas. Plus haut score d'abord, plus petit chrono d'abord au speedrun."""
-    order = GhGameScore.score.asc() if level == "speedrun" else GhGameScore.score.desc()
+    order = GhGameScore.score.asc() if level in SPEEDRUNS else GhGameScore.score.desc()
     ranked = (select(GhGameScore.user_id, GhGameScore.score, GhGameScore.stars, GhProfile.handle,
                      func.rank().over(order_by=order).label("rank"),
                      func.row_number().over(order_by=(order, GhProfile.handle)).label("pos"),
@@ -113,7 +112,7 @@ async def _board(db: AsyncSession, song: Song, level: str, user: Optional[User])
 async def _leaderboard(db: AsyncSession, song: Song, level: str, user: Optional[User]) -> dict:
     board = await _board(db, song, level, user)
     if user is not None:
-        board["hard_trial_left"] = await _trial_left(db, user.id)
+        board["hard_trial_left"] = await _trial_left(db, user.id, level)
     return board
 
 
@@ -122,8 +121,8 @@ async def _pay_run(db: AsyncSession, song: Song, level: str, user: User, points:
     sinon une partie offerte par une pub ou des points, comme le joueur le demande."""
     if not song.free:
         raise HTTPException(403, "full_song_required")
-    if level == "hard":
-        added = await db.execute(insert(GhGameTrial).values(user_id=user.id, day=_today())
+    if level in HARD:
+        added = await db.execute(insert(GhGameTrial).values(user_id=user.id, day=_today(), level=level)
                                  .on_conflict_do_nothing().returning(GhGameTrial.user_id))
         if added.first() is not None:
             await db.commit()
@@ -134,7 +133,7 @@ async def _pay_run(db: AsyncSession, song: Song, level: str, user: User, points:
         await db.commit()
         return
     if not points:
-        raise HTTPException(403, "hard_trial_used" if level == "hard" else "subscription_required")
+        raise HTTPException(403, "hard_trial_used" if level in HARD else "subscription_required")
     try:
         await rewards.spend(db, user.id, rewards.COSTS["run"], "run", uuid.uuid4().hex)
     except rewards.NotEnough:
@@ -149,7 +148,7 @@ async def _start_run(db: AsyncSession, song: Song, level: str, user: User, point
     if not await run_limiter.check(f"u:{user.id}"):
         raise HTTPException(429, "too_many_runs")
     plan = (await entitlement(db, user))["plan"]
-    if plan is None and (level == "hard" or level in SUBSCRIBERS):
+    if plan is None and level in HARD | SUBSCRIBERS:
         await _pay_run(db, song, level, user, points, ad)
     run = _encode({"sub": str(user.id), "scope": RUN_SCOPE, **song.claim(), "lvl": level,
                    "at": int(time.time() * 1000), "jti": uuid.uuid4().hex}, RUN_TTL)
@@ -189,7 +188,7 @@ async def _submit(db: AsyncSession, background: BackgroundTasks, song: Song, bod
         raise HTTPException(403, "full_song_required")
     elapsed = await _check_run(body.run, user, song, body.level)
     played = len(song.onsets)
-    speedrun = body.level == "speedrun"
+    speedrun = body.level in SPEEDRUNS
     reached = sum(1 for t in song.onsets if t <= elapsed + LATE_S)
     if speedrun:
         # Le chrono compte les pénalités (une seconde par faute) : seul le plancher par tuile le borne.
