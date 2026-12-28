@@ -25,11 +25,13 @@ class GhGameScore(Base):
 
 
 class GhGameTrial(Base):
-    """Partie Difficile gratuite d'un compte sans abonnement : une par jour (heure de Paris), comptée par l'API."""
+    """Partie Difficile gratuite d'un compte sans abonnement : une par jour (heure de Paris) et par jeu, Tuiles (`hard`)
+    ou Glisse (`slide4`), comptée par l'API."""
     __tablename__ = "gh_game_trials"
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     day = Column(Date, primary_key=True)
+    level = Column(String(12), primary_key=True, server_default="hard")
 
 
 class GhChallenge(Base):

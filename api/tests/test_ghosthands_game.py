@@ -77,6 +77,12 @@ async def test_subscriber_modes_and_speedrun_ranked_by_time(pg_session, ghapp):
         url = f"{APP}/sheets/{s.id}/game"
         r = await c.http.post(f"{url}/runs", headers=_bearer(tf), json={"level": "deathmatch"})
         assert r.status_code == 403 and r.json()["detail"] == "subscription_required"
+        for level in ("slide_death", "slide_speed"):
+            r = await c.http.post(f"{url}/runs", headers=_bearer(tf), json={"level": level})
+            assert r.status_code == 403 and r.json()["detail"] == "subscription_required"
+            assert (await _play(c, url, ta, {"level": level, "score": 900, "stars": 1})).status_code == 200
+        r = await _play(c, url, ta, {"level": "slide_speed", "score": 700, "stars": 1})
+        assert r.json()["me"]["score"] == 700
         r = await _play(c, url, tf, {"level": "deathmatch", "score": 100, "stars": 1})
         assert r.status_code == 422 and r.json()["detail"] == "invalid_run"
         assert (await _play(c, url, tf, {"level": "hard", "score": 100, "stars": 1})).status_code == 200
@@ -128,6 +134,11 @@ async def test_runs_count_the_free_hard_trial_and_guard_scores(pg_session, ghapp
         r = await c.http.post(runs, headers=_bearer(t), json={"level": "hard"})
         assert r.status_code == 403 and r.json()["detail"] == "hard_trial_used"
         assert (await c.http.get(url, headers=_bearer(t))).json()["hard_trial_left"] is False
+        slide = f"{url}?level=slide"
+        assert (await c.http.get(slide, headers=_bearer(t))).json()["hard_trial_left"] is True
+        assert (await c.http.post(runs, headers=_bearer(t), json={"level": "slide4"})).status_code == 201
+        assert (await c.http.post(runs, headers=_bearer(t), json={"level": "slide4"})).json()["detail"] == "hard_trial_used"
+        assert (await c.http.get(slide, headers=_bearer(t))).json()["hard_trial_left"] is False
         other = (await c.http.post(runs, headers=_bearer(t), json={"level": "normal"})).json()["run"]
         wrong = await _play(c, url, t, {"level": "hard", "score": 100, "stars": 1, "run": other})
         assert wrong.status_code == 422 and wrong.json()["detail"] == "invalid_run"
