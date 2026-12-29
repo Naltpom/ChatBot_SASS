@@ -795,6 +795,7 @@ PUT /api/music/app/compositions/{comp_id}/image
 DELETE /api/music/app/compositions/{comp_id}/image
 PUT /api/music/app/compositions/{comp_id}/background
 DELETE /api/music/app/compositions/{comp_id}/background
+PUT /api/music/app/compositions/{comp_id}/backdrop
 GET /api/music/app/images/{name}
 POST /api/music/app/telemetry
 POST /api/music/app/practice

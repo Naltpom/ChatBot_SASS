@@ -862,11 +862,13 @@ async def submit_composition(comp_id: int, body: mc.SubmissionIn, user: User = D
     if s is not None and s.status == SUBMISSION_DECLINED and await moderated(db, s.id):
         raise HTTPException(409, "moderated")
     await quotas.use_share(db, user, c.id)
+    creator = (await entitlement(db, user))["pro"]
     if s is None:
         s = MusicCompositionSubmission(composition_id=c.id, user_id=user.id)
         db.add(s)
     now = utcnow()
-    s.snapshot = {**mc.snapshot(c), "image": c.image, "background": c.background}
+    s.snapshot = {**mc.snapshot(c), "image": c.image, "background": c.background,
+                  "backdrop": (c.backdrop if creator else None) or "auto"}
     s.level = adjusted(composition_level(s.snapshot), body.level)
     s.credit_name = " ".join(body.credit_name.split())[:80] or (user.name or "Anonymous")
     s.consent_terms = body.terms

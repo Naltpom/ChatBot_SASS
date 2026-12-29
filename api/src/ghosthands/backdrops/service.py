@@ -10,6 +10,21 @@ from src.ghosthands.backdrops import art
 
 VERSION = 1
 Kind = Literal["sheet", "post"]
+DECORS = ("winter", "haunted", "candy", "canyon", "jungle", "reef", "neon", "volcano", "space", "lac", "sakura")
+CHOICES = {"basic", "photo", *DECORS}
+
+
+def feed_look(snapshot: dict) -> tuple[str, Optional[str]]:
+    """Fond d'une publication dans le feed : `photo`, `basic` ou `ride` avec son décor (aucun = décor tiré par l'app).
+    Choisi par un créateur, il est figé à l'envoi ; une publication plus ancienne que ce choix garde sa photo."""
+    choice = snapshot.get("backdrop")
+    if choice is None:
+        choice = "photo" if snapshot.get("background") else "auto"
+    if choice == "photo" and not snapshot.get("background"):
+        choice = "auto"
+    if choice in ("photo", "basic"):
+        return choice, None
+    return "ride", choice if choice in DECORS else None
 
 
 def url_of(kind: Kind, item_id: int) -> str:

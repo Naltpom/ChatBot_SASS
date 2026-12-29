@@ -71,7 +71,7 @@ const en = {
   plans: [
     ['Free', null, null, ['Song previews and a free song every day', 'Community songs in full', 'Easy and Normal game', 'Editor, 1 shared song a month']],
     ['Player', 4.99, 39.99, ['Every song in full', 'No ads', 'Every game mode', 'Loops, auto tempo, takes kept', '3 shared songs a month']],
-    ['Creator', 9.99, 79.99, ['Everything in Player', 'Unlimited sharing, import and remix', 'Multi-track songs and MIDI export', 'Full song stats and a Creator badge']],
+    ['Creator', 9.99, 79.99, ['Everything in Player', 'Unlimited sharing, import and remix', 'Multi-track songs and MIDI export', 'Your song’s look in the feed', 'Full song stats and a Creator badge']],
   ] as [string, number | null, number | null, string[]][],
   perMonth: '/ month',
   perYear: (p: string) => `or ${p} a year`,
@@ -192,7 +192,7 @@ const fr: LandingText = {
   plans: [
     ['Gratuit', null, null, ['Extraits et un morceau offert chaque jour', 'Morceaux de la communauté en entier', 'Jeu en Facile et Normal', 'Éditeur, 1 partage par mois']],
     ['Joueur', 4.99, 39.99, ['Tous les morceaux en entier', 'Sans pub', 'Tous les modes de jeu', 'Boucles, tempo auto, prises gardées', '3 partages par mois']],
-    ['Créateur', 9.99, 79.99, ['Tout Joueur', 'Partages illimités, import et remix', 'Morceaux multi-pistes et export MIDI', 'Stats complètes et badge Créateur']],
+    ['Créateur', 9.99, 79.99, ['Tout Joueur', 'Partages illimités, import et remix', 'Morceaux multi-pistes et export MIDI', 'Le look de tes morceaux dans le feed', 'Stats complètes et badge Créateur']],
   ],
   perMonth: '/ mois',
   perYear: (p: string) => `ou ${p} par an`,
@@ -312,7 +312,7 @@ const es: LandingText = {
   plans: [
     ['Gratis', null, null, ['Fragmentos y una pieza gratis cada día', 'Piezas de la comunidad enteras', 'Juego en Fácil y Normal', 'Editor, 1 pieza compartida al mes']],
     ['Jugador', 4.99, 39.99, ['Todas las piezas enteras', 'Sin anuncios', 'Todos los modos de juego', 'Bucles, tempo automático, tomas guardadas', '3 piezas compartidas al mes']],
-    ['Creador', 9.99, 79.99, ['Todo Jugador', 'Compartir sin límite, importación y remezcla', 'Piezas multipista y exportación MIDI', 'Estadísticas completas e insignia Creador']],
+    ['Creador', 9.99, 79.99, ['Todo Jugador', 'Compartir sin límite, importación y remezcla', 'Piezas multipista y exportación MIDI', 'El aspecto de tus piezas en el feed', 'Estadísticas completas e insignia Creador']],
   ],
   perMonth: '/ mes',
   perYear: (p: string) => `o ${p} al año`,
@@ -432,7 +432,7 @@ const ru: LandingText = {
   plans: [
     ['Бесплатно', null, null, ['Отрывки и бесплатная пьеса каждый день', 'Пьесы сообщества целиком', 'Игра в Easy и Normal', 'Редактор, 1 публикация в месяц']],
     ['Игрок', 4.99, 39.99, ['Все пьесы целиком', 'Без рекламы', 'Все режимы игры', 'Повторы, автотемп, сохранённые записи', '3 публикации в месяц']],
-    ['Создатель', 9.99, 79.99, ['Всё из Игрока', 'Публикации без лимита, импорт и ремиксы', 'Многодорожечные пьесы и экспорт MIDI', 'Полная статистика и значок Создателя']],
+    ['Создатель', 9.99, 79.99, ['Всё из Игрока', 'Публикации без лимита, импорт и ремиксы', 'Многодорожечные пьесы и экспорт MIDI', 'Вид твоих пьес в ленте', 'Полная статистика и значок Создателя']],
   ],
   perMonth: '/ месяц',
   perYear: (p: string) => `или ${p} в год`,

@@ -8,6 +8,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
+from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.feed import rank, service as feed
 from sqlalchemy import select
 
@@ -187,3 +188,47 @@ async def test_background_follows_the_post_and_is_hidden_with_the_image(pg_sessi
         moderation.unhide("image", sub, {"background": name})
         assert sub.snapshot["background"] == name
         assert (await c.http.delete(url, headers=_bearer(t))).json() == {"background": None}
+
+
+def test_feed_look_keeps_old_photos_and_ignores_unknown_decors():
+    assert backdrops.feed_look({"background": "x.jpg"}) == ("photo", None)
+    assert backdrops.feed_look({}) == ("ride", None)
+    assert backdrops.feed_look({"backdrop": "auto", "background": "x.jpg"}) == ("ride", None)
+    assert backdrops.feed_look({"backdrop": "photo"}) == ("ride", None)
+    assert backdrops.feed_look({"backdrop": "basic"}) == ("basic", None)
+    assert backdrops.feed_look({"backdrop": "neon"}) == ("ride", "neon")
+    assert backdrops.feed_look({"backdrop": "moon"}) == ("ride", None)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_only_a_creator_picks_the_feed_backdrop_and_it_stays_on_the_post(pg_session, ghapp):
+    a = await _user(pg_session, "look-a@t.dev")
+    b = await _user(pg_session, "look-b@t.dev")
+    gift = MusicProGift(user_id=a.id, plan="creator")
+    pg_session.add(gift)
+    await pg_session.commit()
+    song = {"title": "Look", "bpm": 90, "beats_per_bar": 4, "steps_per_beat": 4, "bars": 2, "instrument": "piano",
+            "notes": [[0, 60, 90], [8, 64, 90]]}
+    send = {"terms": mc.CONSENT_TERMS, "credit_name": "A", "consent": True}
+    async with Client(pg_session) as c:
+        ta, tb = await _link(c, a), await _link(c, b)
+        await _profile(c, ta, "lookmaker")
+        await _profile(c, tb, "lookfree")
+        ca = (await c.http.post(f"{APP}/compositions", headers=_bearer(ta), json=song)).json()["id"]
+        cb = (await c.http.post(f"{APP}/compositions", headers=_bearer(tb), json=song)).json()["id"]
+        r = await c.http.put(f"{APP}/compositions/{cb}/backdrop", headers=_bearer(tb), json={"backdrop": "neon"})
+        assert r.status_code == 403 and r.json()["detail"] == "pro_required"
+        r = await c.http.put(f"{APP}/compositions/{ca}/backdrop", headers=_bearer(ta), json={"backdrop": "moon"})
+        assert r.status_code == 422
+        r = await c.http.put(f"{APP}/compositions/{ca}/backdrop", headers=_bearer(ta), json={"backdrop": "neon"})
+        assert r.json() == {"backdrop": "neon"}
+        assert (await c.http.get(f"{APP}/compositions/{ca}", headers=_bearer(ta))).json()["backdrop"] == "neon"
+        for cid, t in ((ca, ta), (cb, tb)):
+            r = await c.http.put(f"{APP}/compositions/{cid}/submission", headers=_bearer(t), json=send)
+            assert r.status_code == 200, r.text
+        await pg_session.delete(gift)
+        await pg_session.commit()
+        subs = {s.composition_id: s for s in (await pg_session.execute(select(Sub).where(Sub.composition_id.in_([ca, cb])))).scalars()}
+        assert backdrops.feed_look(subs[ca].snapshot) == ("ride", "neon")
+        assert subs[cb].snapshot["backdrop"] == "auto"

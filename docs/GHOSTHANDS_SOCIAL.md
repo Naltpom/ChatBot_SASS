@@ -157,13 +157,15 @@ communauté (`post`, id de la proposition), table `gh_favorites` (500 au plus, 4
 | `PUT /compositions/{id}/background` (fichier `file`), `DELETE …/background` | photo de fond verticale, JPEG 720×1280, mêmes règles que l'image ; `background` dans la composition et la publication |
 | `GET /images/{nom}` | image ou fond, public, nom nouveau à chaque envoi |
 | `GET /backdrops/{sheet|post}/{id}.jpg` | fond dessiné (`ghosthands/backdrops/`), public, rendu au premier appel puis gardé ; `background` d'un morceau du catalogue et d'une publication sans photo de fond |
+| `PUT /compositions/{id}/backdrop` `{backdrop}` | fond dans le feed, offre Créateur seulement (`403 pro_required`) : `basic`, `photo` ou un décor de Glisse (`winter`, `haunted`, `candy`, `canyon`, `jungle`, `reef`, `neon`, `volcano`, `space`, `lac`, `sakura`), `null` = décor choisi par l'app ; `backdrop` dans la composition |
 
 Niveau : calculé depuis les notes (densité au plus fort, accords de 3 notes, sauts de main), gardé en base
 (`music_sheets.level`, remis à `NULL` par une nouvelle ingestion de notes ; `music_composition_submissions.level`).
 À la publication (`PUT /compositions/{id}/submission`), `level` facultatif : le créateur ajuste le niveau calculé d'un
 cran au plus. La publication garde son image et son fond dans `snapshot.image` et `snapshot.background` ; la vérification d'une
 publication compare `snapshot.version`, `snapshot.image` et `snapshot.background`, et masquer l'image (`image`) retire
-aussi le fond. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
+aussi le fond. `snapshot.backdrop` fige à l'envoi le fond du feed choisi par un créateur (`auto` sans offre Créateur) : il
+reste si l'abonnement s'arrête ; une publication sans cette clé garde sa photo de fond. Posts des vidéos du catalogue : admin music, onglet Partitions, « Vidéos »
 (`PATCH /api/admin/music/sheets/{id}` `videos`) ; le Reel déclaré par la production compte comme le post Instagram.
 
 ## Droits et session de l'app
@@ -210,7 +212,7 @@ Une carte se nomme `s<id>` (morceau du catalogue) ou `p<id>` (publication de la 
 | admin `GET /api/admin/music/feed/styles`, `PUT …/styles/{sheet_id}` `{style}` | style d'un morceau du catalogue (liste fermée `STYLES`) ; une reprise prend le style de son morceau d'origine |
 
 Carte : `key, kind (sheet|post), id, title, composer, author (OFFICIAL pour le catalogue), instrument, level, bpm,
-style, image, background, audio (extrait du catalogue), piece (morceau d'origine, celui de la fiche pour le catalogue), likes, liked, comments, created_at` (+ `likes_today`
+style, image, background, backdrop (`ride`, `photo` ou `basic`), decor (décor de la vue parcours, `null` = tiré par l'app depuis l'id), audio (extrait du catalogue), piece (morceau d'origine, celui de la fiche pour le catalogue), likes, liked, comments, created_at` (+ `likes_today`
 dans « Top du jour »). Les notes se chargent par `GET /sheets/{id}/notes` ou `GET /community/{id}`.
 
 Classement « Pour toi » (`rank.py`) : goûts = somme des gestes pondérés (`WEIGHTS`) sur les traits des cartes

@@ -1,13 +1,15 @@
-from typing import Literal
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from src.core.database import get_db
-from src.ghosthands.core.auth import require_app_user
+from src.ghosthands.backdrops import service as backdrops
+from src.ghosthands.core.auth import entitlement, require_app_user
 from src.ghosthands.images import service as images
 from src.ghosthands.imports import service as imports
 from src.models.music import MusicComposition, MusicCompositionSubmission as Sub
@@ -79,6 +81,25 @@ async def put_background(comp_id: int, file: UploadFile = File(...), user: User 
 async def delete_background(comp_id: int, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     c, s = await _own(db, user, comp_id)
     return await _set(db, c, s, "background", None)
+
+
+class BackdropIn(BaseModel):
+    backdrop: Optional[str] = None
+
+
+@router.put("/compositions/{comp_id}/backdrop")
+async def put_backdrop(comp_id: int, body: BackdropIn, user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+    """Fond du morceau dans le feed (`null` = décor choisi par l'app) : réservé à l'offre Créateur."""
+    if body.backdrop is not None and body.backdrop not in backdrops.CHOICES:
+        raise HTTPException(422, "bad_backdrop")
+    if not (await entitlement(db, user))["pro"]:
+        raise HTTPException(403, "pro_required")
+    c, s = await _own(db, user, comp_id)
+    c.backdrop = body.backdrop
+    if s is not None:
+        s.snapshot = {**s.snapshot, "backdrop": body.backdrop or "auto"}
+    await db.commit()
+    return {"backdrop": c.backdrop}
 
 
 @router.get("/images/{name}")

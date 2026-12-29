@@ -155,7 +155,7 @@ def summary_out(c: MusicComposition, s: Optional[MusicCompositionSubmission] = N
             "steps_per_beat": c.steps_per_beat, "bars": c.bars, "note_count": len(c.notes or []),
             "version": c.version, "updated_at": _iso(c.updated_at), "submission": submission_out(s),
             "image": f"/api/music/app/images/{c.image}" if c.image else None,
-            "background": f"/api/music/app/images/{c.background}" if c.background else None}
+            "background": f"/api/music/app/images/{c.background}" if c.background else None, "backdrop": c.backdrop}
 
 
 def share_url(token: Optional[str]) -> Optional[str]:
