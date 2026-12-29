@@ -619,7 +619,7 @@ PLACEMENT = {
 
 def _placement(instrument: str, n: dict) -> Optional[list]:
     fields = PLACEMENT.get(instrument)
-    if not fields or n.get("role") == "fond":
+    if not fields:
         return None
     out = []
     for f in fields:
@@ -671,11 +671,24 @@ def _hand_positions(instrument: str, raw: dict) -> Optional[object]:
     return None
 
 
+PERCUSSION = 128
+
+
+def _program(n: dict) -> Optional[int]:
+    """Programme General MIDI d'une note d'accompagnement ; PERCUSSION pour le canal 10 (numéro 9)."""
+    if n.get("canal") == 9:
+        return PERCUSSION
+    prog = n.get("prog")
+    return prog if type(prog) is int and 0 <= prog < PERCUSSION else None
+
+
 def compact_notes(raw: dict) -> dict:
     """notes.json de la production -> forme compacte servie au lecteur :
     notes = [[t, d, p, v, main (0 gauche, 1 droite ; piano à plusieurs pianistes : 2 gauche et 3 droite du 2e…),
               rôle (1 mélodie/instrument, 0 accompagnement), élément?, membre?]]
-    (élément et membre LH, RH, LF, RF : batterie seulement). Piano, guitare et violon : 7e case = placement
+    (élément et membre LH, RH, LF, RF : batterie seulement). Accompagnement : 7e case = programme General MIDI
+    (PERCUSSION pour la batterie), absente si la production ne le donne pas ; une voix de
+    volume nul ne sert que de repère de tempo, elle n'est pas gardée. Piano, guitare et violon : 7e case = placement
     (liste d'entiers de PLACEMENT, -1 si absent), plus `hands` (position des mains), `strings` (notes à vide)
     et `pedals` (pédale de résonance du piano). Plus mesure, sections et changements de tempo."""
     if not isinstance(raw, dict) or not isinstance(raw.get("notes"), list):
@@ -689,6 +702,12 @@ def compact_notes(raw: dict) -> dict:
             continue
         row = [round(t, 3), round(max(0.05, d), 3), p, int(n.get("v") or 80),
                hand_index(n.get("main")), 0 if n.get("role") == "fond" else 1]
+        if row[5] == 0:
+            if n.get("volume") == 0:
+                continue
+            program = _program(n)
+            out.append(row if program is None else [*row, program])
+            continue
         limb = LIMBS.get(n.get("membre"))
         place = _placement(instrument, n)
         if place is not None:
