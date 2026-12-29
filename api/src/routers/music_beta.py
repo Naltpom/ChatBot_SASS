@@ -11,7 +11,7 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.ghosthands.beta import service as beta, testers, texts
 from src.ghosthands.notify import service as gh_notify
-from src.models.music import MusicBetaSignup
+from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.models.user import User
 from src.services.rate_limit import RateLimiter
 from src.services.user_apps import client_ip, record_app
@@ -73,6 +73,8 @@ async def join_beta(body: BetaIn, request: Request, background: BackgroundTasks,
         s = await beta.join(db, user.id)
     elif (s.platform, s.play_email) != (body.platform, play_email):
         s.tester_added_at = None
+        if body.platform == "android" and texts.group_link() is None:
+            s.status = BETA_PENDING   # accès donné adresse par adresse : la nouvelle n'est pas encore testeuse
     s.platform = body.platform
     s.play_email = play_email
     s.lang = body.lang if body.lang in LANGS else "en"

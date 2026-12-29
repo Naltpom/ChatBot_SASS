@@ -107,6 +107,20 @@ async def test_beta_signup_offers_creator_and_opens_the_group_with_the_closed_te
     assert "groups.google.com/g/ghosthands-beta" in text and texts.PLAY_LINKS["alpha"] in text
 
 
+async def test_changed_address_waits_only_when_testers_are_added_one_by_one(pg_session, monkeypatch):
+    from src.core.config import settings
+
+    u = await _user(pg_session, "tess@example.org")
+    pg_session.add(MusicBetaSignup(user_id=u.id, platform="android", play_email="old@gmail.com", status=BETA_INVITED))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        for track, status in (("alpha", BETA_INVITED), ("internal", "pending")):
+            monkeypatch.setattr(settings, "GH_PLAY_TRACK", track)
+            r = await h.post("/api/music/beta", json={"platform": "android", "play_email": f"{track}@gmail.com"})
+            assert r.json()["signup"]["status"] == status, r.text
+
+
 async def test_closed_test_adds_android_tester_to_the_group(pg_session, monkeypatch):
     from src.core.config import settings
     from src.ghosthands.beta import service, testers
