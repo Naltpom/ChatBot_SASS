@@ -70,7 +70,7 @@ def test_compact_notes_keeps_the_program_of_the_backing():
     fond = {"d": 1, "p": 40, "v": 50, "role": "fond"}
     data = ms.compact_notes({"instrument": "batterie", "notes": [
         {**fond, "t": 0, "prog": 33, "canal": 1}, {**fond, "t": 1, "prog": 0, "canal": 9}, {**fond, "t": 2, "prog": 999},
-        {**fond, "t": 3, "prog": True}, {"t": 4, "p": 38, "role": "instrument", "prog": 0, "canal": 9}]})
+        {**fond, "t": 3, "prog": True}, {**fond, "t": 3.5, "prog": 0, "volume": 0.0}, {"t": 4, "p": 38, "role": "instrument", "prog": 0, "canal": 9}]})
     assert [n[6:] for n in data["notes"]] == [[33], [128], [], [], []]
 
 

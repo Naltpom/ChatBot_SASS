@@ -687,7 +687,8 @@ def compact_notes(raw: dict) -> dict:
     notes = [[t, d, p, v, main (0 gauche, 1 droite ; piano à plusieurs pianistes : 2 gauche et 3 droite du 2e…),
               rôle (1 mélodie/instrument, 0 accompagnement), élément?, membre?]]
     (élément et membre LH, RH, LF, RF : batterie seulement). Accompagnement : 7e case = programme General MIDI
-    (PERCUSSION pour la batterie), absente si la production ne le donne pas. Piano, guitare et violon : 7e case = placement
+    (PERCUSSION pour la batterie), absente si la production ne le donne pas ; une voix de
+    volume nul ne sert que de repère de tempo, elle n'est pas gardée. Piano, guitare et violon : 7e case = placement
     (liste d'entiers de PLACEMENT, -1 si absent), plus `hands` (position des mains), `strings` (notes à vide)
     et `pedals` (pédale de résonance du piano). Plus mesure, sections et changements de tempo."""
     if not isinstance(raw, dict) or not isinstance(raw.get("notes"), list):
@@ -702,6 +703,8 @@ def compact_notes(raw: dict) -> dict:
         row = [round(t, 3), round(max(0.05, d), 3), p, int(n.get("v") or 80),
                hand_index(n.get("main")), 0 if n.get("role") == "fond" else 1]
         if row[5] == 0:
+            if n.get("volume") == 0:
+                continue
             program = _program(n)
             out.append(row if program is None else [*row, program])
             continue
