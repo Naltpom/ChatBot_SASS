@@ -96,7 +96,12 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
             {g.items.map((i, n) => (trialCount > 1 && isTrialItem(i) && i !== g.items.find(isTrialItem)) ? null
               : <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
             {trialCount > 1 && <span className="chip chip-sm trial-chip">{t('essai ×{n}', { n: trialCount })}</span>}
-            {mark && <span className="chip chip-sm prow-kind"><Icon name={KIND_ICON[mark.kind]} size={12} />{markText}</span>}
+            {mark && (
+              <span className={`chip chip-sm prow-kind${mark.n != null ? ' has-n' : ''}`} title={markText}>
+                <Icon name={KIND_ICON[mark.kind]} size={12} /><span className="prow-kind-text">{markText}</span>
+                {mark.n != null && <span className="prow-kind-n">{mark.n}</span>}
+              </span>
+            )}
             {removed && <span className="chip chip-sm status-warn">{t('Média supprimé')}</span>}
             {/* Vues : sur la ligne des plateformes, à droite (plus dans le coin de la carte, où « 20,4 k » débordait). */}
             {!failed && !planned && views > 0 && (

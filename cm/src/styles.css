@@ -919,8 +919,16 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .week-col .prow { padding: 8px; gap: 8px; min-height: 0; }
 .week-col .prow-time { width: auto; font-size: 12px; }
 .week-col .prow { flex-wrap: wrap; }
+.week-col .prow-main { flex-basis: 100%; }
 .week-col .prow-side { display: none; }
 .prow-kind { gap: 4px; padding: 2px 8px; color: var(--muted); }
+/* Les pastilles de la carte rétrécissent avec la colonne du jour au lieu d'en déborder. */
+.prow-plats .chip { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.prow-kind-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prow-kind-n { display: none; font-variant-numeric: tabular-nums; }
+/* Colonne du jour étroite : l'icône et le nombre d'éléments suffisent, le libellé complet reste au survol. */
+.week-col .prow-kind.has-n .prow-kind-text { display: none; }
+.week-col .prow-kind.has-n .prow-kind-n { display: inline; }
 /* Planning : menu d'actions d'une carte. Bouton « ⋯ » frère de la carte (un bouton ne peut pas en contenir un autre),
    visible au survol et au focus, toujours visible sur écran tactile. Centré par les marges, sans transform : Firefox
    ancre le menu à la boîte du bouton sans sa transformation. */
