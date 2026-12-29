@@ -369,6 +369,7 @@ class MusicComposition(Base):
     image = Column(String(40), nullable=True)
     # Photo de fond verticale du morceau, mêmes règles que l'image.
     background = Column(String(40), nullable=True)
+    backdrop = Column(String(16), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

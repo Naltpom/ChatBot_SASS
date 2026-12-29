@@ -258,7 +258,8 @@ async def outs(db: AsyncSession, viewer: Optional[User], pool: Pool, keys: Itera
             s = pool.sheets[int(k[1:])]
             item.update(kind="sheet", id=s.id, title=s.piece_title, composer=s.composer, author=profiles.OFFICIAL,
                         image=ms.app_cover_url(s), background=backdrops.url_of("sheet", s.id), audio=catalog.audio_url(s, False),
-                        instrument_label=s.instrument_label, piece=s.piece_slug, created_at=iso(s.released_at))
+                        instrument_label=s.instrument_label, piece=s.piece_slug, created_at=iso(s.released_at),
+                        backdrop="ride", decor=s.ride_decor)
         else:
             p = pool.posts[int(k[1:])]
             if p.user_id not in by:
@@ -266,6 +267,9 @@ async def outs(db: AsyncSession, viewer: Optional[User], pool: Pool, keys: Itera
             item.update(kind="post", id=p.id, title=p.snapshot.get("title"), composer=None, author=by[p.user_id],
                         image=image_url(p.snapshot.get("image")), background=image_url(p.snapshot.get("background")) or backdrops.url_of("post", p.id),
                         audio=None, instrument_label=None, piece=c.piece, created_at=iso(p.created_at))
+            item["backdrop"], item["decor"] = backdrops.feed_look(p.snapshot)
+            if item["backdrop"] == "basic":
+                item["background"] = backdrops.url_of("post", p.id)
         out.append(item)
     return out
 
