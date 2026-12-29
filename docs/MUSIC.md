@@ -62,6 +62,8 @@ prix généraux, codes promo, commandes (renvoi de l'e-mail).
   `[doigt]`, guitare `[corde 1-6, case, doigt, pince (0 p, 1 i, 2 m, 3 a)]`, violon `[corde 0-3, demi-tons, doigt,
   position, archet ±1]`. En plus : `hands` (piano `{RH, LH, RH2, LH2…: [[t, lo, hi]]}` en touches blanches ; guitare et violon
   `[[t, position]]`, seulement aux changements), `strings` (notes à vide), `pedals` (piano, résonance `[[t0, t1]]`).
+  Accompagnement (rôle 0) : 7e case = programme General MIDI, 128 pour les percussions ; l'app en tire l'instrument et
+  son volume.
   Une partition déjà ingérée reçoit ces champs quand la production renvoie ses notes (`music_sync.py --tous --forcer`).
 - **Réseau social de l'app** : [GHOSTHANDS_SOCIAL.md](GHOSTHANDS_SOCIAL.md).
 - **Import de partitions** (photo, PDF) : [GHOSTHANDS_IMPORTS.md](GHOSTHANDS_IMPORTS.md).

@@ -66,6 +66,14 @@ def test_compact_notes_keeps_guitar_violin_and_piano_placement():
     assert ms.preview_notes(piano)["pedals"] == [[1.0, 30.0]]
 
 
+def test_compact_notes_keeps_the_program_of_the_backing():
+    fond = {"d": 1, "p": 40, "v": 50, "role": "fond"}
+    data = ms.compact_notes({"instrument": "batterie", "notes": [
+        {**fond, "t": 0, "prog": 33, "canal": 1}, {**fond, "t": 1, "prog": 0, "canal": 9}, {**fond, "t": 2, "prog": 999},
+        {**fond, "t": 3, "prog": True}, {"t": 4, "p": 38, "role": "instrument", "prog": 0, "canal": 9}]})
+    assert [n[6:] for n in data["notes"]] == [[33], [128], [], [], []]
+
+
 def test_compact_notes_numbers_the_hands_of_several_pianists():
     piano = ms.compact_notes({"instrument": "piano",
                               "positions": {"D": [{"t": 0, "lo": 41, "hi": 45}], "G2": [{"t": 0, "lo": 14, "hi": 18}],
