@@ -115,6 +115,7 @@ export interface AdminMember {
   id: number; email: string; name: string; nickname: string | null; handle: string | null; avatar_url: string | null
   created_at: string | null; last_login: string | null; status: 'active' | 'blocked'; role: 'member' | 'admin'
   owner: boolean; signup_app: string | null; orders: number; spent_cents: number; gift: Gift | null
+  plan: GiftPlan | null
   activity: Activity[]
   app_versions: Record<string, string>
 }
@@ -124,17 +125,16 @@ export const putMember = (id: number, body: { status?: 'active' | 'blocked'; rol
   send<AdminMember>('PUT', `/api/music/admin/members/${id}`, body)
 
 export type BetaPlatform = 'android' | 'ios'
-export type BetaStatus = 'pending' | 'invited'
 export interface BetaSignup {
   id: number; user_id: number; email: string; name: string; platform: BetaPlatform; play_email: string | null
-  lang: string; status: BetaStatus; created_at: string | null
+  lang: string; created_at: string | null
   notified_at: string | null; reminded_at: string | null; email_failed_at: string | null; connected: boolean
   mails: BetaMail[]
 }
 export interface BetaEmail { to: string; subject: string; text: string }
 export interface BetaMail extends BetaEmail { kind: 'notify' | 'remind' | 'move'; at: string }
 export interface BetaMove { count: number; sample: BetaEmail | null }
-export const getBeta = (o: { platform?: BetaPlatform; status?: BetaStatus; q?: string; offset: number }) =>
+export const getBeta = (o: { platform?: BetaPlatform; q?: string; offset: number }) =>
   call<Page<BetaSignup> & { counts: Record<string, number> }>(`${A}/beta?${qs({ ...o, limit: 50 })}`)
 export const getBetaMove = () => call<BetaMove>(`${A}/beta/move`)
 

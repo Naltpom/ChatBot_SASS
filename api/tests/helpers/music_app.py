@@ -17,6 +17,7 @@ def ghapp(music, monkeypatch):
     for lim in (music_app.connect_limiter, music_app.token_limiter, music_app.billing_limiter):
         monkeypatch.setattr(lim, "check", _always)
     monkeypatch.setattr(settings, "MOCK_BILLING", True)
+    monkeypatch.setattr(settings, "GH_CREATOR_FOR_ALL", False)
     monkeypatch.setattr(settings, "GOOGLE_PLAY_RTDN_TOKEN", "rtdn-secret")
     return music
 

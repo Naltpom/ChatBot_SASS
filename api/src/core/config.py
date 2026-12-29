@@ -502,6 +502,11 @@ class Settings(BaseSettings):
     # False : plus d'étape « rejoindre le groupe » (inutile si GH_BETA_TESTERS_GROUP, rempli par l'API, en est membre).
     GH_BETA_JOIN_STEP: bool = True
     GH_BETA_TESTERS_GROUP: str = "beta-android@chapote.fr"
+    # Créateur offert sans fin à la première connexion à l'app, avec ou sans inscription à la bêta. False : les nouveaux
+    # comptes commencent en Gratuit, les forfaits déjà offerts restent. Exception : le compte de démo d'Apple, qui doit
+    # pouvoir essayer l'offre gratuite puis un achat.
+    GH_CREATOR_FOR_ALL: bool = True
+    GH_CREATOR_EXCEPT: tuple[str, ...] = ("contact+review@chapote.fr",)
     # Fichiers des partitions (PDF complets, aperçus) : PRIVÉS, jamais sous
     # UPLOAD_DIR (servi publiquement). Volume Docker en production.
     MUSIC_DIR: str = "/app/music_files"

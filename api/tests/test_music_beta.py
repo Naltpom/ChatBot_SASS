@@ -65,7 +65,7 @@ async def test_beta_upsert_resets_invitation_and_leave(pg_session):
         assert same.json()["signup"]["status"] == BETA_INVITED
         ios = await h.post("/api/music/beta", json={"platform": "ios", "play_email": "ignored@gmail.com", "lang": "xx"})
         assert ios.json()["signup"] | {"created_at": None} == {"platform": "ios", "play_email": None,
-                                                              "status": "pending", "created_at": None}
+                                                              "status": BETA_INVITED, "created_at": None}
         assert len((await pg_session.execute(select(MusicBetaSignup))).scalars().all()) == 1
 
         assert (await h.delete("/api/music/beta")).json()["signup"] is None
