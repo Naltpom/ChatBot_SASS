@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, distinct, func, select
+from sqlalchemy import Select, distinct, extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
@@ -24,6 +24,7 @@ from src.models.user import User
 PARIS = ZoneInfo("Europe/Paris")
 ONLINE = timedelta(minutes=15)
 IDLE = timedelta(days=3)
+SLOT_HOURS = 2
 Scope = Literal["beta", "all"]
 STEPS = ("joined", "opened", "onboarding", "played", "game", "returned")
 FEATURES = ("play_start", "game_start", "feed", "favorite", "post", "share", "challenge_sent", "referral_sent",
@@ -55,6 +56,10 @@ def _paris_day(at: datetime) -> date:
     return at.replace(tzinfo=timezone.utc).astimezone(PARIS).date()
 
 
+def _paris(column):
+    return func.timezone(PARIS.key, func.timezone("UTC", column))
+
+
 def cohort(scope: Scope) -> Select:
     if scope == "beta":
         return select(MusicBetaSignup.user_id)
@@ -82,7 +87,7 @@ async def _event_users(db: AsyncSession, users: Select, names: tuple[str, ...], 
 async def _active_days(db: AsyncSession, users: Select, since: datetime) -> dict[int, set[date]]:
     """Jours (heure de Paris) où chaque compte a ouvert l'app ou s'est entraîné."""
     days: dict[int, set[date]] = defaultdict(set)
-    local = func.date(func.timezone(PARIS.key, func.timezone("UTC", GhEvent.at)))
+    local = func.date(_paris(GhEvent.at))
     for uid, d in (await db.execute(select(GhEvent.user_id, local).where(GhEvent.user_id.in_(users), GhEvent.at >= since)
                                     .distinct())).all():
         days[uid].add(d)
@@ -91,6 +96,42 @@ async def _active_days(db: AsyncSession, users: Select, since: datetime) -> dict
                                            GhPracticeDay.seconds > 0))).all():
         days[uid].add(d)
     return days
+
+
+async def _habits(db: AsyncSession, users: Select, active: dict[int, set[date]], now: datetime) -> dict:
+    """Comptes actifs en moyenne par plage de SLOT_HOURS heures et par jour de la semaine (lundi d'abord), du premier
+    événement du groupe à hier : la journée en cours, incomplète, fausserait la moyenne."""
+    at = _paris(GhEvent.at)
+    seen = (select(GhEvent.user_id, func.date(at).label("day"),
+                   func.floor(extract("hour", at) / SLOT_HOURS).label("slot"))
+            .where(GhEvent.user_id.in_(users)).distinct().subquery())
+    today = _paris_day(now)
+    rows = (await db.execute(select(seen.c.day, seen.c.slot, func.count())
+                             .where(seen.c.day < today).group_by(seen.c.day, seen.c.slot))).all()
+    if not rows:
+        return {"days": 0, "slot_hours": SLOT_HOURS, "slots": [], "weekdays": []}
+    first = min(d for d, _, _ in rows)
+    window = [first + timedelta(days=i) for i in range((today - first).days)]
+    slots = [0] * (24 // SLOT_HOURS)
+    for _, slot, n in rows:
+        slots[int(slot)] += n
+    per_day = Counter(d for ds in active.values() for d in ds)
+    weekdays: list[list[int]] = [[] for _ in range(7)]
+    for d in window:
+        weekdays[d.weekday()].append(per_day[d])
+    return {"days": len(window), "slot_hours": SLOT_HOURS, "slots": [round(n / len(window), 1) for n in slots],
+            "weekdays": [round(sum(ns) / len(ns), 1) if ns else None for ns in weekdays]}
+
+
+async def _countries(db: AsyncSession, users: Select) -> list[dict]:
+    """Comptes par pays, d'après leur appareil actif le plus récemment."""
+    latest = (select(MusicAppDevice.user_id, MusicAppDevice.country)
+              .where(MusicAppDevice.user_id.in_(users), MusicAppDevice.country.is_not(None))
+              .distinct(MusicAppDevice.user_id)
+              .order_by(MusicAppDevice.user_id, MusicAppDevice.last_used_at.desc()).subquery())
+    rows = (await db.execute(select(latest.c.country, func.count()).group_by(latest.c.country)
+                             .order_by(func.count().desc(), latest.c.country))).all()
+    return [{"code": c, "users": n} for c, n in rows]
 
 
 async def _last_seen(db: AsyncSession, users: Select) -> dict[int, tuple[datetime, Optional[str]]]:
@@ -179,6 +220,7 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         "practice_seconds": int(practice), "games": int(games),
         "by_day": [{"day": d.isoformat(), "users": by_day.get(d, 0), "signups": signups[d],
                     "first_logins": first_logins[d]} for d in sorted(period)],
+        "habits": await _habits(db, users, active, now), "countries": await _countries(db, users),
         "funnel": [{"step": s, "users": len(reached[s])} for s in STEPS],
         "features": sorted(({"name": f, "users": len(used[f])} for f in FEATURES), key=lambda x: -x["users"]),
         "songs": [{"id": i, "title": t, "users": int(n), "seconds": int(s or 0)} for i, t, n, s in songs],
@@ -213,7 +255,7 @@ async def member(db: AsyncSession, user_id: int) -> dict:
     beta = await db.scalar(select(MusicBetaSignup).where(MusicBetaSignup.user_id == user_id))
 
     month = _paris_midnight(now) - timedelta(days=29)
-    local = func.date(func.timezone(PARIS.key, func.timezone("UTC", GhEvent.at)))
+    local = func.date(_paris(GhEvent.at))
     seconds = dict((await db.execute(select(GhPracticeDay.day, GhPracticeDay.seconds).where(
         GhPracticeDay.user_id == user_id, GhPracticeDay.day >= _paris_day(month)))).all())
     active = set((await db.execute(select(local).where(mine, GhEvent.at >= month).distinct())).scalars())

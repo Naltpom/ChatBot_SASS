@@ -15,15 +15,24 @@ from src.core.security import bearer_scheme, get_current_user
 from src.core.time import utcnow
 from src.models.music import SUB_ACTIVE_STATES, MusicAppDevice, MusicAppPurchase, MusicProGift, MusicSubscription
 from src.models.user import User, UserApp
-from src.services import google_play, memberships
+from src.services import geoip, google_play, memberships
 from src.services.memberships import BLOCKED
+from src.services.user_apps import client_ip
 
 SCOPE = "music_app"
 TOUCH_EVERY = timedelta(minutes=5)   # activité de l'appareil, lue par l'admin (« en ligne » = 15 min)
 Plan = Optional[Literal["creator", "player"]]
 
 
-async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+def touch(dev: MusicAppDevice, request: Request) -> None:
+    """Note l'activité de l'appareil (sans commit) ; un pays introuvable laisse le dernier connu."""
+    dev.last_used_at = utcnow()
+    place = geoip.lookup(client_ip(request))
+    if place and place.country:
+        dev.country = place.country
+
+
+async def app_session(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
                       db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
     """Compte et appareil de l'app, ou None sans jeton. Un jeton invalide ou d'un appareil déconnecté : 401, pour que
     l'app se reconnecte."""
@@ -41,7 +50,7 @@ async def app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depe
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
     await refuse_blocked(db, user.id, status.HTTP_401_UNAUTHORIZED)
     if dev.last_used_at is None or utcnow() - dev.last_used_at > TOUCH_EVERY:
-        dev.last_used_at = utcnow()
+        touch(dev, request)
         await db.commit()
     return user, dev
 
@@ -55,7 +64,7 @@ async def require_app_admin(db: AsyncSession, user: User, dev: MusicAppDevice, m
     return user
 
 
-async def admin_app_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+async def admin_app_session(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
                             db: AsyncSession = Depends(get_db)) -> Optional[tuple[User, MusicAppDevice]]:
     """Session de l'app sur une route admin partagée avec le site : un autre jeton Bearer (expiré, d'une autre surface)
     laisse la main au cookie."""
@@ -65,7 +74,7 @@ async def admin_app_session(credentials: Optional[HTTPAuthorizationCredentials] 
         scope = jwt.decode(credentials.credentials, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM]).get("scope")
     except jwt.PyJWTError:
         return None
-    return await app_session(credentials, db) if scope == SCOPE else None
+    return await app_session(request, credentials, db) if scope == SCOPE else None
 
 
 async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDevice]] = Depends(admin_app_session),

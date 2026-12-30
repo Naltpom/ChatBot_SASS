@@ -9,6 +9,7 @@ from src.ghosthands.game.models import GhGameScore
 from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
 from src.ghosthands.telemetry.models import GhEvent
 from src.models.music import MusicAppDevice, MusicBetaSignup
+from src.services import geoip
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
@@ -63,6 +64,10 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
         assert len(out["by_day"]) == 8 and sum(d["users"] for d in out["by_day"]) == 2
         assert [d["signups"] for d in out["by_day"]] == [0, 0, 0, 0, 1, 0, 0, 1]
         assert [d["first_logins"] for d in out["by_day"]] == [0, 0, 0, 0, 0, 1, 0, 0]
+        habits = out["habits"]
+        assert habits["days"] == 2 and len(habits["slots"]) == 12 and sum(habits["slots"]) == 0.5
+        assert sorted(n for n in habits["weekdays"] if n is not None) == [0, 1]
+        assert out["countries"] == []
         everyone = (await h.get(f"{URL}?scope=all&days=7")).json()
         assert sum(d["signups"] for d in everyone["by_day"]) == 2
 
@@ -82,3 +87,22 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
         one = (await h.get(f"/api/music/admin/members/{tom.id}")).json()
         assert one["id"] == tom.id and one["activity"] and one["beta"]
         assert (await h.get(f"{URL}/members/999999")).status_code == 404
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_countries_come_from_the_latest_active_phone(pg_session, ghapp, monkeypatch):
+    admin, tom = await _user(pg_session, "geo-boss@t.dev", is_superadmin=True), await _user(pg_session, "geo-tom@t.dev")
+    pg_session.add(MusicAppDevice(user_id=tom.id, token_hash="phone-abroad", country="ES",
+                                  last_used_at=utcnow() - timedelta(days=5)))
+    await pg_session.commit()
+    place = geoip.Place("FR", None)
+    monkeypatch.setattr(geoip, "lookup", lambda ip: place)
+    async with Client(pg_session) as c:
+        tm = await _link(c, tom)
+        await c.http.get("/api/music/app/me", headers=_bearer(tm))
+        place = None
+        await c.http.post("/api/music/app/refresh", json={"refresh_token": tm["refresh_token"]})
+        out = (await c.as_(admin).get(f"{URL}?scope=all")).json()
+    assert out["countries"] == [{"code": "FR", "users": 1}]
+    assert out["habits"] == {"days": 0, "slot_hours": 2, "slots": [], "weekdays": []}
