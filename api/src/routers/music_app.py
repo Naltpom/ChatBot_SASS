@@ -43,7 +43,7 @@ from src.ghosthands.ads import service as ads
 from src.ghosthands.backdrops import service as backdrops
 from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import (
-    SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
+    SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user, touch,
 )
 from src.ghosthands.core import gifts
 from src.ghosthands.catalog import access, service as catalog_extra, today
@@ -236,7 +236,7 @@ async def _open_device(db: AsyncSession, user: User, platform: Optional[str], mf
     await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
     await gifts.welcome_to_app(db, user)
-    dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
+    dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh),
                          platform=platform if platform in ("android", "ios") else None, mfa_at=utcnow() if mfa else None)
     db.add(dev)
     await db.commit()
@@ -506,7 +506,7 @@ async def refresh(body: RefreshIn, request: Request, db: AsyncSession = Depends(
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "device_signed_out")
     await refuse_blocked(db, user.id, status.HTTP_401_UNAUTHORIZED)
-    dev.last_used_at = utcnow()
+    touch(dev, request)
     out = {"access_token": _access_token(user.id, dev.id), "expires_in": int(ACCESS_TTL.total_seconds()),
            "user": _user_out(user)}
     if body.rotate:

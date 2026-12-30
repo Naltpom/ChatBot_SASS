@@ -6,10 +6,10 @@ import type { Lang } from '../i18n'
 export type DocKey = 'terms' | 'use' | 'privacy' | 'notice'
 
 export const UPDATED: Record<Lang, string> = {
-  fr: 'Dernière mise à jour : 20 novembre 2026.',
-  en: 'Last updated: 20 November 2026.',
-  es: 'Última actualización: 20 de noviembre de 2026.',
-  ru: 'Последнее обновление: 20 ноября 2026 г.',
+  fr: 'Dernière mise à jour : 30 décembre 2026.',
+  en: 'Last updated: 30 December 2026.',
+  es: 'Última actualización: 30 de diciembre de 2026.',
+  ru: 'Последнее обновление: 30 декабря 2026 г.',
 }
 
 const STRIPE_FR = 'Stripe Payments Europe, Ltd. (1 Grand Canal Street Lower, Grand Canal Dock, Dublin, Irlande)'
@@ -140,6 +140,7 @@ Nathan Provost, personne physique, éditeur du service Chapote. Contact : rgpd@c
 - **Compte (facultatif) :** nom, adresse e-mail, mot de passe (conservé sous forme chiffrée irréversible) ou identifiant Google, service par lequel le compte a été créé et services utilisés (music.chapote.fr, chapote.fr).
 - **Avis :** note, commentaire et date, publiés avec le nom affiché du compte.
 - **Paiement :** traité par Stripe ; le site ne reçoit ni ne stocke vos données de carte bancaire.
+- **App Ghost Hands :** les écrans ouverts et les actions faites dans l'app, la version de l'app, le type de téléphone et le pays, déduit de l'adresse IP, qui n'est pas enregistrée avec ces données. Ils servent à savoir comment l'app est utilisée et à l'améliorer. Les actions sont effacées après 90 jours ; le pays est gardé jusqu'à la suppression du compte.
 - **Données techniques :** journaux du serveur (dont l'adresse IP), pour la sécurité et le bon fonctionnement du site ; cookie de session si vous vous connectez.
 
 Le site n'utilise ni cookie publicitaire, ni outil de mesure d'audience tiers, ni police ou script hébergé par un tiers ; le seul suivi est celui des liens envoyés, décrit ci-dessus, avec votre accord. Votre navigateur garde votre langue et votre panier (stockage local), qui ne nous sont pas transmis.
@@ -149,6 +150,7 @@ Le site n'utilise ni cookie publicitaire, ni outil de mesure d'audience tiers, n
 - Compte et avis : exécution du contrat (conditions d'utilisation), à votre demande.
 - Conservation des pièces de la vente : obligation légale (comptabilité, art. L123-22 du Code de commerce).
 - Sécurité du site et prévention des abus : intérêt légitime.
+- Mesure de l'usage de l'app Ghost Hands : intérêt légitime.
 - Pubs personnalisées : consentement. Pubs non personnalisées, mesure et lutte contre la fraude publicitaire : intérêt légitime.
 
 ## Destinataires
@@ -297,6 +299,7 @@ Nathan Provost, individual, publisher of the Chapote service. Contact: rgpd@chap
 - **Account (optional):** name, e-mail address, password (stored as an irreversible hash) or Google identifier, service where the account was created and services used (music.chapote.fr, chapote.fr).
 - **Reviews:** rating, comment and date, published with the account's display name.
 - **Payment:** processed by Stripe; the website neither receives nor stores your card data.
+- **Ghost Hands app:** the screens opened and actions taken in the app, the app version, the type of phone and the country, worked out from the IP address, which is not stored with this data. They show how the app is used and help improve it. Actions are erased after 90 days; the country is kept until the account is deleted.
 - **Technical data:** server logs (including IP address), for security and proper operation; a session cookie if you sign in.
 
 The website uses no advertising cookie, no third-party audience measurement tool, and no font or script hosted by a third party; the only tracking is that of the links we send, described above, with your consent. Your browser keeps your language and your cart (local storage), which are not sent to us.
@@ -306,6 +309,7 @@ The website uses no advertising cookie, no third-party audience measurement tool
 - Account and reviews: performance of the contract (terms of use), at your request.
 - Keeping sales records: legal obligation (accounting, art. L123-22 of the French Commercial Code).
 - Website security and abuse prevention: legitimate interest.
+- Measuring how the Ghost Hands app is used: legitimate interest.
 - Personalised ads: consent. Non-personalised ads, measurement and ad fraud prevention: legitimate interest.
 
 ## Recipients
@@ -454,6 +458,7 @@ Nathan Provost, persona física, editor del servicio Chapote. Contacto: rgpd@cha
 - **Cuenta (opcional):** nombre, e-mail, contraseña (guardada como hash irreversible) o identificador de Google, servicio desde el que se creó la cuenta y servicios usados (music.chapote.fr, chapote.fr).
 - **Opiniones:** nota, comentario y fecha, publicados con el nombre visible de la cuenta.
 - **Pago:** lo procesa Stripe; el sitio no recibe ni guarda los datos de tu tarjeta.
+- **App Ghost Hands:** las pantallas abiertas y las acciones realizadas en la app, la versión de la app, el tipo de teléfono y el país, deducido de la dirección IP, que no se guarda con estos datos. Sirven para saber cómo se usa la app y mejorarla. Las acciones se borran a los 90 días; el país se conserva hasta la eliminación de la cuenta.
 - **Datos técnicos:** registros del servidor (incluida la dirección IP), para la seguridad y el buen funcionamiento del sitio; una cookie de sesión si inicias sesión.
 
 El sitio no usa cookies publicitarias, ni herramientas de medición de audiencia de terceros, ni fuentes o scripts alojados por terceros; el único seguimiento es el de los enlaces enviados, descrito arriba, con tu consentimiento. Tu navegador guarda tu idioma y tu carrito (almacenamiento local), que no se nos envían.
@@ -463,6 +468,7 @@ El sitio no usa cookies publicitarias, ni herramientas de medición de audiencia
 - Cuenta y opiniones: ejecución del contrato (condiciones de uso), a petición tuya.
 - Conservación de los justificantes de venta: obligación legal (contabilidad, art. L123-22 del Código de Comercio francés).
 - Seguridad del sitio y prevención de abusos: interés legítimo.
+- Medición del uso de la app Ghost Hands: interés legítimo.
 - Anuncios personalizados: consentimiento. Anuncios no personalizados, medición y lucha contra el fraude publicitario: interés legítimo.
 
 ## Destinatarios
@@ -611,6 +617,7 @@ music@chapote.fr`,
 - **Аккаунт (необязательно):** имя, e-mail, пароль (хранится в виде необратимого хеша) или идентификатор Google, сервис, через который создан аккаунт, и используемые сервисы (music.chapote.fr, chapote.fr).
 - **Отзывы:** оценка, комментарий и дата, публикуются с отображаемым именем аккаунта.
 - **Оплата:** обрабатывается Stripe; сайт не получает и не хранит данные вашей карты.
+- **Приложение Ghost Hands:** открытые экраны и действия в приложении, версия приложения, тип телефона и страна, определённая по IP-адресу, который не сохраняется с этими данными. Они показывают, как используется приложение, и помогают его улучшать. Действия удаляются через 90 дней; страна хранится до удаления аккаунта.
 - **Технические данные:** журналы сервера (включая IP-адрес) для безопасности и нормальной работы сайта; cookie сеанса, если вы входите в аккаунт.
 
 Сайт не использует рекламные cookie, сторонние инструменты веб-аналитики, а также шрифты и скрипты сторонних серверов; единственное отслеживание — присланных ссылок, описанное выше, с вашего согласия. Ваш браузер хранит язык и корзину (локальное хранилище); эти данные нам не передаются.
@@ -620,6 +627,7 @@ music@chapote.fr`,
 - Аккаунт и отзывы: исполнение договора (условия использования) по вашему запросу.
 - Хранение документов о продаже: требование закона (бухгалтерский учёт, ст. L123-22 Торгового кодекса Франции).
 - Безопасность сайта и предотвращение злоупотреблений: законный интерес.
+- Измерение использования приложения Ghost Hands: законный интерес.
 - Персонализированная реклама: согласие. Неперсонализированная реклама, измерение и борьба с рекламным мошенничеством: законный интерес.
 
 ## Получатели

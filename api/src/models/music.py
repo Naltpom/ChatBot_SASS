@@ -247,6 +247,8 @@ class MusicAppDevice(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = Column(String(64), nullable=False, unique=True)
     platform = Column(String(10), nullable=True)
+    # Pays (code ISO) de la dernière activité, déduit de l'adresse IP, qui n'est pas gardée.
+    country = Column(String(2), nullable=True)
     created_at = Column(DateTime, nullable=False, default=utcnow)
     last_used_at = Column(DateTime, nullable=True)
     revoked_at = Column(DateTime, nullable=True)
