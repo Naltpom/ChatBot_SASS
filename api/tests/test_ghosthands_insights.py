@@ -8,7 +8,7 @@ from src.core.time import utcnow
 from src.ghosthands.game.models import GhGameScore
 from src.ghosthands.progress.models import GhPracticeDay, GhSongProgress
 from src.ghosthands.telemetry.models import GhEvent
-from src.models.music import MusicBetaSignup
+from src.models.music import MusicAppDevice, MusicBetaSignup
 from helpers.music import Client, _sheet, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
@@ -31,10 +31,13 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
     admin = await _user(pg_session, "ins-boss@t.dev", is_superadmin=True)
     tom, lea = await _user(pg_session, "tom@t.dev"), await _user(pg_session, "lea@t.dev")
     sheet = await _sheet(pg_session, "jingle", piece="Jingle Bells")
-    pg_session.add_all([MusicBetaSignup(user_id=tom.id, platform="android"), MusicBetaSignup(user_id=lea.id, platform="ios")])
+    pg_session.add_all([MusicBetaSignup(user_id=tom.id, platform="android"),
+                        MusicBetaSignup(user_id=lea.id, platform="ios", created_at=utcnow() - timedelta(days=3))])
     await pg_session.commit()
     async with Client(pg_session) as c:
         tm = await _link(c, tom)
+        pg_session.add(MusicAppDevice(user_id=tom.id, token_hash="old-phone", created_at=utcnow() - timedelta(days=2),
+                                      revoked_at=utcnow() - timedelta(days=1)))
         pg_session.add_all([
             _ev("onboarding_done", install="inst-tom00001", ago=timedelta(days=2)),
             _ev("app_open", install="inst-tom00001", user=tom.id, ago=timedelta(days=2)),
@@ -58,6 +61,10 @@ async def test_overview_and_member_sheet(pg_session, ghapp):
         assert [(i["id"], i["stage"]) for i in out["idle"]] == [(lea.id, "joined")]
         assert out["screens"] == [{"name": "library", "users": 1, "views": 2}]
         assert len(out["by_day"]) == 8 and sum(d["users"] for d in out["by_day"]) == 2
+        assert [d["signups"] for d in out["by_day"]] == [0, 0, 0, 0, 1, 0, 0, 1]
+        assert [d["first_logins"] for d in out["by_day"]] == [0, 0, 0, 0, 0, 1, 0, 0]
+        everyone = (await h.get(f"{URL}?scope=all&days=7")).json()
+        assert sum(d["signups"] for d in everyone["by_day"]) == 2
 
         me = (await h.get(f"{URL}/members/{tom.id}")).json()
         assert me["beta"]["platform"] == "android" and me["app"]["version"] == "1.4.0+21"

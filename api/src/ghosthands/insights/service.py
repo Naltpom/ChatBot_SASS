@@ -2,7 +2,7 @@
 à l'app) et fiche d'un compte. Tout est lu dans les tables existantes, rien n'est écrit. Les événements de l'app gardent
 90 jours (purge de la télémétrie) ; un événement envoyé avant la connexion compte pour le compte relié ensuite au même
 téléphone."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo
@@ -131,8 +131,13 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
     ever = await _event_users(db, users, ("onboarding_done", "play_start", "game_start"), None)
     played = set((await db.execute(select(GhSongProgress.user_id).where(GhSongProgress.user_id.in_(users)))).scalars())
     gamed = set((await db.execute(select(GhGameScore.user_id).where(GhGameScore.user_id.in_(users)))).scalars())
-    devices = set((await db.execute(select(MusicAppDevice.user_id).where(MusicAppDevice.user_id.in_(users)))).scalars())
-    reached = {"joined": ids, "opened": devices, "onboarding": ever["onboarding_done"],
+    # Un téléphone déconnecté garde sa ligne : la plus ancienne date la première connexion du compte.
+    first_login = dict((await db.execute(
+        select(MusicAppDevice.user_id, func.min(MusicAppDevice.created_at))
+        .where(MusicAppDevice.user_id.in_(users)).group_by(MusicAppDevice.user_id))).all())
+    first_logins = Counter(_paris_day(at) for at in first_login.values())
+    signups = Counter(_paris_day(at) for at in (await db.execute(select(MusicBetaSignup.created_at))).scalars())
+    reached = {"joined": ids, "opened": set(first_login), "onboarding": ever["onboarding_done"],
                "played": ever["play_start"] | played, "game": ever["game_start"] | gamed,
                "returned": {u for u, ds in active.items() if len(ds) > 1}}
 
@@ -172,7 +177,8 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         "active_today": sum(1 for at, _ in seen.values() if at >= today),
         "active": sum(1 for ds in active.values() if ds & period),
         "practice_seconds": int(practice), "games": int(games),
-        "by_day": [{"day": d.isoformat(), "users": by_day.get(d, 0)} for d in sorted(period)],
+        "by_day": [{"day": d.isoformat(), "users": by_day.get(d, 0), "signups": signups[d],
+                    "first_logins": first_logins[d]} for d in sorted(period)],
         "funnel": [{"step": s, "users": len(reached[s])} for s in STEPS],
         "features": sorted(({"name": f, "users": len(used[f])} for f in FEATURES), key=lambda x: -x["users"]),
         "songs": [{"id": i, "title": t, "users": int(n), "seconds": int(s or 0)} for i, t, n, s in songs],
