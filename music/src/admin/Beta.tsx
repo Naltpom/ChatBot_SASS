@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getBeta, getBetaMove, type BetaMail, type BetaMove, type BetaPlatform, type BetaSignup, type BetaStatus } from './api'
+import { getBeta, getBetaMove, type BetaMail, type BetaMove, type BetaPlatform, type BetaSignup } from './api'
 import { Chips, Debounced, ListState, useAdmin, usePaged } from './shared'
 
 const REMIND_DAYS = 7
@@ -34,12 +34,10 @@ function MailState({ b }: { b: BetaSignup }) {
 export default function Beta() {
   const { t, run, day } = useAdmin()
   const [platform, setPlatform] = useState<'all' | BetaPlatform>('all')
-  const [status, setStatus] = useState<'all' | BetaStatus>('all')
   const [q, setQ] = useState('')
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [move, setMove] = useState<BetaMove | null>(null)
-  const list = usePaged(offset => getBeta({ platform: platform === 'all' ? undefined : platform,
-    status: status === 'all' ? undefined : status, q: q || undefined, offset }).then(d => { setCounts(d.counts); return d }), `${platform}|${status}|${q}`)
+  const list = usePaged(offset => getBeta({ platform: platform === 'all' ? undefined : platform, q: q || undefined, offset }).then(d => { setCounts(d.counts); return d }), `${platform}|${q}`)
   const n = (k: string) => counts[k] || 0
   useEffect(() => { run(getBetaMove).then(setMove, () => setMove(null)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -50,7 +48,6 @@ export default function Beta() {
       <div className="adm-tools">
         <Debounced value={q} onChange={setQ} placeholder={t.betaSearch} />
         <Chips value={platform} onChange={setPlatform} options={[['all', `${t.all} ${n('all')}`], ['android', `Android ${n('android')}`], ['ios', `iOS ${n('ios')}`]]} />
-        <Chips value={status} onChange={setStatus} options={[['all', t.all], ['pending', `${t.betaPending} ${n('pending')}`], ['invited', `${t.betaInvited} ${n('invited')}`]]} />
       </div>
       <ListState list={list} empty={t.noBeta}>{items => (
         <ul className="adm-list">
@@ -59,7 +56,6 @@ export default function Beta() {
               <div><b>{b.name || b.email}</b><small className="adm-sub muted">{b.email}</small></div>
               <div className="adm-tags">
                 <span className="adm-tag">{b.platform === 'ios' ? 'iOS' : 'Android'}</span>
-                <span className={`adm-tag${b.status === 'invited' ? ' ok' : ''}`}>{b.status === 'invited' ? t.betaInvited : t.betaPending}</span>
                 {b.connected && <span className="adm-tag ok">{t.betaConnected}</span>}
               </div>
               <div className="adm-facts">

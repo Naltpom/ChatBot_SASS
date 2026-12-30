@@ -45,7 +45,7 @@ from src.models.music import (
 )
 from src.models.user import User, UserApp
 from src.services.user_activity import activity
-from src.ghosthands.core.auth import admin_app_session, require_app_admin
+from src.ghosthands.core.auth import admin_app_session, plans as gh_plans, require_app_admin
 from src.ghosthands.feed import service as feed_service
 from src.ghosthands.feed.models import STYLES
 from src.ghosthands.notify import service as gh_notify
@@ -1667,7 +1667,7 @@ def _gift_out(g: Optional[MusicProGift]) -> Optional[dict]:
 
 def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: dict[int, MusicProGift],
                 activity: dict[int, list[dict]], handles: dict[int, str], betas: set[int],
-                versions: dict[int, dict[str, str]]) -> dict:
+                versions: dict[int, dict[str, str]], plans: dict[int, str]) -> dict:
     from src.services import memberships
     setattr(u, "_chapote_apps", apps)
     st, role = apps.get("music", ("active", "member"))
@@ -1679,7 +1679,7 @@ def _member_out(u: User, apps: dict, orders: dict[int, tuple[int, int]], gifts: 
             "status": memberships.status_of(u, "music") or st,
             "role": "admin" if memberships.is_admin(u, "music") else role,
             "owner": memberships.is_owner(u), "signup_app": u.signup_app,
-            "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)),
+            "orders": n, "spent_cents": cents, "gift": _gift_out(gifts.get(u.id)), "plan": plans.get(u.id),
             "activity": activity.get(u.id, []), "beta": u.id in betas, "app_versions": versions.get(u.id, {})}
 
 
@@ -1714,8 +1714,9 @@ async def admin_members(q: Optional[str] = Query(None, max_length=100), role: Op
     handles = await _handles(db, ids)
     betas = await _betas(db, ids)
     versions = await gh_telemetry.last_versions(db, ids)
+    plans = await gh_plans(db, set(ids))
     return {"total": int(total), "items": [_member_out(u, apps.get(u.id, {}), orders, gifts, seen, handles, betas,
-                                                       versions) for u in users]}
+                                                       versions, plans) for u in users]}
 
 
 async def _betas(db: AsyncSession, ids: list[int]) -> set[int]:
@@ -1732,7 +1733,7 @@ async def admin_member(user_id: int, db: AsyncSession = Depends(get_db), admin: 
     gift = await db.get(MusicProGift, user_id)
     return _member_out(target, (await _apps(db, [user_id]))[user_id], {}, {user_id: gift} if gift else {},
                        await activity(db, [user_id]), await _handles(db, [user_id]), await _betas(db, [user_id]),
-                       await gh_telemetry.last_versions(db, [user_id]))
+                       await gh_telemetry.last_versions(db, [user_id]), await gh_plans(db, {user_id}))
 
 
 async def _apps(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
@@ -1800,4 +1801,4 @@ async def admin_member_set(user_id: int, body: MusicMemberIn, background: Backgr
     apps = await memberships.load(db, target, refresh=True)
     return _member_out(target, apps, {}, {target.id: gift} if gift is not None else {}, await activity(db, [target.id]),
                        await _handles(db, [target.id]), await _betas(db, [target.id]),
-                       await gh_telemetry.last_versions(db, [target.id]))
+                       await gh_telemetry.last_versions(db, [target.id]), await gh_plans(db, {target.id}))

@@ -72,8 +72,9 @@ async def join_beta(body: BetaIn, request: Request, background: BackgroundTasks,
     if new:
         s = await beta.join(db, user.id)
     elif (s.platform, s.play_email) != (body.platform, play_email):
-        s.status = BETA_PENDING
         s.tester_added_at = None
+        if body.platform == "android" and texts.group_link() is None:
+            s.status = BETA_PENDING   # accès donné adresse par adresse : la nouvelle n'est pas encore testeuse
     s.platform = body.platform
     s.play_email = play_email
     s.lang = body.lang if body.lang in LANGS else "en"

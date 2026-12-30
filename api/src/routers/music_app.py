@@ -45,6 +45,7 @@ from src.ghosthands.billing import app_store, offers
 from src.ghosthands.core.auth import (
     SCOPE, app_session, app_user, entitlement, is_player_product, refuse_blocked, require_app_user,
 )
+from src.ghosthands.core import gifts
 from src.ghosthands.catalog import access, service as catalog_extra, today
 from src.ghosthands.feed import service as feed_service
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
@@ -234,6 +235,7 @@ async def _open_device(db: AsyncSession, user: User, platform: Optional[str], mf
     await refuse_blocked(db, user.id)
     await record_app(db, user, "music")
     refresh = secrets.token_urlsafe(48)
+    await gifts.welcome_to_app(db, user)
     dev = MusicAppDevice(user_id=user.id, token_hash=_hash(refresh), last_used_at=utcnow(),
                          platform=platform if platform in ("android", "ios") else None, mfa_at=utcnow() if mfa else None)
     db.add(dev)

@@ -14,6 +14,7 @@ import { socialText } from './social/text'
 
 type Change = { status?: 'active' | 'blocked'; role?: 'member' | 'admin'; gift?: { plan: GiftPlan | null; ends_at?: string | null } }
 type Filter = 'all' | 'online' | 'admin'
+type PlanFilter = 'any' | 'free' | GiftPlan
 
 function Avatar({ m, online, big }: { m: AdminMember; online: boolean; big?: boolean }) {
   const [ok, setOk] = useState(true)
@@ -33,7 +34,7 @@ function Badges({ m }: { m: AdminMember }) {
     <>
       {m.owner ? <span className="mbr-badge owner">{t.owner}</span> : m.role === 'admin' && <span className="mbr-badge admin">{t.roleAdmin}</span>}
       {m.status === 'blocked' && <span className="mbr-badge danger">{t.blocked}</span>}
-      {liveGift(m) && <span className="mbr-badge pro">{m.gift!.plan === 'creator' ? t.giftCreator : t.giftPlayer}</span>}
+      {m.plan && <span className="mbr-badge pro">{m.plan === 'creator' ? t.giftCreator : t.giftPlayer}</span>}
     </>
   )
 }
@@ -80,6 +81,7 @@ function MemberList() {
   const { me } = useAuth()
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [plan, setPlan] = useState<PlanFilter>('any')
   const [data, setData] = useState<{ total: number; items: AdminMember[] } | null>(null)
   const [err, setErr] = useState('')
   const [reload, setReload] = useState(0)
@@ -119,7 +121,7 @@ function MemberList() {
   const close = () => { setOpenId(null); setConfirmBlock(false); setSheetMsg('') }
 
   const all = data?.items || []
-  const items = filter === 'online' ? all.filter(online) : all
+  const items = all.filter(m => (filter !== 'online' || online(m)) && (plan === 'any' || (m.plan ?? 'free') === plan))
   const onlineCount = all.filter(online).length
   const open = all.find(m => m.id === openId) || null
   const self = open?.id === me?.id
@@ -129,12 +131,13 @@ function MemberList() {
       <div className="adm-tools">
         <Debounced value={q} onChange={setQ} placeholder={t.memberSearch} />
         <Chips value={filter} onChange={setFilter} options={[['all', t.all], ['online', t.online], ['admin', t.admins]]} />
+        <Chips value={plan} onChange={setPlan} options={[['any', t.planAny], ['free', t.planFree], ['player', t.giftPlayer], ['creator', t.giftCreator]]} />
       </div>
       {err && <Retry text={err} onRetry={() => setReload(n => n + 1)} />}
       {!data ? (!err && <p className="empty">{t.loading}</p>) : (
         <>
           <p className="adm-count">
-            {t.members(data.total)}{data.total > all.length ? ` · ${t.newest(all.length)}` : ''}
+            {filter === 'all' && plan === 'any' ? t.members(data.total) : t.members(items.length)}{data.total > all.length ? ` · ${t.newest(all.length)}` : ''}
             {onlineCount > 0 && <span className="mbr-live"><i className="mbr-dot" aria-hidden="true" />{t.onlineNow(onlineCount)}</span>}
           </p>
           {items.length === 0 ? <p className="empty">{t.noMember}</p> : (

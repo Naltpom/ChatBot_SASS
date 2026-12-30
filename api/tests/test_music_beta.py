@@ -65,7 +65,7 @@ async def test_beta_upsert_resets_invitation_and_leave(pg_session):
         assert same.json()["signup"]["status"] == BETA_INVITED
         ios = await h.post("/api/music/beta", json={"platform": "ios", "play_email": "ignored@gmail.com", "lang": "xx"})
         assert ios.json()["signup"] | {"created_at": None} == {"platform": "ios", "play_email": None,
-                                                              "status": "pending", "created_at": None}
+                                                              "status": BETA_INVITED, "created_at": None}
         assert len((await pg_session.execute(select(MusicBetaSignup))).scalars().all()) == 1
 
         assert (await h.delete("/api/music/beta")).json()["signup"] is None
@@ -105,6 +105,20 @@ async def test_beta_signup_offers_creator_and_opens_the_group_with_the_closed_te
     assert await service.welcome(pg_session) == 0
     subject, text = texts.build("notify", "android", "fr", "dana", "dana@gmail.com")
     assert "groups.google.com/g/ghosthands-beta" in text and texts.PLAY_LINKS["alpha"] in text
+
+
+async def test_changed_address_waits_only_when_testers_are_added_one_by_one(pg_session, monkeypatch):
+    from src.core.config import settings
+
+    u = await _user(pg_session, "tess@example.org")
+    pg_session.add(MusicBetaSignup(user_id=u.id, platform="android", play_email="old@gmail.com", status=BETA_INVITED))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        for track, status in (("alpha", BETA_INVITED), ("internal", "pending")):
+            monkeypatch.setattr(settings, "GH_PLAY_TRACK", track)
+            r = await h.post("/api/music/beta", json={"platform": "android", "play_email": f"{track}@gmail.com"})
+            assert r.json()["signup"]["status"] == status, r.text
 
 
 async def test_closed_test_adds_android_tester_to_the_group(pg_session, monkeypatch):

@@ -16,8 +16,9 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.ghosthands.beta import testers, texts
 from src.ghosthands.beta.models import GhBetaLeaver
+from src.ghosthands.core.gifts import offer_creator
 from src.ghosthands.social.models import GhProfile
-from src.models.music import BETA_INVITED, MusicAppDevice, MusicBetaSignup, MusicProGift
+from src.models.music import BETA_INVITED, MusicAppDevice, MusicBetaSignup
 from src.models.user import User
 from src.services.email_service import send_email
 from src.services.rate_limit import SingleUseTokens
@@ -38,15 +39,6 @@ async def connected(db: AsyncSession, signups: list[MusicBetaSignup]) -> set[int
                              .where(MusicAppDevice.user_id.in_({b.user_id for b in signups})))).all()
     seen = {(u, p) for u, p in rows}
     return {b.id for b in signups if (b.user_id, b.platform) in seen or (b.user_id, None) in seen}
-
-
-async def offer_creator(db: AsyncSession, user_id: int) -> None:
-    """Forfait Créateur offert à la première inscription, sans date de fin (retirable dans l'admin)."""
-    gift = await db.get(MusicProGift, user_id)
-    if gift is None:
-        db.add(MusicProGift(user_id=user_id, plan="creator", ends_at=None))
-    else:
-        gift.plan, gift.ends_at = "creator", None
 
 
 async def leave(db: AsyncSession, signup: MusicBetaSignup) -> None:

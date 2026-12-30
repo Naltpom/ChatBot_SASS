@@ -140,23 +140,32 @@ async def entitlement(db: AsyncSession, user: Optional[User]) -> dict:
     return player or floor
 
 
-async def creators(db: AsyncSession, user_ids: set[int]) -> set[int]:
-    """Comptes de `user_ids` abonnés Créateur, par les mêmes règles que `entitlement`, en trois requêtes."""
+async def plans(db: AsyncSession, user_ids: set[int]) -> dict[int, str]:
+    """Forfait de chaque compte de `user_ids` (absent : gratuit), par les mêmes règles que `entitlement`, en trois
+    requêtes."""
     if not user_ids:
-        return set()
+        return {}
     now = utcnow()
-    gifts = await db.execute(select(MusicProGift.user_id).where(
-        MusicProGift.user_id.in_(user_ids), MusicProGift.plan == "creator",
-        (MusicProGift.ends_at.is_(None)) | (MusicProGift.ends_at > now)))
-    out = set(gifts.scalars())
+    gifts = await db.execute(select(MusicProGift.user_id, MusicProGift.plan).where(
+        MusicProGift.user_id.in_(user_ids), (MusicProGift.ends_at.is_(None)) | (MusicProGift.ends_at > now)))
+    found = [(r.user_id, r.plan) for r in gifts]
     bought = await db.execute(select(MusicAppPurchase.user_id, MusicAppPurchase.state, MusicAppPurchase.expires_at,
                                      MusicAppPurchase.product_id).where(MusicAppPurchase.user_id.in_(user_ids)))
-    out |= {r.user_id for r in bought if google_play.entitled(r.state, r.expires_at) and not is_player_product(r.product_id)}
+    found += [(r.user_id, "player" if is_player_product(r.product_id) else "creator") for r in bought
+              if google_play.entitled(r.state, r.expires_at)]
     web = await db.execute(select(MusicSubscription.user_id, MusicSubscription.current_period_end).where(
         MusicSubscription.user_id.in_(user_ids), MusicSubscription.status.in_(SUB_ACTIVE_STATES)))
-    out |= {r.user_id for r in web if (r.current_period_end is None and settings.MOCK_BILLING)
-            or (r.current_period_end is not None and r.current_period_end > now)}
+    found += [(r.user_id, "creator") for r in web if (r.current_period_end is None and settings.MOCK_BILLING)
+              or (r.current_period_end is not None and r.current_period_end > now)]
+    out: dict[int, str] = {}
+    for user_id, plan in found:
+        if out.get(user_id) != "creator":
+            out[user_id] = plan
     return out
+
+
+async def creators(db: AsyncSession, user_ids: set[int]) -> set[int]:
+    return {user_id for user_id, plan in (await plans(db, user_ids)).items() if plan == "creator"}
 
 
 async def plan_of(db: AsyncSession, user: Optional[User]) -> Plan:

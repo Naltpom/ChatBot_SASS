@@ -13,7 +13,6 @@ from src.ghosthands.core.auth import app_session, music_admin, require_app_admin
 from src.ghosthands.feedback.models import GhFeedback
 from src.ghosthands.social.models import GhReport, GhSanction
 from src.ghosthands.social.moderation import reviews
-from src.models.music import BETA_PENDING, MusicBetaSignup
 from src.services import twofa_login as tl
 
 router = APIRouter(prefix="/api/music/app/admin", tags=["ghosthands-admin"])
@@ -57,6 +56,5 @@ async def todo(db: AsyncSession = Depends(get_db)) -> dict:
     row = (await db.execute(select(
         _count(GhReport, GhReport.status == "open"), reviews.waiting_query().scalar_subquery(),
         _count(GhSanction, GhSanction.appeal_status == "pending"),
-        _count(MusicBetaSignup, MusicBetaSignup.status == BETA_PENDING),
         _count(GhFeedback, GhFeedback.status == "new")))).one()
-    return dict(zip(("reports", "checks", "appeals", "beta", "feedback"), (int(n or 0) for n in row)))
+    return dict(zip(("reports", "checks", "appeals", "feedback"), (int(n or 0) for n in row)))
