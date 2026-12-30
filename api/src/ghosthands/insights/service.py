@@ -123,25 +123,12 @@ async def _habits(db: AsyncSession, users: Select, active: dict[int, set[date]],
             "weekdays": [round(sum(ns) / len(ns), 1) if ns else None for ns in weekdays]}
 
 
-async def _countries(db: AsyncSession, users: Select) -> list[dict]:
-    """Comptes par pays, d'après leur appareil actif le plus récemment."""
-    latest = (select(MusicAppDevice.user_id, MusicAppDevice.country)
-              .where(MusicAppDevice.user_id.in_(users), MusicAppDevice.country.is_not(None))
-              .distinct(MusicAppDevice.user_id)
-              .order_by(MusicAppDevice.user_id, MusicAppDevice.last_used_at.desc()).subquery())
-    rows = (await db.execute(select(latest.c.country, func.count()).group_by(latest.c.country)
-                             .order_by(func.count().desc(), latest.c.country))).all()
-    return [{"code": c, "users": n} for c, n in rows]
-
-
-async def _last_seen(db: AsyncSession, users: Select) -> dict[int, tuple[datetime, Optional[str]]]:
-    rows = (await db.execute(select(MusicAppDevice.user_id, MusicAppDevice.platform, MusicAppDevice.last_used_at)
-                             .where(MusicAppDevice.user_id.in_(users), MusicAppDevice.last_used_at.is_not(None)))).all()
-    out: dict[int, tuple[datetime, Optional[str]]] = {}
-    for uid, platform, at in rows:
-        if uid not in out or out[uid][0] < at:
-            out[uid] = (at, platform)
-    return out
+async def _last_seen(db: AsyncSession, users: Select) -> dict[int, MusicAppDevice]:
+    """Appareil actif le plus récemment de chaque compte."""
+    rows = (await db.execute(select(MusicAppDevice).distinct(MusicAppDevice.user_id)
+                             .where(MusicAppDevice.user_id.in_(users), MusicAppDevice.last_used_at.is_not(None))
+                             .order_by(MusicAppDevice.user_id, MusicAppDevice.last_used_at.desc()))).scalars()
+    return {d.user_id: d for d in rows}
 
 
 async def _names(db: AsyncSession, ids: list[int]) -> dict[int, dict]:
@@ -209,24 +196,25 @@ async def overview(db: AsyncSession, scope: Scope, days: int) -> dict:
         .order_by(func.count(distinct(o.c.user_id)).desc(), func.count().desc()).limit(12))).all()
 
     today = _paris_midnight(now)
-    idle_ids = sorted((u for u in ids if u not in seen or now - seen[u][0] >= IDLE),
-                      key=lambda u: seen[u][0] if u in seen else datetime.min, reverse=True)[:30]
+    idle_ids = sorted((u for u in ids if u not in seen or now - seen[u].last_used_at >= IDLE),
+                      key=lambda u: seen[u].last_used_at if u in seen else datetime.min, reverse=True)[:30]
     names = await _names(db, idle_ids)
     return {
         "scope": scope, "days": days, "size": len(ids),
-        "online": sum(1 for at, _ in seen.values() if now - at < ONLINE),
-        "active_today": sum(1 for at, _ in seen.values() if at >= today),
+        "online": sum(1 for d in seen.values() if now - d.last_used_at < ONLINE),
+        "active_today": sum(1 for d in seen.values() if d.last_used_at >= today),
         "active": sum(1 for ds in active.values() if ds & period),
         "practice_seconds": int(practice), "games": int(games),
         "by_day": [{"day": d.isoformat(), "users": by_day.get(d, 0), "signups": signups[d],
                     "first_logins": first_logins[d]} for d in sorted(period)],
-        "habits": await _habits(db, users, active, now), "countries": await _countries(db, users),
+        "habits": await _habits(db, users, active, now),
+        "countries": [{"code": c, "users": n} for c, n in Counter(d.country for d in seen.values() if d.country).most_common()],
         "funnel": [{"step": s, "users": len(reached[s])} for s in STEPS],
         "features": sorted(({"name": f, "users": len(used[f])} for f in FEATURES), key=lambda x: -x["users"]),
         "songs": [{"id": i, "title": t, "users": int(n), "seconds": int(s or 0)} for i, t, n, s in songs],
         "screens": [{"name": d or "", "users": int(u), "views": int(v)} for d, u, v in screens],
         "idle": [{"id": u, **names.get(u, {"name": "", "handle": None}), "stage": _stage(u, reached),
-                  "last_seen_at": iso(seen[u][0]) if u in seen else None, "platform": seen[u][1] if u in seen else None}
+                  "last_seen_at": iso(seen[u].last_used_at) if u in seen else None, "platform": seen[u].platform if u in seen else None}
                  for u in idle_ids],
     }
 
