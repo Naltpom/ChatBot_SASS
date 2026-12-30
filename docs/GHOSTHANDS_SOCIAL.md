@@ -94,7 +94,7 @@ Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, id
 | route | rôle |
 |---|---|
 | `PUT /push` `{token, lang}` | jeton Expo de l'appareil connecté (`en` ou `fr` pour les textes) ; `DELETE /push` le retire |
-| `GET/PUT /notifications` | `kinds` : `likes`, `comments`, `friends`, `messages`, `requests`, `daily` (vrai = reçu) |
+| `GET/PUT /notifications` | `kinds` : `likes`, `comments`, `friends`, `messages`, `requests`, `daily`, `offers`, `streak`, `songday`, `scores`, `comeback` (vrai = reçu) |
 
 | événement | destinataire | `data.url` |
 |---|---|---|
@@ -276,6 +276,13 @@ une ligne par compte, raison et référence : un gain ne compte qu'une fois), ge
   rappel qui ouvre l'accueil (`/`), une fois par jour.
 - Morceau du jour (`songday`) : à chaque élection, tous les comptes avec un téléphone sauf l'auteur (qui reçoit `daily`).
 - Score battu (`scores`, événement `beaten`) : voir les défis.
+- Relance (`comeback`, `notify/comeback.py`) : à midi sur le téléphone, un compte qui n'a pas ouvert l'app depuis 3, 7, 14
+  puis 30 jours, et ensuite tous les 30 jours (`STEPS`, `REPEAT`), reçoit un message qui ouvre l'accueil. Les 8 textes
+  (`texts.COMEBACK`) se suivent d'une relance à l'autre, puis recommencent. Un palier manqué ne se rattrape pas. Une app
+  antérieure à la 0.2.0, ou plus ancienne que le dernier build publié, reçoit à la place l'invitation à se mettre à jour
+  (`texts.COMEBACK_UPDATE`). Rien ne part dans les 12 h qui suivent un like, un message ou un autre événement. Le
+  morceau du jour saute un compte relancé depuis moins de 12 h ou qui va l'être dans les 12 h (`comeback.reserved`) ; le
+  rappel de série, un compte relancé depuis moins de 12 h. Dernier envoi : table `gh_comebacks`.
 
 ## Défis (`src/ghosthands/game/challenges.py`)
 

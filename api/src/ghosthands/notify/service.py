@@ -1,6 +1,8 @@
 """Notifications push de l'app Ghost Hands, envoyées par le service Expo (APNs pour iOS, FCM pour Android).
 Destinataires, réglages et textes sont lus pendant la requête ; l'appel à Expo part après la réponse."""
 import logging
+from collections.abc import Collection
+from datetime import datetime, timedelta
 from typing import Optional
 
 import httpx
@@ -10,9 +12,10 @@ from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
+from src.core.time import utcnow
 from src.ghosthands.core.auth import is_blocked
 from src.ghosthands.notify import texts
-from src.ghosthands.notify.models import GhNotifyPrefs, GhPushToken
+from src.ghosthands.notify.models import GhComeback, GhNotifyPrefs, GhPushToken
 from src.ghosthands.social.models import GhProfile
 from src.ghosthands.social.common import blocked_ids
 from src.models.music import MusicAppDevice
@@ -21,14 +24,19 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
-KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offers", "streak", "songday", "scores")
+KINDS = ("likes", "comments", "friends", "messages", "requests", "daily", "offers", "streak", "songday", "scores",
+         "comeback")
 KIND_OF = {"like": "likes", "like_anon": "likes", "comment": "comments", "friend_request": "friends", "friend_accept": "friends",
            "message": "messages", "message_song": "messages", "request": "requests", "daily": "daily",
            "offer_downgrade": "offers", "offer_winback": "offers", "offer_upgrade": "offers", "streak": "streak",
            "songday": "songday", "beaten": "scores", "challenge": "scores"}
 LANGS = ("en", "fr")
 BATCH = 100
+DEFAULT_OFFSET = 60
+QUIET = timedelta(hours=12)
 _once = SingleUseTokens("rl:ghpush:", 24 * 3600)
+TOLD_SLICE = 6 * 3600
+_told = SingleUseTokens("rl:ghpushtold:", 24 * 3600)
 _transport: Optional[httpx.AsyncBaseTransport] = None
 
 
@@ -70,6 +78,38 @@ async def save_prefs(db: AsyncSession, user_id: int, changes: dict[str, bool]) -
     return current
 
 
+def muted(kind: str):
+    """Comptes qui ont coupé ce type."""
+    return select(GhNotifyPrefs.user_id).where(GhNotifyPrefs.off.cast(JSONB).contains([kind]))
+
+
+async def relaunched(db: AsyncSession, now: datetime) -> set[int]:
+    """Comptes relancés il y a peu : les rappels généraux les laissent tranquilles."""
+    return set((await db.execute(select(GhComeback.user_id).where(GhComeback.sent_at > now - QUIET))).scalars())
+
+
+def local_time(now: datetime, offset: Optional[int]) -> datetime:
+    """Heure du téléphone, celle de Paris en hiver quand son décalage est inconnu."""
+    return now + timedelta(minutes=DEFAULT_OFFSET if offset is None else offset)
+
+
+def _slice() -> int:
+    return int(utcnow().timestamp()) // TOLD_SLICE
+
+
+async def told_recently(user_id: int) -> bool:
+    """Prévenu d'un événement (like, message…) dans les 12 à 18 dernières heures, comptées par tranches de 6 h."""
+    now = _slice()
+    for i in range(3):
+        if await _told.is_used(f"{user_id}:{now - i}"):
+            return True
+    return False
+
+
+def message(token: str, title: str, body: str, url: str) -> dict:
+    return {"to": token, "title": title, "body": body, "sound": "default", "data": {"url": url}}
+
+
 async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_id: int, event: str, values: dict,
                  url: str, sender_id: Optional[int] = None, once: Optional[str] = None) -> None:
     """Prévient `user_id` sur ses téléphones, sauf s'il a coupé ce type (un événement hors KIND_OF, comme une
@@ -88,10 +128,8 @@ async def notify(db: AsyncSession, background: Optional[BackgroundTasks], user_i
                              .where(GhPushToken.user_id == user_id, MusicAppDevice.revoked_at.is_(None)))).all()
     if not rows or (once and not await _once.claim(once)):
         return
-    out = []
-    for token, lang in rows:
-        title, body = texts.render(event, lang, values)
-        out.append({"to": token, "title": title, "body": body, "sound": "default", "data": {"url": url}})
+    await _told.claim(f"{user_id}:{_slice()}")
+    out = [message(token, *texts.render(event, lang, values), url) for token, lang in rows]
     if background is None:
         await send(out)
     else:
@@ -112,18 +150,13 @@ async def plan_changed(db: AsyncSession, background: Optional[BackgroundTasks], 
         background.add_task(send, out)
 
 
-async def broadcast(db: AsyncSession, event: str, values: dict, url: str, exclude: Optional[int] = None) -> int:
-    """Prévient tous les comptes qui ont un téléphone et n'ont pas coupé ce type ; renvoie le nombre de téléphones."""
+async def broadcast(db: AsyncSession, event: str, values: dict, url: str, exclude: Collection[int] = ()) -> int:
+    """Prévient tous les comptes, sauf `exclude`, qui ont un téléphone et n'ont pas coupé ce type ; renvoie le nombre de téléphones."""
     kind = KIND_OF[event]
-    off = select(GhNotifyPrefs.user_id).where(GhNotifyPrefs.off.cast(JSONB).contains([kind]))
     stmt = (select(GhPushToken.token, GhPushToken.lang).join(MusicAppDevice, MusicAppDevice.id == GhPushToken.device_id)
-            .where(MusicAppDevice.revoked_at.is_(None), GhPushToken.user_id.not_in(off)))
-    if exclude is not None:
-        stmt = stmt.where(GhPushToken.user_id != exclude)
-    out = []
-    for token, lang in (await db.execute(stmt)).all():
-        title, body = texts.render(event, lang, values)
-        out.append({"to": token, "title": title, "body": body, "sound": "default", "data": {"url": url}})
+            .where(MusicAppDevice.revoked_at.is_(None), GhPushToken.user_id.not_in(muted(kind)),
+                   GhPushToken.user_id.not_in(exclude)))
+    out = [message(token, *texts.render(event, lang, values), url) for token, lang in (await db.execute(stmt)).all()]
     if out:
         await send(out)
     return len(out)

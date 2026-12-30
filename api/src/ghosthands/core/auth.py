@@ -76,10 +76,13 @@ async def music_admin(request: Request, session: Optional[tuple[User, MusicAppDe
     return await memberships.require_admin("music")(request, await get_current_user(request, db), db)
 
 
-async def is_blocked(db: AsyncSession, user_id: int) -> bool:
+def blocked_users():
     """Accès refusé par un admin de music (`user_apps`) : vaut pour l'app comme pour le site."""
-    return await db.scalar(select(UserApp.id).where(UserApp.user_id == user_id, UserApp.app == "music",
-                                                    UserApp.status == BLOCKED)) is not None
+    return select(UserApp.user_id).where(UserApp.app == "music", UserApp.status == BLOCKED)
+
+
+async def is_blocked(db: AsyncSession, user_id: int) -> bool:
+    return await db.scalar(blocked_users().where(UserApp.user_id == user_id)) is not None
 
 
 async def refuse_blocked(db: AsyncSession, user_id: int, code: int = status.HTTP_403_FORBIDDEN) -> None:

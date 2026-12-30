@@ -1,5 +1,6 @@
 """Rappel de série : à 19 h, heure du téléphone, un compte dont la série d'au moins `MIN_STREAK` jours tient jusqu'à
-hier (jour joué ou gelé) et qui n'a pas encore joué aujourd'hui est prévenu, une fois par jour."""
+hier (jour joué ou gelé) et qui n'a pas encore joué aujourd'hui est prévenu, une fois par jour.
+La même boucle lance les relances des comptes inactifs (`comeback`)."""
 import asyncio
 import logging
 from datetime import date, datetime, timedelta
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
-from src.ghosthands.notify import service as notify
+from src.ghosthands.notify import comeback, service as notify
 from src.ghosthands.notify.models import GhPushToken
 from src.ghosthands.progress import service as progress
 from src.ghosthands.progress.models import GhPracticeDay
@@ -21,7 +22,6 @@ from src.services.rate_limit import SingleUseTokens
 logger = logging.getLogger(__name__)
 HOUR = 19
 MIN_STREAK = 2
-DEFAULT_OFFSET = 60
 TICK_SECONDS = 900
 _tick_lock = SingleUseTokens("rl:ghstreaktick:", TICK_SECONDS - 5)
 _task: Optional[asyncio.Task] = None
@@ -33,7 +33,7 @@ async def due(db: AsyncSession, now: datetime) -> list[tuple[int, int, date]]:
                                 .group_by(GhPushToken.user_id))).all()
     by_day: dict = {}
     for user_id, offset in offsets:
-        local = now + timedelta(minutes=DEFAULT_OFFSET if offset is None else offset)
+        local = notify.local_time(now, offset)
         if local.hour == HOUR:
             by_day.setdefault(local.date(), []).append(user_id)
     out = []
@@ -54,8 +54,13 @@ async def due(db: AsyncSession, now: datetime) -> list[tuple[int, int, date]]:
 
 
 async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
+    now = now or utcnow()
+    rows = await due(db, now)
+    calm = await notify.relaunched(db, now) if rows else set()
     sent = 0
-    for user_id, streak, day in await due(db, now or utcnow()):
+    for user_id, streak, day in rows:
+        if user_id in calm:
+            continue
         await notify.notify(db, None, user_id, "streak", {"n": streak}, "/", once=f"streak:{user_id}:{day.isoformat()}")
         sent += 1
     return sent
@@ -64,14 +69,14 @@ async def tick(db: AsyncSession, now: Optional[datetime] = None) -> int:
 async def _loop() -> None:
     while True:
         await asyncio.sleep(TICK_SECONDS)
-        try:
-            if await _tick_lock.claim(str(int(utcnow().timestamp() // TICK_SECONDS))):
+        if not await _tick_lock.claim(str(int(utcnow().timestamp() // TICK_SECONDS))):
+            continue
+        for job in (tick, comeback.tick):
+            try:
                 async with AsyncSessionLocal() as db:
-                    await tick(db)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.exception("ghost hands : rappels de série en échec")
+                    await job(db)
+            except Exception:
+                logger.exception("ghost hands : %s en échec", job.__module__)
 
 
 def start_scheduler() -> None:

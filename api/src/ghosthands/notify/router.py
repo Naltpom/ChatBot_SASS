@@ -29,6 +29,7 @@ class PrefsIn(BaseModel):
     streak: Optional[bool] = None
     songday: Optional[bool] = None
     scores: Optional[bool] = None
+    comeback: Optional[bool] = None
 
 
 async def _device(session=Depends(app_session)):
