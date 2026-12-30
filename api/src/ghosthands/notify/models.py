@@ -24,3 +24,12 @@ class GhNotifyPrefs(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     off = Column(JSON, nullable=False, default=list)
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class GhComeback(Base):
+    """Dernière relance d'un compte inactif et nombre de relances reçues, qui choisit le message suivant."""
+    __tablename__ = "gh_comebacks"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    sent_at = Column(DateTime, nullable=False)
+    total = Column(Integer, nullable=False, default=1)
