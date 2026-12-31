@@ -7,6 +7,7 @@ from sqlalchemy import String, cast, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ghosthands.catalog import today as catalog_today
+from src.ghosthands.catalog.access import is_listed
 from src.ghosthands.images import service as images
 from src.ghosthands.notify.service import title_of
 from src.ghosthands.social.daily.service import today
@@ -39,7 +40,9 @@ async def song_of_the_day(db: AsyncSession) -> Optional[dict]:
     song = await _elected(db, day)
     if song is None:
         free = await catalog_today.free_sheet_id(db)
-        s = await db.get(MusicSheet, free) if free is not None else await _random_sheet(db, day)
+        s = await db.get(MusicSheet, free) if free is not None else None
+        if s is None or not is_listed(s):
+            s = await _random_sheet(db, day)
         if s is None:
             return None
         song = {"title": s.piece_title, "subtitle": s.composer or s.instrument_label, "image": ms.app_cover_url(s),
