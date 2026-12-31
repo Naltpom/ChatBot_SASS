@@ -506,8 +506,6 @@ class Settings(BaseSettings):
     # comptes commencent en Gratuit, les forfaits déjà offerts restent. Exception : le compte de démo d'Apple, qui doit
     # pouvoir essayer l'offre gratuite puis un achat.
     GH_CREATOR_FOR_ALL: bool = True
-    # Catalogue de l'app sur iPhone réduit au domaine public (déclaré à Apple) ; à couper avec une licence des autres.
-    GH_IOS_PUBLIC_DOMAIN_ONLY: bool = True
     GH_CREATOR_EXCEPT: tuple[str, ...] = ("contact+review@chapote.fr",)
     # Fichiers des partitions (PDF complets, aperçus) : PRIVÉS, jamais sous
     # UPLOAD_DIR (servi publiquement). Volume Docker en production.

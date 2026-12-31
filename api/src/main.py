@@ -116,10 +116,6 @@ app.middleware("http")(translate_response)
 from src.core.security import renew_session_cookie  # noqa: E402
 app.middleware("http")(renew_session_cookie)
 
-# Catalogue Ghost Hands sur iPhone : domaine public seulement (ghosthands/catalog/access.py).
-from src.ghosthands.catalog.access import PublicOnlyOnIos  # noqa: E402
-app.add_middleware(PublicOnlyOnIos)
-
 # CORS dashboard (strict). Les /api/widget/* sont geres par le middleware dedie.
 dashboard_origins = [settings.APP_URL]
 if not settings.is_production:
