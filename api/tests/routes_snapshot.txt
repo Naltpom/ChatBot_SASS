@@ -832,6 +832,7 @@ GET /api/music/app/feedback/ask
 POST /api/music/app/feedback/ask/seen
 POST /api/music/app/feedback/rating
 GET /api/music/service/feedback
+POST /api/music/service/feedback/{feedback_id}/reply
 GET /api/music/service/feedback/{feedback_id}/image
 POST /api/music/app/member/seen
 GET /api/admin/music/telemetry

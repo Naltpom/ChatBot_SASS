@@ -349,7 +349,8 @@ Compte connecté seulement ; 20 envois par heure et par compte. `platform`, `ver
 | admin `GET …/ratings` | nombre de notes et moyenne par question |
 | admin `PATCH …/{id}` | `{status?, reply?}` : `reply` s'ajoute à la discussion et fait passer un avis `new` à `doing` si `status` manque ; l'auteur est prévenu d'une réponse, ou d'un bug réglé (`data.url` = `/feedback`) |
 | admin `GET …/{id}/image` | la capture |
-| service `GET /api/music/service/feedback?status=&offset=`, `GET …/{id}/image` | lecture seule par un agent, Bearer `MUSIC_INGEST_TOKEN` : mêmes avis, sans le nom de l'auteur |
+| service `GET /api/music/service/feedback?status=&offset=`, `GET …/{id}/image` | lecture par un agent, Bearer `MUSIC_INGEST_TOKEN` : mêmes avis, sans le nom de l'auteur |
+| service `POST …/{id}/reply` | `{body}` : réponse de l'équipe, mêmes effets que celle d'un admin (le testeur est prévenu) ; 10 par heure |
 
 ## Bêta de l'app
 

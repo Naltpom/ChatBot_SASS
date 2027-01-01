@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.ghosthands.feedback import router as feedback
+from src.ghosthands.feedback import agent, router as feedback
 from src.ghosthands.telemetry.models import GhEvent
 
 from helpers.expo import TOKEN_A, TOKEN_B, expo  # noqa: F401  (fixture)
@@ -129,7 +129,7 @@ async def test_ratings_are_asked_once_after_an_hour_of_use(pg_session, ghapp):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_service_key_reads_feedback_and_nothing_more(pg_session, ghapp, monkeypatch):
+async def test_service_key_reads_and_replies_and_nothing_more(pg_session, ghapp, expo, monkeypatch):  # noqa: F811
     url, key = "/api/music/service/feedback", {"Authorization": f"Bearer {TOKEN}"}
     monkeypatch.setattr(settings, "MUSIC_INGEST_TOKEN", TOKEN)
     tester, admin = await _user(pg_session, "fb-read@t.dev"), await _user(pg_session, "fb-root@t.dev", is_superadmin=True)
@@ -155,6 +155,21 @@ async def test_service_key_reads_feedback_and_nothing_more(pg_session, ghapp, mo
         img = await c.http.get(f"{url}/{fid}/image", headers=key)
         assert img.status_code == 200 and img.headers["cache-control"] == "no-store"
         assert (await c.http.patch(f"{ADMIN}/{fid}", headers=key, json={"status": "done"})).status_code == 401
+
+        await c.http.put(f"{APP}/push", headers=_bearer(t), json={"token": TOKEN_A, "lang": "en"})
+        answer, text = f"{url}/{fid}/reply", {"body": "Fixed, try again"}
+        assert (await c.http.post(answer, headers=_bearer(boss), json=text)).status_code == 401
+        assert (await c.http.post(answer, headers=key, json={"body": " "})).status_code == 422
+        assert (await c.http.post(f"{url}/999999/reply", headers=key, json=text)).status_code == 404
+        r = await c.http.post(answer, headers=key, json={**text, "status": "done"})
+        assert r.status_code == 200 and r.json()["status"] == "doing" and "name" not in r.json()
+        assert [(m["team"], m["body"]) for m in r.json()["messages"]] == [(True, "Fixed, try again")]
+        assert [(p["to"], p["body"]) for p in expo] == [(TOKEN_A, "Fixed, try again")]
+
+        async def never(key):
+            return False
+        monkeypatch.setattr(agent.reply_limiter, "check", never)
+        assert (await c.http.post(answer, headers=key, json=text)).status_code == 429
 
         monkeypatch.setattr(settings, "MUSIC_INGEST_TOKEN", None)
         assert (await c.http.get(url, headers=key)).status_code == 503
