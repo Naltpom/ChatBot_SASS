@@ -114,7 +114,7 @@ def merge_args(video: str, image: str, out: str, p: _Probe) -> list[str]:
         graph += f";[0:a]apad=pad_dur={float(frames / p.fps):.6f}[a]"
         maps += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     return media_cmd("ffmpeg", "-v", "error", "-y", "-i", video, "-loop", "1", "-i", image, "-filter_complex", graph,
-                     *maps, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                     *maps, "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-pix_fmt", "yuv420p",
                      "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                      "-movflags", "+faststart", "-f", "mp4", out)
 
