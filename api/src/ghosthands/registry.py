@@ -19,6 +19,8 @@ from src.ghosthands.imports import models as import_models  # noqa: F401
 from src.ghosthands.imports import router as imports, service as imports_service
 from src.ghosthands.insights import router as insights
 from src.ghosthands.library import router as library
+from src.ghosthands.members import models as member_models  # noqa: F401
+from src.ghosthands.members import router as members
 from src.ghosthands.notify import models as notify_models  # noqa: F401
 from src.ghosthands.notify import reminders, router as notify
 from src.ghosthands.progress import models as progress_models  # noqa: F401
@@ -46,7 +48,7 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
                                    referral, feed, release, rewards, admin, library, backdrops, insights, ads,
-                                   widget, feedback)) + (
+                                   widget, feedback, members)) + (
                                                        telemetry.admin_router,
                                                        feed.admin_router,
                                                        release.admin_router, beta.admin_router,
@@ -57,7 +59,7 @@ MODEL_MODULES = ("src.ghosthands.social.models", "src.ghosthands.imports.models"
                  "src.ghosthands.referral.models", "src.ghosthands.release.models", "src.ghosthands.feed.models",
                  "src.ghosthands.rewards.models", "src.ghosthands.quotas.models", "src.ghosthands.catalog.today",
                  "src.ghosthands.ads.models", "src.ghosthands.beta.models",
-                 "src.ghosthands.feedback.models")
+                 "src.ghosthands.feedback.models", "src.ghosthands.members.models")
 
 
 def start_jobs() -> None:

@@ -830,6 +830,7 @@ PUT /api/music/app/feedback/{feedback_id}/image
 GET /api/music/app/feedback/ask
 POST /api/music/app/feedback/ask/seen
 POST /api/music/app/feedback/rating
+POST /api/music/app/member/seen
 GET /api/admin/music/telemetry
 GET /api/admin/music/feed/styles
 PUT /api/admin/music/feed/styles/{sheet_id}
