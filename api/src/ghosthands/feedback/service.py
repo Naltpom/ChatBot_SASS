@@ -187,12 +187,15 @@ async def averages(db: AsyncSession) -> dict:
 
 async def answer(db: AsyncSession, background: BackgroundTasks, feedback_id: int, body: ReplyIn) -> dict:
     """Statut et réponse ; l'auteur reçoit une seule notification, pour une réponse ou un avis réglé. Un avis nouveau
-    auquel l'équipe répond passe « en cours »."""
+    auquel l'équipe répond passe « en cours ». Une réponse identique au dernier message n'est pas répétée : des versions
+    installées de l'app renvoient la précédente avec un changement de statut."""
     f = await db.get(GhFeedback, feedback_id)
     if f is None:
         raise HTTPException(404, "not_found")
     solved = body.status == "done" and f.status != "done"
-    if body.reply is not None:
+    last = await db.scalar(select(GhFeedbackMessage).where(GhFeedbackMessage.feedback_id == f.id)
+                           .order_by(GhFeedbackMessage.id.desc()).limit(1))
+    if body.reply is not None and not (last and last.team and last.body == body.reply):
         db.add(GhFeedbackMessage(feedback_id=f.id, team=True, body=body.reply))
         await notify.notify(db, background, f.user_id, "feedback_reply", {"body": body.reply}, "/feedback")
     elif solved and f.kind == "bug":

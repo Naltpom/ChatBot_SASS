@@ -88,6 +88,9 @@ async def test_feedback_reaches_the_admin_and_the_answer_comes_back(pg_session, 
             (True, "On regarde"), (False, "Toujours là \u0031\ufe0f\u20e3")]
         r = await c.http.patch(f"{ADMIN}/{fid}", headers=_bearer(boss), json={"reply": "Merci"})
         assert r.json()["status"] == "doing" and r.json()["reply"] == "Merci" and len(r.json()["messages"]) == 3
+        sent = len(expo)
+        r = await c.http.patch(f"{ADMIN}/{fid}", headers=_bearer(boss), json={"reply": "Merci", "status": "done"})
+        assert len(r.json()["messages"]) == 3 and [e["title"] for e in expo[sent:]] == ["Corrigé, grâce à vous"]
         assert (await c.http.get(f"{APP}/feedback", headers=_bearer(tb))).json()["items"] == []
 
 

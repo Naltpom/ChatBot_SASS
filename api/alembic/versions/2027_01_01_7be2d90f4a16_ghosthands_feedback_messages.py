@@ -1,4 +1,6 @@
-"""gh_feedback_messages : la réponse unique de gh_feedback devient une suite de messages
+"""gh_feedback_messages : la réponse unique de gh_feedback devient une suite de messages.
+
+`reply` et `replied_at` restent en base : la migration passe pendant que le code précédent, qui les lit, sert encore.
 
 Revision ID: 7be2d90f4a16
 Revises: d1c7a25c000e
@@ -24,13 +26,9 @@ def upgrade() -> None:
     op.create_index("ix_gh_feedback_messages_feedback_id", "gh_feedback_messages", ["feedback_id"])
     op.execute("INSERT INTO gh_feedback_messages (feedback_id, team, body, created_at) "
                "SELECT id, true, reply, COALESCE(replied_at, created_at) FROM gh_feedback WHERE reply IS NOT NULL ORDER BY id")
-    op.drop_column("gh_feedback", "replied_at")
-    op.drop_column("gh_feedback", "reply")
 
 
 def downgrade() -> None:
-    op.add_column("gh_feedback", sa.Column("reply", sa.Text(), nullable=True))
-    op.add_column("gh_feedback", sa.Column("replied_at", sa.DateTime(), nullable=True))
     op.execute("UPDATE gh_feedback f SET reply = m.body, replied_at = m.created_at FROM (SELECT DISTINCT ON (feedback_id) * "
                "FROM gh_feedback_messages WHERE team ORDER BY feedback_id, id DESC) m WHERE m.feedback_id = f.id")
     op.drop_table("gh_feedback_messages")
