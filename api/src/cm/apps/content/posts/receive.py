@@ -25,6 +25,7 @@ from src.cm.apps.content.posts import download as cm_post_download
 from src.cm.apps.content.posts import preview as cm_post_preview
 from src.cm.apps.content.posts import store as cm_post_store
 from src.services import cm_service as cm
+from src.services import memberships
 from src.services.background import spawn_background
 from src.cm.apps.content.posts.download import DOWNLOAD_MAX_MIN, STALE
 from src.cm.apps.content.post_files.service import _cancel, _check_file, _final_path, _reject
@@ -81,12 +82,18 @@ async def receiving_count(db: AsyncSession, tenant: Tenant) -> int:
         tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
 
 
+async def check_receiving(db: AsyncSession, tenant: Tenant, user: User) -> None:
+    """Refuse un envoi de plus quand l'espace en a déjà `MAX_RECEIVING` en cours. Un admin de cm n'a pas ce plafond ;
+    la place disque (`check_capacity`) reste contrôlée pour tous."""
+    if await receiving_count(db, tenant) >= MAX_RECEIVING and not await memberships.is_admin_db(db, user, "cm"):
+        raise ReceivingBusy()
+
+
 async def create_receiving(db: AsyncSession, tenant: Tenant, user: User, plan: Plan, kind: str, caption: str, *,
                            run_id: Optional[int], draft: bool = False, ref: Optional[str] = None,
                            rights: Optional[dict] = None, file_name: Optional[str] = None,
                            origin: str = ORIGIN_CHAIN) -> CmPost:
-    if await receiving_count(db, tenant) >= MAX_RECEIVING:
-        raise ReceivingBusy()
+    await check_receiving(db, tenant, user)
     await cm_post_create.check_capacity(db, tenant, cm.max_upload_bytes())
     ref = plan.ref if ref is None else ref
     now = utcnow()

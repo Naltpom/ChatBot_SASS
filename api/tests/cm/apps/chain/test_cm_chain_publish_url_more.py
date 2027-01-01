@@ -415,10 +415,15 @@ async def test_file_refused_by_the_adapter_gives_its_message(env, starts):
     assert post.status == "CANCELLED" and _media() == []
 
 
+async def _not_admin(db, user, app) -> bool:
+    return False
+
+
 async def test_busy_drawer_waits_then_gives_up_and_daily_limit_is_a_quota(env, starts, monkeypatch):
     space = await _Space().make(env)
     run = await space.run_row()
     monkeypatch.setattr(cm_post_receive, "MAX_RECEIVING", 0)
+    monkeypatch.setattr(cm_post_receive.memberships, "is_admin_db", _not_admin)
     busy = await _brick().run(space.ctx(rule_id=run.rule_id, run_id=run.id), space.url())
     assert busy.status == "waiting" and "busy_since" in busy.again and "until" in busy.output
     late = {"busy_since": iso(utcnow() - by_url.MAX_WAIT)}

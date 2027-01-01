@@ -8,7 +8,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.config import settings
@@ -19,9 +19,8 @@ from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_post_download import ORIGIN_CHAIN, ORIGIN_DIRECT, CmPostDownload
 from src.models.tiktok import TikTokAccount
-from src.models.user import User
-from src.cm.apps.content.posts import router as cm_posts_router
-from src.services import cm_jobs
+from src.models.user import User, UserApp
+from src.services import cm_jobs, memberships
 from src.cm.apps.content.posts import download as dl
 from src.cm.apps.content.posts import ready
 from src.cm.apps.content.posts import receive
@@ -285,7 +284,6 @@ async def test_drop_removes_post_targets_state_and_file(pg_session, env):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_concurrent_receiving_limit_is_shared_with_the_composer(pg_session, env):
-    assert cm_posts_router.MAX_RECEIVING is receive.MAX_RECEIVING
     u, tenant, _, iacc = await _owner(pg_session)
     body = {"title": "Clair de lune", "caption": "Debussy", "file_name": "clip.mp4", "video_size": 30_000,
             "targets": [{"platform": "instagram", "account_id": iacc.id, "options": {"caption": "Clair de lune"}}]}
@@ -300,6 +298,29 @@ async def test_concurrent_receiving_limit_is_shared_with_the_composer(pg_session
     assert r.status_code == 429 and r.json()["detail"] == busy.value.message == receive.RECEIVING_BUSY
     assert busy.value.status == 429
     assert await receive.receiving_count(pg_session, tenant) == receive.MAX_RECEIVING
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role,allowed", [("admin", True), ("member", False), ("service", False)])
+async def test_receiving_limit_is_lifted_for_cm_admins_only(pg_session, env, role, allowed):
+    u, tenant, _, iacc = await _owner(pg_session)
+    for _ in range(receive.MAX_RECEIVING):
+        await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
+    await pg_session.execute(delete(UserApp).where(UserApp.user_id == u.id, UserApp.app == "cm"))
+    pg_session.add(UserApp(user_id=u.id, app="cm", status="active", role=role))
+    await pg_session.commit()
+    await memberships.load(pg_session, u, refresh=True)
+    body = {"title": "Clair de lune", "caption": "Debussy", "file_name": "clip.mp4", "video_size": 30_000,
+            "targets": [{"platform": "instagram", "account_id": iacc.id, "options": {"caption": "Clair de lune"}}]}
+    async with _client(pg_session, u) as h:
+        r = await h.post("/api/cm/posts", json=body)
+    assert r.status_code == (200 if allowed else 429), r.text
+    if allowed:
+        await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
+    else:
+        with pytest.raises(receive.ReceivingBusy):
+            await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
 
 
 @pytest.mark.real_db

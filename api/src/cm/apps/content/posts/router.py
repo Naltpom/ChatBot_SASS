@@ -53,7 +53,7 @@ from src.services.cm_account_stats import _account_filter
 from src.cm.core.deps import ACCOUNT_SCOPE, bearer, cm_router, get_cm_user, tenant_index
 from src.cm.apps.content.posts.access import _commit_stored, _editable_post, _get_post, _only_targets, _owner_only, _post_out, _preview_later, _ref_setter, _rotation_consent, _target_out, _targets_of, _visible_targets, _with_files, _with_refs
 from src.cm.apps.content.post_files.service import _check_carousel, _check_file, _final_path, _reject
-from src.cm.apps.content.posts.receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
+from src.cm.apps.content.posts.receive import check_receiving
 from src.cm.apps.content.posts.schemas import ArchiveIn, PostIn, Rights, TargetIn
 from src.cm.apps.content.posts.service import CAROUSEL_MIN, MAX_TARGETS, _rights_refused
 from src.cm.core.tenant import Tenant, _same
@@ -193,9 +193,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     if body.kind in TEXT_POST_KINDS:
         return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
                                                  draft=body.draft, kind=body.kind))
-    if await receiving_count(db, tenant) >= MAX_RECEIVING:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RECEIVING_BUSY)
     try:
+        await check_receiving(db, tenant, user)
         await cm_post_create.check_capacity(db, tenant, body.video_size)
     except cm_post_create.PostCreateError as e:
         raise _refusal(e)
