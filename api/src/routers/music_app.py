@@ -51,6 +51,7 @@ from src.ghosthands.feed import service as feed_service
 from src.ghosthands.catalog.difficulty import adjusted, composition_level
 from src.ghosthands.images import service as images
 from src.ghosthands.imports import service as imports
+from src.ghosthands.members import service as members
 from src.ghosthands.notify.service import notify, plan_changed
 from src.ghosthands.quotas import service as quotas
 from src.ghosthands.social.moderation.sanctions import moderated
@@ -532,8 +533,9 @@ async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(
     ent = await entitlement(db, user)
     await offers.maybe_upgrade(db, user.id, ent["plan"], ent["source"])
     offer = await offers.current(db, user.id)
+    member = await members.state(db, user.id)
     await db.commit()
-    return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer),
+    return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer), "member": member,
             "apple_account_token": app_store.account_token(user.id),
             "admin": await memberships.is_admin_db(db, user, "music")}
 

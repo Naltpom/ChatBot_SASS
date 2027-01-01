@@ -86,6 +86,13 @@ automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure 
 - `GET /api/music/app/me` renvoie `admin`. `GET /api/music/app/admin/todo` : `{reports, checks, appeals, beta, feedback}`, ce qui
   attend un admin, pour les badges des onglets.
 
+## Numéro d'inscrit (`src/ghosthands/members/`)
+
+- `GET /api/music/app/me` renvoie `member` : `{number, total, seen}`. `number` suit l'ordre des premières connexions à
+  l'app (un compte qui n'utilise que le site ou cm n'en a pas) et ne change jamais. `total` est le dernier numéro donné :
+  un compte effacé y reste compté, pour que personne n'ait un numéro plus grand que le total.
+- `POST /member/seen` : annonce du numéro affichée ; 204, elle ne revient sur aucun appareil du compte.
+
 ## Notifications push (`src/ghosthands/notify/`)
 
 Envoyées par le service Expo (`exp.host`, APNs pour iOS et FCM pour Android, identifiants chargés dans le projet EAS
