@@ -11,7 +11,7 @@ from src.ghosthands.favorites import router as favorites
 from src.ghosthands.feed import models as feed_models  # noqa: F401
 from src.ghosthands.feed import router as feed
 from src.ghosthands.feedback import models as feedback_models  # noqa: F401
-from src.ghosthands.feedback import router as feedback
+from src.ghosthands.feedback import reader as feedback_reader, router as feedback
 from src.ghosthands.game import models as game_models  # noqa: F401
 from src.ghosthands.game import router as game
 from src.ghosthands.images import router as images
@@ -48,7 +48,7 @@ from src.ghosthands.telemetry import router as telemetry, service as telemetry_s
 ROUTERS = tuple(m.router for m in (posts, profiles, comments, friends, messages, moderation, moderation_admin, daily,
                                    daily_admin, imports, notify, game, favorites, catalog, images, telemetry, progress, sitemap,
                                    referral, feed, release, rewards, admin, library, backdrops, insights, ads,
-                                   widget, feedback, members)) + (
+                                   widget, feedback, feedback_reader, members)) + (
                                                        telemetry.admin_router,
                                                        feed.admin_router,
                                                        release.admin_router, beta.admin_router,

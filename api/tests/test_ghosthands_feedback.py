@@ -6,13 +6,14 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
+from src.core.config import settings
 from src.core.time import utcnow
 from src.ghosthands.feedback import router as feedback
 from src.ghosthands.telemetry.models import GhEvent
 
 from helpers.expo import TOKEN_A, TOKEN_B, expo  # noqa: F401  (fixture)
 from helpers.ghosthands import APP, _profile
-from helpers.music import Client, _user, music  # noqa: F401  (fixture)
+from helpers.music import TOKEN, Client, _user, music  # noqa: F401  (fixture)
 from helpers.music_app import _bearer, _link, ghapp  # noqa: F401  (fixture)
 
 ADMIN = "/api/admin/music/feedback"
@@ -108,3 +109,36 @@ async def test_ratings_are_asked_once_after_an_hour_of_use(pg_session, ghapp):
         assert (await c.http.get(f"{APP}/feedback/ask", headers=_bearer(tp))).json()["due"] is False
         assert (await c.http.get(f"{ADMIN}/ratings", headers=_bearer(boss))).json() == {
             "count": 3, "overall": 4.5, "ease": 3.0, "sound": 2.0}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_service_key_reads_feedback_and_nothing_more(pg_session, ghapp, monkeypatch):
+    url, key = "/api/music/service/feedback", {"Authorization": f"Bearer {TOKEN}"}
+    monkeypatch.setattr(settings, "MUSIC_INGEST_TOKEN", TOKEN)
+    tester, admin = await _user(pg_session, "fb-read@t.dev"), await _user(pg_session, "fb-root@t.dev", is_superadmin=True)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        t, boss = await _link(c, tester), await _link(c, admin)
+        await _profile(c, t, "lea")
+        sent = await c.http.post(f"{APP}/feedback", headers=_bearer(t), json={**CTX, "kind": "bug", "body": "Écran noir"})
+        fid = sent.json()["id"]
+        for headers in ({}, {"Authorization": "Bearer faux"}, _bearer(t), _bearer(boss)):
+            assert (await c.http.get(url, headers=headers)).status_code == 401
+            assert (await c.http.get(f"{url}/{fid}/image", headers=headers)).status_code == 401
+
+        r = await c.http.get(url, headers=key)
+        item = r.json()["items"][0]
+        assert (item["id"], item["handle"], item["body"]) == (fid, "lea", "Écran noir")
+        assert "name" not in item and "fb-read" not in r.text
+        assert (await c.http.get(url, headers=key, params={"status": "done"})).json()["items"] == []
+        assert (await c.http.get(f"{url}/{fid}/image", headers=key)).status_code == 404
+        png = BytesIO()
+        Image.new("RGB", (20, 20)).save(png, "PNG")
+        await c.http.put(f"{APP}/feedback/{fid}/image", headers=_bearer(t), files={"file": ("c.png", png.getvalue())})
+        img = await c.http.get(f"{url}/{fid}/image", headers=key)
+        assert img.status_code == 200 and img.headers["cache-control"] == "no-store"
+        assert (await c.http.patch(f"{ADMIN}/{fid}", headers=key, json={"status": "done"})).status_code == 401
+
+        monkeypatch.setattr(settings, "MUSIC_INGEST_TOKEN", None)
+        assert (await c.http.get(url, headers=key)).status_code == 503

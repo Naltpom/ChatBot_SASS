@@ -348,6 +348,7 @@ Compte connecté seulement ; 20 envois par heure et par compte. `platform`, `ver
 | admin `GET …/ratings` | nombre de notes et moyenne par question |
 | admin `PATCH …/{id}` | `{status?, reply?}` : l'auteur est prévenu d'une réponse nouvelle, ou d'un bug réglé (`data.url` = `/feedback`) |
 | admin `GET …/{id}/image` | la capture |
+| service `GET /api/music/service/feedback?status=&offset=`, `GET …/{id}/image` | lecture seule par un agent, Bearer `MUSIC_INGEST_TOKEN` : mêmes avis, sans le nom de l'auteur |
 
 ## Bêta de l'app
 
