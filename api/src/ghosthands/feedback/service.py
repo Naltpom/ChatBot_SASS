@@ -13,12 +13,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.ghosthands.feedback.models import GhFeedback, GhFeedbackAsk, GhFeedbackImage
+from src.ghosthands.feedback.models import GhFeedback, GhFeedbackAsk, GhFeedbackImage, GhFeedbackMessage
 from src.ghosthands.insights.service import song_titles
 from src.ghosthands.notify import service as notify
 from src.ghosthands.social.common import iso
 from src.ghosthands.social.models import GhProfile
 from src.ghosthands.telemetry.models import GhEvent
+from src.models.music import MusicAppDevice
 from src.models.user import User
 from src.services import memberships
 
@@ -64,6 +65,10 @@ class RatingIn(Context):
         return self
 
 
+class MessageIn(BaseModel):
+    body: Text = Field(..., min_length=1)
+
+
 class ReplyIn(BaseModel):
     status: Optional[Status] = None
     reply: Optional[Text] = Field(None, min_length=1)
@@ -105,34 +110,61 @@ async def create(db: AsyncSession, background: BackgroundTasks, user: User, kind
                    device=ctx.device, **extra)
     db.add(f)
     await db.flush()
-    who = await notify.handle_of(db, user.id)
     scores = " · ".join(f"{n}/5" for n in (f.ratings or {}).values())
-    values = {"who": f"@{who}" if who else user.name or "?", "body": " · ".join(filter(None, (scores, f.body)))}
-    for admin in await memberships.admins(db, "music"):
-        await notify.notify(db, background, admin.id, f"feedback_{kind}", values, "/feedbacks", sender_id=user.id)
+    await _tell_admins(db, background, user, f"feedback_{kind}", " · ".join(filter(None, (scores, f.body))))
     return f
 
 
-def _out(f: GhFeedback) -> dict:
-    return {"id": f.id, "kind": f.kind, "status": f.status, "body": f.body, "ratings": f.ratings, "reply": f.reply,
-            "created_at": iso(f.created_at)}
+async def _tell_admins(db: AsyncSession, background: BackgroundTasks, user: User, kind: str, body: str) -> None:
+    who = await notify.handle_of(db, user.id)
+    values = {"who": f"@{who}" if who else user.name or "?", "body": body}
+    for admin in await memberships.admins(db, "music"):
+        await notify.notify(db, background, admin.id, kind, values, "/feedbacks", sender_id=user.id)
+
+
+async def write_back(db: AsyncSession, background: BackgroundTasks, user: User, feedback_id: int, body: str) -> dict:
+    """Message de l'auteur sous son avis, qui redevient « nouveau » : il attend l'équipe."""
+    f = await db.get(GhFeedback, feedback_id)
+    if f is None or f.user_id != user.id:
+        raise HTTPException(404, "not_found")
+    db.add(GhFeedbackMessage(feedback_id=f.id, team=False, body=body))
+    f.status = "new"
+    await _tell_admins(db, background, user, "feedback_message", body)
+    await db.commit()
+    return (await _out(db, [f]))[0]
+
+
+async def _out(db: AsyncSession, rows: list[GhFeedback]) -> list[dict]:
+    """`reply`, la dernière réponse de l'équipe, sert les versions de l'app qui ne lisent pas `messages`."""
+    threads: dict[int, list[GhFeedbackMessage]] = {f.id: [] for f in rows}
+    for m in (await db.execute(select(GhFeedbackMessage).where(GhFeedbackMessage.feedback_id.in_(threads))
+                               .order_by(GhFeedbackMessage.id))).scalars():
+        threads[m.feedback_id].append(m)
+    return [{"id": f.id, "kind": f.kind, "status": f.status, "body": f.body, "ratings": f.ratings,
+             "reply": next((m.body for m in reversed(threads[f.id]) if m.team), None),
+             "messages": [{"id": m.id, "team": m.team, "body": m.body, "created_at": iso(m.created_at)} for m in threads[f.id]],
+             "created_at": iso(f.created_at)} for f in rows]
 
 
 async def mine(db: AsyncSession, user_id: int) -> list[dict]:
     rows = (await db.execute(select(GhFeedback).where(GhFeedback.user_id == user_id)
                              .order_by(GhFeedback.id.desc()).limit(MINE))).scalars()
-    return [_out(f) for f in rows]
+    return await _out(db, list(rows))
 
 
 async def _admin_out(db: AsyncSession, rows: list) -> list[dict]:
     titles = await song_titles(db, {f.song for f, *_ in rows if f.song})
-    return [{**_out(f), "user_id": f.user_id, "name": name or (email or "").split("@")[0], "handle": handle,
+    out = await _out(db, [f for f, *_ in rows])
+    return [{**o, "user_id": f.user_id, "name": name or (email or "").split("@")[0], "handle": handle,
              "screen": f.screen, "song": titles.get(f.song or ""), "platform": f.platform, "version": f.app_version,
-             "device": f.device, "image": image is not None} for f, name, email, handle, image in rows]
+             "device": f.device, "image": image is not None, "last_seen_at": iso(seen) if seen else None}
+            for o, (f, name, email, handle, image, seen) in zip(out, rows)]
 
 
 def _with_author():
-    return (select(GhFeedback, User.name, User.email, GhProfile.handle, GhFeedbackImage.feedback_id)
+    seen = (select(func.max(MusicAppDevice.last_used_at)).where(MusicAppDevice.user_id == GhFeedback.user_id)
+            .correlate(GhFeedback).scalar_subquery())
+    return (select(GhFeedback, User.name, User.email, GhProfile.handle, GhFeedbackImage.feedback_id, seen)
             .join(User, User.id == GhFeedback.user_id).outerjoin(GhProfile, GhProfile.user_id == User.id)
             .outerjoin(GhFeedbackImage, GhFeedbackImage.feedback_id == GhFeedback.id))
 
@@ -154,19 +186,23 @@ async def averages(db: AsyncSession) -> dict:
 
 
 async def answer(db: AsyncSession, background: BackgroundTasks, feedback_id: int, body: ReplyIn) -> dict:
-    """Statut et réponse ; l'auteur reçoit une seule notification, pour une réponse nouvelle ou un avis réglé."""
+    """Statut et réponse ; l'auteur reçoit une seule notification, pour une réponse ou un avis réglé. Un avis nouveau
+    auquel l'équipe répond passe « en cours ». Une réponse identique au dernier message n'est pas répétée : des versions
+    installées de l'app renvoient la précédente avec un changement de statut."""
     f = await db.get(GhFeedback, feedback_id)
     if f is None:
         raise HTTPException(404, "not_found")
-    replied = body.reply is not None and body.reply != f.reply
     solved = body.status == "done" and f.status != "done"
-    if replied:
-        f.reply, f.replied_at = body.reply, utcnow()
-    if body.status is not None:
-        f.status = body.status
-    if replied:
-        await notify.notify(db, background, f.user_id, "feedback_reply", {"body": f.reply}, "/feedback")
+    last = await db.scalar(select(GhFeedbackMessage).where(GhFeedbackMessage.feedback_id == f.id)
+                           .order_by(GhFeedbackMessage.id.desc()).limit(1))
+    if body.reply is not None and not (last and last.team and last.body == body.reply):
+        db.add(GhFeedbackMessage(feedback_id=f.id, team=True, body=body.reply))
+        await notify.notify(db, background, f.user_id, "feedback_reply", {"body": body.reply}, "/feedback")
     elif solved and f.kind == "bug":
         await notify.notify(db, background, f.user_id, "feedback_fixed", {"body": f.body}, "/feedback")
+    if body.status is not None:
+        f.status = body.status
+    elif body.reply is not None and f.status == "new":
+        f.status = "doing"
     await db.commit()
     return (await _admin_out(db, (await db.execute(_with_author().where(GhFeedback.id == feedback_id))).all()))[0]
