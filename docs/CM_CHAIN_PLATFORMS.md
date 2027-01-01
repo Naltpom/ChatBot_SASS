@@ -271,7 +271,7 @@ Code : `api/src/services/bricks/content_publish_url.py`, aiguillé par `content.
 - Puis publication en réception (`RECEIVING`, cibles en brouillon, `archive_state` `pending` pour une vidéo), ligne
   `cm_post_downloads` et départ du téléchargement en tâche de fond ; l'étape rend `waiting` (`until` dans 60 s,
   `post.id`, `post.ref`) avec `again` = `{post_id, started_at}`. Envois en cours au plafond de l'espace
-  (`MAX_RECEIVING`, partagé avec le Composer) : `waiting`, nouvel essai au tick suivant, puis `skipped`, `quota`
+  (`MAX_RECEIVING`, partagé avec le Composer, sans effet pour un admin de cm) : `waiting`, nouvel essai au tick suivant, puis `skipped`, `quota`
   après `DOWNLOAD_MAX_MIN` (15 min) ; limite par 24 h : `skipped`, `quota` ; dossier des médias plein : le message.
 - Reprise, toutes les 60 s : fichier reçu, `cm_post_receive.finish` vérifie le fichier pour le compte et programme
   la cible (brouillon si `when` = `draft`) ; publication et cibles sont notées dans les objets produits dans la même
