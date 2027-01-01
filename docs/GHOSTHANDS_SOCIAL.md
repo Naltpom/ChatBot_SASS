@@ -88,9 +88,11 @@ automatique, la tâche de fond élit le premier candidat à `daily_hour` (heure 
 
 ## Numéro d'inscrit (`src/ghosthands/members/`)
 
-- `GET /api/music/app/me` renvoie `member` : `{number, total, seen}`. `number` suit l'ordre des premières connexions à
+- `GET /api/music/app/me` renvoie `member` : `{number, total, seen, platform}`. `number` suit l'ordre des premières connexions à
   l'app (un compte qui n'utilise que le site ou cm n'en a pas) et ne change jamais. `total` est le dernier numéro donné :
   un compte effacé y reste compté, pour que personne n'ait un numéro plus grand que le total.
+  `platform` : `{name, number, total}`, même compte parmi les seuls comptes connectés depuis la plateforme de l'appareil
+  (`android` ou `ios`), null si elle est inconnue. Un compte utilisé sur les deux a un rang sur chacune.
 - `POST /member/seen` : annonce du numéro affichée ; 204, elle ne revient sur aucun appareil du compte.
 
 ## Notifications push (`src/ghosthands/notify/`)

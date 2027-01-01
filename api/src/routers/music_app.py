@@ -529,11 +529,11 @@ async def logout(body: RefreshIn, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/me")
-async def me(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
+async def me(user: User = Depends(require_app_user), session=Depends(app_session), db: AsyncSession = Depends(get_db)):
     ent = await entitlement(db, user)
     await offers.maybe_upgrade(db, user.id, ent["plan"], ent["source"])
     offer = await offers.current(db, user.id)
-    member = await members.state(db, user.id)
+    member = await members.state(db, user.id, session[1].platform)
     await db.commit()
     return {"user": _user_out(user), "entitlement": ent, "offer": offers.out(offer), "member": member,
             "apple_account_token": app_store.account_token(user.id),
