@@ -13,7 +13,7 @@ retour OAuth TikTok/YouTube vers cm.chapote.fr, nettoyage des vidéos.
 """
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -449,11 +449,11 @@ async def test_instagram_oauth_publish_reel_and_stats(pg_session, cmenv, meta):
         assert overview["totals"]["followers"] == 5400 and overview["totals"]["views"] == 15000
         assert overview["series"][-1]["views"] == 15000 and overview["top_videos"][0]["external_id"] == "media9"
         # Historique d'avant le 1er relevé, reconstitué depuis les chiffres jour par jour d'Instagram
-        # (1re publication le 1er novembre : rien avant le 31 octobre), puis plus jamais redemandé.
+        # (1re publication il y a 45 jours : rien avant la veille), puis plus jamais redemandé.
         hist = {s.day: s for s in (await pg_session.execute(select(CmAccountStat).where(
             CmAccountStat.platform == "instagram", CmAccountStat.account_id == acc.id))).scalars()}
         today = utcnow().date()
-        assert min(hist) == datetime(2026, 10, 31).date() and len(hist) == (today - min(hist)).days + 1
+        assert min(hist) == today - timedelta(days=46) and len(hist) == (today - min(hist)).days + 1
         y = hist[today - timedelta(days=1)]
         assert (y.views, y.followers) == (15000 - 100, 5400 - 2)
         await pg_session.refresh(acc)

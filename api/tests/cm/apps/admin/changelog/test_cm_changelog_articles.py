@@ -29,7 +29,7 @@ async def boss(db_app, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", TOKEN)
     monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "boss@t.dev")
     monkeypatch.setattr(media, "DISK_MARGIN", 0)
-    user = await _user(db_app, "boss@t.dev", superadmin=True, created=utcnow() - timedelta(days=9))
+    user = await _user(db_app, "boss@t.dev", superadmin=True, created=service.REMIND_SINCE - timedelta(days=9))
     await db_app.commit()
     async with _client(user) as c:
         yield c
