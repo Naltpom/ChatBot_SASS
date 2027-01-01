@@ -341,12 +341,13 @@ Compte connecté seulement ; 20 envois par heure et par compte. `platform`, `ver
 |---|---|
 | `POST /feedback` | `{kind: bug\|idea\|other, body, screen?, song? (s<id>\|p<id>), platform, version, device}` : 201 `{id}`, chaque admin de music reçoit une notification |
 | `PUT /feedback/{id}/image` | capture (12 Mo au plus) de son propre avis, réduite, ré-encodée et gardée en base ; seule la route admin la sert |
-| `GET /feedback` | ses 20 derniers avis, avec statut et réponse |
+| `GET /feedback` | ses 20 derniers avis : statut, `messages` (`{id, team, body, created_at}`, du plus ancien au plus récent) et `reply`, dernière réponse de l'équipe |
+| `POST /feedback/{id}/messages` | `{body}` sous son propre avis : 201 avec l'avis à jour, qui repasse à `new` ; chaque admin de music est prévenu |
 | `GET /feedback/ask` | `{due}` : vrai à partir d'une heure d'utilisation, tant que la demande de notes ne s'est jamais affichée ; `POST /feedback/ask/seen` l'enregistre. L'utilisation est la somme des écarts de 10 min au plus entre deux événements du compte, et du temps joué donné par `play_end` au-delà (`gh_events`, 90 jours) |
 | `POST /feedback/rating` | `{overall?, ease?, sound? (1 à 5, une au moins), body?}` |
-| admin `GET /api/admin/music/feedback?status=new\|doing\|done&offset=` | avis avec auteur, téléphone, écran, morceau |
+| admin `GET /api/admin/music/feedback?status=new\|doing\|done&offset=` | avis avec auteur et sa dernière activité dans l'app (`last_seen_at`), téléphone, écran, morceau |
 | admin `GET …/ratings` | nombre de notes et moyenne par question |
-| admin `PATCH …/{id}` | `{status?, reply?}` : l'auteur est prévenu d'une réponse nouvelle, ou d'un bug réglé (`data.url` = `/feedback`) |
+| admin `PATCH …/{id}` | `{status?, reply?}` : `reply` s'ajoute à la discussion et fait passer un avis `new` à `doing` si `status` manque ; l'auteur est prévenu d'une réponse, ou d'un bug réglé (`data.url` = `/feedback`) |
 | admin `GET …/{id}/image` | la capture |
 
 ## Bêta de l'app

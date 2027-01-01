@@ -51,6 +51,12 @@ async def attach(feedback_id: int, file: UploadFile = File(...), user: User = De
     await db.commit()
 
 
+@router.post("/{feedback_id}/messages", status_code=201)
+async def write_back(feedback_id: int, body: service.MessageIn, background: BackgroundTasks, user: User = Depends(_limited),
+                     db: AsyncSession = Depends(get_db)):
+    return await service.write_back(db, background, user, feedback_id, body.body)
+
+
 @router.get("/ask")
 async def ask(user: User = Depends(require_app_user), db: AsyncSession = Depends(get_db)):
     return {"due": await service.should_ask(db, user.id)}

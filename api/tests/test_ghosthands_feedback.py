@@ -1,5 +1,5 @@
 """Avis des testeurs (src/ghosthands/feedback) : envoi, capture, notes après une heure, admin et notifications."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 
 import pytest
@@ -64,6 +64,7 @@ async def test_feedback_reaches_the_admin_and_the_answer_comes_back(pg_session, 
 
         item = (await c.http.get(ADMIN, headers=_bearer(boss))).json()["items"][0]
         assert item["handle"] == "ana" and item["image"] and item["device"] == CTX["device"] and item["song"] is None
+        assert utcnow() - datetime.fromisoformat(item["last_seen_at"].rstrip("Z")) < timedelta(minutes=1)
         assert (await c.http.get(f"{APP}/admin/todo", headers=_bearer(boss))).json()["feedback"] == 1
         assert (await c.http.patch(f"{ADMIN}/{fid}", headers=_bearer(ta), json={"status": "done"})).status_code == 403
 
@@ -75,6 +76,18 @@ async def test_feedback_reaches_the_admin_and_the_answer_comes_back(pg_session, 
         assert len(expo) == 3
         mine = (await c.http.get(f"{APP}/feedback", headers=_bearer(ta))).json()["items"]
         assert [(m["status"], m["reply"]) for m in mine] == [("done", "On regarde")]
+
+        thread = f"{APP}/feedback/{fid}/messages"
+        assert (await c.http.post(thread, headers=_bearer(tb), json={"body": "Coucou"})).status_code == 404
+        assert (await c.http.post(thread, headers=_bearer(ta), json={"body": " "})).status_code == 422
+        r = await c.http.post(thread, headers=_bearer(ta), json={"body": "Toujours là \u0031\ufe0f\u20e3"})
+        assert r.status_code == 201 and r.json()["status"] == "new"
+        assert (expo[-1]["to"], expo[-1]["title"], expo[-1]["data"]) == (TOKEN_B, "@ana vous a répondu", {"url": "/feedbacks"})
+        item = (await c.http.get(ADMIN, headers=_bearer(boss))).json()["items"][0]
+        assert [(m["team"], m["body"]) for m in item["messages"]] == [
+            (True, "On regarde"), (False, "Toujours là \u0031\ufe0f\u20e3")]
+        r = await c.http.patch(f"{ADMIN}/{fid}", headers=_bearer(boss), json={"reply": "Merci"})
+        assert r.json()["status"] == "doing" and r.json()["reply"] == "Merci" and len(r.json()["messages"]) == 3
         assert (await c.http.get(f"{APP}/feedback", headers=_bearer(tb))).json()["items"] == []
 
 

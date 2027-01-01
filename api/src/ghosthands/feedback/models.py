@@ -1,5 +1,5 @@
 """Avis envoyés depuis l'app (bug, idée, autre) et notes demandées une fois après une heure d'utilisation."""
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -19,8 +19,17 @@ class GhFeedback(Base):
     platform = Column(String(8), nullable=False)
     app_version = Column(String(32), nullable=False)
     device = Column(String(80), nullable=False, default="")
-    reply = Column(Text, nullable=True)
-    replied_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class GhFeedbackMessage(Base):
+    """Suite d'un avis : réponse de l'équipe (`team`) ou de son auteur."""
+    __tablename__ = "gh_feedback_messages"
+
+    id = Column(Integer, primary_key=True)
+    feedback_id = Column(Integer, ForeignKey("gh_feedback.id", ondelete="CASCADE"), nullable=False, index=True)
+    team = Column(Boolean, nullable=False)
+    body = Column(Text, nullable=False)
     created_at = Column(DateTime, nullable=False, default=utcnow)
 
 

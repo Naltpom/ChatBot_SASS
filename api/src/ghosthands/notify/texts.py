@@ -36,6 +36,7 @@ TEXTS = {
     "feedback_idea": {"en": ("Idea from {who}", "{body}"), "fr": ("Idée de {who}", "{body}")},
     "feedback_other": {"en": ("Feedback from {who}", "{body}"), "fr": ("Avis de {who}", "{body}")},
     "feedback_rating": {"en": ("{who} rated the app", "{body}"), "fr": ("{who} a noté l'app", "{body}")},
+    "feedback_message": {"en": ("{who} replied", "{body}"), "fr": ("{who} vous a répondu", "{body}")},
     "feedback_reply": {"en": ("Reply to your feedback", "{body}"), "fr": ("Réponse à votre avis", "{body}")},
     "feedback_fixed": {"en": ("Fixed, thanks to you", "The bug you reported is fixed: {body}"),
                        "fr": ("Corrigé, grâce à vous", "Le bug que vous avez signalé est corrigé : {body}")},

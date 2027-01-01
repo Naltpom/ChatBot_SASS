@@ -827,6 +827,7 @@ GET /api/music/app/widget/song
 GET /api/music/app/feedback
 POST /api/music/app/feedback
 PUT /api/music/app/feedback/{feedback_id}/image
+POST /api/music/app/feedback/{feedback_id}/messages
 GET /api/music/app/feedback/ask
 POST /api/music/app/feedback/ask/seen
 POST /api/music/app/feedback/rating
