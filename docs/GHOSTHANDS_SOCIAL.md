@@ -60,6 +60,7 @@ profil les refuse, 409 `request_pending` ensuite). Une demande refusée reste «
   a été vu) et `changed` (`notes`, `image`). Masquer l'image ne la retire que du partage. `ok` pose `reviewed_at` de
   la proposition : l'app montre à l'auteur « Accepted » (sinon « In review », et « Removed » une fois retirée). Seule
   la modération retire une publication : l'admin Propositions ne fait que retenir (`selected`) ou remettre en attente.
+- `GET /reviews/{submission_id}` : la publication avec ses notes, même réservée aux amis, pour l'écouter.
 - Masquer (signalement, page membre, file) crée une sanction (`gh_sanctions`) avec le motif et l'aperçu du contenu, et
   notifie l'auteur (push `sanction`, toujours envoyé, ouvre `/settings/moderation`). Une publication retirée ne se
   repartage pas (409 `moderated`) sauf contestation acceptée.
