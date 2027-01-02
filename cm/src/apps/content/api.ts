@@ -26,7 +26,7 @@ export const tiktokVideo = (id: number) => send<{ ready: boolean; url?: string }
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
 export const RIGHTS_WARNING = '⚠️ Œuvre protégée : risque de réclamation de droits d’auteur (Content ID, son coupé, vidéo bloquée).'
 /** `references` : fusion (null efface une clé), à tout statut comme les droits. */
-export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string; references?: Record<string, string | null> }) =>
+export const patchPost = (id: number, body: { title?: string; rights?: Rights; rights_note?: string; references?: Record<string, string | null> }) =>
   send<Post>('PATCH', `/api/cm/posts/${id}`, body)
 /** Types indisponibles masqués dans la grille de Nouvelle publication : préférence du compte, commune au site et à
  *  l'app, rangée avec les préférences d'interface. */

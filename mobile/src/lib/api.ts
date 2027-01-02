@@ -185,7 +185,7 @@ export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/draft
 export const tiktokVideo = (id: number) => send<{ ready: boolean; url?: string }>('POST', `/api/cm/posts/${id}/tiktok-video`)
 export const downloadLink = (id: number, kind: 'video' | 'thumbnail' | 'item', index?: number) =>
   send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${kind}${kind === 'item' ? `&index=${index ?? 0}` : ''}`)
-export const patchPost = (id: number, body: { rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)
+export const patchPost = (id: number, body: { title?: string; rights?: Rights; rights_note?: string }) => send<Post>('PATCH', `/api/cm/posts/${id}`, body)
 export const setYoutubeAccount = (org: number | null, id: number, body: { public_domain_only: boolean }) =>
   send<Account>('PATCH', `/api/cm/accounts/youtube/${id}${q(org)}`, body)
 export const retryTarget = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/retry`, {})

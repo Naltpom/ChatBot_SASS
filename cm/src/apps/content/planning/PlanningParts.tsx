@@ -382,6 +382,41 @@ function LinkEdit({ target, busy, act, onDone, kind }: {
   )
 }
 
+/** Titre de la publication, modifiable à tout statut ; une plateforme pas encore partie qui reprenait l'ancien titre
+ *  prend le nouveau (serveur). */
+export function PostTitle({ post, title, canEdit, onSaved }: { post: Post | null; title: string; canEdit: boolean; onSaved: (p: Post) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState('')
+  useEditOpen(editing)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!editing || !post) return (
+    <div className="row-nw" style={{ gap: 8, alignItems: 'baseline', minWidth: 0 }}>
+      <h2 className="pub-title">{title}</h2>
+      {post && canEdit && <button type="button" className="linkbtn" style={{ flex: 'none' }} onClick={() => { setValue(post.title || ''); setErr(''); setEditing(true) }}
+                                  aria-label={t('Modifier le titre')}>{t('Modifier')}</button>}
+    </div>
+  )
+  const save = async () => {
+    const next = value.trim()
+    if (!next) return setErr(t('Le titre ne peut pas être vide.'))
+    if (next === post.title) { setEditing(false); return }
+    setBusy(true); setErr('')
+    try { onSaved(await patchPost(post.id, { title: next })); setEditing(false) }
+    catch (e) { setErr((e as ApiError)?.data?.message || (e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <form className="col" style={{ gap: 8 }} onSubmit={e => { e.preventDefault(); void save() }}>
+      <input className="input" value={value} maxLength={200} disabled={busy} autoFocus onChange={e => setValue(e.target.value)} aria-label={t('Titre de la publication')} />
+      {err && <Msg kind="err">{err}</Msg>}
+      <div className="row" style={{ gap: 8 }}>
+        <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>{busy ? t('Enregistrement…') : t('Enregistrer')}</button>
+        <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => setEditing(false)}>{t('Annuler')}</button>
+      </div>
+    </form>
+  )
+}
+
 /** Droits d'auteur de l'œuvre : bandeau d'avertissement (protégée ou inconnue) et réglage. */
 export function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
   const [editing, setEditing] = useState(false)

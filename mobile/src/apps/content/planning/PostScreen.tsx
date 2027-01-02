@@ -20,6 +20,7 @@ import { PlatformCard } from './PlatformCard'
 import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, sheetCards, splitCommon } from './sheet'
 import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, mediaRemovedState, previewLayout, type MediaRemovedState } from '../../../core/socle/post-preview.ts'
 import { RightsBox } from './RightsBox'
+import { TitleBox } from './TitleBox'
 import { ReferencesBox } from './ReferencesBox'
 import { TrialCompare } from './TrialCompare'
 import { PostPreview } from './PostPreview'
@@ -246,7 +247,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
       {group ? <View style={{ height: 5, borderRadius: 3, backgroundColor: groupHex(group.color) }} accessibilityElementsHidden /> : null}
       <View style={{ gap: 6 }}>
         {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
-        <Txt bold size={20} accessibilityRole="header" numberOfLines={4}>{title}</Txt>
+        <TitleBox post={p} title={title} canEdit={canEdit} onSaved={next => post.setData(next)} />
         <Row gap={6} wrap>
           {draft ? <Chip label={t('Brouillon')} color={c.warn} /> : null}
           <Txt small muted>{fmtDateTime(at)}{duration ? ` · ${fmtDuration(duration)}` : ''}{badge ? ` · ${badge}` : ''}</Txt>
