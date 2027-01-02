@@ -760,6 +760,7 @@ PATCH /api/admin/music/social/reports/{report_id}
 GET /api/admin/music/social/members/{user_id}
 POST /api/admin/music/social/members/{user_id}/hide
 GET /api/admin/music/social/reviews
+GET /api/admin/music/social/reviews/{submission_id}
 POST /api/admin/music/social/reviews/{submission_id}
 GET /api/admin/music/social/appeals
 PATCH /api/admin/music/social/appeals/{sanction_id}

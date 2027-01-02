@@ -8,6 +8,7 @@ from src.core.database import get_db
 from src.ghosthands.core.auth import entitlement, music_admin
 from src.ghosthands.social.models import GhReport, GhSanction
 from src.ghosthands.social.moderation import reviews, sanctions
+from src.ghosthands.social.posts import service as posts
 from src.models.music import MusicCompositionSubmission as Sub
 from src.ghosthands.social.moderation import service as moderation
 from src.models.user import User
@@ -55,6 +56,15 @@ async def hide_of_member(user_id: int, body: moderation.HideIn, background: Back
 @router.get("/reviews")
 async def review_queue(offset: int = 0, db: AsyncSession = Depends(get_db)):
     return await reviews.queue(db, offset)
+
+
+@router.get("/reviews/{submission_id}")
+async def review_detail(submission_id: int, db: AsyncSession = Depends(get_db), admin: User = Depends(music_admin)):
+    """À écouter avant de trancher : la fiche publique refuse une publication réservée aux amis ou d'un compte bloqué."""
+    s = await db.get(Sub, submission_id)
+    if s is None:
+        raise HTTPException(404, "not_found")
+    return await posts.detail(db, s, admin)
 
 
 @router.post("/reviews/{submission_id}", status_code=204)

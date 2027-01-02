@@ -311,8 +311,8 @@ async def test_review_queue_sanctions_and_appeals(pg_session, ghapp):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_friends_only_posts_show_to_friends_and_the_author(pg_session, ghapp):
-    ana, bob, eve = (await _user(pg_session, "fo-a@t.dev"), await _user(pg_session, "fo-b@t.dev"),
-                     await _user(pg_session, "fo-e@t.dev"))
+    ana, bob, eve, admin = (await _user(pg_session, "fo-a@t.dev"), await _user(pg_session, "fo-b@t.dev"),
+                            await _user(pg_session, "fo-e@t.dev"), await _user(pg_session, "fo-adm@t.dev", is_superadmin=True))
     s = await _post(pg_session, ana, "Secret")
     await posts.set_private(pg_session, s.id, True)
     await pg_session.commit()
@@ -336,6 +336,10 @@ async def test_friends_only_posts_show_to_friends_and_the_author(pg_session, gha
         assert listed[0]["submission"]["friends_only"] is True
         one = (await c.http.get(f"{APP}/compositions/{s.composition_id}", headers=_bearer(ta))).json()
         assert one["submission"]["friends_only"] is True
+        review = f"/api/admin/music/social/reviews/{s.id}"
+        assert (await c.http.get(review, headers=_bearer(te))).status_code == 403
+        heard = (await c.as_(admin).get(review)).json()
+        assert heard["notes"] == s.snapshot["notes"] and heard["friends_only"] is True
     with pytest.raises(HTTPException) as refused:
         await daily.pick(pg_session, s.id)
     assert refused.value.status_code == 409
