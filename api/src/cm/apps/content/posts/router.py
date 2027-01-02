@@ -240,6 +240,7 @@ async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: O
 
 
 class PostPatch(BaseModel):
+    title: Optional[str] = Field(None, max_length=200)
     ref: Optional[str] = Field(None, min_length=1, max_length=200)
     archive: Optional[ArchiveIn] = None
     rights: Optional[Rights] = None
@@ -248,20 +249,46 @@ class PostPatch(BaseModel):
     references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
 
 
+async def _retitle(db: AsyncSession, tenant, post: CmPost, targets: list, title: str) -> None:
+    new = title.strip()
+    if not new:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le titre ne peut pas être vide.")
+    old = post.title
+    for t in targets:
+        adapter = platforms.find(t.platform)
+        key = adapter.title_option if adapter is not None else None
+        if not key or t.status not in T_EDITABLE or (t.options or {}).get(key) != old:
+            continue
+        acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+        merged = {**t.options, key: new}
+        merged.pop("username", None)
+        try:
+            options = cm.normalize_options(t.platform, acc, merged, new, post.caption or "")
+        except HTTPException as err:
+            raise HTTPException(err.status_code, f"{adapter.label} : {err.detail}")
+        held = {k: v for k, v in t.options.items() if k in adapter.server_options}
+        t.options = {**options, **held}
+    post.title = new
+
+
 @router.patch("/posts/{post_id}")
 async def update_post(post_id: int, body: PostPatch, request: Request = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user)):
     """Pose une référence (« compte/id ») et, pour un conte, le bloc archive sur une publication déjà créée,
     quel que soit son statut (même publiée). Elle est alors rangée dans le Drive comme les autres.
-    `references` : valeurs des références de la publication (fusion ; null efface)."""
+    `references` : valeurs des références de la publication (fusion ; null efface).
+    `title` : titre de la publication, à tout statut ; une cible pas encore partie qui reprenait l'ancien titre
+    (YouTube, Facebook, podcast) prend le nouveau."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await _editable_post(db, tenant, post)
     if not cm_clients.targets(targets):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     if body.ref is None and body.archive is None and body.rights is None and body.rights_note is None \
-            and body.references is None:
+            and body.references is None and body.title is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Rien à modifier : donnez « ref », « archive », « rights » ou « references ».")
+                            "Rien à modifier : donnez « title », « ref », « archive », « rights » ou « references ».")
+    if body.title is not None:
+        await _retitle(db, tenant, post, targets, body.title)
     if body.references:
         try:
             await cm_references.set_post_refs(db, cm_references.row_drawer(post), post.id, body.references,

@@ -21,7 +21,7 @@ import { fmtDateTime, fmtDuration } from '../../../lib/format'
 import { useNow } from '../../../lib/hooks'
 import { useRole } from '../../../lib/session'
 import { t } from '../../../lib/i18n'
-import { HASHTAG, isTrialItem, PlatformCard, ReferencesBox, RightsBox, shortTitle, stateOf, type Group_ } from './PlanningParts'
+import { HASHTAG, isTrialItem, PlatformCard, PostTitle, ReferencesBox, RightsBox, shortTitle, stateOf, type Group_ } from './PlanningParts'
 import { PostDownload } from './PostDownload'
 import { PostLightbox, type LightboxSlide } from './PostLightbox'
 import { PostPreview } from './PostPreview'
@@ -151,6 +151,7 @@ export function PublicationSheet({ nav, onClose, ...body }: BodyProps & { nav?: 
 }
 
 function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
+  const { canEdit } = useRole()
   const items = g?.items ?? []
   const postId = draft?.post.id ?? sheetPostId(items, g?.key)
   const [post, setPost] = useState<Post | null>(draft?.post ?? null)
@@ -243,7 +244,7 @@ function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
             <div className="col" style={{ gap: 6, minWidth: 0 }}>
               {group && <span className="row-nw tiny strong" style={{ gap: 6 }}><GroupAvatar group={group} />{group.name}</span>}
               {draft && <span className="chip chip-sm pub-draft-chip">{t('Brouillon')}</span>}
-              <h2 className="pub-title">{title}</h2>
+              <PostTitle post={post} title={title} canEdit={canEdit} onSaved={p => { setPost(p); onChanged() }} />
               {g && <span className="small muted">{fmtDateTime(g.at)}{duration && layout === 'video' ? ` · ${fmtDuration(duration)}` : ''}{badge ? ` · ${badge}` : ''}</span>}
               {draft && badge && <span className="small muted">{badge}</span>}
               {fiche && <Link className="linkbtn" to={`/videos/${fiche.id}`}>{t('Fiche vidéo : stats et commentaires')}</Link>}
